@@ -159,6 +159,18 @@ GET /openapi.json, GET /docs y GET /redoc se habilitan solo en desarrollo/prueba
 | GET | `A/patients/{patient_id}/dental-treatments/{treatment_id}/history` | especialidad read | PaginatedResponse<DentalTreatmentHistoryResponse> | historia de la actuación |
 | GET | `A/patients/{patient_id}/analytics/series` | mediciones read | SeriesResponse | solo válidos, orden por fecha del hecho; page/shows y total |
 | GET | `A/patients/{patient_id}/analytics/growth` | mediciones read | GrowthResponse | z LMS o limitExplanation; sin diagnóstico |
+| GET | `A/clinical-documents` | clinical_documents read | PaginatedResponse<ClinicalDocumentResponse> | listado paginado con filtros opcionales; sin bytes PDF ni hashes QR |
+| GET | `A/clinical-documents/{document_id}` | clinical_documents read | ClinicalDocumentResponse | detalle completo con ítems, instantáneas y metadatos de artefactos |
+| GET | `A/clinical-documents/{document_id}/history` | clinical_documents read | PaginatedResponse<ClinicalDocumentHistoryResponse> | bitácora append-only por transición |
+| GET | `A/clinical-documents/{document_id}/artifacts/{copy_kind}/download` | clinical_documents read | application/pdf | descarga privada autorizada; genera bajo demanda si pendiente |
+| POST | `A/clinical-documents/{document_id}/artifacts/{copy_kind}/retry` | clinical_documents read | ClinicalDocumentArtifactResponse | reintenta render/almacenamiento sin reemitir documento |
+| POST | `A/clinical-documents/{document_id}/grants` | clinical_documents read | DocumentGrantIssuedResponse | emite concesión limitada al paciente (secreto una sola vez) |
+| GET | `A/clinical-documents/{document_id}/grants` | clinical_documents read | PaginatedResponse<DocumentGrantResponse> | listado de concesiones del documento |
+| POST | `A/clinical-documents/grants/{grant_id}/revoke` | clinical_documents read | DocumentGrantResponse | revoca inmediatamente la concesión del paciente |
+| GET | `/v1/patient/clinical-documents` | enlace de concesión | PaginatedResponse<PatientClinicalDocumentView> | lectura del paciente sin borradores; hereda sustituto si aplica |
+| GET | `/v1/patient/clinical-documents/{document_id}` | enlace de concesión | PatientClinicalDocumentView | detalle seguro para paciente |
+| GET | `/v1/patient/clinical-documents/{document_id}/artifacts/{copy_kind}/download` | enlace de concesión | application/pdf | descarga PDF para paciente (copia `patient` u orden; bloquea `pharmacy`) |
+| GET | `/v1/public/clinical-documents/verify/{token}` | público QR | QrVerificationResponse | proyección mínima anti-enumeración (404 uniforme ante inválido/borrador) |
 
 ## 4. Modelos públicos
 
@@ -348,6 +360,14 @@ Confirmar ya confirmed bajo otra operationId devuelve INVALID_STATE_TRANSITION; 
 | AddDentalTreatment | treatmentId nuevo | findingId, patientId, treatmentKind, note? y fecha opcional. | especialidad read_write | Vinculada al hallazgo de la ficha. |
 | UpdateDentalTreatment | treatmentId | Patch de tipo/estado/fecha. | especialidad read_write | performed exige fecha. |
 | InvalidateDentalTreatment | treatmentId | correctionReason opcional. | especialidad read_write | Anulación terminal. |
+| CreatePrescriptionDraft | documentId nuevo | patientId,appointmentId?,encounterId?,items,generalInstructions?. | clinical_documents draft | Borrador de récipe preparable offline (D29); sin número ni QR. |
+| UpdatePrescriptionDraft | documentId | Patch de appointmentId?,encounterId?,items?,generalInstructions?. | clinical_documents draft | Solo `draft`; preparable offline (D29). |
+| CreateDiagnosticOrderDraft | documentId nuevo | patientId,appointmentId?,encounterId?,clinicalReason,items,generalInstructions?. | clinical_documents draft | Borrador de orden diagnóstica preparable offline (D29). |
+| UpdateDiagnosticOrderDraft | documentId | Patch de appointmentId?,encounterId?,clinicalReason?,items?,generalInstructions?. | clinical_documents draft | Solo `draft`; preparable offline (D29). |
+| EmitClinicalDocument | documentId | selectedPatientIdentifierId?. | propietario | Exclusivamente online (D29); asigna REC/ORD, congela snapshots y crea artefactos `pending`. |
+| SupersedeClinicalDocument | documentId | replacementDocumentId,reason. | propietario | Exclusivamente online (D29); vincula sustituto emitido y marca `superseded`. |
+| VoidClinicalDocument | documentId | reason. | propietario | Exclusivamente online (D29); anulación terminal sin borrar artefactos ni historia. |
+| SetMemberClinicalDocumentPermissions | userId miembro | clinicalDocumentPermissions{clinicalDocumentsRead,clinicalDocumentsDraft} none / granted. | propietario | Exclusivamente online (D29); denegado por defecto; invalida capturas del alcance. |
 
 ## 6. Resultados, idempotencia y errores
 

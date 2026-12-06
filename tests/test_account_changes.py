@@ -12,6 +12,7 @@ class AccountChangeSchemaTests(unittest.TestCase):
 
         expected = {"RegisterAccountDevice", "AcceptInvitation", "SetAccountStatus", "SetMembershipStatus",
                     "SetMemberClinicalPermissions", "SetMemberBillingPermissions",
+                    "SetMemberClinicalDocumentPermissions",
                     "RevokeAccountDevice", "RestoreAccountDevice"}
         self.assertEqual({name for name in operation_policies() if scope_changes(name)}, expected)
         self.assertFalse(scope_changes("UnknownAction"))

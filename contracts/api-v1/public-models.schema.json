@@ -41,6 +41,13 @@
             "billingReview": "none"
           }
         },
+        "clinicalDocumentPermissions": {
+          "$ref": "#/$defs/ClinicalDocumentPermissions",
+          "default": {
+            "clinicalDocumentsDraft": "none",
+            "clinicalDocumentsRead": "none"
+          }
+        },
         "clinicalPermissions": {
           "$ref": "#/$defs/ClinicalPermissions"
         },
@@ -143,6 +150,50 @@
         "version"
       ],
       "title": "AccountDeviceResponse",
+      "type": "object"
+    },
+    "AccountHeaderSnapshot": {
+      "properties": {
+        "accountId": {
+          "format": "uuid7",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "displayName": {
+          "title": "Displayname",
+          "type": "string"
+        },
+        "locationAddress": {
+          "title": "Locationaddress",
+          "type": "string"
+        },
+        "locationCity": {
+          "title": "Locationcity",
+          "type": "string"
+        },
+        "locationCountry": {
+          "title": "Locationcountry",
+          "type": "string"
+        },
+        "locationName": {
+          "title": "Locationname",
+          "type": "string"
+        },
+        "locationState": {
+          "title": "Locationstate",
+          "type": "string"
+        }
+      },
+      "required": [
+        "accountId",
+        "displayName",
+        "locationName",
+        "locationAddress",
+        "locationCity",
+        "locationState",
+        "locationCountry"
+      ],
+      "title": "AccountHeaderSnapshot",
       "type": "object"
     },
     "AccountResponse": {
@@ -951,6 +1002,14 @@
       ],
       "title": "ApprovalResultResponse",
       "type": "object"
+    },
+    "ArtifactStatus": {
+      "enum": [
+        "pending",
+        "ready",
+        "failed"
+      ],
+      "type": "string"
     },
     "AuditEventResponse": {
       "properties": {
@@ -3389,6 +3448,442 @@
     "ClinicalDate": {
       "type": "string"
     },
+    "ClinicalDocumentAccess": {
+      "enum": [
+        "none",
+        "granted"
+      ],
+      "type": "string"
+    },
+    "ClinicalDocumentArtifactResponse": {
+      "properties": {
+        "byteSize": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bytesize"
+        },
+        "contentType": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Contenttype"
+        },
+        "copyKind": {
+          "$ref": "#/$defs/CopyKind"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "lastErrorCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lasterrorcode"
+        },
+        "status": {
+          "$ref": "#/$defs/ArtifactStatus"
+        },
+        "templateVersion": {
+          "title": "Templateversion",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "copyKind",
+        "templateVersion",
+        "status"
+      ],
+      "title": "ClinicalDocumentArtifactResponse",
+      "type": "object"
+    },
+    "ClinicalDocumentHistoryResponse": {
+      "properties": {
+        "actorUserId": {
+          "format": "uuid7",
+          "title": "Actoruserid",
+          "type": "string"
+        },
+        "documentId": {
+          "format": "uuid7",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "eventKind": {
+          "$ref": "#/$defs/DocumentEventKind"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "occurredAt": {
+          "format": "date-time",
+          "title": "Occurredat",
+          "type": "string"
+        },
+        "operationId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Operationid"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "version": {
+          "minimum": 1.0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "documentId",
+        "version",
+        "eventKind",
+        "actorUserId",
+        "occurredAt"
+      ],
+      "title": "ClinicalDocumentHistoryResponse",
+      "type": "object"
+    },
+    "ClinicalDocumentPermissions": {
+      "description": "Printable clinical document permissions of D29; assistants may only read or draft.",
+      "properties": {
+        "clinicalDocumentsDraft": {
+          "$ref": "#/$defs/ClinicalDocumentAccess",
+          "default": "none"
+        },
+        "clinicalDocumentsRead": {
+          "$ref": "#/$defs/ClinicalDocumentAccess",
+          "default": "none"
+        }
+      },
+      "title": "ClinicalDocumentPermissions",
+      "type": "object"
+    },
+    "ClinicalDocumentResponse": {
+      "properties": {
+        "accountId": {
+          "format": "uuid7",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Appointmentid"
+        },
+        "artifacts": {
+          "items": {
+            "$ref": "#/$defs/ClinicalDocumentArtifactResponse"
+          },
+          "title": "Artifacts",
+          "type": "array"
+        },
+        "clinicalReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clinicalreason"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Createdat"
+        },
+        "diagnosticOrderItems": {
+          "items": {
+            "$ref": "#/$defs/DiagnosticOrderItemResponse"
+          },
+          "title": "Diagnosticorderitems",
+          "type": "array"
+        },
+        "documentNumber": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Documentnumber"
+        },
+        "documentType": {
+          "$ref": "#/$defs/DocumentType"
+        },
+        "draftAuthorUserId": {
+          "format": "uuid7",
+          "title": "Draftauthoruserid",
+          "type": "string"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Generalinstructions"
+        },
+        "headerSnapshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccountHeaderSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "issuedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Issuedat"
+        },
+        "issuedByUserId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Issuedbyuserid"
+        },
+        "issuedDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Issueddate"
+        },
+        "issuedTimeZone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Issuedtimezone"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "patientSnapshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatientSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prescriptionItems": {
+          "items": {
+            "$ref": "#/$defs/PrescriptionItemResponse"
+          },
+          "title": "Prescriptionitems",
+          "type": "array"
+        },
+        "professionalId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Professionalid"
+        },
+        "professionalSnapshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfessionalSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/DocumentStatus"
+        },
+        "supersededByDocumentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Supersededbydocumentid"
+        },
+        "supersedesDocumentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Supersedesdocumentid"
+        },
+        "templateVersion": {
+          "title": "Templateversion",
+          "type": "string"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updatedat"
+        },
+        "version": {
+          "minimum": 1.0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "voidReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voidreason"
+        },
+        "voidedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voidedat"
+        }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "patientId",
+        "documentType",
+        "status",
+        "draftAuthorUserId",
+        "templateVersion",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "ClinicalDocumentResponse",
+      "type": "object"
+    },
     "ClinicalEntryType": {
       "enum": [
         "encounter",
@@ -3401,7 +3896,8 @@
         "declared_medication",
         "care_plan",
         "diagnostic_report",
-        "specialty_record"
+        "specialty_record",
+        "clinical_document"
       ],
       "type": "string"
     },
@@ -3467,7 +3963,7 @@
           "type": "string"
         },
         "sourceSection": {
-          "$ref": "#/$defs/ClinicalSection"
+          "$ref": "#/$defs/HistorySection"
         }
       },
       "required": [
@@ -4061,6 +4557,14 @@
       ],
       "title": "ContactResponse",
       "type": "object"
+    },
+    "CopyKind": {
+      "enum": [
+        "pharmacy",
+        "patient",
+        "diagnostic_order"
+      ],
+      "type": "string"
     },
     "CurrencyAmount": {
       "properties": {
@@ -5276,6 +5780,42 @@
       "title": "DeviceTokenIssued",
       "type": "object"
     },
+    "DiagnosticOrderItemResponse": {
+      "properties": {
+        "examName": {
+          "title": "Examname",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "itemNotes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Itemnotes"
+        },
+        "position": {
+          "minimum": 1.0,
+          "title": "Position",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "examName"
+      ],
+      "title": "DiagnosticOrderItemResponse",
+      "type": "object"
+    },
     "DiagnosticReportHistoryResponse": {
       "additionalProperties": false,
       "properties": {
@@ -5844,6 +6384,187 @@
       "title": "DirectPaymentRequest",
       "type": "object"
     },
+    "DocumentEventKind": {
+      "enum": [
+        "created",
+        "updated",
+        "issued",
+        "superseded",
+        "voided"
+      ],
+      "type": "string"
+    },
+    "DocumentGrantAction": {
+      "enum": [
+        "read_document",
+        "download_pdf"
+      ],
+      "type": "string"
+    },
+    "DocumentGrantCreateRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/DocumentGrantAction"
+          },
+          "minItems": 1,
+          "title": "Actions",
+          "type": "array"
+        },
+        "documentId": {
+          "format": "uuid7",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "operationId": {
+          "format": "uuid7",
+          "title": "Operationid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId",
+        "documentId",
+        "actions"
+      ],
+      "title": "DocumentGrantCreateRequest",
+      "type": "object"
+    },
+    "DocumentGrantIssuedResponse": {
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/DocumentGrantAction"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "duplicate": {
+          "default": false,
+          "title": "Duplicate",
+          "type": "boolean"
+        },
+        "expiresAt": {
+          "format": "date-time",
+          "title": "Expiresat",
+          "type": "string"
+        },
+        "grantId": {
+          "format": "uuid7",
+          "title": "Grantid",
+          "type": "string"
+        },
+        "secret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Secret"
+        }
+      },
+      "required": [
+        "grantId",
+        "actions",
+        "expiresAt"
+      ],
+      "title": "DocumentGrantIssuedResponse",
+      "type": "object"
+    },
+    "DocumentGrantResponse": {
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/DocumentGrantAction"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Appointmentid"
+        },
+        "documentId": {
+          "format": "uuid7",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "expiresAt": {
+          "format": "date-time",
+          "title": "Expiresat",
+          "type": "string"
+        },
+        "grantId": {
+          "format": "uuid7",
+          "title": "Grantid",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "revokedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revokedat"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "revoked",
+            "expired"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "grantId",
+        "patientId",
+        "documentId",
+        "actions",
+        "expiresAt",
+        "status"
+      ],
+      "title": "DocumentGrantResponse",
+      "type": "object"
+    },
+    "DocumentStatus": {
+      "enum": [
+        "draft",
+        "issued",
+        "superseded",
+        "voided"
+      ],
+      "type": "string"
+    },
+    "DocumentType": {
+      "enum": [
+        "prescription",
+        "diagnostic_order"
+      ],
+      "type": "string"
+    },
     "ExpiringSubscription": {
       "additionalProperties": false,
       "properties": {
@@ -6261,6 +6982,17 @@
       "title": "GrowthResponse",
       "type": "object"
     },
+    "HistorySection": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ClinicalSection"
+        },
+        {
+          "const": "clinical_documents",
+          "type": "string"
+        }
+      ]
+    },
     "InvitationAcceptRequest": {
       "additionalProperties": false,
       "properties": {
@@ -6557,6 +7289,29 @@
         "membershipVersion"
       ],
       "title": "MemberBillingPermissionsResponse",
+      "type": "object"
+    },
+    "MemberClinicalDocumentPermissionsResponse": {
+      "properties": {
+        "clinicalDocumentPermissions": {
+          "$ref": "#/$defs/ClinicalDocumentPermissions"
+        },
+        "membershipVersion": {
+          "title": "Membershipversion",
+          "type": "integer"
+        },
+        "userId": {
+          "format": "uuid7",
+          "title": "Userid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "clinicalDocumentPermissions",
+        "membershipVersion"
+      ],
+      "title": "MemberClinicalDocumentPermissionsResponse",
       "type": "object"
     },
     "MemberClinicalPermissionsResponse": {
@@ -7818,7 +8573,13 @@
           "$ref": "#/$defs/MemberBillingPermissionsResponse"
         },
         {
+          "$ref": "#/$defs/MemberClinicalDocumentPermissionsResponse"
+        },
+        {
           "$ref": "#/$defs/ChargeResponse"
+        },
+        {
+          "$ref": "#/$defs/ClinicalDocumentResponse"
         },
         {
           "$ref": "#/$defs/BillingPaymentProjection"
@@ -8759,6 +9520,50 @@
       "title": "PaginatedResponse[ChargeResponse]",
       "type": "object"
     },
+    "PaginatedResponse_ClinicalDocumentHistoryResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ClinicalDocumentHistoryResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[ClinicalDocumentHistoryResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_ClinicalDocumentResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ClinicalDocumentResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[ClinicalDocumentResponse]",
+      "type": "object"
+    },
     "PaginatedResponse_ClinicalHistoryEntry_": {
       "properties": {
         "items": {
@@ -9067,6 +9872,28 @@
       "title": "PaginatedResponse[DiagnosticReportResultResponse]",
       "type": "object"
     },
+    "PaginatedResponse_DocumentGrantResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/DocumentGrantResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[DocumentGrantResponse]",
+      "type": "object"
+    },
     "PaginatedResponse_GrantResponse_": {
       "properties": {
         "items": {
@@ -9241,6 +10068,28 @@
         "total"
       ],
       "title": "PaginatedResponse[PatientBirthDateChangeResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_PatientClinicalDocumentView_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PatientClinicalDocumentView"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[PatientClinicalDocumentView]",
       "type": "object"
     },
     "PaginatedResponse_PatientConditionHistoryResponse_": {
@@ -10437,6 +11286,122 @@
         "issuedAt"
       ],
       "title": "PatientChargeView",
+      "type": "object"
+    },
+    "PatientClinicalDocumentView": {
+      "description": "Safe patient projection for granted documents (D30 / CD-O10): no drafts or internal history.",
+      "properties": {
+        "accountDisplayName": {
+          "title": "Accountdisplayname",
+          "type": "string"
+        },
+        "availableCopies": {
+          "items": {
+            "$ref": "#/$defs/CopyKind"
+          },
+          "title": "Availablecopies",
+          "type": "array"
+        },
+        "clinicalReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clinicalreason"
+        },
+        "diagnosticOrderItems": {
+          "items": {
+            "$ref": "#/$defs/DiagnosticOrderItemResponse"
+          },
+          "title": "Diagnosticorderitems",
+          "type": "array"
+        },
+        "documentNumber": {
+          "title": "Documentnumber",
+          "type": "string"
+        },
+        "documentType": {
+          "$ref": "#/$defs/DocumentType"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Generalinstructions"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "issuedDate": {
+          "format": "date",
+          "title": "Issueddate",
+          "type": "string"
+        },
+        "prescriptionItems": {
+          "items": {
+            "$ref": "#/$defs/PrescriptionItemResponse"
+          },
+          "title": "Prescriptionitems",
+          "type": "array"
+        },
+        "professionalPublicName": {
+          "title": "Professionalpublicname",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "issued",
+            "superseded",
+            "voided"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "supersededByDocumentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Supersededbydocumentid"
+        },
+        "voidReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voidreason"
+        }
+      },
+      "required": [
+        "id",
+        "documentType",
+        "status",
+        "documentNumber",
+        "issuedDate",
+        "accountDisplayName",
+        "professionalPublicName"
+      ],
+      "title": "PatientClinicalDocumentView",
       "type": "object"
     },
     "PatientConditionHistoryResponse": {
@@ -12578,6 +13543,59 @@
       "title": "PatientReportView",
       "type": "object"
     },
+    "PatientSnapshot": {
+      "properties": {
+        "birthDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Birthdate"
+        },
+        "documentLabel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Documentlabel"
+        },
+        "fullName": {
+          "title": "Fullname",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "sexAtBirth": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sexatbirth"
+        }
+      },
+      "required": [
+        "patientId",
+        "fullName"
+      ],
+      "title": "PatientSnapshot",
+      "type": "object"
+    },
     "PaymentAnnulmentRequest": {
       "additionalProperties": false,
       "properties": {
@@ -13222,6 +14240,113 @@
       "title": "PlanVersionSummaryView",
       "type": "object"
     },
+    "PrescriptionItemResponse": {
+      "properties": {
+        "dosageForm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dosageform"
+        },
+        "dosageInstructions": {
+          "title": "Dosageinstructions",
+          "type": "string"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Duration"
+        },
+        "frequency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Frequency"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "itemNotes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Itemnotes"
+        },
+        "medicationName": {
+          "title": "Medicationname",
+          "type": "string"
+        },
+        "position": {
+          "minimum": 1.0,
+          "title": "Position",
+          "type": "integer"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quantity"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Route"
+        },
+        "strength": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Strength"
+        }
+      },
+      "required": [
+        "id",
+        "position",
+        "medicationName",
+        "dosageInstructions"
+      ],
+      "title": "PrescriptionItemResponse",
+      "type": "object"
+    },
     "PriceResolutionResponse": {
       "properties": {
         "amount": {
@@ -13318,6 +14443,75 @@
         "version"
       ],
       "title": "ProfessionalResponse",
+      "type": "object"
+    },
+    "ProfessionalSnapshot": {
+      "properties": {
+        "professionalId": {
+          "format": "uuid7",
+          "title": "Professionalid",
+          "type": "string"
+        },
+        "publicName": {
+          "title": "Publicname",
+          "type": "string"
+        },
+        "userId": {
+          "format": "uuid7",
+          "title": "Userid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "professionalId",
+        "userId",
+        "publicName"
+      ],
+      "title": "ProfessionalSnapshot",
+      "type": "object"
+    },
+    "QrVerificationResponse": {
+      "description": "Minimal public QR verification projection (D30 / CD-O09): no patient/clinical data.",
+      "properties": {
+        "accountDisplayName": {
+          "title": "Accountdisplayname",
+          "type": "string"
+        },
+        "documentNumber": {
+          "title": "Documentnumber",
+          "type": "string"
+        },
+        "documentType": {
+          "$ref": "#/$defs/DocumentType"
+        },
+        "issuedDate": {
+          "format": "date",
+          "title": "Issueddate",
+          "type": "string"
+        },
+        "professionalPublicName": {
+          "title": "Professionalpublicname",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "issued",
+            "superseded",
+            "voided"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "documentNumber",
+        "documentType",
+        "status",
+        "issuedDate",
+        "accountDisplayName",
+        "professionalPublicName"
+      ],
+      "title": "QrVerificationResponse",
       "type": "object"
     },
     "QuoteRequest": {
@@ -16374,7 +17568,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "f527abf714f2528fae703d00c9f2305c590252b2",
-    "sourceSha256": "9dcb562897f83d149e4e32360c98c17cd39b1d6600770ff20214e7e6c2f057bc"
+    "sourceHead": "846d5b2a9cc9391dd5675acfcbb7a42768d97736",
+    "sourceSha256": "00162f4f4b42e25933cd434296d773eb6fb621870231fa2585747eb3398b8bde"
   }
 }

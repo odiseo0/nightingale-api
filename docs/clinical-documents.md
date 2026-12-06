@@ -937,20 +937,20 @@ Estos criterios son requisitos futuros, no pruebas ejecutadas por esta entrega.
 
 ## 28. Decisiones pendientes
 
-| ID | Decisión | Momento necesario |
+| ID | Decisión | Estado (2026-12-06) |
 |---|---|---|
-| `CD-O01` | Revisión de requisitos venezolanos para récipes/órdenes impresos y registros obligatorios | Antes de uso real |
-| `CD-O02` | Campos mínimos de paciente/profesional/cuenta para emitir | Antes de validación de emisión |
-| `CD-O03` | Permisos iniciales de asistentes para borradores, lectura, sustitución y anulación | Antes de matriz de acceso |
-| `CD-O04` | Formato exacto de numeración, reinicio y huecos | Antes de secuencias |
-| `CD-O05` | Campos obligatorios/opcionales de medicamento, posología y cantidad | Antes del contrato de récipe |
-| `CD-O06` | Catálogo de exámenes o texto libre inicial y campos de motivo | Antes del contrato de orden |
-| `CD-O07` | Confirmar emisión online o diseñar emisión offline | Antes de sincronización de emisión |
-| `CD-O08` | Plantillas finales, tamaño de papel, paginación y textos fijos | Antes de aceptar presentación |
-| `CD-O09` | Proyección pública del QR y antienumeración | Antes de verificación pública |
-| `CD-O10` | Vigencia/revocación del enlace y herencia a sustitutos | Antes del contrato del Hub |
-| `CD-O11` | Almacenamiento, retención, copias y eliminación de PDF | Antes de datos reales |
-| `CD-O12` | Regla para emitir sobre atención de otro profesional de la cuenta | Antes de validar esa relación |
+| `CD-O01` | Revisión de requisitos venezolanos para récipes/órdenes impresos y registros obligatorios | **Diferida fuera de esta etapa (D29)** — se reabrirá antes de uso real |
+| `CD-O02` | Campos mínimos de paciente/profesional/cuenta para emitir | **Diferida fuera de esta etapa (D29)** — usa campos existentes sin inventar faltantes |
+| `CD-O03` | Permisos iniciales de asistentes para borradores, lectura, sustitución y anulación | **Cerrada por D29** (`none` por defecto; solo `read` y `draft` explícitos) |
+| `CD-O04` | Formato exacto de numeración, reinicio y huecos | **Cerrada por D29** (`REC-YYYY-000001` / `ORD-YYYY-000001`, sin reutilización) |
+| `CD-O05` | Campos obligatorios/opcionales de medicamento, posología y cantidad | **Cerrada por D29** (`medicationName` y `dosageInstructions` obligatorios) |
+| `CD-O06` | Catálogo de exámenes o texto libre inicial y campos de motivo | **Cerrada por D29** (`clinicalReason` + texto libre `examName`) |
+| `CD-O07` | Confirmar emisión online o diseñar emisión offline | **Cerrada por D29** (borradores offline; emisión/sustitución/anulación online) |
+| `CD-O08` | Plantillas finales, tamaño de papel, paginación y textos fijos | **Cerrada por D30** (`Letter` vertical, paginación, firma/sello en blanco) |
+| `CD-O09` | Proyección pública del QR y antienumeración | **Cerrada por D30** (token opaco SHA-256, proyección mínima sin datos clínicos) |
+| `CD-O10` | Vigencia/revocación del enlace y herencia a sustitutos | **Cerrada por D30** (vigencia D28 + herencia al sustituto) |
+| `CD-O11` | Almacenamiento, retención, copias y eliminación de PDF | **Cerrada por D30** (almacén privado, conservación permanente por cuenta) |
+| `CD-O12` | Regla para emitir sobre atención de otro profesional de la cuenta | **Diferida fuera de esta etapa (D29)** — se reabrirá al habilitar clínicas multi-profesional |
 
 Estas preguntas no impiden revisar la base. Bloquean únicamente las funciones que dependan de ellas.
 

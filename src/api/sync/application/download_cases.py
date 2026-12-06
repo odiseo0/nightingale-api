@@ -199,6 +199,9 @@ async def read_changes(
                     context.owner,
                     position.clinical_sections,
                     billing=context.billing_permissions.granted("billing_read"),
+                    clinical_documents=context.clinical_document_permissions.granted(
+                        "clinical_documents_read"
+                    ),
                 ):
                     continue
 

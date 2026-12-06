@@ -790,6 +790,41 @@
     "ClinicalDate": {
       "type": "string"
     },
+    "ClinicalDocumentAccess": {
+      "enum": [
+        "none",
+        "granted"
+      ],
+      "type": "string"
+    },
+    "ClinicalDocumentPermissions": {
+      "description": "Printable clinical document permissions of D29; assistants may only read or draft.",
+      "properties": {
+        "clinicalDocumentsDraft": {
+          "$ref": "#/$defs/ClinicalDocumentAccess",
+          "default": "none"
+        },
+        "clinicalDocumentsRead": {
+          "$ref": "#/$defs/ClinicalDocumentAccess",
+          "default": "none"
+        }
+      },
+      "title": "ClinicalDocumentPermissions",
+      "type": "object"
+    },
+    "ClinicalDocumentPermissionsPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "clinicalDocumentPermissions": {
+          "$ref": "#/$defs/ClinicalDocumentPermissions"
+        }
+      },
+      "required": [
+        "clinicalDocumentPermissions"
+      ],
+      "title": "ClinicalDocumentPermissionsPayload",
+      "type": "object"
+    },
     "ClinicalLevel": {
       "enum": [
         "none",
@@ -1420,6 +1455,75 @@
         "serviceId"
       ],
       "title": "CreateAppointmentPayload",
+      "type": "object"
+    },
+    "CreateDiagnosticOrderDraftPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "clinicalReason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Clinicalreason",
+          "type": "string"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generalinstructions"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/DiagnosticOrderItemInput"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patientId",
+        "clinicalReason",
+        "items"
+      ],
+      "title": "CreateDiagnosticOrderDraftPayload",
       "type": "object"
     },
     "CreateDiagnosticReportPayload": {
@@ -2197,6 +2301,68 @@
       "title": "CreatePatientNotePayload",
       "type": "object"
     },
+    "CreatePrescriptionDraftPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generalinstructions"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PrescriptionItemInput"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patientId",
+        "items"
+      ],
+      "title": "CreatePrescriptionDraftPayload",
+      "type": "object"
+    },
     "CreateScheduleBlockPayload": {
       "additionalProperties": false,
       "properties": {
@@ -2561,6 +2727,56 @@
         "patientId"
       ],
       "title": "DeclarePatientMedicationPayload",
+      "type": "object"
+    },
+    "DiagnosticOrderItemInput": {
+      "additionalProperties": false,
+      "description": "Typed diagnostic study item for diagnostic orders (D29 / CD-O06).",
+      "properties": {
+        "examName": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Examname",
+          "type": "string"
+        },
+        "itemNotes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Itemnotes"
+        }
+      },
+      "required": [
+        "examName"
+      ],
+      "title": "DiagnosticOrderItemInput",
+      "type": "object"
+    },
+    "EmitClinicalDocumentPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "selectedPatientIdentifierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selectedpatientidentifierid"
+        }
+      },
+      "title": "EmitClinicalDocumentPayload",
       "type": "object"
     },
     "EmptyAppointmentPayload": {
@@ -3222,6 +3438,121 @@
         "status"
       ],
       "title": "PatientStatusPayload",
+      "type": "object"
+    },
+    "PrescriptionItemInput": {
+      "additionalProperties": false,
+      "description": "Typed medication item for prescription drafts and emissions (D29 / CD-O05).",
+      "properties": {
+        "dosageForm": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dosageform"
+        },
+        "dosageInstructions": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Dosageinstructions",
+          "type": "string"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration"
+        },
+        "frequency": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frequency"
+        },
+        "itemNotes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Itemnotes"
+        },
+        "medicationName": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Medicationname",
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantity"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route"
+        },
+        "strength": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Strength"
+        }
+      },
+      "required": [
+        "medicationName",
+        "dosageInstructions"
+      ],
+      "title": "PrescriptionItemInput",
       "type": "object"
     },
     "ProfessionalPayload": {
@@ -4374,6 +4705,28 @@
       "title": "SpecialtyTemplateField",
       "type": "object"
     },
+    "SupersedeClinicalDocumentPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "replacementDocumentId": {
+          "format": "uuid7",
+          "title": "Replacementdocumentid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "replacementDocumentId",
+        "reason"
+      ],
+      "title": "SupersedeClinicalDocumentPayload",
+      "type": "object"
+    },
     "UpdateCarePlanActionPayload": {
       "additionalProperties": false,
       "properties": {
@@ -4748,6 +5101,81 @@
         }
       },
       "title": "UpdateDentalTreatmentPayload",
+      "type": "object"
+    },
+    "UpdateDiagnosticOrderDraftPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "clinicalReason": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clinicalreason"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generalinstructions"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DiagnosticOrderItemInput"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Items"
+        }
+      },
+      "title": "UpdateDiagnosticOrderDraftPayload",
       "type": "object"
     },
     "UpdateDiagnosticReportPayload": {
@@ -5973,6 +6401,67 @@
       "title": "UpdatePatientNotePayload",
       "type": "object"
     },
+    "UpdatePrescriptionDraftPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generalinstructions"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PrescriptionItemInput"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Items"
+        }
+      },
+      "title": "UpdatePrescriptionDraftPayload",
+      "type": "object"
+    },
     "UpdateServiceOfferPayload": {
       "additionalProperties": false,
       "properties": {
@@ -6151,6 +6640,22 @@
         "contentBase64"
       ],
       "title": "UploadReportAttachmentPayload",
+      "type": "object"
+    },
+    "VoidClinicalDocumentPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "title": "VoidClinicalDocumentPayload",
       "type": "object"
     }
   },
@@ -6405,6 +6910,21 @@
         {
           "properties": {
             "action": {
+              "const": "CreateDiagnosticOrderDraft"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateDiagnosticOrderDraftPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "CreateDiagnosticReport"
             },
             "payload": {
@@ -6555,6 +7075,21 @@
         {
           "properties": {
             "action": {
+              "const": "CreatePrescriptionDraft"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreatePrescriptionDraftPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "CreateScheduleBlock"
             },
             "payload": {
@@ -6634,6 +7169,21 @@
             },
             "payload": {
               "$ref": "#/$defs/DeclarePatientMedicationPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "EmitClinicalDocument"
+            },
+            "payload": {
+              "$ref": "#/$defs/EmitClinicalDocumentPayload"
             }
           },
           "required": [
@@ -7204,6 +7754,21 @@
         {
           "properties": {
             "action": {
+              "const": "SetMemberClinicalDocumentPermissions"
+            },
+            "payload": {
+              "$ref": "#/$defs/ClinicalDocumentPermissionsPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "SetMemberClinicalPermissions"
             },
             "payload": {
@@ -7414,6 +7979,21 @@
         {
           "properties": {
             "action": {
+              "const": "SupersedeClinicalDocument"
+            },
+            "payload": {
+              "$ref": "#/$defs/SupersedeClinicalDocumentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "UpdateAccountDetails"
             },
             "payload": {
@@ -7508,6 +8088,21 @@
             },
             "payload": {
               "$ref": "#/$defs/UpdateDentalTreatmentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateDiagnosticOrderDraft"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateDiagnosticOrderDraftPayload"
             }
           },
           "required": [
@@ -7714,6 +8309,21 @@
         {
           "properties": {
             "action": {
+              "const": "UpdatePrescriptionDraft"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdatePrescriptionDraftPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "UpdateProfessionalProfile"
             },
             "payload": {
@@ -7845,6 +8455,21 @@
             "payload"
           ],
           "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "VoidClinicalDocument"
+            },
+            "payload": {
+              "$ref": "#/$defs/VoidClinicalDocumentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
         }
       ]
     }
@@ -7862,7 +8487,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "f527abf714f2528fae703d00c9f2305c590252b2",
-    "sourceSha256": "9dcb562897f83d149e4e32360c98c17cd39b1d6600770ff20214e7e6c2f057bc"
+    "sourceHead": "846d5b2a9cc9391dd5675acfcbb7a42768d97736",
+    "sourceSha256": "00162f4f4b42e25933cd434296d773eb6fb621870231fa2585747eb3398b8bde"
   }
 }

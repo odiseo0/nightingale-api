@@ -21,6 +21,9 @@ from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.projection_cases import snapshot_billing
+from src.api.clinical_documents.application.projection_cases import (
+    snapshot_clinical_documents,
+)
 from src.api.care_plans.application.snapshot_cases import snapshot_care_plans
 from src.api.care_plans.domain.goals import (
     CarePlanActionResponse,
@@ -255,6 +258,7 @@ async def create_snapshot(
         )
         items.extend(await snapshot_schedule(db, context, window))
         items.extend(await snapshot_billing(db, context))
+        items.extend(await snapshot_clinical_documents(db, context))
         items.extend(appointments)
         items.extend(clinical_items)
         items = [
@@ -269,6 +273,9 @@ async def create_snapshot(
                 if isinstance(item.state, ClinicalSectionReviewResponse)
                 else None,
                 billing=context.billing_permissions.granted("billing_read"),
+                clinical_documents=context.clinical_document_permissions.granted(
+                    "clinical_documents_read"
+                ),
             )
         ]
         items.sort(

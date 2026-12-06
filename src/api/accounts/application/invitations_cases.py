@@ -11,6 +11,8 @@ from src.api.accounts.domain.accounts import (
     AccountResponse,
     BillingPermissions,
     BillingPermissionsPayload,
+    ClinicalDocumentPermissions,
+    ClinicalDocumentPermissionsPayload,
     ClinicalPermissions,
     ClinicalPermissionsPayload,
     CreateInvitationPayload,
@@ -18,6 +20,7 @@ from src.api.accounts.domain.accounts import (
     InvitationQuery,
     InvitationResponse,
     MemberBillingPermissionsResponse,
+    MemberClinicalDocumentPermissionsResponse,
     MemberClinicalPermissionsResponse,
     MemberResponse,
     MembershipStatusPayload,
@@ -25,6 +28,7 @@ from src.api.accounts.domain.accounts import (
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.accounts.domain.policies import (
     billing_permission_values,
+    clinical_document_permission_values,
     clinical_permission_values,
     scope_changes,
 )
@@ -145,6 +149,7 @@ async def apply_invitation_operation(
             "SetMembershipStatus",
             "SetMemberClinicalPermissions",
             "SetMemberBillingPermissions",
+            "SetMemberClinicalDocumentPermissions",
         )
         and payload.model_fields_set
     ):
@@ -182,6 +187,62 @@ async def apply_invitation_operation(
         state = MemberBillingPermissionsResponse(
             user_id=membership.user_id,
             billing_permissions=data,
+            membership_version=membership.version,
+        )
+        users = await identified_users(db, [entity_key])
+        member = MemberResponse(
+            user_id=entity_key,
+            display_name=users[entity_key].display_name,
+            role="assistant",
+            status=membership.status,
+            created_at=membership.date_added,
+            updated_at=membership.date_updated,
+            version=membership.version,
+        )
+
+        return Ok(
+            AccountEffect(
+                state,
+                state.membership_version,
+                [AccountChange("membership", str(entity_key), member, member.version)],
+                scope_changes(action),
+            )
+        )
+
+    if action == "SetMemberClinicalDocumentPermissions":
+        if not isinstance(payload, ClinicalDocumentPermissionsPayload):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+
+        if entity_key == context.account.owner_user_id:
+            return Err(AccessDenied())
+
+        membership = await dao_memberships.get_by(
+            db,
+            where={"account_id": context.account.id, "user_id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
+
+        if membership is Empty:
+            return Err(AccountObjectNotFound())
+
+        if membership.version != expected_version:
+            return Err(AccountRuleError("VERSION_CONFLICT", membership.version))
+
+        data = ClinicalDocumentPermissions(
+            **payload.clinical_document_permissions.model_dump()
+        )
+        changes = clinical_document_permission_values(data)
+
+        if all(getattr(membership, name) == value for name, value in changes.items()):
+            return Err(AccountRuleError("NO_CHANGES", membership.version))
+
+        membership = await dao_memberships.set_clinical_document_permissions(
+            db, membership, changes, now
+        )
+        state = MemberClinicalDocumentPermissionsResponse(
+            user_id=membership.user_id,
+            clinical_document_permissions=data,
             membership_version=membership.version,
         )
         users = await identified_users(db, [entity_key])

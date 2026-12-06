@@ -11,3 +11,24 @@ MAX_OPERATION_BYTES: Literal[65536] = 64 * 1024
 MAX_PAGE_SIZE: Literal[500] = 500
 TZ = timezone(timedelta(hours=-4), name="America/Caracas")
 CORRELATION_ID: ContextVar[UUID | None] = ContextVar("correlation_id", default=None)
+CLINICAL_DOCUMENT_TEMPLATE_VERSION: Literal["v1"] = "v1"
+CLINICAL_DOCUMENT_NOT_REGISTERED = "No registrado"
+MAX_CLINICAL_DOCUMENT_ITEMS = 50
+DOCUMENT_GRANT_DAYS = 30
+MAX_DOCUMENT_PDF_BYTES = 10 * 1024 * 1024
+OFFLINE_ALLOWED_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
+    {
+        "CreatePrescriptionDraft",
+        "UpdatePrescriptionDraft",
+        "CreateDiagnosticOrderDraft",
+        "UpdateDiagnosticOrderDraft",
+    }
+)
+ONLINE_ONLY_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
+    {
+        "EmitClinicalDocument",
+        "SupersedeClinicalDocument",
+        "VoidClinicalDocument",
+        "SetMemberClinicalDocumentPermissions",
+    }
+)

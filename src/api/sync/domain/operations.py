@@ -21,11 +21,13 @@ from src.api.accounts.domain.accounts import (
     AccountPolicyPayload,
     AccountResponse,
     BillingPermissionsPayload,
+    ClinicalDocumentPermissionsPayload,
     ClinicalPermissionsPayload,
     CreateInvitationPayload,
     InvitationAcceptanceResult,
     InvitationResponse,
     MemberBillingPermissionsResponse,
+    MemberClinicalDocumentPermissionsResponse,
     MemberClinicalPermissionsResponse,
     MemberResponse,
     MembershipStatusPayload,
@@ -48,6 +50,16 @@ from src.api.billing.domain.charges import (
     UpdatePatientChargePayload,
 )
 from src.api.billing.domain.payments import BillingPaymentProjection
+from src.api.clinical_documents.domain.documents import (
+    ClinicalDocumentResponse,
+    CreateDiagnosticOrderDraftPayload,
+    CreatePrescriptionDraftPayload,
+    EmitClinicalDocumentPayload,
+    SupersedeClinicalDocumentPayload,
+    UpdateDiagnosticOrderDraftPayload,
+    UpdatePrescriptionDraftPayload,
+    VoidClinicalDocumentPayload,
+)
 from src.api.care_plans.domain.goals import (
     AddCarePlanActionPayload,
     AddCarePlanGoalPayload,
@@ -359,11 +371,22 @@ APPOINTMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "MarkAppointmentNoShow": AppointmentReasonPayload,
 }
 
+CLINICAL_DOCUMENT_SCHEMAS: dict[str, type[BaseModel]] = {
+    "CreatePrescriptionDraft": CreatePrescriptionDraftPayload,
+    "UpdatePrescriptionDraft": UpdatePrescriptionDraftPayload,
+    "CreateDiagnosticOrderDraft": CreateDiagnosticOrderDraftPayload,
+    "UpdateDiagnosticOrderDraft": UpdateDiagnosticOrderDraftPayload,
+    "EmitClinicalDocument": EmitClinicalDocumentPayload,
+    "SupersedeClinicalDocument": SupersedeClinicalDocumentPayload,
+    "VoidClinicalDocument": VoidClinicalDocumentPayload,
+}
+
 OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreateInvitation": CreateInvitationPayload,
     "SetMembershipStatus": MembershipStatusPayload,
     "SetMemberClinicalPermissions": ClinicalPermissionsPayload,
     "SetMemberBillingPermissions": BillingPermissionsPayload,
+    "SetMemberClinicalDocumentPermissions": ClinicalDocumentPermissionsPayload,
     "UpdateAccountDetails": AccountDetailsPatch,
     "UpdateAccountPolicy": AccountPolicyPayload,
     "SetAccountStatus": MembershipStatusPayload,
@@ -390,6 +413,7 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     **SERVICE_SCHEMAS,
     **OFFER_SCHEMAS,
     **BILLING_CHARGE_SCHEMAS,
+    **CLINICAL_DOCUMENT_SCHEMAS,
     **RULE_SCHEMAS,
     **EXCEPTION_SCHEMAS,
     **BLOCK_SCHEMAS,
@@ -508,7 +532,9 @@ type OperationState = (
     | ServiceOfferResponse
     | ServiceOfferPriceResponse
     | MemberBillingPermissionsResponse
+    | MemberClinicalDocumentPermissionsResponse
     | ChargeResponse
+    | ClinicalDocumentResponse
     | BillingPaymentProjection
     | ScheduleRuleResponse
     | ScheduleExceptionResponse

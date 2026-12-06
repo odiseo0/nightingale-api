@@ -428,6 +428,29 @@ async def clinical_today(db: AsyncSession, time_zone: str) -> date:
     return await dao_patients.local_today(db, time_zone)
 
 
+async def patient_identifier_label(
+    db: AsyncSession,
+    patient_id: UUID,
+    *,
+    identifier_id: UUID | None = None,
+) -> tuple[str | None, bool]:
+    rows, _ = await dao_identifiers.page(db, patient_id, 0, 50)
+    active = [item for item in rows if item.verification_status != "invalidated"]
+    if identifier_id is not None:
+        chosen = next((item for item in active if item.id == identifier_id), None)
+        if chosen is None:
+            return None, False
+    else:
+        if not active:
+            return None, True
+        chosen = next(
+            (item for item in active if item.verification_status == "verified"),
+            active[0],
+        )
+    prefix = "CI" if chosen.document_type == "national_id" else "Pasaporte"
+    return f"{prefix} {chosen.document_number}", True
+
+
 async def read_birth_date_changes(
     db: AsyncSession,
     credential: str | None,

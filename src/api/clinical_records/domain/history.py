@@ -19,11 +19,13 @@ type ClinicalEntryType = Literal[
     "care_plan",
     "diagnostic_report",
     "specialty_record",
+    "clinical_document",
 ]
+type HistorySection = ClinicalSection | Literal["clinical_documents"]
 
 
 class ClinicalHistoryQuery(PageQuery):
-    sections: list[ClinicalSection] | None = None
+    sections: list[HistorySection] | None = None
     entry_types: list[ClinicalEntryType] | None = None
     record_status: Literal["valid", "entered-in-error"] | None = None
     from_: AwareDatetime | None = Field(default=None, alias="from")
@@ -48,7 +50,7 @@ class ClinicalHistoryQuery(PageQuery):
 class ClinicalHistoryEntry(BaseModel):
     entry_type: ClinicalEntryType
     entry_id: UUID7
-    source_section: ClinicalSection
+    source_section: HistorySection
     occurred_at: AwareDatetime | None
     occurrence_date: str | None
     date_precision: Literal["instant", "year", "month", "day", "reference"]

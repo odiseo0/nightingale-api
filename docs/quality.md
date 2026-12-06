@@ -135,3 +135,12 @@ El componente `subscriptions` se comprobó con datos ficticios y servicios Test 
 - **Offline (24.6):** el reloj del cliente no extiende vigencia (proyección con `endsAt`/`graceEndsAt` del servidor); una aprobación desconocida se recupera por captura sin duplicarla; la suspensión no borra datos ni intenciones. La experiencia del escritorio requiere pruebas en su repositorio.
 
 Comandos de cierre y resultados en la evidencia de T28 del plan. Límites: sin banco ni BCV en vivo, sin operador en producción, sin integración Rust/Hub acreditada, sin datos reales ni despliegue; el enforcement de cuentas nunca pagadas queda como decisión de producto pendiente.
+
+## Evidencia de documentos clínicos imprimibles · P-20261117-04 (2026-12-06)
+
+El componente `clinical_documents` se verificó con datos ficticios, PostgreSQL 18 Test aislado y pruebas ASGI reales (`httpx.ASGITransport`):
+
+- **Dominio, renderizado PDF 1.4 y copias (D29/D30):** paginación automática US Letter sin cortar un medicamento de su posología ni truncar contenido (hasta 50 ítems), recuadro en blanco para firma y sello manuscritos, exclusión estricta de posología/notas en la copia de farmacia, `"No registrado"` para campos opcionales ausentes y QR vectorial ISO/IEC 18004 en emisiones.
+- **Integridad, concurrencia y bitácora:** emisión concurrente con secuencia monotónica sin colisiones (`REC-YYYY-000001`/`ORD-YYYY-000001`), instantáneas inmutables ante cambios posteriores de cuenta/profesional/paciente, bitácora append-only (sin `DELETE` para `nightingale_runtime`), sustitución recíproca y anulación terminal conservando artefactos y proyección en `patient_clinical_timeline`.
+- **Autorización, paciente y QR público:** permisos cerrados `clinical_documents_read` / `clinical_documents_draft` (denegados por defecto), concesiones limitadas de 30 días con herencia de sustituto en la misma cita y bloqueo de copia `pharmacy`, y verificación QR pública mínima por hash SHA-256 con `404` uniforme anti-enumeración.
+- **Límites explícitos:** uso clínico/legal real bloqueado hasta revisión jurídica externa (`CD-O01`, `CD-O02` y `CD-O12` diferidos por `D29`); el endpoint público `/v1/public/clinical-documents/verify/{token}` exige limitación de tasa en proxy inverso antes de exposición pública; renderizado PDF bajo demanda con estado durable (`pending`/`ready`/`failed`, sin worker separado todavía); consumidores Rust/Tauri y Patient Hub fuera de este repositorio.

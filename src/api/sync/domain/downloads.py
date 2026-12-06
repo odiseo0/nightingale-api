@@ -22,6 +22,7 @@ from src.api.care_plans.domain.goals import (
     CarePlanReviewResponse,
 )
 from src.api.care_plans.domain.plans import CarePlanResponse
+from src.api.clinical_documents.domain.documents import ClinicalDocumentResponse
 from src.api.clinical_records.domain.allergies import PatientAllergyIntoleranceResponse
 from src.api.clinical_records.domain.antecedents import PatientAntecedentResponse
 from src.api.clinical_records.domain.clinical import ClinicalProfileResponse
@@ -100,6 +101,7 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "specialty_record": SpecialtyRecordResponse,
     "dental_finding": DentalFindingResponse,
     "dental_treatment": DentalTreatmentResponse,
+    "clinical_document": ClinicalDocumentResponse,
 }
 
 

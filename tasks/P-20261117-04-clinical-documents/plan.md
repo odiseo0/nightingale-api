@@ -1,6 +1,6 @@
 # P-20261117-04-clinical-documents: récipes y órdenes de diagnóstico
 
-**Estado:** Approved. **Creado:** 2026-11-17. **Actualizado:** 2026-11-17. **Lista de tareas:** [todo.md](todo.md).
+**Estado:** Completed. **Creado:** 2026-11-17. **Actualizado:** 2026-12-06. **Lista de tareas:** [todo.md](todo.md).
 
 ## 1. Contexto y resultado
 

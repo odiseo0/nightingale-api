@@ -45,6 +45,9 @@ from src.api.audit.domain.audit import ControlAudit, OperationAudit
 from src.api.authorization.application.authorization_cases import authenticate
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.charge_cases import apply_charge_operation
+from src.api.clinical_documents.application.offline_cases import (
+    apply_clinical_document_operation,
+)
 from src.api.care_plans.application.plan_cases import apply_care_plan_operation
 from src.api.clinical_records.application.access_cases import (
     clinical_result_allowed,
@@ -105,6 +108,7 @@ from src.api.sync.domain.operations import (
     BILLING_CHARGE_SCHEMAS,
     BLOCK_SCHEMAS,
     CARE_PLAN_SCHEMAS,
+    CLINICAL_DOCUMENT_SCHEMAS,
     CONDITION_SCHEMAS,
     CONTACT_SCHEMAS,
     DENTAL_SCHEMAS,
@@ -576,6 +580,9 @@ async def accept_operation(
         if operation.action in BILLING_CHARGE_SCHEMAS:
             entity_type = "billing_charge"
 
+        if operation.action in CLINICAL_DOCUMENT_SCHEMAS:
+            entity_type = "clinical_document"
+
         if operation.action in OFFER_SCHEMAS:
             entity_type = "service_offer"
 
@@ -612,6 +619,7 @@ async def accept_operation(
                 or operation.action in OFFER_SCHEMAS
                 or operation.action in SERVICE_SCHEMAS
                 or operation.action in BILLING_CHARGE_SCHEMAS
+                or operation.action in CLINICAL_DOCUMENT_SCHEMAS
                 or operation.action in CONTACT_SCHEMAS
                 or operation.action
                 in (
@@ -619,6 +627,7 @@ async def accept_operation(
                     "RevokeInvitation",
                     "SetMembershipStatus",
                     "SetMemberClinicalPermissions",
+                    "SetMemberClinicalDocumentPermissions",
                     "UpdateAccountDetails",
                     "UpdateAccountPolicy",
                     "SetAccountStatus",
@@ -642,6 +651,7 @@ async def accept_operation(
                     or operation.action in MEASUREMENT_SCHEMAS
                     or operation.action in IMMUNIZATION_SCHEMAS
                     or operation.action in ANTECEDENT_SCHEMAS
+                    or operation.action in CLINICAL_DOCUMENT_SCHEMAS
                     or operation.action == "SetPatientSexAtBirth"
                 ) and not isinstance(operation.entity_key, UUID):
                     return Err(AccountRuleError("VALIDATION_ERROR"))
@@ -710,6 +720,18 @@ async def accept_operation(
                             operation.entity_key,
                             operation.expected_version,
                             payload,
+                        ),
+                    ),
+                    (
+                        CLINICAL_DOCUMENT_SCHEMAS,
+                        lambda: apply_clinical_document_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation_id=operation.operation_id,
                         ),
                     ),
                     (
@@ -922,6 +944,7 @@ async def accept_operation(
                             "RevokeInvitation",
                             "SetMembershipStatus",
                             "SetMemberClinicalPermissions",
+                            "SetMemberClinicalDocumentPermissions",
                         )
                         or internal_invitation
                         else apply_management_operation(

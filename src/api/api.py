@@ -22,6 +22,15 @@ from src.api.billing.infrastructure.reviews_api import router as billing_reviews
 from src.api.care_plans.infrastructure.care_plans_api import (
     router as care_plans_router,
 )
+from src.api.clinical_documents.infrastructure.documents_api import (
+    router as clinical_documents_router,
+)
+from src.api.clinical_documents.infrastructure.patient_api import (
+    router as clinical_documents_patient_router,
+)
+from src.api.clinical_documents.infrastructure.verification_api import (
+    router as clinical_documents_verification_router,
+)
 from src.api.clinical_records.infrastructure.allergies_api import (
     router as allergies_router,
 )
@@ -130,6 +139,9 @@ router.include_router(schedule_router)
 router.include_router(appointments_router)
 router.include_router(medications_router)
 router.include_router(care_plans_router)
+router.include_router(clinical_documents_router)
+router.include_router(clinical_documents_patient_router)
+router.include_router(clinical_documents_verification_router)
 router.include_router(diagnostic_results_router)
 router.include_router(specialties_router)
 router.include_router(odontogram_router)

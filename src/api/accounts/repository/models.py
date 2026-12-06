@@ -51,6 +51,8 @@ class AccountMembership(Date, Base):
     billing_read_access: Mapped[str] = mapped_column(Text, server_default="none")
     billing_charges_access: Mapped[str] = mapped_column(Text, server_default="none")
     billing_review_access: Mapped[str] = mapped_column(Text, server_default="none")
+    clinical_documents_read_access: Mapped[str] = mapped_column(Text, server_default="none")
+    clinical_documents_draft_access: Mapped[str] = mapped_column(Text, server_default="none")
 
 
 class Professional(Date, Base):

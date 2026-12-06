@@ -324,6 +324,26 @@ La planificación usa las reglas de `planning-task-breakdown`; datasets, bibliot
 - **Archivos (`BI-O11`):** misma política de capturas de D24: JPG, PNG y PDF; máximo 5 MB por archivo; una captura por reporte. Los comprobantes son PDF generado por API. Capturas, comprobantes y reportes se conservan mientras la cuenta exista; no se borran al rechazar, vencer o cancelar. La eliminación solo ocurre por un proceso administrativo trazado. Copias de seguridad y restauración siguen la política general de operación antes de datos reales.
 - **Primer panel (`BI-O12`):** los siete indicadores de §19.1 (total cargado, total cobrado, saldo pendiente, pendiente de revisión, pagos parciales, cargos pagados, anulaciones). Fechas: cargado y saldo por fecha de emisión del cargo; cobrado por fecha de aprobación, declarada así en el contrato. Totales siempre separados por moneda, sin revalorizar VES histórico; pendientes no cuentan como cobrado y anulados no suman al vigente.
 
+### D29 · Documentos clínicos: diferidos, permisos, numeración, contenido y offline (T01–T03)
+
+**Decidido por el usuario el 2026-12-06** durante la ejecución de T01–T03 de [P-20261117-04-clinical-documents](../tasks/P-20261117-04-clinical-documents/plan.md). Cierra `CD-O03`–`CD-O07` y registra el diferimiento explícito de `CD-O01`, `CD-O02` y `CD-O12`.
+
+- **Diferidos fuera de esta etapa (`CD-O01`, `CD-O02`, `CD-O12`):** la revisión jurídica venezolana (`CD-O01`), los campos profesionales extendidos MPPS/colegiatura/especialidad y la matriz normativa mínima (`CD-O02`), y la regla multi-profesional para emitir sobre la atención de otro profesional (`CD-O12`) quedan explícitamente fuera de esta etapa para reabrirse antes de uso real o soporte de clínicas con múltiples profesionales. Esta etapa usa únicamente los campos ya existentes de cuenta (`display_name`, dirección), profesional (`public_name` + vínculo profesional activo) y paciente (`full_name` + documento/nacimiento/sexo opcionales si existen, mostrados como *"No registrado"* si faltan).
+- **Permisos de asistentes (`CD-O03`):** siguen el patrón de `D27`: valor inicial `'none'` en `account_memberships` para `clinical_documents_read_access` y `clinical_documents_draft_access` (`'none'|'granted'`). Los asistentes con permiso pueden leer o preparar/editar borradores; **nunca** emiten, sustituyen ni anulan. El propietario profesional activo conserva las acciones de emisión, sustitución y anulación.
+- **Numeración (`CD-O04`):** por cuenta, tipo y año civil en zona de cuenta (`REC-YYYY-000001` para `prescription`, `ORD-YYYY-000001` para `diagnostic_order`), secuencia monotónica en PostgreSQL con `SELECT ... FOR UPDATE`, sin reutilizar números al anular o sustituir; huecos admisibles solo por rollback transaccional.
+- **Contenido del récipe (`CD-O05`):** al menos un medicamento con `medicationName` (obligatorio) y `dosageInstructions` (obligatorio para copia paciente), más opcionales `strength`, `dosageForm`, `route`, `frequency`, `duration`, `quantity`, `itemNotes` y `generalInstructions` a nivel de documento. Copia farmacia muestra medicamentos/concentración/forma/cantidad; copia paciente añade posología completa e indicaciones generales.
+- **Contenido de orden de diagnóstico (`CD-O06`):** `clinicalReason` obligatorio, al menos un examen con `examName` (texto libre obligatorio) y `itemNotes` opcional, más `generalInstructions` opcional.
+- **Online vs offline (`CD-O07`):** borradores offline permitidos como operaciones tipadas revalidadas al sincronizar; emisión, sustitución y anulación exclusivamente online (`T25` fijará y probará el rechazo offline).
+
+### D30 · Documentos clínicos: plantillas, QR, enlace del paciente y retención (T04)
+
+**Decidido por el usuario el 2026-12-06** durante la ejecución de T04 de [P-20261117-04-clinical-documents](../tasks/P-20261117-04-clinical-documents/plan.md). Cierra `CD-O08`–`CD-O11`.
+
+- **Plantillas/PDF (`CD-O08`):** Carta (`Letter`, 612×792 pt) vertical, paginación automática sin truncar, encabezado + número + fecha + QR + bloque de firma/sello manuscrito en blanco en cada copia.
+- **QR público (`CD-O09`):** token opaco aleatorio cuya huella SHA-256 se guarda en PostgreSQL (nunca UUID enumerable); la consulta pública devuelve solo identidad mínima (`documentNumber`, `documentType`, `status`, `issuedDate`, nombre de cuenta y nombre público del profesional), cero datos del paciente ni medicamentos/exámenes.
+- **Enlace del paciente (`CD-O10`):** misma política de concesión de `D28` (activo mientras la cita esté vigente y hasta 30 días tras atención/cierre, o 30 días si es independiente; revocable manualmente; si un documento se sustituye, la concesión hereda visibilidad del sustituto y muestra estado `superseded` en el original).
+- **Almacenamiento y retención (`CD-O11`):** almacenamiento privado de objetos (mismo patrón S3/local de adjuntos y comprobantes), conservado mientras exista la cuenta y nunca borrado al anular o sustituir.
+
 ## Propuestas
 
 | ID | Propuesta, motivo y alternativa | Consecuencia / revisión |

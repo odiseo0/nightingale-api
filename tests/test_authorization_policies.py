@@ -1,7 +1,11 @@
 import unittest
 from types import SimpleNamespace
 
-from src.api.accounts.domain.accounts import BillingPermissions, ClinicalPermissions
+from src.api.accounts.domain.accounts import (
+    BillingPermissions,
+    ClinicalDocumentPermissions,
+    ClinicalPermissions,
+)
 from src.api.accounts.domain.policies import operation_policies, policy_allows, published_actions
 from src.api.sync.application.capabilities_cases import get_capabilities
 from src.api.sync.domain.operations import BLOCK_SCHEMAS, OFFER_SCHEMAS, SERVICE_SCHEMAS
@@ -16,10 +20,14 @@ class AuthorizationPolicyTests(unittest.TestCase):
 
     def context(self, *, owner=False, account="active", device="active", **permissions):
         billing = permissions.pop("billing_permissions", BillingPermissions())
+        clinical_documents = permissions.pop(
+            "clinical_document_permissions", ClinicalDocumentPermissions()
+        )
         return SimpleNamespace(
             owner=owner, account=SimpleNamespace(status=account), device_status=device,
             clinical_permissions=ClinicalPermissions(**permissions),
             billing_permissions=billing,
+            clinical_document_permissions=clinical_documents,
         )
 
     def test_catalog_covers_transport_and_keeps_private_invitation_acceptance(self):
@@ -35,7 +43,8 @@ class AuthorizationPolicyTests(unittest.TestCase):
             UpdateAccountDetails UpdateAccountPolicy SetAccountStatus RevokeAccountDevice RestoreAccountDevice
             UpdateProfessionalProfile CreateService UpdateService SetServiceStatus SetServicePrice OfferService
             UpdateServiceOffer SetServiceOfferStatus SetServiceOfferPrice RemoveServiceOfferPrice
-            SetMemberBillingPermissions""".split())
+            SetMemberBillingPermissions SetMemberClinicalDocumentPermissions
+            EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument""".split())
         policies = operation_policies()
         self.assertEqual({name for name, rule in policies.items() if rule.owner_only}, expected)
         for action in expected:

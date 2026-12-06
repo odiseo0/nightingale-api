@@ -244,3 +244,9 @@ El componente `billing` añade tres ámbitos de acceso separados (D25–D28, dis
 - **Precios:** la escritura de precios base/oferta sigue con el permiso propio de catálogo/oferta, no con las acciones de facturación.
 
 Las capturas y comprobantes se descargan solo con reautorización por petición; nunca aparecen en journal, snapshots, deltas, SSE, logs ni auditoría. La observación interna de la revisión no se proyecta al paciente.
+
+## 10. Documentos clínicos imprimibles (D29/D30)
+
+- **Personal autorizado:** los asistentes inician con `'none'` en `clinical_documents_read` y `clinical_documents_draft`. Con concesión explícita del propietario pueden consultar documentos emitidos/borradores (`clinical_documents_read`) o preparar/editar borradores (`clinical_documents_draft`). Emitir, sustituir y anular quedan reservados exclusivamente al profesional activo autorizado en la cuenta (nunca heredados de `notes`).
+- **Concesión limitada del paciente (`D30`):** token opaco por documento/cita con huella SHA-256 en BD y vigencia D28 (cita activa + 30 días tras atención/cierre, revocable manualmente). Autoriza únicamente lectura y descarga de PDF de documentos emitidos permitidos (y su sustituto cuando aplica); nunca expone borradores.
+- **Verificación pública QR (`D30`):** token opaco aleatorio separado del enlace privado del paciente (`404` ante token desconocido o malformado). Devuelve solo `documentNumber`, `documentType`, `status`, `issuedDate`, `accountDisplayName` y `professionalPublicName`, sin datos del paciente ni contenido clínico.

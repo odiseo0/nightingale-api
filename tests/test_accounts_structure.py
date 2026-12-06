@@ -62,3 +62,16 @@ class AppointmentsStructureTests(structure.AuthorizationStructureTests):
 class VademecumStructureTests(structure.AuthorizationStructureTests):
     component = structure.ROOT / "src/api/vademecum"
     dao_names = {"VademecumDAO"}
+
+
+class ClinicalDocumentsStructureTests(structure.AuthorizationStructureTests):
+    component = structure.ROOT / "src/api/clinical_documents"
+    dao_names = {
+        "ClinicalDocumentDAO",
+        "PrescriptionItemDAO",
+        "DiagnosticOrderItemDAO",
+        "ClinicalDocumentHistoryDAO",
+        "ClinicalDocumentSequenceDAO",
+        "ClinicalDocumentArtifactDAO",
+        "PatientDocumentGrantDAO",
+    }

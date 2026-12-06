@@ -11,6 +11,7 @@ from src.api.accounts.domain.accounts import (
     AccountResponse,
     AccountSummary,
     BillingPermissions,
+    ClinicalDocumentPermissions,
     BootstrapPracticeInput,
     ClinicalPermissions,
     ClinicalSection,
@@ -312,6 +313,10 @@ async def account_context(
                 billing_charges=membership.billing_charges_access,
                 billing_review=membership.billing_review_access,
             ),
+            clinical_document_permissions=ClinicalDocumentPermissions(
+                clinical_documents_read=membership.clinical_documents_read_access,
+                clinical_documents_draft=membership.clinical_documents_draft_access,
+            ),
         )
     )
 
@@ -430,6 +435,7 @@ async def get_access(
             permission_epoch=epoch.value,
             clinical_permissions=context.clinical_permissions,
             billing_permissions=context.billing_permissions,
+            clinical_document_permissions=context.clinical_document_permissions,
             allowed_actions=published_actions(context),
         )
 

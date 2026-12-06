@@ -1,0 +1,935 @@
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import datetime
+from typing import TYPE_CHECKING
+from uuid import UUID, uuid7
+
+from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.management_cases import (
+    account_professional,
+    own_professional,
+)
+from src.api.accounts.domain.accounts import AccountContext
+from src.api.accounts.domain.errors import AccountNotFound
+from src.api.appointments.application.appointments_cases import encounter_appointment
+from src.api.audit.application.audit_cases import record_control
+from src.api.audit.domain.audit import ControlAudit
+from src.api.authorization.application.authorization_cases import authenticate
+from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
+from src.api.clinical_documents.application.snapshot_cases import (
+    build_account_header_snapshot,
+    build_patient_snapshot,
+    build_professional_snapshot,
+    derive_document_qr_token,
+)
+from src.api.clinical_documents.domain.diagnostic_orders import (
+    DiagnosticOrderItemInput,
+    DiagnosticOrderItemResponse,
+)
+from src.api.clinical_documents.domain.documents import (
+    AccountHeaderSnapshot,
+    ClinicalDocumentArtifactResponse,
+    ClinicalDocumentHistoryResponse,
+    ClinicalDocumentQuery,
+    ClinicalDocumentResponse,
+    CopyKind,
+    CreateDiagnosticOrderDraftPayload,
+    CreatePrescriptionDraftPayload,
+    DocumentEventKind,
+    DocumentStatus,
+    DocumentType,
+    EmitClinicalDocumentPayload,
+    PatientSnapshot,
+    ProfessionalSnapshot,
+    UpdateDiagnosticOrderDraftPayload,
+    UpdatePrescriptionDraftPayload,
+    can_edit_draft,
+    can_emit,
+    format_document_number,
+)
+from src.api.clinical_documents.domain.errors import (
+    ClinicalDocumentNotFound,
+    ClinicalDocumentRuleError,
+)
+from src.api.clinical_documents.domain.prescriptions import (
+    PrescriptionItemInput,
+    PrescriptionItemResponse,
+)
+from src.api.clinical_documents.repository import (
+    ClinicalDocument,
+    ClinicalDocumentArtifact,
+    ClinicalDocumentArtifactDAO,
+    ClinicalDocumentDAO,
+    ClinicalDocumentHistory,
+    ClinicalDocumentHistoryDAO,
+    ClinicalDocumentSequence,
+    ClinicalDocumentSequenceDAO,
+    DiagnosticOrderItem,
+    DiagnosticOrderItemDAO,
+    PrescriptionItem,
+    PrescriptionItemDAO,
+)
+from src.api.clinical_records.application.timeline_cases import project_stage3_entry
+from src.api.encounters.application.encounters_cases import encounter_for_record
+from src.api.patients.application.patients_cases import (
+    clinical_date,
+    clinical_patient,
+    clinical_server_time,
+)
+from src.api.authorization.domain.errors import AccessDenied
+from src.core import Err, Ok, Result
+from src.core.constants import CLINICAL_DOCUMENT_TEMPLATE_VERSION
+from src.core.db import transaction
+from src.core.schema import PageQuery, PaginatedResponse
+from src.core.utils.utils import Empty
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+dao_documents = ClinicalDocumentDAO(ClinicalDocument)
+dao_rx_items = PrescriptionItemDAO(PrescriptionItem)
+dao_order_items = DiagnosticOrderItemDAO(DiagnosticOrderItem)
+dao_histories = ClinicalDocumentHistoryDAO(ClinicalDocumentHistory)
+dao_sequences = ClinicalDocumentSequenceDAO(ClinicalDocumentSequence)
+dao_artifacts = ClinicalDocumentArtifactDAO(ClinicalDocumentArtifact)
+
+
+def _document_type(value: str) -> DocumentType:
+    if value == "prescription":
+        return "prescription"
+    if value == "diagnostic_order":
+        return "diagnostic_order"
+    raise ValueError(f"Unsupported document_type: {value}")
+
+
+def _document_status(value: str) -> DocumentStatus:
+    if value == "draft":
+        return "draft"
+    if value == "issued":
+        return "issued"
+    if value == "superseded":
+        return "superseded"
+    if value == "voided":
+        return "voided"
+    raise ValueError(f"Unsupported document status: {value}")
+
+
+def _can_read(context: AccountContext) -> bool:
+    return context.owner or context.clinical_document_permissions.granted(
+        "clinical_documents_read"
+    )
+
+
+def _can_draft(context: AccountContext) -> bool:
+    return context.owner or context.clinical_document_permissions.granted(
+        "clinical_documents_draft"
+    )
+
+
+def _can_emit(context: AccountContext) -> bool:
+    return context.owner
+
+
+async def _validate_links(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    appointment_id: UUID | None,
+    encounter_id: UUID | None,
+) -> Result[None, ClinicalDocumentNotFound]:
+    if await clinical_patient(db, account_id, patient_id) is Empty:
+        return Err(ClinicalDocumentNotFound())
+    if not await encounter_appointment(db, account_id, patient_id, appointment_id):
+        return Err(ClinicalDocumentNotFound())
+    if not await encounter_for_record(db, account_id, patient_id, encounter_id):
+        return Err(ClinicalDocumentNotFound())
+    return Ok(None)
+
+
+def _build_rx_item_rows(
+    account_id: UUID,
+    document_id: UUID,
+    items: list[PrescriptionItemInput],
+) -> list[PrescriptionItem]:
+    return [
+        PrescriptionItem(
+            id=uuid7(),
+            account_id=account_id,
+            document_id=document_id,
+            document_type="prescription",
+            position=index,
+            medication_name=item.medication_name,
+            strength=item.strength,
+            dosage_form=item.dosage_form,
+            dosage_instructions=item.dosage_instructions,
+            route=item.route,
+            frequency=item.frequency,
+            duration=item.duration,
+            quantity=item.quantity,
+            item_notes=item.item_notes,
+        )
+        for index, item in enumerate(items, start=1)
+    ]
+
+
+def _build_order_item_rows(
+    account_id: UUID,
+    document_id: UUID,
+    items: list[DiagnosticOrderItemInput],
+) -> list[DiagnosticOrderItem]:
+    return [
+        DiagnosticOrderItem(
+            id=uuid7(),
+            account_id=account_id,
+            document_id=document_id,
+            document_type="diagnostic_order",
+            position=index,
+            exam_name=item.exam_name,
+            item_notes=item.item_notes,
+        )
+        for index, item in enumerate(items, start=1)
+    ]
+
+
+def _to_response(
+    doc: ClinicalDocument,
+    rx_items: list[PrescriptionItem],
+    order_items: list[DiagnosticOrderItem],
+    artifacts: list[ClinicalDocumentArtifact],
+) -> ClinicalDocumentResponse:
+    header_snapshot = (
+        AccountHeaderSnapshot.model_validate(doc.header_snapshot_json)
+        if doc.header_snapshot_json is not None
+        else None
+    )
+    professional_snapshot = (
+        ProfessionalSnapshot.model_validate(doc.professional_snapshot_json)
+        if doc.professional_snapshot_json is not None
+        else None
+    )
+    patient_snapshot = (
+        PatientSnapshot.model_validate(doc.patient_snapshot_json)
+        if doc.patient_snapshot_json is not None
+        else None
+    )
+    return ClinicalDocumentResponse(
+        id=doc.id,
+        account_id=doc.account_id,
+        patient_id=doc.patient_id,
+        document_type=_document_type(doc.document_type),
+        status=_document_status(doc.status),
+        appointment_id=doc.appointment_id,
+        encounter_id=doc.encounter_id,
+        professional_id=doc.professional_id,
+        draft_author_user_id=doc.draft_author_user_id,
+        issued_by_user_id=doc.issued_by_user_id,
+        document_number=doc.document_number,
+        issued_at=doc.issued_at,
+        issued_date=doc.issued_date,
+        issued_time_zone=doc.issued_time_zone,
+        general_instructions=doc.general_instructions,
+        clinical_reason=doc.clinical_reason,
+        header_snapshot=header_snapshot,
+        professional_snapshot=professional_snapshot,
+        patient_snapshot=patient_snapshot,
+        template_version=doc.template_version,
+        supersedes_document_id=doc.supersedes_document_id,
+        superseded_by_document_id=doc.superseded_by_document_id,
+        voided_at=doc.voided_at,
+        void_reason=doc.void_reason,
+        prescription_items=[
+            PrescriptionItemResponse.model_validate(item) for item in rx_items
+        ],
+        diagnostic_order_items=[
+            DiagnosticOrderItemResponse.model_validate(item) for item in order_items
+        ],
+        artifacts=[
+            ClinicalDocumentArtifactResponse.model_validate(item) for item in artifacts
+        ],
+        created_at=doc.created_at,
+        updated_at=doc.updated_at,
+        version=doc.version,
+    )
+
+
+async def _record_history(
+    db: AsyncSession,
+    doc: ClinicalDocument,
+    *,
+    event_kind: DocumentEventKind,
+    actor_user_id: UUID,
+    operation_id: UUID | None,
+    state: ClinicalDocumentResponse,
+    occurred_at: datetime,
+    reason: str | None = None,
+) -> None:
+    await dao_histories.add(
+        db,
+        ClinicalDocumentHistory(
+            id=uuid7(),
+            account_id=doc.account_id,
+            document_id=doc.id,
+            version=doc.version,
+            event_kind=event_kind,
+            actor_user_id=actor_user_id,
+            operation_id=operation_id,
+            snapshot_json=state.model_dump(mode="json", by_alias=True),
+            reason=reason,
+            occurred_at=occurred_at,
+        ),
+    )
+
+
+async def create_prescription_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreatePrescriptionDraftPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+) -> Result[ClinicalDocumentResponse, AccessDenied | ClinicalDocumentNotFound]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    links = await _validate_links(
+        db,
+        context.account.id,
+        payload.patient_id,
+        payload.appointment_id,
+        payload.encounter_id,
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc_id = document_id or uuid7()
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=payload.patient_id,
+        document_type="prescription",
+        status="draft",
+        appointment_id=payload.appointment_id,
+        encounter_id=payload.encounter_id,
+        draft_author_user_id=context.actor.user_id,
+        general_instructions=payload.general_instructions,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+    items = _build_rx_item_rows(context.account.id, doc_id, payload.items)
+    await dao_rx_items.replace_for_document(db, context.account.id, doc_id, items)
+    state = _to_response(doc, items, [], [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="created",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def update_prescription_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: UpdatePrescriptionDraftPayload,
+    *,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None or doc.document_type != "prescription":
+        return Err(ClinicalDocumentNotFound())
+    if not can_edit_draft(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+
+    fields = payload.model_fields_set
+    new_appointment_id = (
+        payload.appointment_id if "appointment_id" in fields else doc.appointment_id
+    )
+    new_encounter_id = (
+        payload.encounter_id if "encounter_id" in fields else doc.encounter_id
+    )
+    new_instructions = (
+        payload.general_instructions
+        if "general_instructions" in fields
+        else doc.general_instructions
+    )
+    existing_items = await dao_rx_items.list_for_document(db, context.account.id, doc.id)
+    items_unchanged = payload.items is None or [
+        (
+            item.medication_name,
+            item.strength,
+            item.dosage_form,
+            item.dosage_instructions,
+            item.route,
+            item.frequency,
+            item.duration,
+            item.quantity,
+            item.item_notes,
+        )
+        for item in existing_items
+    ] == [
+        (
+            item.medication_name,
+            item.strength,
+            item.dosage_form,
+            item.dosage_instructions,
+            item.route,
+            item.frequency,
+            item.duration,
+            item.quantity,
+            item.item_notes,
+        )
+        for item in payload.items
+    ]
+    if (
+        new_appointment_id == doc.appointment_id
+        and new_encounter_id == doc.encounter_id
+        and new_instructions == doc.general_instructions
+        and items_unchanged
+    ):
+        return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
+
+    links = await _validate_links(
+        db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc.appointment_id = new_appointment_id
+    doc.encounter_id = new_encounter_id
+    doc.general_instructions = new_instructions
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    if payload.items is not None:
+        items = _build_rx_item_rows(context.account.id, doc.id, payload.items)
+        await dao_rx_items.replace_for_document(db, context.account.id, doc.id, items)
+    else:
+        items = existing_items
+
+    state = _to_response(doc, items, [], [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="updated",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def create_diagnostic_order_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreateDiagnosticOrderDraftPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+) -> Result[ClinicalDocumentResponse, AccessDenied | ClinicalDocumentNotFound]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    links = await _validate_links(
+        db,
+        context.account.id,
+        payload.patient_id,
+        payload.appointment_id,
+        payload.encounter_id,
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc_id = document_id or uuid7()
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=payload.patient_id,
+        document_type="diagnostic_order",
+        status="draft",
+        appointment_id=payload.appointment_id,
+        encounter_id=payload.encounter_id,
+        draft_author_user_id=context.actor.user_id,
+        clinical_reason=payload.clinical_reason,
+        general_instructions=payload.general_instructions,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+    items = _build_order_item_rows(context.account.id, doc_id, payload.items)
+    await dao_order_items.replace_for_document(db, context.account.id, doc_id, items)
+    state = _to_response(doc, [], items, [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="created",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def update_diagnostic_order_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: UpdateDiagnosticOrderDraftPayload,
+    *,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None or doc.document_type != "diagnostic_order":
+        return Err(ClinicalDocumentNotFound())
+    if not can_edit_draft(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+
+    fields = payload.model_fields_set
+    new_appointment_id = (
+        payload.appointment_id if "appointment_id" in fields else doc.appointment_id
+    )
+    new_encounter_id = (
+        payload.encounter_id if "encounter_id" in fields else doc.encounter_id
+    )
+    new_reason = (
+        payload.clinical_reason
+        if payload.clinical_reason is not None
+        else doc.clinical_reason
+    )
+    new_instructions = (
+        payload.general_instructions
+        if "general_instructions" in fields
+        else doc.general_instructions
+    )
+    existing_items = await dao_order_items.list_for_document(
+        db, context.account.id, doc.id
+    )
+    items_unchanged = payload.items is None or [
+        (item.exam_name, item.item_notes) for item in existing_items
+    ] == [(item.exam_name, item.item_notes) for item in payload.items]
+    if (
+        new_appointment_id == doc.appointment_id
+        and new_encounter_id == doc.encounter_id
+        and new_reason == doc.clinical_reason
+        and new_instructions == doc.general_instructions
+        and items_unchanged
+    ):
+        return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
+
+    links = await _validate_links(
+        db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc.appointment_id = new_appointment_id
+    doc.encounter_id = new_encounter_id
+    doc.clinical_reason = new_reason
+    doc.general_instructions = new_instructions
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    if payload.items is not None:
+        items = _build_order_item_rows(context.account.id, doc.id, payload.items)
+        await dao_order_items.replace_for_document(
+            db, context.account.id, doc.id, items
+        )
+    else:
+        items = existing_items
+
+    state = _to_response(doc, [], items, [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="updated",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def emit_clinical_document(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: EmitClinicalDocumentPayload,
+    *,
+    operation_id: UUID | None = None,
+    qr_token: str | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_emit(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None:
+        return Err(ClinicalDocumentNotFound())
+    if not can_emit(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EMITTABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+
+    professional_result = await own_professional(db, context.actor.user_id)
+    if isinstance(professional_result, Err):
+        return Err(
+            ClinicalDocumentRuleError("PROFESSIONAL_PROFILE_REQUIRED", doc.version)
+        )
+    linked_professional = await account_professional(
+        db, context, professional_result.value.id, own=True
+    )
+    if isinstance(linked_professional, Err):
+        return Err(
+            ClinicalDocumentRuleError("PROFESSIONAL_PROFILE_REQUIRED", doc.version)
+        )
+    professional = linked_professional.value
+
+    rx_items: list[PrescriptionItem] = []
+    order_items: list[DiagnosticOrderItem] = []
+    if doc.document_type == "prescription":
+        rx_items = await dao_rx_items.list_for_document(db, context.account.id, doc.id)
+        if not rx_items:
+            return Err(
+                ClinicalDocumentRuleError("PRESCRIPTION_ITEMS_REQUIRED", doc.version)
+            )
+    else:
+        if not (doc.clinical_reason or "").strip():
+            return Err(
+                ClinicalDocumentRuleError("CLINICAL_REASON_REQUIRED", doc.version)
+            )
+        order_items = await dao_order_items.list_for_document(
+            db, context.account.id, doc.id
+        )
+        if not order_items:
+            return Err(
+                ClinicalDocumentRuleError("DIAGNOSTIC_ORDER_ITEMS_REQUIRED", doc.version)
+            )
+
+    patient_snapshot_result = await build_patient_snapshot(
+        db,
+        context.account.id,
+        doc.patient_id,
+        selected_patient_identifier_id=payload.selected_patient_identifier_id,
+        document_version=doc.version,
+    )
+    if isinstance(patient_snapshot_result, Err):
+        return patient_snapshot_result
+
+    header_snapshot = build_account_header_snapshot(context.account)
+    professional_snapshot = build_professional_snapshot(professional)
+    patient_snapshot = patient_snapshot_result.value
+
+    now = await clinical_server_time(db)
+    issued_date = await clinical_date(db, context.account.time_zone, now)
+    sequence_value = await dao_sequences.next_value(
+        db, context.account.id, doc.document_type, issued_date.year, now
+    )
+    doc_type = _document_type(doc.document_type)
+    document_number = format_document_number(doc_type, issued_date.year, sequence_value)
+
+    raw_qr_token = (
+        qr_token
+        if qr_token is not None
+        else derive_document_qr_token(context.account.id, doc.id, now)
+        or secrets.token_urlsafe(32)
+    )
+    qr_token_hash = hashlib.sha256(raw_qr_token.encode("ascii")).hexdigest()
+
+    doc.status = "issued"
+    doc.professional_id = professional.id
+    doc.issued_by_user_id = context.actor.user_id
+    doc.document_number = document_number
+    doc.issued_at = now
+    doc.issued_date = issued_date
+    doc.issued_time_zone = context.account.time_zone
+    doc.header_snapshot_json = header_snapshot.model_dump(mode="json", by_alias=True)
+    doc.professional_snapshot_json = professional_snapshot.model_dump(
+        mode="json", by_alias=True
+    )
+    doc.patient_snapshot_json = patient_snapshot.model_dump(mode="json", by_alias=True)
+    doc.qr_token_hash = qr_token_hash
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    copy_kinds: tuple[CopyKind, ...] = (
+        ("pharmacy", "patient")
+        if doc_type == "prescription"
+        else ("diagnostic_order",)
+    )
+    artifacts = [
+        ClinicalDocumentArtifact(
+            id=uuid7(),
+            account_id=context.account.id,
+            document_id=doc.id,
+            copy_kind=copy_kind,
+            template_version=doc.template_version,
+            status="pending",
+            attempt_count=0,
+            created_at=now,
+            updated_at=now,
+        )
+        for copy_kind in copy_kinds
+    ]
+    await dao_artifacts.add_many(db, artifacts)
+
+    state = _to_response(doc, rx_items, order_items, artifacts)
+    await _record_history(
+        db,
+        doc,
+        event_kind="issued",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    await project_stage3_entry(
+        db,
+        context.account.id,
+        patient_id=doc.patient_id,
+        entry_type="clinical_document",
+        entry_id=doc.id,
+        source_section="clinical_documents",
+        occurrence_date=issued_date.isoformat(),
+        occurred_at=now,
+        date_precision="day",
+        accepted_at=now,
+        entity_version=doc.version,
+        record_status="valid",
+    )
+    return Ok(state)
+
+
+async def get_document(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+) -> Result[ClinicalDocumentResponse, AccessDenied | ClinicalDocumentNotFound]:
+    if not _can_read(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account(db, context.account.id, document_id)
+    if doc is None:
+        return Err(ClinicalDocumentNotFound())
+    rx_items = (
+        await dao_rx_items.list_for_document(db, context.account.id, doc.id)
+        if doc.document_type == "prescription"
+        else []
+    )
+    order_items = (
+        await dao_order_items.list_for_document(db, context.account.id, doc.id)
+        if doc.document_type == "diagnostic_order"
+        else []
+    )
+    artifacts = await dao_artifacts.list_for_document(db, context.account.id, doc.id)
+    return Ok(_to_response(doc, rx_items, order_items, artifacts))
+
+
+async def list_documents(
+    db: AsyncSession,
+    context: AccountContext,
+    query: ClinicalDocumentQuery,
+    *,
+    appointment_id: UUID | None = None,
+    encounter_id: UUID | None = None,
+) -> Result[PaginatedResponse[ClinicalDocumentResponse], AccessDenied]:
+    if not _can_read(context):
+        return Err(AccessDenied())
+    rows, total = await dao_documents.list_for_account(
+        db,
+        context.account.id,
+        patient_id=query.patient_id,
+        document_type=query.document_type,
+        status=query.status,
+        appointment_id=appointment_id,
+        encounter_id=encounter_id,
+        page=query.page,
+        shows=query.shows,
+    )
+    doc_ids = [row.id for row in rows]
+    rx_map = await dao_rx_items.list_for_documents(db, context.account.id, doc_ids)
+    order_map = await dao_order_items.list_for_documents(db, context.account.id, doc_ids)
+    artifact_map = await dao_artifacts.list_for_documents(db, context.account.id, doc_ids)
+    items = [
+        _to_response(
+            row,
+            rx_map.get(row.id, []),
+            order_map.get(row.id, []),
+            artifact_map.get(row.id, []),
+        )
+        for row in rows
+    ]
+    return Ok(PaginatedResponse[ClinicalDocumentResponse](items=items, total=total))
+
+
+async def get_document_history(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+) -> Result[
+    list[ClinicalDocumentHistoryResponse], AccessDenied | ClinicalDocumentNotFound
+]:
+    if not _can_read(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account(db, context.account.id, document_id)
+    if doc is None:
+        return Err(ClinicalDocumentNotFound())
+    rows = await dao_histories.list_for_document(db, context.account.id, doc.id)
+    return Ok(
+        [ClinicalDocumentHistoryResponse.model_validate(item) for item in rows]
+    )
+
+
+async def clinical_document_scope(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+) -> Result[AccountContext, InvalidCredential | AccessDenied | AccountNotFound]:
+    identity = await authenticate(db, credential)
+    if isinstance(identity, Err):
+        return identity
+    return await account_context(db, identity.value, account_id, require_device=True)
+
+
+async def read_documents_http(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    query: ClinicalDocumentQuery,
+) -> Result[
+    PaginatedResponse[ClinicalDocumentResponse],
+    InvalidCredential | AccessDenied | AccountNotFound,
+]:
+    async with transaction(db):
+        scope = await clinical_document_scope(db, credential, account_id)
+        if isinstance(scope, Err):
+            return scope
+        result = await list_documents(db, scope.value, query)
+        if isinstance(result, Ok):
+            await record_control(
+                db,
+                ControlAudit(
+                    account_id=account_id,
+                    actor_user_id=scope.value.actor.user_id,
+                    actor_device_id=scope.value.actor.device_id,
+                    action="ListClinicalDocuments",
+                    object_type="clinical_document",
+                    object_key=str(query.patient_id or account_id),
+                    outcome="accepted",
+                    correlation_id=uuid7(),
+                    occurred_at=await clinical_server_time(db),
+                ),
+            )
+        return result
+
+
+async def read_document_http(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    document_id: UUID,
+) -> Result[
+    ClinicalDocumentResponse,
+    InvalidCredential | AccessDenied | AccountNotFound | ClinicalDocumentNotFound,
+]:
+    async with transaction(db):
+        scope = await clinical_document_scope(db, credential, account_id)
+        if isinstance(scope, Err):
+            return scope
+        result = await get_document(db, scope.value, document_id)
+        if isinstance(result, Ok):
+            await record_control(
+                db,
+                ControlAudit(
+                    account_id=account_id,
+                    actor_user_id=scope.value.actor.user_id,
+                    actor_device_id=scope.value.actor.device_id,
+                    action="ReadClinicalDocument",
+                    object_type="clinical_document",
+                    object_key=str(document_id),
+                    outcome="accepted",
+                    correlation_id=uuid7(),
+                    occurred_at=await clinical_server_time(db),
+                ),
+            )
+        return result
+
+
+async def read_document_history_http(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    document_id: UUID,
+    query: PageQuery,
+) -> Result[
+    PaginatedResponse[ClinicalDocumentHistoryResponse],
+    InvalidCredential | AccessDenied | AccountNotFound | ClinicalDocumentNotFound,
+]:
+    async with transaction(db):
+        scope = await clinical_document_scope(db, credential, account_id)
+        if isinstance(scope, Err):
+            return scope
+        if not _can_read(scope.value):
+            return Err(AccessDenied())
+        doc = await dao_documents.get_for_account(db, account_id, document_id)
+        if doc is None:
+            return Err(ClinicalDocumentNotFound())
+        rows, total = await dao_histories.page_for_document(
+            db, account_id, doc.id, page=query.page, shows=query.shows
+        )
+        await record_control(
+            db,
+            ControlAudit(
+                account_id=account_id,
+                actor_user_id=scope.value.actor.user_id,
+                actor_device_id=scope.value.actor.device_id,
+                action="ReadClinicalDocumentHistory",
+                object_type="clinical_document",
+                object_key=str(document_id),
+                outcome="accepted",
+                correlation_id=uuid7(),
+                occurred_at=await clinical_server_time(db),
+            ),
+        )
+        return Ok(
+            PaginatedResponse[ClinicalDocumentHistoryResponse](
+                items=[
+                    ClinicalDocumentHistoryResponse.model_validate(item) for item in rows
+                ],
+                total=total,
+            )
+        )

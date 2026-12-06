@@ -4,6 +4,8 @@ from src.api.accounts.domain.accounts import (
     AccountContext,
     BillingAction,
     BillingPermissions,
+    ClinicalDocumentAction,
+    ClinicalDocumentPermissions,
     ClinicalLevel,
     ClinicalPermissions,
     ClinicalSection,
@@ -26,6 +28,7 @@ type ObjectRule = Literal[
     "own_catalog",
     "own_offer",
     "billing_charge",
+    "clinical_document",
 ]
 
 
@@ -37,6 +40,8 @@ class OperationPolicy(BaseModel):
     required_level: Literal["read_write"] | None = None
     # Financial grant of D27 required from assistants; the owner always passes.
     billing: BillingAction | None = None
+    # Printable clinical documents grant of D29 required from assistants.
+    clinical_document: ClinicalDocumentAction | None = None
     changes_scope: bool = False
     # A shared review has two public positions, but only one descriptor.
     publication: tuple[tuple[int, ClinicalSection | None], ...] = ()
@@ -172,6 +177,19 @@ def operation_policies() -> dict[str, OperationPolicy]:
             "billing_charge",
         ),
         ("SetMemberBillingPermissions", True, None, "membership"),
+        (
+            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft",
+            False,
+            None,
+            "clinical_document",
+        ),
+        (
+            "EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument",
+            True,
+            None,
+            "clinical_document",
+        ),
+        ("SetMemberClinicalDocumentPermissions", True, None, "membership"),
     )
     policies: dict[str, OperationPolicy] = {}
     position = 0
@@ -188,6 +206,9 @@ def operation_policies() -> dict[str, OperationPolicy]:
                     billing="billing_charges"
                     if object_rule == "billing_charge"
                     else None,
+                    clinical_document="clinical_documents_draft"
+                    if object_rule == "clinical_document" and not owner_only
+                    else None,
                     changes_scope=action
                     in (
                         "RegisterAccountDevice",
@@ -195,6 +216,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
                         "SetMembershipStatus",
                         "SetMemberClinicalPermissions",
                         "SetMemberBillingPermissions",
+                        "SetMemberClinicalDocumentPermissions",
                         "RevokeAccountDevice",
                         "RestoreAccountDevice",
                     ),
@@ -250,6 +272,11 @@ def policy_allows(
 
     if policy.billing is not None:
         return context.owner or context.billing_permissions.granted(policy.billing)
+
+    if policy.clinical_document is not None:
+        return context.owner or context.clinical_document_permissions.granted(
+            policy.clinical_document
+        )
 
     if policy.sections:
         if section not in policy.sections:
@@ -355,6 +382,7 @@ def projection_audiences() -> dict[str, tuple[str, ...]]:
     )
     rules["billing_charge"] = ("billing",)
     rules["billing_payment"] = ("billing",)
+    rules["clinical_document"] = ("clinical_documents",)
     rules["appointment_booking_reason"] = ("clinical_encounters",)
     policies = operation_policies()
 
@@ -395,6 +423,7 @@ def projection_allowed(
     sections: list[ClinicalSection],
     section: ClinicalSection | None = None,
     billing: bool = False,
+    clinical_documents: bool = False,
 ) -> bool:
     audiences = projection_audiences().get(entity)
 
@@ -420,6 +449,10 @@ def projection_allowed(
     if audience == "billing":
         # Closed financial audience (D27/D28): never derived from clinical sections.
         return owner or billing
+
+    if audience == "clinical_documents":
+        # Closed clinical documents audience (D29): never derived from clinical sections.
+        return owner or clinical_documents
 
     clinical_section = clinical_audiences().get(audience)
 
@@ -461,4 +494,13 @@ def billing_permission_values(permissions: BillingPermissions) -> dict[str, str]
         "billing_read_access": permissions.billing_read,
         "billing_charges_access": permissions.billing_charges,
         "billing_review_access": permissions.billing_review,
+    }
+
+
+def clinical_document_permission_values(
+    permissions: ClinicalDocumentPermissions,
+) -> dict[str, str]:
+    return {
+        "clinical_documents_read_access": permissions.clinical_documents_read,
+        "clinical_documents_draft_access": permissions.clinical_documents_draft,
     }

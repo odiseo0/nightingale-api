@@ -181,6 +181,35 @@ class BillingPermissions(BaseModel):
         }[action] == "granted"
 
 
+type ClinicalDocumentAccess = Literal["none", "granted"]
+type ClinicalDocumentAction = Literal["clinical_documents_read", "clinical_documents_draft"]
+
+
+class ClinicalDocumentPermissions(BaseModel):
+    """Printable clinical document permissions of D29; assistants may only read or draft."""
+
+    clinical_documents_read: ClinicalDocumentAccess = "none"
+    clinical_documents_draft: ClinicalDocumentAccess = "none"
+
+    def granted(self, action: ClinicalDocumentAction) -> bool:
+        return {
+            "clinical_documents_read": self.clinical_documents_read,
+            "clinical_documents_draft": self.clinical_documents_draft,
+        }[action] == "granted"
+
+
+class ClinicalDocumentPermissionsPayload(BaseModel):
+    clinical_document_permissions: ClinicalDocumentPermissions
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class MemberClinicalDocumentPermissionsResponse(BaseModel):
+    user_id: UUID7
+    clinical_document_permissions: ClinicalDocumentPermissions
+    membership_version: int
+
+
 class BillingPermissionsPayload(BaseModel):
     billing_permissions: BillingPermissions
 
@@ -209,6 +238,9 @@ class AccessResponse(BaseModel):
     allowed_actions: list[str]
     clinical_permissions: ClinicalPermissions
     billing_permissions: BillingPermissions = BillingPermissions()
+    clinical_document_permissions: ClinicalDocumentPermissions = (
+        ClinicalDocumentPermissions()
+    )
 
 
 class ProfessionalResponse(AdministrativeResponse):
@@ -310,6 +342,7 @@ class AccountChange:
         "clinical_diagnostic_reports",
         "clinical_specialty_templates",
         "billing",
+        "clinical_documents",
     ] = "owner"
     account_id: UUID | None = None
     previous_starts_at: datetime | None = None
@@ -402,4 +435,7 @@ class AccountContext:
     )
     billing_permissions: BillingPermissions = dataclass_field(
         default_factory=BillingPermissions
+    )
+    clinical_document_permissions: ClinicalDocumentPermissions = dataclass_field(
+        default_factory=ClinicalDocumentPermissions
     )

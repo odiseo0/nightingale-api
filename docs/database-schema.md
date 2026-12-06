@@ -3114,3 +3114,66 @@ Un CHECK exige al menos un objeto (`appointment_id` o `charge_id`): la concesió
 - La revocación de la concesión o del permiso financiero impide nuevas lecturas después de su orden; las respuestas perdidas se recuperan por el recibo idempotente y la consulta autorizada.
 - `nightingale_runtime` recibe los privilegios mínimos por DAO; el detalle de grants se fija en la migración de T12.
 - El downgrade elimina las cinco tablas en orden de dependencias y retira la UQ añadida a `patient_payments`, sin tocar el resto del esquema.
+
+---
+
+## 21. Documentos clínicos imprimibles: récipes y órdenes de diagnóstico (D29/D30)
+
+Modelo físico propuesto para `P-20261117-04-clinical-documents` en el esquema `nightingale`, sujeto a migraciones propias en T12–T13.
+
+### 21.1 `clinical_documents`
+
+Cabecera común inmutable en ámbito (`account_id`, `patient_id`, `document_type`). Un documento emitido conserva sus instantáneas de encabezado, profesional y paciente (`D29`).
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave / regla |
+|---|---|---|---|---|
+| `id` | `uuid` | Sí | Sin valor | PK; CHECK UUIDv7 |
+| `account_id` | `uuid` | Sí | Sin valor | FK compuesta a `account_patients` |
+| `patient_id` | `uuid` | Sí | Sin valor | FK `(account_id, patient_id)` a `account_patients`, RESTRICT |
+| `document_type` | `text` | Sí | Sin valor | CHECK IN `('prescription', 'diagnostic_order')` |
+| `status` | `text` | Sí | `'draft'` | CHECK IN `('draft', 'issued', 'superseded', 'voided')` |
+| `appointment_id` | `uuid` | No | Nulo | FK `(account_id, appointment_id, patient_id)` a `appointments`, RESTRICT |
+| `encounter_id` | `uuid` | No | Nulo | FK `(account_id, encounter_id, patient_id)` a `clinical_encounters`, RESTRICT |
+| `professional_id` | `uuid` | No | Nulo | FK a `professionals(id)` / `account_professionals`; obligatorio al emitir |
+| `draft_author_user_id` | `uuid` | Sí | Sin valor | FK a `app_users(id)`, RESTRICT |
+| `issued_by_user_id` | `uuid` | No | Nulo | FK a `app_users(id)`, RESTRICT; obligatorio si `status <> 'draft'` |
+| `document_number` | `text` | No | Nulo | UQ parcial `(account_id, document_number)` WHERE NOT NULL (`REC-YYYY-000001` / `ORD-YYYY-000001`) |
+| `issued_at` | `timestamptz` | No | Nulo | CHECK finito; obligatorio si `status <> 'draft'` |
+| `issued_date` | `date` | No | Nulo | Fecha civil en zona de cuenta al emitir (`D29`) |
+| `issued_time_zone` | `text` | No | Nulo | Zona IANA fijada al emitir |
+| `general_instructions` | `text` | No | Nulo | CHECK no vacío si presente |
+| `clinical_reason` | `text` | No | Nulo | Obligatorio en `diagnostic_order` al emitir |
+| `header_snapshot_json` | `jsonb` | No | Nulo | Instantánea de cuenta al emitir |
+| `professional_snapshot_json` | `jsonb` | No | Nulo | Instantánea profesional al emitir |
+| `patient_snapshot_json` | `jsonb` | No | Nulo | Instantánea de paciente al emitir |
+| `template_version` | `text` | Sí | `'v1'` | Versión de plantilla aplicada |
+| `qr_token_hash` | `text` | No | Nulo | UQ parcial WHERE NOT NULL; CHECK 64 hex minúsculos (`D30`) |
+| `supersedes_document_id` | `uuid` | No | Nulo | FK a `clinical_documents(id)` |
+| `superseded_by_document_id` | `uuid` | No | Nulo | FK a `clinical_documents(id)` |
+| `voided_at` | `timestamptz` | No | Nulo | CHECK finito si presente; obligatorio si `status = 'voided'` |
+| `void_reason` | `text` | No | Nulo | Obligatorio si `status = 'voided'` |
+| `created_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito |
+| `updated_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito `>= created_at` |
+| `version` | `integer` | Sí | `1` | CHECK positivo |
+
+Restricción `UNIQUE (id, account_id, document_type)` (`uq_clinical_documents_id_account_type`) para garantizar que las tablas de elementos no mezclen tipos documentales.
+
+### 21.2 `prescription_items` y `diagnostic_order_items`
+
+- **`prescription_items`:** `id` (PK UUIDv7), `account_id`, `document_id`, `document_type` (`CHECK (document_type = 'prescription')`), `position` (`integer > 0`, `UNIQUE (document_id, position)`), `medication_name` (obligatorio no vacío), `strength`, `dosage_form`, `dosage_instructions` (obligatorio no vacío), `route`, `frequency`, `duration`, `quantity`, `item_notes`. FK compuesta `(document_id, account_id, document_type)` a `clinical_documents(id, account_id, document_type)`.
+- **`diagnostic_order_items`:** `id` (PK UUIDv7), `account_id`, `document_id`, `document_type` (`CHECK (document_type = 'diagnostic_order')`), `position` (`integer > 0`, `UNIQUE (document_id, position)`), `exam_name` (obligatorio no vacío), `item_notes`. FK compuesta `(document_id, account_id, document_type)` a `clinical_documents(id, account_id, document_type)`.
+
+### 21.3 `clinical_document_histories`
+
+Bitácora append-only por transición (`created`, `updated`, `issued`, `superseded`, `voided`): `id` (PK UUIDv7), `account_id`, `document_id`, `version`, `event_kind`, `actor_user_id`, `operation_id`, `snapshot_json` (`jsonb`), `reason`, `occurred_at`.
+
+### 21.4 `clinical_document_sequences`, `clinical_document_artifacts` y `patient_document_grants`
+
+- **`clinical_document_sequences`:** PK `(account_id, document_type, sequence_year)`, `last_value integer NOT NULL CHECK (last_value >= 0)`, `updated_at`.
+- **`clinical_document_artifacts`:** `id` (PK UUIDv7), `account_id`, `document_id`, `copy_kind` IN `('pharmacy', 'patient', 'diagnostic_order')`, `template_version`, `status` IN `('pending', 'ready', 'failed')`, `storage_key`, `content_type`, `sha256`, `byte_size`, `attempt_count`, `last_error_code`, `created_at`, `updated_at`, `UNIQUE (document_id, copy_kind, template_version)`.
+- **`patient_document_grants`:** `id` (PK UUIDv7), `account_id`, `patient_id`, `document_id`, `appointment_id`, `secret_hash` (`UNIQUE`, 64 hex), `actions` (`text[]` subconjunto de `read_document`, `download_pdf`), `expires_at`, `revoked_at`, `created_by_user_id`, `created_at`, `updated_at`.
+
+### 21.5 `account_memberships` y `change_log`
+
+- `account_memberships` incorpora `clinical_documents_read_access` y `clinical_documents_draft_access` (`text NOT NULL DEFAULT 'none'`, `CHECK (... IN ('none', 'granted'))`, `D29`).
+- `change_log.audience` incorpora `'clinical_documents'`.

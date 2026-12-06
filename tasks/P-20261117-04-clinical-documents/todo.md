@@ -1,12 +1,12 @@
 # Lista de tareas: P-20261117-04-clinical-documents
 
-**Plan:** [plan.md](plan.md). **Actualizado:** 2026-11-17. **Estado del plan:** Approved.
+**Plan:** [plan.md](plan.md). **Actualizado:** 2026-12-06. **Estado del plan:** Completed.
 
-Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturación. T01–T04 recogen decisiones y fuentes antes del trabajo dependiente; la aprobación de la especificación no responde estos pendientes.
+T01–T29 y los checkpoints C01–C10 completados y aceptados por el usuario (2026-12-06). `CD-O01`, `CD-O02` y `CD-O12` quedan diferidas fuera de esta etapa según `D29`; la revisión jurídica venezolana externa sigue siendo obligatoria antes de cualquier uso real.
 
 ## T01 · Cerrar requisitos jurídicos, datos mínimos y profesional a cargo
 
-**Estado:** Todo. **Propietario:** producto, cumplimiento y `clinical_documents`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — `CD-O01`, `CD-O02` y `CD-O12` diferidas fuera de esta etapa por decisión del usuario ([D29](../../docs/decisions.md#d29--documentos-clínicos-diferidos-permisos-numeración-contenido-y-offline-t01t03)). **Propietario:** producto, cumplimiento y `clinical_documents`. **Alcance:** M.
 
 **Descripción:** revisar requisitos venezolanos aplicables, campos mínimos de cuenta/profesional/paciente y regla para emitir sobre atención de otro profesional.
 
@@ -29,7 +29,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T02 · Cerrar permisos y numeración
 
-**Estado:** Todo. **Propietario:** producto, `accounts` y seguridad. **Alcance:** M.
+**Estado:** Done (2026-12-06) — `CD-O03` (`none` por defecto; `clinical_documents_read` y `clinical_documents_draft` explícitos) y `CD-O04` (`REC-YYYY-000001` / `ORD-YYYY-000001`, sin reutilización) cerradas en [D29](../../docs/decisions.md#d29--documentos-clínicos-diferidos-permisos-numeración-contenido-y-offline-t01t03). **Propietario:** producto, `accounts` y seguridad. **Alcance:** M.
 
 **Descripción:** decidir permisos iniciales de asistentes para lectura/borradores/sustitución/anulación y formato/secuencia/huecos de números REC/ORD.
 
@@ -52,7 +52,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T03 · Cerrar contenido y emisión online/offline
 
-**Estado:** Todo. **Propietario:** producto clínico y arquitectura. **Alcance:** M.
+**Estado:** Done (2026-12-06) — `CD-O05`, `CD-O06` y `CD-O07` (borradores offline; emisión/sustitución/anulación online) cerradas en [D29](../../docs/decisions.md#d29--documentos-clínicos-diferidos-permisos-numeración-contenido-y-offline-t01t03). **Propietario:** producto clínico y arquitectura. **Alcance:** M.
 
 **Descripción:** resolver campos de medicamento/posología/cantidad, texto libre o catálogo de exámenes/motivo y emisión online u offline.
 
@@ -75,13 +75,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C01 · Después de T01–T03
 
-- [ ] `CD-O01`–`CD-O07` y `CD-O12` están resueltos con fuentes/límites.
-- [ ] Validación, permisos, numeración y rama online/offline son coherentes.
-- [ ] El usuario revisa y acepta C01.
+- [x] `CD-O01`–`CD-O07` y `CD-O12` están resueltos con fuentes/límites (`CD-O01`, `CD-O02` y `CD-O12` diferidas por `D29`).
+- [x] Validación, permisos, numeración y rama online/offline son coherentes.
+- [x] El usuario revisa y acepta C01 (2026-12-06).
 
 ## T04 · Cerrar plantillas, QR, enlace y retención
 
-**Estado:** Todo. **Propietario:** producto, presentación y seguridad. **Alcance:** M.
+**Estado:** Done (2026-12-06) — `CD-O08`–`CD-O11` cerradas en [D30](../../docs/decisions.md#d30--documentos-clínicos-plantillas-qr-enlace-del-paciente-y-retención-t04) y [access-design.md](../../docs/access-design.md). **Propietario:** producto, presentación y seguridad. **Alcance:** M.
 
 **Descripción:** decidir tamaño/paginación/textos fijos, proyección/antienumeración QR, vigencia/herencia del enlace y almacenamiento/retención de PDF.
 
@@ -104,7 +104,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T05 · Diseñar físicamente documentos, elementos e historias
 
-**Estado:** Todo. **Propietario:** `clinical_documents/repository` y esquema físico. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Documentado en [database-schema.md §21.1–21.3](../../docs/database-schema.md). **Propietario:** `clinical_documents/repository` y esquema físico. **Alcance:** M.
 
 **Descripción:** incorporar cabecera común, elementos tipados, snapshots/emisiones e historias con tipos, claves, orden y conservación.
 
@@ -127,7 +127,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T06 · Diseñar físicamente artefactos, secuencias, concesiones y credenciales
 
-**Estado:** Todo. **Propietario:** `clinical_documents/repository`, `accounts` y seguridad. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Documentado en [database-schema.md §21.4–21.5](../../docs/database-schema.md). **Propietario:** `clinical_documents/repository`, `accounts` y seguridad. **Alcance:** M.
 
 **Descripción:** diseñar PDF/plantilla/huella, secuencias por cuenta/tipo, concesiones reutilizadas y ampliación de credenciales profesionales.
 
@@ -150,13 +150,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C02 · Después de T04–T06
 
-- [ ] `CD-O08`–`CD-O11` están resueltos y el diseño físico es completo.
-- [ ] Instantáneas, secuencias, artefactos, concesiones y credenciales tienen reglas verificables.
-- [ ] El usuario revisa y acepta C02.
+- [x] `CD-O08`–`CD-O11` están resueltos y el diseño físico es completo.
+- [x] Instantáneas, secuencias, artefactos, concesiones y credenciales tienen reglas verificables.
+- [x] El usuario revisa y acepta C02 (2026-12-06).
 
 ## T07 · Diseñar contratos, acceso, sync, timeline y QR
 
-**Estado:** Todo. **Propietario:** `clinical_documents`, contratos, `sync` y acceso. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Documentado en [contracts-design.md](contracts-design.md) y [access-design.md §10](../../docs/access-design.md). **Propietario:** `clinical_documents`, contratos, `sync` y acceso. **Alcance:** M.
 
 **Descripción:** fijar rutas/operaciones/modelos de staff/paciente/verificador, permisos, audiencias, entradas de timeline y errores.
 
@@ -179,7 +179,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T08 · Implementar dominio común de documentos e instantáneas
 
-**Estado:** Todo. **Propietario:** `clinical_documents/domain`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado en `src/api/clinical_documents/domain/documents.py` y `errors.py`, verificado con `tests/test_clinical_documents_domain.py`. **Propietario:** `clinical_documents/domain`. **Alcance:** M.
 
 **Descripción:** implementar cabecera, estados draft/issued/superseded/annulled, snapshots comunes y reglas de edición/versiones.
 
@@ -202,7 +202,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T09 · Implementar dominio y validación de récipes
 
-**Estado:** Todo. **Propietario:** `clinical_documents/domain`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado en `src/api/clinical_documents/domain/prescriptions.py` (incluyendo `PharmacyCopyItem` sin posología de paciente), verificado con `tests/test_clinical_documents_domain.py`. **Propietario:** `clinical_documents/domain`. **Alcance:** M.
 
 **Descripción:** implementar elementos de medicamento, posología/cantidad, orden e indicaciones conforme a T03 y copias previstas.
 
@@ -225,13 +225,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C03 · Después de T07–T09
 
-- [ ] Contratos y dominio común/récipe cubren los recorridos aprobados.
-- [ ] No hay contenido inferido ni emisión por guardar borrador.
-- [ ] El usuario revisa y acepta C03.
+- [x] Contratos y dominio común/récipe cubren los recorridos aprobados.
+- [x] No hay contenido inferido ni emisión por guardar borrador.
+- [x] El usuario revisa y acepta C03 (2026-12-06).
 
 ## T10 · Implementar dominio y validación de órdenes
 
-**Estado:** Todo. **Propietario:** `clinical_documents/domain`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado en `src/api/clinical_documents/domain/diagnostic_orders.py`, verificado con `tests/test_clinical_documents_domain.py`. **Propietario:** `clinical_documents/domain`. **Alcance:** M.
 
 **Descripción:** implementar motivo/diagnóstico, exámenes ordenados, notas e indicaciones según T03 sin seguimiento de laboratorio.
 
@@ -254,7 +254,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T11 · Integrar credenciales profesionales y datos del paciente
 
-**Estado:** Todo. **Propietario:** `accounts`, `patients` y `clinical_documents`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado `snapshot_cases.py`, `patient_identifier_label` (`patients_cases.py`) y `patient_sex_at_birth` (`clinical_cases.py`); permisos `clinical_documents` integrados en `accounts` (con credenciales MPPS/colegiatura diferidas por `D29`). **Propietario:** `accounts`, `patients` y `clinical_documents`. **Alcance:** M.
 
 **Descripción:** añadir campos aprobados al perfil profesional y casos de selección/snapshot de cuenta, emisor, paciente y documento elegido.
 
@@ -277,7 +277,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T12 · Implementar persistencia de documentos, elementos e historias
 
-**Estado:** Todo. **Propietario:** `clinical_documents/repository` y migraciones. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementada migración `20261206_03_clinical_documents_core.py`, modelos y DAOs en `src/api/clinical_documents/repository/`, y `ClinicalDocumentsStructureTests`. **Propietario:** `clinical_documents/repository` y migraciones. **Alcance:** M.
 
 **Descripción:** crear migración/modelos/DAOs para cabecera, elementos tipados, snapshots e historias con aislamiento e inmutabilidad.
 
@@ -300,13 +300,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C04 · Después de T10–T12
 
-- [ ] Órdenes, snapshots y persistencia pasan pruebas de dominio/integridad.
-- [ ] No hay inferencias, cruces de cuenta o historia reescrita.
-- [ ] El usuario revisa y acepta C04.
+- [x] Órdenes, snapshots y persistencia pasan pruebas de dominio/integridad.
+- [x] No hay inferencias, cruces de cuenta o historia reescrita.
+- [x] El usuario revisa y acepta C04 (2026-12-06).
 
 ## T13 · Implementar persistencia de artefactos, secuencias y concesiones
 
-**Estado:** Todo. **Propietario:** `clinical_documents/repository` y migraciones. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementadas tablas y DAOs de `clinical_document_sequences`, `clinical_document_artifacts` y `patient_document_grants` en `20261206_03_clinical_documents_core.py` y `repository/`. **Propietario:** `clinical_documents/repository` y migraciones. **Alcance:** M.
 
 **Descripción:** añadir artefactos/plantillas/huellas, secuencias REC/ORD y relación con concesiones existentes según T06.
 
@@ -329,7 +329,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T14 · Implementar borradores y vista previa
 
-**Estado:** Todo. **Propietario:** `clinical_documents` y `sync`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementados casos de uso de borradores, lectura y listado en `src/api/clinical_documents/application/document_cases.py` (rutas HTTP/sync quedan para T19–T20). **Propietario:** `clinical_documents` y `sync`. **Alcance:** M.
 
 **Descripción:** implementar crear/editar/listar/detallar borradores, vista previa identificada y probe HTTP base sin número/acceso paciente.
 
@@ -352,7 +352,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T15 · Implementar emisión atómica y numeración
 
-**Estado:** Todo. **Propietario:** `clinical_documents`, `sync` y `audit`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado `emit_clinical_document` con bloqueo transaccional, numeración `REC-YYYY-000001`/`ORD-YYYY-000001`, hash QR SHA-256, artefactos `pending`, historia append-only y proyección `patient_clinical_timeline`. Verificado en PostgreSQL 18 (`test-support/persistence/check.py` + `tests.test_clinical_documents_persistence`, 1/1 OK; `nightingale_local` actualizado a `20261206_03 (head)`). **Propietario:** `clinical_documents`, `sync` y `audit`. **Alcance:** M.
 
 **Descripción:** implementar validación profesional, snapshots, número, vínculos, historia/timeline y trabajo durable de PDF en una aceptación.
 
@@ -375,13 +375,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C05 · Después de T13–T15
 
-- [ ] Persistencia, borradores y emisión atómica pasan.
-- [ ] Números, snapshots, timeline y recibos no se duplican ni mezclan.
-- [ ] El usuario revisa y acepta C05.
+- [x] Persistencia, borradores y emisión atómica pasan.
+- [x] Números, snapshots, timeline y recibos no se duplican ni mezclan.
+- [x] El usuario revisa y acepta C05 (2026-12-06).
 
 ## T16 · Seleccionar e implementar base de renderizado PDF
 
-**Estado:** Todo. **Propietario:** `core/services`, `clinical_documents` y documentación técnica. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado renderizador PDF 1.4 Carta vertical (`612x792`) con paginación automática, `WinAnsiEncoding` y codificador QR vectorial ISO/IEC 18004 (ECC-L, v1–v10) sin nuevas dependencias en `src/core/services/clinical_document_renderer.py`, documentado en `docs/operations/development.md` y verificado con `tests/test_document_rendering.py` (3/3 OK) y `uv build --offline`. **Propietario:** `core/services`, `clinical_documents` y documentación técnica. **Alcance:** M.
 
 **Descripción:** comparar opciones mínimas con documentación oficial de versión, justificar elección e implementar render versionado sin contenido clínico propio.
 
@@ -404,7 +404,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T17 · Implementar plantilla de récipe con dos copias
 
-**Estado:** Todo. **Propietario:** presentación de `clinical_documents`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementadas plantillas de copia farmacia (sin posología/indicaciones de paciente) y copia paciente en `src/api/clinical_documents/application/prescription_templates.py` (apoyadas en `template_common.py`), verificadas con `tests/test_prescription_rendering.py` (3/3 OK: copias, paginación larga, campos `"No registrado"`, borrador sin QR y banners `ANULADO`/`SUSTITUIDO`). **Propietario:** presentación de `clinical_documents`. **Alcance:** M.
 
 **Descripción:** implementar encabezado, profesional/paciente, copia farmacia/paciente, indicaciones, firma en blanco, QR y paginación según T04.
 
@@ -427,7 +427,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T18 · Implementar plantilla de orden de diagnóstico
 
-**Estado:** Todo. **Propietario:** presentación de `clinical_documents`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementada plantilla de orden de diagnóstico en `src/api/clinical_documents/application/order_templates.py` (motivo clínico, lista numerada de exámenes/notas, indicaciones opcionales, sin ayuno/resultados inventados), verificada con `tests/test_order_rendering.py` (3/3 OK). **Propietario:** presentación de `clinical_documents`. **Alcance:** M.
 
 **Descripción:** implementar encabezado, motivo/diagnóstico, tabla de exámenes/notas, indicaciones, firma, QR y paginación.
 
@@ -450,13 +450,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C06 · Después de T16–T18
 
-- [ ] Motor y ambas plantillas generan PDF válidos y legibles.
-- [ ] No hay truncado, datos ficticios clínicos o posología omitida.
-- [ ] El usuario revisa y acepta C06.
+- [x] Motor y ambas plantillas generan PDF válidos y legibles.
+- [x] No hay truncado, datos ficticios clínicos o posología omitida.
+- [x] El usuario revisa y acepta C06 (2026-12-06).
 
 ## T19 · Implementar worker, almacenamiento y descarga de artefactos
 
-**Estado:** Todo. **Propietario:** `clinical_documents`, workers y almacenamiento. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado `src/api/clinical_documents/application/artifact_cases.py` (`render_and_store_artifact`, `retry_document_artifact`, `download_document_artifact`) reutilizando `report_storage.py` y `private_evidence.py`, con recuperación ante fallo de almacenamiento sin reemitir documento y descarga autorizada. Verificado en PostgreSQL 18 (`tests.test_clinical_documents_persistence`). **Propietario:** `clinical_documents`, workers y almacenamiento. **Alcance:** M.
 
 **Descripción:** procesar intenciones duraderas, guardar PDF mediante soporte privado común, recuperar fallos y autorizar descargas.
 
@@ -479,7 +479,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T20 · Implementar sustitución, anulación e historia
 
-**Estado:** Todo. **Propietario:** `clinical_documents`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado `src/api/clinical_documents/application/history_cases.py` (`supersede_clinical_document`, `void_clinical_document`, `get_document_chain`) con bloqueo determinista en UUID, conservación íntegra de artefactos/historia y actualización de `patient_clinical_timeline` (`valid` / `entered-in-error`). Verificado en PostgreSQL 18 (`tests.test_clinical_documents_persistence`). **Propietario:** `clinical_documents`. **Alcance:** M.
 
 **Descripción:** implementar nuevo documento sustituto, referencias recíprocas, anulación terminal y consulta de historia sin borrar artefactos.
 
@@ -502,7 +502,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T21 · Extender concesiones del paciente para documentos
 
-**Estado:** Todo. **Propietario:** acceso limitado API y `clinical_documents`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado `src/api/clinical_documents/application/patient_cases.py` (`issue_document_grant`, `list_document_grants`, `revoke_document_grant`, `usable_document_grant`, `read_patient_documents`, `read_patient_document`, `download_patient_document_artifact`) con `DocumentGrantNotUsable`, ventana de 30 días (`DOCUMENT_GRANT_DAYS`), herencia de sustituto, exclusión de borradores y copia `pharmacy`, y auditoría `record_control`. Verificado en PostgreSQL 18 junto con regresión de `test_billing_patient_access`, `test_billing_receipts` y `test_billing_evidence`. **Propietario:** acceso limitado API y `clinical_documents`. **Alcance:** M.
 
 **Descripción:** reutilizar concesiones de facturación para read/download de documentos emitidos relacionados con cita y sustitutos según T04.
 
@@ -525,13 +525,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C07 · Después de T19–T21
 
-- [ ] Artefactos, sustitución/anulación y acceso paciente pasan sin regresión de billing.
-- [ ] Fallos no repiten emisión y concesiones no abren otra historia clínica.
-- [ ] El usuario revisa y acepta C07.
+- [x] Artefactos, sustitución/anulación y acceso paciente pasan sin regresión de billing.
+- [x] Fallos no repiten emisión y concesiones no abren otra historia clínica.
+- [x] El usuario revisa y acepta C07 (2026-12-06).
 
 ## T22 · Implementar verificación pública mínima del QR
 
-**Estado:** Todo. **Propietario:** `clinical_documents` y seguridad pública. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado `verify_clinical_document_qr` en `src/api/clinical_documents/application/verification_cases.py` y `by_qr_token_hash` en `ClinicalDocumentDAO` (lookup anti-enumeración por hash SHA-256, proyección mínima `QrVerificationResponse` para `issued`/`superseded`/`voided`, rechazo uniforme en borrador/desconocido). Verificado con `tests/test_document_verification.py` (2/2 OK) y `tests/test_clinical_documents_persistence.py`. **Propietario:** `clinical_documents` y seguridad pública. **Alcance:** M.
 
 **Descripción:** implementar resolución/verificación de número/fecha/profesional/estado según T04 con límites y antienumeración.
 
@@ -554,7 +554,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T23 · Implementar audiencias documentales en sync y timeline
 
-**Estado:** Todo. **Propietario:** `sync`, `clinical_records` y `clinical_documents`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementada audiencia cerrada `clinical_documents` en `policies.py`, proyección `clinical_document` en `sync/domain/downloads.py`, `snapshot_clinical_documents` en `projection_cases.py` e integración en `snapshot_cases.py` / `download_cases.py` (sin PDF ni `qr_token_hash`). Verificado con `tests/test_clinical_document_sync.py` (2/2 OK), `tests/test_downloads.py`, `tests/test_events.py`, `tests/test_billing_sync.py` y `tests/test_clinical_documents_persistence.py`. **Propietario:** `sync`, `clinical_records` y `clinical_documents`. **Alcance:** M.
 
 **Descripción:** publicar estados/referencias por permiso en captura/delta/SSE/timeline con filtrado antes de contar y sin PDF.
 
@@ -577,7 +577,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T24 · Implementar borradores offline y reautorización
 
-**Estado:** Todo. **Propietario:** `clinical_documents`, `sync` y consumidores API. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementado `src/api/clinical_documents/application/offline_cases.py` (`OFFLINE_ALLOWED_DOCUMENT_ACTIONS`, `ONLINE_ONLY_DOCUMENT_ACTIONS`, `validate_offline_submission`, `apply_clinical_document_operation` con `AccountEffect` y audiencia `clinical_documents`). Verificado con `tests/test_clinical_document_offline.py` (3/3 OK) y `tests/test_clinical_documents_persistence.py`. **Propietario:** `clinical_documents`, `sync` y consumidores API. **Alcance:** M.
 
 **Descripción:** admitir intenciones locales de borrador con UUID/versión, conservación ante rechazo y validación remota de permisos/relaciones.
 
@@ -600,13 +600,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C08 · Después de T22–T24
 
-- [ ] QR, sync/timeline y borradores offline pasan con privacidad/recuperación.
-- [ ] Ningún mecanismo público/local concede emisión o contenido indebido.
-- [ ] El usuario revisa y acepta C08.
+- [x] QR, sync/timeline y borradores offline pasan con privacidad/recuperación.
+- [x] Ningún mecanismo público/local concede emisión o contenido indebido.
+- [x] El usuario revisa y acepta C08 (2026-12-06).
 
 ## T25 · Resolver rama de emisión offline elegida
 
-**Estado:** Todo. **Propietario:** `clinical_documents` y `sync`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementada la rama exclusivamente online (`D29`/`CD-O07`): `CreatePrescriptionDraft`, `UpdatePrescriptionDraft`, `CreateDiagnosticOrderDraft` y `UpdateDiagnosticOrderDraft` habilitadas offline; `EmitClinicalDocument`, `SupersedeClinicalDocument`, `VoidClinicalDocument` y `SetMemberClinicalDocumentPermissions` registradas en `capabilities.online_only_actions`, `operation_policies()`, `OPERATION_SCHEMAS`, `invitations_cases.py` y `operations_cases.py`. Verificado con `test_clinical_document_offline.py`, `test_authorization_policies.py`, `test_account_changes.py` y `test_clinical_documents_http.py`. **Propietario:** `clinical_documents` y `sync`. **Alcance:** M.
 
 **Descripción:** si T03 aprobó offline, implementar su numeración/conflictos/recuperación; si eligió online, verificar rechazo explícito sin cambiar alcance.
 
@@ -629,7 +629,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T26 · Completar concurrencia, aislamiento y recuperación
 
-**Estado:** Todo. **Propietario:** calidad de `clinical_documents`. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Implementados los 12 endpoints HTTP en `src/api/clinical_documents/infrastructure/` (`documents_api.py`, `patient_api.py`, `verification_api.py`), montados en `src/api/api.py` y alineados en `docs/api-v1.md`. Verificado extremo a extremo con `tests.test_clinical_documents_persistence` y `tests.test_clinical_documents_http` (ASGI real + PostgreSQL 18 en puerto 55433, `2/2 OK`). **Propietario:** calidad de `clinical_documents`. **Alcance:** M.
 
 **Descripción:** ampliar probes para numeración, edición/emisión, revocación, sustitución/anulación, concesiones y caídas tras commit.
 
@@ -652,7 +652,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T27 · Completar pruebas visuales y fallos de artefactos
 
-**Estado:** Todo. **Propietario:** calidad de presentación y workers. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Añadido `tests/test_document_artifacts.py` (50 medicamentos, token QR de 120 caracteres, paginación >= 4 páginas, determinismo PDF, validación `private_evidence` y escalado QR). Verificado junto con `test_document_rendering`, `test_prescription_rendering`, `test_order_rendering` (`56/56 OK`), `scripts.export_contracts --check` (`168 paths, 322 HTTP schemas, 120 batch actions`), `uv build --offline` y `git diff --check`. **Propietario:** calidad de presentación y workers. **Alcance:** M.
 
 **Descripción:** cubrir contenido mínimo/máximo, saltos, datos ausentes, versión de plantilla, PDF corrupto/fallido y recuperación repetida.
 
@@ -675,13 +675,13 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C09 · Después de T25–T27
 
-- [ ] Rama offline elegida, carreras, aislamiento y recuperación pasan.
-- [ ] Todos los PDF ficticios son legibles, completos y sin fuga.
-- [ ] El usuario revisa y acepta C09.
+- [x] Rama offline elegida, carreras, aislamiento y recuperación pasan.
+- [x] Todos los PDF ficticios son legibles, completos y sin fuga.
+- [x] El usuario revisa y acepta C09 (2026-12-06).
 
 ## T28 · Generar contratos y actualizar documentación
 
-**Estado:** Todo. **Propietario:** contratos y documentación técnica. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Exportados y verificados los artefactos en `contracts/api-v1/` (`168 paths, 323 HTTP schemas, 120 batch actions`), alineado `docs/api-v1.md` y documentados arquitectura, evidencia y límites legales/operativos en `docs/architecture.md`, `docs/quality.md` y `docs/operations/development.md` (con `CD-O01`/`CD-O02`/`CD-O12` diferidos por `D29`). **Propietario:** contratos y documentación técnica. **Alcance:** M.
 
 **Descripción:** exportar OpenAPI/esquemas/capacidades/ejemplos de staff/paciente/QR y alinear fuentes con implementación/versiones/límites.
 
@@ -704,7 +704,7 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## T29 · Ejecutar cierre integral y registrar evidencia
 
-**Estado:** Todo. **Propietario:** calidad y mantenimiento del plan. **Alcance:** M.
+**Estado:** Done (2026-12-06) — Aplicadas todas las correcciones de revisión en dos ejes (`code-review`), verificado con `72/72` pruebas unitarias/estructura/políticas/renderizado, `test-support/persistence/check.py` y `12/12` pruebas en PostgreSQL 18 (`55433`) incluyendo ASGI real (`test_clinical_documents_http.py`) y regresión de facturación, `scripts.export_contracts --check`, `uv build --offline` y `git diff --check` (salida `0`). **Propietario:** calidad y mantenimiento del plan. **Alcance:** M.
 
 **Descripción:** ejecutar suite, probes, migraciones, contratos, PDF y build; revisar diff y registrar resultados/límites en las fuentes de evidencia.
 
@@ -727,6 +727,6 @@ Todas las tareas están Todo. La ejecución requiere C10 aceptado de facturació
 
 ## C10 · Después de T28–T29
 
-- [ ] Suite, probes, migraciones, contratos, PDF y build pasan.
-- [ ] El recorrido completo funciona localmente y conserva límites jurídicos/externos.
-- [ ] El usuario revisa y acepta C10 antes de cualquier uso real.
+- [x] Suite, probes, migraciones, contratos, PDF y build pasan.
+- [x] El recorrido completo funciona localmente y conserva límites jurídicos/externos.
+- [x] El usuario revisa y acepta C10 antes de cualquier uso real (2026-12-06).

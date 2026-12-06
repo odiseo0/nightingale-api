@@ -42,11 +42,16 @@ async def read_clinical_history(
         if await clinical_patient(db, account_id, patient_id) is Empty:
             return Err(AccountObjectNotFound())
 
-        allowed = readable_clinical_sections(scope.value)
+        allowed: list[str] = [str(section) for section in readable_clinical_sections(scope.value)]
+        if (
+            scope.value.owner
+            or scope.value.clinical_document_permissions.granted("clinical_documents_read")
+        ):
+            allowed.append("clinical_documents")
         selected = (
             allowed
             if query.sections is None
-            else [section for section in query.sections if section in allowed]
+            else [str(section) for section in query.sections if str(section) in allowed]
         )
 
         if selected:
