@@ -19,6 +19,7 @@ from src.api.accounts.domain.errors import (
     AccountRuleError,
 )
 from src.api.appointments.domain.appointments import (
+    AppointmentBookingReasonResponse,
     AppointmentHistoryProjection,
     AppointmentHistoryQuery,
     AppointmentHistoryResponse,
@@ -291,6 +292,9 @@ async def apply_appointment_operation(
     if expected_version != 0:
         return Err(AccountRuleError("VERSION_CONFLICT"))
 
+    if payload.booking_reason is not None and not context.owner:
+        return Err(AccessDenied())
+
     patient = await booking_patient(db, context, payload.patient_id, payload.starts_at)
 
     if isinstance(patient, Err):
@@ -343,7 +347,7 @@ async def apply_appointment_operation(
     now = await dao_appointments.server_time(db)
     account = context.account
     values = {
-        **payload.model_dump(),
+        **payload.model_dump(exclude={"booking_reason"}),
         "id": entity_key,
         "account_id": account.id,
         "status": "scheduled",
@@ -366,6 +370,7 @@ async def apply_appointment_operation(
         db,
         obj_in={
             **state.model_dump(exclude={"created_at", "updated_at"}),
+            "booking_reason": payload.booking_reason,
             "date_added": now,
             "date_updated": now,
         },
@@ -373,18 +378,30 @@ async def apply_appointment_operation(
     )
     await record_history(db, context, state, "created", now)
 
-    return Ok(
-        AccountEffect(
-            state,
-            state.version,
-            [
-                AccountChange(
-                    "appointment", str(entity_key), state, state.version, "members"
-                )
-            ],
-            False,
+    changes: list[AccountChange] = [
+        AccountChange(
+            "appointment", str(entity_key), state, state.version, "members"
         )
-    )
+    ]
+
+    if payload.booking_reason is not None:
+        reason_state = AppointmentBookingReasonResponse(
+            appointment_id=entity_key,
+            account_id=account.id,
+            booking_reason=payload.booking_reason,
+            version=state.version,
+        )
+        changes.append(
+            AccountChange(
+                "appointment_booking_reason",
+                str(entity_key),
+                reason_state,
+                state.version,
+                "clinical_encounters",
+            )
+        )
+
+    return Ok(AccountEffect(state, state.version, changes, False))
 
 
 async def record_history(

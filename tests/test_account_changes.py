@@ -29,10 +29,130 @@ class AccountChangeSchemaTests(unittest.TestCase):
                 AccountDetailsPatch.model_validate(data)
 
     def test_policy_requires_an_integer_in_the_approved_range(self):
-        for value in (True, -1, 1441, "15"):
+        for value in (True, -1, 1441, "15", None):
             with self.assertRaises(ValidationError):
                 AccountPolicyPayload.model_validate({"noShowGraceMinutes": value})
+        for invalid in (
+            {},
+            {"remindersEnabled": None},
+            {"reminderIncludeAppointmentLink": None},
+            {"remindersEnabled": "true"},
+            {"remindersEnabled": 1},
+            {"remindersEnabled": False, "reminderIncludeAppointmentLink": True},
+        ):
+            with self.assertRaises(ValidationError):
+                AccountPolicyPayload.model_validate(invalid)
+
         self.assertEqual(AccountPolicyPayload(no_show_grace_minutes=0).no_show_grace_minutes, 0)
+        partial = AccountPolicyPayload.model_validate({"remindersEnabled": False, "reminderIncludeAppointmentLink": False})
+        self.assertEqual(
+            partial.model_dump(exclude_unset=True),
+            {"reminders_enabled": False, "reminder_include_appointment_link": False},
+        )
+        full = AccountPolicyPayload.model_validate({
+            "noShowGraceMinutes": 20,
+            "remindersEnabled": True,
+            "reminderIncludeAppointmentLink": False,
+        })
+        self.assertEqual(
+            full.model_dump(exclude_unset=True),
+            {
+                "no_show_grace_minutes": 20,
+                "reminders_enabled": True,
+                "reminder_include_appointment_link": False,
+            },
+        )
+
+    def test_update_account_policy_validates_combined_communications_state(self):
+        import asyncio
+        from datetime import UTC, datetime
+        from unittest.mock import AsyncMock, patch
+        from uuid import uuid7
+        from src.api.accounts.application.management_cases import apply_management_operation
+        from src.api.accounts.domain.accounts import AccountContext, AccountResponse
+        from src.api.accounts.domain.errors import AccountRuleError
+        from src.api.authorization.domain.authorization import AuthenticatedActor
+        from src.core import Err, Ok
+
+        account_id = uuid7()
+        user_id = uuid7()
+        now = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+
+        def make_context(*, reminders_enabled: bool, include_link: bool) -> AccountContext:
+            account = AccountResponse(
+                id=account_id,
+                kind="independent",
+                owner_user_id=user_id,
+                display_name="Fixture",
+                time_zone="America/Caracas",
+                location_name="Office",
+                location_address="Street 1",
+                location_country="VE",
+                location_state="Lara",
+                location_city="Barquisimeto",
+                status="active",
+                no_show_grace_minutes=15,
+                reminders_enabled=reminders_enabled,
+                reminder_include_appointment_link=include_link,
+                created_at=now,
+                updated_at=now,
+                version=1,
+            )
+            actor = AuthenticatedActor(
+                user_id=user_id,
+                device_id=uuid7(),
+                token_id=uuid7(),
+            )
+            return AccountContext(actor=actor, account=account, device_status="active", owner=True)
+
+        async def run():
+            ctx_on = make_context(reminders_enabled=True, include_link=True)
+            res_bad_disable = await apply_management_operation(
+                AsyncMock(),
+                ctx_on,
+                "UpdateAccountPolicy",
+                account_id,
+                1,
+                AccountPolicyPayload.model_validate({"remindersEnabled": False}),
+            )
+            self.assertEqual(res_bad_disable, Err(AccountRuleError("VALIDATION_ERROR")))
+
+            ctx_off = make_context(reminders_enabled=False, include_link=False)
+            res_bad_enable = await apply_management_operation(
+                AsyncMock(),
+                ctx_off,
+                "UpdateAccountPolicy",
+                account_id,
+                1,
+                AccountPolicyPayload.model_validate({"reminderIncludeAppointmentLink": True}),
+            )
+            self.assertEqual(res_bad_enable, Err(AccountRuleError("VALIDATION_ERROR")))
+
+            updated_row = ctx_on.account.model_copy(
+                update={"reminders_enabled": False, "reminder_include_appointment_link": False, "version": 2}
+            )
+            with patch(
+                "src.api.accounts.application.management_cases.dao_accounts.revise",
+                AsyncMock(return_value=updated_row),
+            ) as mock_revise:
+                res_ok = await apply_management_operation(
+                    AsyncMock(),
+                    ctx_on,
+                    "UpdateAccountPolicy",
+                    account_id,
+                    1,
+                    AccountPolicyPayload.model_validate({
+                        "remindersEnabled": False,
+                        "reminderIncludeAppointmentLink": False,
+                    }),
+                )
+            self.assertIsInstance(res_ok, Ok)
+            mock_revise.assert_awaited_once()
+            self.assertEqual(res_ok.value.version, 2)
+            self.assertFalse(res_ok.value.state.reminders_enabled)
+            self.assertFalse(res_ok.value.state.reminder_include_appointment_link)
+
+        asyncio.run(run())
 
     def test_invitation_acceptance_does_not_take_claimed_identity(self):
         from uuid import uuid7

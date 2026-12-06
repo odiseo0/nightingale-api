@@ -14,6 +14,7 @@ from pydantic import (
     StringConstraints,
     field_serializer,
     field_validator,
+    model_validator,
 )
 
 from src.api.authorization.domain.authorization import AuthenticatedActor
@@ -100,6 +101,8 @@ class AccountResponse(AdministrativeResponse):
     location_city: str
     status: Literal["active", "inactive"]
     no_show_grace_minutes: int
+    reminders_enabled: bool = True
+    reminder_include_appointment_link: bool = True
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -347,9 +350,35 @@ class AccountDetailsPatch(BaseModel):
 
 
 class AccountPolicyPayload(BaseModel):
-    no_show_grace_minutes: int = Field(strict=True, ge=0, le=1440)
+    no_show_grace_minutes: int | None = Field(default=None, strict=True, ge=0, le=1440)
+    reminders_enabled: bool | None = Field(default=None, strict=True)
+    reminder_include_appointment_link: bool | None = Field(default=None, strict=True)
 
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator(
+        "no_show_grace_minutes",
+        "reminders_enabled",
+        "reminder_include_appointment_link",
+    )
+    @classmethod
+    def present_value(cls, value: int | bool | None) -> int | bool:
+        if value is None:
+            raise ValueError("El campo presente no puede ser nulo")
+
+        return value
+
+    @model_validator(mode="after")
+    def validate_policy_combination(self) -> "AccountPolicyPayload":
+        if not self.model_fields_set:
+            raise ValueError("La política requiere al menos un campo")
+        if (
+            self.reminders_enabled is False
+            and self.reminder_include_appointment_link is True
+        ):
+            raise ValueError("El enlace automático requiere recordatorios activos")
+
+        return self
 
 
 class ProfessionalPayload(BaseModel):

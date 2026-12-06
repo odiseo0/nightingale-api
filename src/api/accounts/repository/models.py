@@ -20,6 +20,10 @@ class Account(Date, Base):
     location_city: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="active")
     no_show_grace_minutes: Mapped[int] = mapped_column(server_default="15")
+    reminders_enabled: Mapped[bool] = mapped_column(server_default="true")
+    reminder_include_appointment_link: Mapped[bool] = mapped_column(
+        server_default="true"
+    )
     version: Mapped[int] = mapped_column(server_default="1")
 
 

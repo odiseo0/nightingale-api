@@ -234,6 +234,16 @@ async def read_changes(
                                 state=None,
                             )
                         )
+                        if "encounters" in position.clinical_sections:
+                            changes.append(
+                                SyncChange(
+                                    entity_type="appointment_booking_reason",
+                                    entity_key=change.entity_key,
+                                    entity_version=change.entity_version,
+                                    change_kind="remove",
+                                    state=None,
+                                )
+                            )
 
             if changes:
                 groups.append(

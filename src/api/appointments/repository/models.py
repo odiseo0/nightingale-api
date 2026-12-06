@@ -14,6 +14,7 @@ class Appointment(Date, Base):
     professional_id: Mapped[UUID]
     service_id: Mapped[UUID]
     responsible_contact_id: Mapped[UUID | None]
+    booking_reason: Mapped[str | None] = mapped_column(Text)
     starts_at: Mapped[datetime]
     ends_at: Mapped[datetime]
     status: Mapped[str] = mapped_column(Text, server_default="scheduled")

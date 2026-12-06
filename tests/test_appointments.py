@@ -3,7 +3,16 @@ from uuid import uuid7
 
 from pydantic import ValidationError
 
-from src.api.appointments.domain.appointments import AppointmentInterval, AppointmentReasonPayload, CreateAppointmentPayload, AppointmentQuery, EmptyAppointmentPayload
+from src.api.accounts.domain.policies import projection_audiences
+from src.api.appointments.domain.appointments import (
+    AppointmentBookingReasonResponse,
+    AppointmentInterval,
+    AppointmentQuery,
+    AppointmentReasonPayload,
+    AppointmentResponse,
+    CreateAppointmentPayload,
+    EmptyAppointmentPayload,
+)
 
 
 class AppointmentSchemaTests(unittest.TestCase):
@@ -49,3 +58,36 @@ class AppointmentSchemaTests(unittest.TestCase):
         for patch in ({"until":"2026-10-27T00:00:00Z"},{"until":"2028-01-01T00:00:00Z"},{"status":"active"},{"shows":501}):
             with self.subTest(patch=patch), self.assertRaises(ValidationError):
                 AppointmentQuery.model_validate({**base,**patch})
+
+    def test_booking_reason_is_optional_bounded_and_scoped_to_clinical_encounters(self):
+        base = {
+            "patientId": str(uuid7()),
+            "professionalId": str(uuid7()),
+            "serviceId": str(uuid7()),
+            "startsAt": "2026-10-27T09:00:00-04:00",
+            "endsAt": "2026-10-27T09:45:00-04:00",
+        }
+        self.assertIsNone(CreateAppointmentPayload.model_validate(base).booking_reason)
+        with_reason = CreateAppointmentPayload.model_validate(
+            {**base, "bookingReason": "  Control postoperatorio  "}
+        )
+        self.assertEqual(with_reason.booking_reason, "Control postoperatorio")
+        for invalid in (" ", "x" * 241):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                CreateAppointmentPayload.model_validate({**base, "bookingReason": invalid})
+
+        self.assertNotIn("bookingReason", AppointmentResponse.model_fields)
+        self.assertNotIn("booking_reason", AppointmentResponse.model_fields)
+        self.assertEqual(
+            projection_audiences()["appointment_booking_reason"],
+            ("clinical_encounters",),
+        )
+        reason_proj = AppointmentBookingReasonResponse.model_validate(
+            {
+                "appointmentId": str(uuid7()),
+                "accountId": str(uuid7()),
+                "bookingReason": "Control",
+                "version": 1,
+            }
+        )
+        self.assertEqual(reason_proj.booking_reason, "Control")

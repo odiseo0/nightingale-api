@@ -186,6 +186,8 @@ Una fila por espacio administrativo. La consulta independiente y la clínica usa
 | `created_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito | Instante de creación. |
 | `updated_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK temporal; CHECK finito | Instante del último cambio. |
 | `no_show_grace_minutes` | `integer` | Sí | 15 | CHECK 0–1440 | Margen administrativo desde inicio para registrar ausencia manual; no recalcula citas. |
+| `reminders_enabled` | `boolean` | Sí | `true` | CHECK | Habilita recordatorios administrativos de cita para la cuenta. |
+| `reminder_include_appointment_link` | `boolean` | Sí | `true` | CHECK (`reminders_enabled OR NOT reminder_include_appointment_link`) | Incluye el enlace limitado de cita en recordatorios cuando los recordatorios están activos. |
 | `version` | `integer` | Sí | 1 | CHECK positivo | Versión autoritativa de esta fila para aceptación optimista; no se deriva de updated_at. |
 
 **Claves y restricciones:** PK en `id`; FK de `owner_user_id` a `app_users.id`; FK compuesta de `(id, owner_user_id)` a `account_memberships.(account_id, user_id)`, diferida al cierre de la transacción. La segunda exige que el propietario pertenezca a su cuenta; no prueba permisos por sí sola. Las referencias y su tratamiento de eliminación aparecen en §3.6.
@@ -346,6 +348,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         integer no_show_grace_minutes
+        boolean reminders_enabled
+        boolean reminder_include_appointment_link
         integer version
     }
     ACCOUNT_MEMBERSHIPS {
@@ -1018,6 +1022,7 @@ En C02 se revisaron y aceptaron para esta primera versión la separación entre 
 | `professional_id` | `uuid` | Sí | Sin valor por defecto | Parte de FK/exclusión | Profesional cuyo tiempo se reserva en todas sus cuentas. |
 | `service_id` | `uuid` | Sí | Sin valor por defecto | Parte de FK | Servicio ofrecido allí por ese profesional. |
 | `responsible_contact_id` | `uuid` | No | Nulo | Parte de FK | Contacto elegido para esa cita, si corresponde. |
+| `booking_reason` | `text` | No | Nulo | CHECK 1–240 no vacío | Motivo opcional ingresado por el titular al agendar; protegido por permiso de atenciones y ausente en lecturas administrativas. |
 | `starts_at` | `timestamptz` | Sí | Sin valor por defecto | CHECK; exclusión; CHECK finito | Inicio absoluto incluido y finito. |
 | `ends_at` | `timestamptz` | Sí | Sin valor por defecto | CHECK; exclusión; CHECK finito | Fin absoluto exclusivo y finito, posterior al inicio. |
 | `status` | `text` | Sí | `scheduled` | CHECK; exclusión | `scheduled`, `confirmed`, `cancelled`, `completed` o `no_show`. |

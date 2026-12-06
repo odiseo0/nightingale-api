@@ -37,6 +37,14 @@ class CreateAppointmentPayload(AppointmentInterval):
     professional_id: UUID7
     service_id: UUID7
     responsible_contact_id: UUID7 | None = None
+    booking_reason: str | None = Field(default=None, min_length=1, max_length=240)
+
+
+class AppointmentBookingReasonResponse(BaseModel):
+    appointment_id: UUID7
+    account_id: UUID7
+    booking_reason: str | None = Field(default=None, min_length=1, max_length=240)
+    version: int = Field(ge=1)
 
 
 class EmptyAppointmentPayload(BaseModel):

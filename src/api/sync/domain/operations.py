@@ -33,6 +33,7 @@ from src.api.accounts.domain.accounts import (
     ProfessionalResponse,
 )
 from src.api.appointments.domain.appointments import (
+    AppointmentBookingReasonResponse,
     AppointmentInterval,
     AppointmentReasonPayload,
     AppointmentResponse,
@@ -513,6 +514,7 @@ type OperationState = (
     | ScheduleExceptionResponse
     | ScheduleBlockResponse
     | AppointmentResponse
+    | AppointmentBookingReasonResponse
     | ClinicalProfileResponse
     | PatientConditionResponse
     | ClinicalSectionReviewResponse

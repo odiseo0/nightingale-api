@@ -355,6 +355,7 @@ def projection_audiences() -> dict[str, tuple[str, ...]]:
     )
     rules["billing_charge"] = ("billing",)
     rules["billing_payment"] = ("billing",)
+    rules["appointment_booking_reason"] = ("clinical_encounters",)
     policies = operation_policies()
 
     for entity, action in (

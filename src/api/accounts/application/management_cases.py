@@ -150,7 +150,21 @@ async def apply_management_operation(
                 if not isinstance(payload, AccountPolicyPayload):
                     return Err(AccountRuleError("VALIDATION_ERROR"))
 
-                changes = payload.model_dump()
+                changes = payload.model_dump(exclude_unset=True)
+                if not changes:
+                    return Err(AccountRuleError("VALIDATION_ERROR"))
+
+                next_reminders = bool(
+                    changes.get("reminders_enabled", current.reminders_enabled)
+                )
+                next_include_link = bool(
+                    changes.get(
+                        "reminder_include_appointment_link",
+                        current.reminder_include_appointment_link,
+                    )
+                )
+                if not next_reminders and next_include_link:
+                    return Err(AccountRuleError("VALIDATION_ERROR"))
             else:
                 if not isinstance(payload, MembershipStatusPayload):
                     return Err(AccountRuleError("VALIDATION_ERROR"))

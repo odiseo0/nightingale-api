@@ -12,7 +12,10 @@ from pydantic import (
 )
 
 from src.api.accounts.domain.accounts import ClinicalSection
-from src.api.appointments.domain.appointments import AppointmentHistoryProjection
+from src.api.appointments.domain.appointments import (
+    AppointmentBookingReasonResponse,
+    AppointmentHistoryProjection,
+)
 from src.api.care_plans.domain.goals import (
     CarePlanActionResponse,
     CarePlanGoalResponse,
@@ -72,6 +75,7 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "schedule_exception": projections.ScheduleExceptionResponse,
     "schedule_block": projections.ScheduleBlockResponse,
     "appointment": projections.AppointmentResponse,
+    "appointment_booking_reason": AppointmentBookingReasonResponse,
     "appointment_history": AppointmentHistoryProjection,
     "subscription": SubscriptionProjection,
     "subscription_admin": SubscriptionAdminProjection,

@@ -202,6 +202,16 @@
             "title": "Owneruserid",
             "type": "string"
           },
+          "reminderIncludeAppointmentLink": {
+            "default": true,
+            "title": "Reminderincludeappointmentlink",
+            "type": "boolean"
+          },
+          "remindersEnabled": {
+            "default": true,
+            "title": "Remindersenabled",
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "active",
@@ -350,6 +360,45 @@
           "correlationId"
         ],
         "title": "ApiError",
+        "type": "object"
+      },
+      "AppointmentBookingReasonResponse": {
+        "properties": {
+          "accountId": {
+            "format": "uuid7",
+            "title": "Accountid",
+            "type": "string"
+          },
+          "appointmentId": {
+            "format": "uuid7",
+            "title": "Appointmentid",
+            "type": "string"
+          },
+          "bookingReason": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookingreason"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "accountId",
+          "version"
+        ],
+        "title": "AppointmentBookingReasonResponse",
         "type": "object"
       },
       "AppointmentHistoryProjection": {
@@ -7788,6 +7837,9 @@
             "$ref": "#/components/schemas/AppointmentResponse"
           },
           {
+            "$ref": "#/components/schemas/AppointmentBookingReasonResponse"
+          },
+          {
             "$ref": "#/components/schemas/ClinicalProfileResponse"
           },
           {
@@ -13775,7 +13827,6 @@
             "title": "Previousreportid"
           },
           "referenceWarnings": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/src__api__billing__application__review_cases__ReferenceWarning"
             },
@@ -13788,7 +13839,6 @@
             "type": "string"
           },
           "resubmissions": {
-            "default": [],
             "items": {
               "format": "uuid",
               "type": "string"
@@ -35857,7 +35907,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "5aeab3c53021b9bb8075bae0e1bc9e819f826fce",
-    "sourceSha256": "131f1af9708159a67a0729da9bf39dc4786f0451dd7593031403625343da3e68"
+    "sourceHead": "f527abf714f2528fae703d00c9f2305c590252b2",
+    "sourceSha256": "9dcb562897f83d149e4e32360c98c17cd39b1d6600770ff20214e7e6c2f057bc"
   }
 }

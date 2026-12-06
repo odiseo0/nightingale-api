@@ -8,6 +8,7 @@ from src.api.appointments.application.appointments_cases import (
     captured_history,
 )
 from src.api.appointments.domain.appointments import (
+    AppointmentBookingReasonResponse,
     AppointmentQuery,
     AppointmentResponse,
 )
@@ -54,6 +55,23 @@ async def snapshot_appointments(
                     state=history,
                 )
             )
+            if row.booking_reason is not None and (
+                context.owner
+                or context.clinical_permissions.level("encounters") != "none"
+            ):
+                items.append(
+                    SyncItem(
+                        entity_type="appointment_booking_reason",
+                        entity_key=row.id,
+                        entity_version=row.version,
+                        state=AppointmentBookingReasonResponse(
+                            appointment_id=row.id,
+                            account_id=row.account_id,
+                            booking_reason=row.booking_reason,
+                            version=row.version,
+                        ),
+                    )
+                )
 
         if page * query.shows >= total:
             break
