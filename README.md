@@ -249,3 +249,10 @@ docker compose run --rm migrate alembic current
 docker compose down        # Detiene los contenedores conservando los volúmenes
 docker compose down -v     # Detiene y elimina bases de datos, certificados y adjuntos locales
 ```
+
+## Soporte para CodeGraph
+
+Este repositorio está preparado para indexarse con **CodeGraph** mediante `.codegraph/.gitignore`, manteniendo fuera del control de versiones la base de datos local y los archivos del daemon (`.codegraph/codegraph.db*`, `daemon.*`).
+
+- **Consulta por CLI**: `codegraph explore "<símbolos o pregunta>"`
+- **Agentes/MCP**: cuando `.codegraph/` está presente, los agentes pueden usar `codegraph_explore` para localizar símbolos, definiciones y rutas de llamada antes de leer archivos completos.
