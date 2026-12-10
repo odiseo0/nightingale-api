@@ -213,3 +213,39 @@ Pulsa Ctrl+C en la terminal de la API y en la de Keycloak. Después, solo con la
 ```
 
 En los próximos arranques solo inicia PostgreSQL, Keycloak y la API; la base, los roles y el `.env` quedan guardados.
+
+## Entorno local con Docker Compose
+
+Alternativa contenerizada para desarrollo y pruebas locales sobre loopback (`127.0.0.1`), usando [compose.yaml](compose.yaml) y el script de inicialización [docker/postgres/init.sql](docker/postgres/init.sql) con credenciales ficticias públicas. No usar esta configuración en producción.
+
+```bash
+docker compose up -d --build --wait
+```
+
+Servicios y puertos expuestos solo en `127.0.0.1`:
+
+| Servicio | Puerto local | Descripción |
+|---|---|---|
+| `api` | `http://127.0.0.1:8000` | API FastAPI con `--reload` sobre `./src` y usuario runtime `nightingale_app` |
+| `postgres` | `127.0.0.1:55432` | PostgreSQL 18 Alpine con roles separados (`nightingale_migrator`, `nightingale_app`) y base `keycloak` aislada |
+| `keycloak` | `https://127.0.0.1:18443` | Keycloak 26.8.1 en `start-dev` importando [test-support/oidc/realm.json](test-support/oidc/realm.json) |
+
+Cómo operan los servicios auxiliares:
+
+- **Migraciones (`migrate`)**: ejecuta `alembic upgrade head` una vez al arrancar usando `nightingale_migrator` antes de levantar la API; la API nunca recibe credenciales de migración.
+- **Certificado TLS (`keycloak-certs`)**: genera una sola vez un certificado autofirmado (`fixture.p12` / `fixture.pem`) con SAN para `keycloak`, `localhost` y `127.0.0.1`, reutilizado entre reinicios.
+
+Para validar OIDC desde el host contra `https://127.0.0.1:18443`, exporta el certificado público al directorio temporal ignorado por Git:
+
+```bash
+mkdir -p .tmp
+docker compose cp keycloak:/opt/keycloak/certs/fixture.pem .tmp/compose-keycloak.pem
+```
+
+Comandos habituales de inspección y limpieza:
+
+```bash
+docker compose run --rm migrate alembic current
+docker compose down        # Detiene los contenedores conservando los volúmenes
+docker compose down -v     # Detiene y elimina bases de datos, certificados y adjuntos locales
+```

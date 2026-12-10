@@ -1,0 +1,173 @@
+# Local development and testing stack (loopback-only fixture credentials; not for production).
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-nightingale_fixture}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-Fixture-postgres-only-2026!}
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      # PostgreSQL 18 stores PGDATA under /var/lib/postgresql/18/docker and declares VOLUME /var/lib/postgresql.
+      # Source: https://hub.docker.com/_/postgres
+      - postgres_data:/var/lib/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U ${POSTGRES_SUPERUSER:-nightingale_fixture} -d nightingale_local",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  keycloak-certs:
+    image: quay.io/keycloak/keycloak:26.8.1
+    user: "0:0"
+    volumes:
+      - keycloak_certs:/certs
+    entrypoint: ["sh", "-eu", "-c"]
+    command:
+      - |
+        if [ -f /certs/fixture.p12 ] && [ -f /certs/fixture.pem ]; then
+          exit 0
+        fi
+        keytool -genkeypair \
+          -alias fixture \
+          -keyalg RSA \
+          -keysize 2048 \
+          -validity 365 \
+          -dname 'CN=localhost' \
+          -ext 'SAN=dns:keycloak,dns:localhost,ip:127.0.0.1' \
+          -keystore /certs/fixture.p12 \
+          -storetype PKCS12 \
+          -storepass 'Fixture-only-2026!' \
+          -keypass 'Fixture-only-2026!' \
+          -noprompt
+        keytool -exportcert -rfc \
+          -alias fixture \
+          -keystore /certs/fixture.p12 \
+          -storepass 'Fixture-only-2026!' \
+          -file /certs/fixture.pem
+        chown 1000:0 /certs/fixture.p12 /certs/fixture.pem
+        chmod 600 /certs/fixture.p12
+        chmod 644 /certs/fixture.pem
+    restart: "no"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1
+    command: ["start-dev", "--import-realm"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak-certs:
+        condition: service_completed_successfully
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: Fixture-keycloak-db-2026!
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: Fixture-admin-2026!
+      KC_HTTP_ENABLED: "false"
+      KC_HTTPS_PORT: "8443"
+      KC_HTTPS_KEY_STORE_FILE: /opt/keycloak/certs/fixture.p12
+      KC_HTTPS_KEY_STORE_PASSWORD: Fixture-only-2026!
+      KC_HOSTNAME: https://127.0.0.1:${KEYCLOAK_PORT:-18443}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_MANAGEMENT_SCHEME: http
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-18443}:8443"
+    volumes:
+      - ./test-support/oidc/realm.json:/opt/keycloak/data/import/nightingale-test-realm.json:ro
+      - keycloak_certs:/opt/keycloak/certs:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 25s
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nightingale-api:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ALEMBIC_DATABASE_URI: postgresql+asyncpg://nightingale_migrator:Fixture-migrator-2026!@postgres:5432/nightingale_local
+    volumes:
+      - ./alembic.ini:/app/alembic.ini:ro
+      - ./migrations:/app/migrations:ro
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nightingale-api:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    environment:
+      API_ENVIRONMENT: development
+      API_SYNC_SIGNING_KEY: ${API_SYNC_SIGNING_KEY:-fixture-local-dev-sync-signing-key-only-2026}
+      SQLALCHEMY_DATABASE_URI: postgresql+asyncpg://nightingale_app:Fixture-app-2026!@postgres:5432/nightingale_local
+      OIDC_ISSUER: https://127.0.0.1:${KEYCLOAK_PORT:-18443}/realms/nightingale-test
+      OIDC_JWKS_URI: https://keycloak:8443/realms/nightingale-test/protocol/openid-connect/certs
+      OIDC_TLS_CA_FILE: /certs/fixture.pem
+      OIDC_PUBLIC_CLIENT_ID: nightingale-desktop-test
+      OIDC_AUDIENCE: nightingale-api
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - ./src:/app/src:ro
+      - keycloak_certs:/certs:ro
+      - api_attachments:/app/.tmp/attachments
+    command:
+      [
+        "uvicorn",
+        "src.application:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+        "--reload-dir",
+        "/app/src",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+volumes:
+  postgres_data:
+  keycloak_certs:
+  api_attachments:
