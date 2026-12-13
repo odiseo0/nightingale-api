@@ -367,3 +367,13 @@ async def patient_sex_at_birth(
     if profile is Empty:
         return None
     return profile.sex_at_birth
+
+
+async def read_patient_clinical_profile_row(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+):
+    return await dao_clinical_profiles.get_by(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        execution_options={"populate_existing": True},
+    )

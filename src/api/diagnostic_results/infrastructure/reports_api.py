@@ -38,7 +38,22 @@ router = APIRouter(
 bearer = HTTPBearer(auto_error=False)
 
 
-def _raise(result):
+
+@router.get("/diagnostic-reports", operation_id="listPatientDiagnosticReports")
+async def list_reports(
+    account_id: UUID7,
+    patient_id: UUID7,
+    query: Annotated[DiagnosticReportQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PaginatedResponse[DiagnosticReportResponse]:
+    result = (await read_reports(
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            patient_id,
+            query,
+        ))
     match result:
         case Ok(value):
             return value
@@ -50,25 +65,6 @@ def _raise(result):
             raise HTTPException(404)
         case unexpected:
             assert_never(unexpected)
-
-
-@router.get("/diagnostic-reports", operation_id="listPatientDiagnosticReports")
-async def list_reports(
-    account_id: UUID7,
-    patient_id: UUID7,
-    query: Annotated[DiagnosticReportQuery, Query()],
-    db: Annotated[AsyncSession, Depends(get_db)],
-    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> PaginatedResponse[DiagnosticReportResponse]:
-    return _raise(
-        await read_reports(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            query,
-        )
-    )
 
 
 @router.get(
@@ -83,16 +79,25 @@ async def get_report(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> DiagnosticReportResponse:
-    return _raise(
-        await read_reports(
+    result = (await read_reports(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             PageQuery(),
             report_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -107,16 +112,25 @@ async def list_report_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DiagnosticReportHistoryResponse]:
-    return _raise(
-        await read_report_history(
+    result = (await read_report_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             report_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -131,16 +145,25 @@ async def list_report_results(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DiagnosticReportResultResponse]:
-    return _raise(
-        await read_report_results(
+    result = (await read_report_results(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             report_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -155,15 +178,24 @@ async def get_attachment(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> ReportAttachmentResponse:
-    state, _ = _raise(
-        await read_attachment(
+    result = (await read_attachment(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             attachment_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            state, _ = value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
     return state
 
 
@@ -179,16 +211,25 @@ async def download_attachment(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> Response:
-    state, content = _raise(
-        await read_attachment(
+    result = (await read_attachment(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             attachment_id,
             load_content=True,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            state, content = value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
     return Response(
         content=content,
         media_type=state.content_type,

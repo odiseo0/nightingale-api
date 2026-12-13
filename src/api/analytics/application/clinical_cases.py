@@ -12,7 +12,9 @@ from src.api.clinical_records.application.access_cases import (
     clinical_read_scope,
     record_clinical_read,
 )
-from src.api.clinical_records.repository.dao import dao_measurements
+from src.api.clinical_records.application.measurements_cases import (
+    read_patient_measurements_page,
+)
 from src.api.patients.application.patients_cases import clinical_patient
 from src.core import Err, Ok
 from src.core.db import transaction
@@ -38,7 +40,7 @@ async def read_series(
         if await clinical_patient(db, account_id, patient_id) is Empty:
             return Err(AccountObjectNotFound())
 
-        rows, total = await dao_measurements.page_for_kind(
+        rows, total = await read_patient_measurements_page(
             db,
             account_id,
             patient_id,

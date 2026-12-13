@@ -223,6 +223,14 @@ class AccountMembershipDAO(DAO[AccountMembership, BaseModel, BaseModel]):
 
         return membership
 
+    async def active_counts_by_account(self, db: AsyncSession) -> dict[UUID, int]:
+        rows = await db.execute(
+            select(self.model.account_id, func.count())
+            .where(self.model.status == "active")
+            .group_by(self.model.account_id)
+        )
+        return {account_id: int(count) for account_id, count in rows.all()}
+
 
 class ProfessionalDAO(DAO[Professional, BaseModel, BaseModel]):
     async def for_account(

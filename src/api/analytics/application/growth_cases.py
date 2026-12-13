@@ -31,9 +31,11 @@ from src.api.clinical_records.application.access_cases import (
     clinical_read_scope,
     record_clinical_read,
 )
-from src.api.clinical_records.repository.dao import (
-    dao_clinical_profiles,
-    dao_measurements,
+from src.api.clinical_records.application.clinical_cases import (
+    read_patient_clinical_profile_row,
+)
+from src.api.clinical_records.application.measurements_cases import (
+    read_patient_measurement_series as dao_measurements_series,
 )
 from src.api.patients.application.patients_cases import clinical_patient
 from src.core import Err, Ok
@@ -71,11 +73,7 @@ async def read_growth(
         if patient is Empty:
             return Err(AccountObjectNotFound())
 
-        profile = await dao_clinical_profiles.get_by(
-            db,
-            where={"account_id": account_id, "patient_id": patient_id},
-            execution_options={"populate_existing": True},
-        )
+        profile = await read_patient_clinical_profile_row(db, account_id, patient_id)
         sex: Sex | None = None
         ga_weeks: int | None = None
         ga_days: int | None = None
@@ -91,31 +89,31 @@ async def read_growth(
 
         lenhei_by_date: dict[date, list] = {}
         if indicator == "weight_for_age":
-            rows = await dao_measurements.series_for_kind(
+            rows = await dao_measurements_series(
                 db, account_id, patient_id, "weight"
             )
         elif indicator == "head_circumference_for_age":
-            rows = await dao_measurements.series_for_kind(
+            rows = await dao_measurements_series(
                 db, account_id, patient_id, "head_circumference"
             )
         elif indicator == "length_height_for_age":
-            lengths = await dao_measurements.series_for_kind(
+            lengths = await dao_measurements_series(
                 db, account_id, patient_id, "length"
             )
-            heights = await dao_measurements.series_for_kind(
+            heights = await dao_measurements_series(
                 db, account_id, patient_id, "height"
             )
             rows = sorted(
                 [*lengths, *heights], key=lambda item: (item.measured_at, item.id)
             )
         else:
-            rows = await dao_measurements.series_for_kind(
+            rows = await dao_measurements_series(
                 db, account_id, patient_id, "weight"
             )
-            lengths = await dao_measurements.series_for_kind(
+            lengths = await dao_measurements_series(
                 db, account_id, patient_id, "length"
             )
-            heights = await dao_measurements.series_for_kind(
+            heights = await dao_measurements_series(
                 db, account_id, patient_id, "height"
             )
             for item in [*lengths, *heights]:
@@ -314,11 +312,7 @@ async def read_pediatric_vitals(
         if patient is Empty:
             return Err(AccountObjectNotFound())
 
-        profile = await dao_clinical_profiles.get_by(
-            db,
-            where={"account_id": account_id, "patient_id": patient_id},
-            execution_options={"populate_existing": True},
-        )
+        profile = await read_patient_clinical_profile_row(db, account_id, patient_id)
         sex: Sex | None = None
         if profile is not Empty and profile.sex_at_birth in ("male", "female"):
             sex = profile.sex_at_birth
@@ -333,15 +327,15 @@ async def read_pediatric_vitals(
             )
 
         hr_row = _latest_valid(
-            await dao_measurements.series_for_kind(db, account_id, patient_id, "heart_rate")
+            await dao_measurements_series(db, account_id, patient_id, "heart_rate")
         )
         rr_row = _latest_valid(
-            await dao_measurements.series_for_kind(
+            await dao_measurements_series(
                 db, account_id, patient_id, "respiratory_rate"
             )
         )
         bp_row = _latest_valid(
-            await dao_measurements.series_for_kind(
+            await dao_measurements_series(
                 db, account_id, patient_id, "blood_pressure"
             )
         )
@@ -366,10 +360,10 @@ async def read_pediatric_vitals(
         ):
             height_pct: float | None = None
             if birth_date is not None and sex is not None:
-                lengths = await dao_measurements.series_for_kind(
+                lengths = await dao_measurements_series(
                     db, account_id, patient_id, "length"
                 )
-                heights = await dao_measurements.series_for_kind(
+                heights = await dao_measurements_series(
                     db, account_id, patient_id, "height"
                 )
                 lenhei_row = _latest_valid([*lengths, *heights])

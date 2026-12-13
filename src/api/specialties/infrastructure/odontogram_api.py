@@ -35,7 +35,22 @@ router = APIRouter(
 bearer = HTTPBearer(auto_error=False)
 
 
-def _raise(result):
+
+@router.get("/dental-findings", operation_id="listDentalFindings")
+async def list_findings(
+    account_id: UUID7,
+    patient_id: UUID7,
+    query: Annotated[DentalFindingQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PaginatedResponse[DentalFindingResponse]:
+    result = (await read_dental_findings(
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            patient_id,
+            query,
+        ))
     match result:
         case Ok(value):
             return value
@@ -47,25 +62,6 @@ def _raise(result):
             raise HTTPException(404)
         case unexpected:
             assert_never(unexpected)
-
-
-@router.get("/dental-findings", operation_id="listDentalFindings")
-async def list_findings(
-    account_id: UUID7,
-    patient_id: UUID7,
-    query: Annotated[DentalFindingQuery, Query()],
-    db: Annotated[AsyncSession, Depends(get_db)],
-    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> PaginatedResponse[DentalFindingResponse]:
-    return _raise(
-        await read_dental_findings(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            query,
-        )
-    )
 
 
 @router.get(
@@ -80,16 +76,25 @@ async def get_finding(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> DentalFindingResponse:
-    return _raise(
-        await read_dental_findings(
+    result = (await read_dental_findings(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             PageQuery(),
             finding_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get("/dental-findings/{finding_id}/history", operation_id="listDentalFindingHistory")
@@ -101,16 +106,25 @@ async def list_finding_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DentalFindingHistoryResponse]:
-    return _raise(
-        await read_dental_finding_history(
+    result = (await read_dental_finding_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             finding_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -125,15 +139,24 @@ async def list_treatments(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DentalTreatmentResponse]:
-    return _raise(
-        await read_dental_treatments(
+    result = (await read_dental_treatments(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             finding_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -148,15 +171,24 @@ async def get_treatment(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> DentalTreatmentResponse:
-    return _raise(
-        await read_dental_treatment_for_patient(
+    result = (await read_dental_treatment_for_patient(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             treatment_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -171,13 +203,22 @@ async def list_treatment_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DentalTreatmentHistoryResponse]:
-    return _raise(
-        await read_dental_treatment_history(
+    result = (await read_dental_treatment_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             treatment_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)

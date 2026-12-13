@@ -9,21 +9,16 @@ from src.api.billing.application.patient_cases import (
     read_patient_charges,
     read_patient_receipt,
 )
-from src.api.billing.domain.payments import PatientChargeView
+from src.api.billing.domain.payments import PatientChargePage
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
-from src.core.schema import ApiError, BaseModel
+from src.core.schema import ApiError
 
 router = APIRouter(
     tags=["patient-billing"],
     responses={code: {"model": ApiError} for code in (404, 422, 503)},
 )
 bearer = HTTPBearer(auto_error=False)
-
-
-class PatientChargePage(BaseModel):
-    items: list[PatientChargeView]
-    total: int
 
 
 @router.get(

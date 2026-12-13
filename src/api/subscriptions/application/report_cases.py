@@ -31,7 +31,7 @@ from src.api.subscriptions.repository.dao import (
     dao_subscription_plans,
     dao_subscription_reviews,
 )
-from src.api.sync.repository.dao import dao_receipts
+from src.api.sync.application.sync_cases import record_external_receipt
 from src.core import Err, Ok, Result
 from src.core.constants import CORRELATION_ID
 from src.core.db import transaction
@@ -227,7 +227,7 @@ async def _persist_report(
             payload.model_dump_json(by_alias=True).encode()
         ).digest()
         now = datetime_now()
-        await dao_receipts.record(
+        await record_external_receipt(
             db,
             {
                 "account_id": account_id,
@@ -346,3 +346,25 @@ async def report_detail(
         )
 
     return Ok(PaymentReportDetailResponse(**base.model_dump(), review=outcome))
+
+
+async def read_evidence_authorized(
+    db: AsyncSession, credential: str | None, account_id: UUID, report_id: UUID
+) -> Result[
+    tuple[str, bytes],
+    InvalidCredential | AccessDenied | AccountNotFound | ReportNotFound | EvidenceNotFound,
+]:
+    context = await get_account_context(db, credential, account_id, require_device=True)
+
+    match context:
+        case Err(error):
+            return Err(error)
+        case Ok(account):
+            pass
+
+    if not account.owner:
+        return Err(AccessDenied())
+
+    from src.api.subscriptions.application.evidence_cases import read_evidence
+
+    return await read_evidence(db, account_id, report_id)

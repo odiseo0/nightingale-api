@@ -25,18 +25,13 @@ from src.api.billing.application.review_cases import (
 from src.api.billing.domain.payments import CurrencyMismatchError
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
-from src.core.schema import ApiError, BaseModel, PageQuery, PaginatedResponse
+from src.core.schema import ApiError, PageQuery, PaginatedResponse
 
 router = APIRouter(
     tags=["billing"],
     responses={code: {"model": ApiError} for code in (401, 403, 404, 422, 503)},
 )
 bearer = HTTPBearer(auto_error=False)
-
-
-class ReviewPage(BaseModel):
-    items: list[ReviewItem]
-    total: int
 
 
 @router.get(

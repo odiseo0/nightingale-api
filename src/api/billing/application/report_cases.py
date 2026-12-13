@@ -16,6 +16,7 @@ from src.api.billing.application.patient_cases import GrantNotUsable, usable_gra
 from src.api.billing.domain.payments import (
     EVIDENCE_MAX_BYTES,
     PatientBillingGrant,
+    PatientReportView,
 )
 from src.api.billing.repository.dao import (
     dao_charges,
@@ -51,18 +52,6 @@ class PatientReportSubmit(ReportModel):
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
     note: Annotated[str, Field(min_length=1)] | None = None
     previous_report_id: UUID | None = None
-
-
-class PatientReportView(ReportModel):
-    report_id: UUID
-    status: Literal["pending", "approved", "rejected"]
-    declared_paid_on: date
-    declared_amount: Decimal
-    declared_currency: str
-    declared_method: str
-    previous_report_id: UUID | None = None
-    created_at: datetime
-    duplicate: bool = False
 
 
 class PatientReportResult(ReportModel):

@@ -4,8 +4,6 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
-from sqlalchemy import update as sql_update
-
 from src.api.accounts.application.accounts_cases import (
     count_active_members,
     get_account_context,
@@ -34,8 +32,7 @@ from src.api.subscriptions.repository.dao import (
     dao_subscription_periods,
     dao_subscription_plans,
 )
-from src.api.subscriptions.repository.models import AccountSubscription
-from src.api.sync.repository.dao import dao_receipts
+from src.api.sync.application.sync_cases import record_external_receipt
 from src.core import Err, Ok, Result
 from src.core.constants import CORRELATION_ID
 from src.core.db import transaction
@@ -142,7 +139,7 @@ async def _record_change(
     subscription_version: int,
     now,
 ) -> None:
-    await dao_receipts.record(
+    await record_external_receipt(
         db,
         {
             "account_id": account_id,
@@ -208,10 +205,12 @@ async def _apply_change(
         return Err(VersionConflict())
 
     now = datetime_now()
-    await db.execute(
-        sql_update(AccountSubscription)
-        .where(AccountSubscription.id == subscription.id)
-        .values(**changes, version=expected_version + 1, updated_at=now)
+    await dao_account_subscriptions.update_fields(
+        db,
+        subscription.id,
+        version=expected_version + 1,
+        updated_at=now,
+        changes=changes,
     )
     await _record_change(
         db,

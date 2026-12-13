@@ -18,24 +18,16 @@ from src.api.billing.application.report_cases import (
     read_own_report,
     submit_report,
 )
+from src.api.billing.domain.payments import PatientReportPage
 from src.core import Err, Ok
 from src.core.db import get_db
-from src.core.schema import ApiError, BaseModel
+from src.core.schema import ApiError
 
 router = APIRouter(
     tags=["patient-billing"],
     responses={code: {"model": ApiError} for code in (404, 422, 503)},
 )
 bearer = HTTPBearer(auto_error=False)
-
-
-class PatientReportPage(BaseModel):
-    items: list[PatientReportView]
-    total: int
-
-
-def _secret(authorization: HTTPAuthorizationCredentials | None) -> str | None:
-    return authorization.credentials if authorization else None
 
 
 @router.post(
@@ -69,7 +61,9 @@ async def submit_patient_payment_report(
         note=note,
         previous_report_id=previous_report_id,
     )
-    result = await submit_report(db, _secret(authorization), data, await capture.read())
+    result = await submit_report(
+        db, authorization.credentials if authorization else None, data, await capture.read()
+    )
 
     match result:
         case Ok(response):
@@ -92,7 +86,7 @@ async def list_patient_payment_reports(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> dict[str, object]:
-    result = await list_own_reports(db, _secret(authorization))
+    result = await list_own_reports(db, authorization.credentials if authorization else None)
 
     match result:
         case Ok(response):
@@ -113,7 +107,7 @@ async def read_patient_payment_report(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PatientReportDetail:
-    result = await read_own_report(db, _secret(authorization), report_id)
+    result = await read_own_report(db, authorization.credentials if authorization else None, report_id)
 
     match result:
         case Ok(response):

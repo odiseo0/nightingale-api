@@ -330,3 +330,60 @@ class BillingPaymentProjection(PaymentModel):
     paid_on: date
     registered_by: UUID
     updated_at: datetime
+
+
+class BillingRateCreateRequest(PaymentModel):
+    operation_id: UUID
+    rate_date: date
+    rate_ves_per_usd: Annotated[
+        Decimal, Field(gt=0, decimal_places=6, allow_inf_nan=False)
+    ]
+    source: Annotated[str, Field(min_length=1)]
+
+
+class BillingRateResponse(BaseModel):
+    rate_id: UUID
+    rate_date: date
+    rate_ves_per_usd: Decimal
+    source: str
+    registered_at: datetime
+
+    @classmethod
+    def from_row(cls, row) -> Self:
+        return cls(
+            rate_id=row.id,
+            rate_date=row.rate_date,
+            rate_ves_per_usd=row.rate_ves_per_usd,
+            source=row.source,
+            registered_at=row.created_at,
+        )
+
+
+class PriceResolutionResponse(BaseModel):
+    service_id: UUID
+    source: str
+    amount: Decimal
+    currency: str
+    resolved_at: datetime
+
+
+class PatientChargePage(BaseModel):
+    items: list[PatientChargeView]
+    total: int
+
+
+class PatientReportView(PaymentModel):
+    report_id: UUID
+    status: Literal["pending", "approved", "rejected"]
+    declared_paid_on: date
+    declared_amount: Decimal
+    declared_currency: str
+    declared_method: str
+    previous_report_id: UUID | None = None
+    created_at: datetime
+    duplicate: bool = False
+
+
+class PatientReportPage(BaseModel):
+    items: list[PatientReportView]
+    total: int

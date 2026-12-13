@@ -2,8 +2,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
-from sqlalchemy import update as sql_update
-
 from src.api.authorization.domain.errors import (
     AccessDenied,
     IdentityProviderUnavailable,
@@ -209,11 +207,7 @@ async def revoke_operator_by_id(
             return Err(OperatorNotFound())
 
         now = datetime_now()
-        await db.execute(
-            sql_update(PlatformOperatorRow)
-            .where(PlatformOperatorRow.id == operator_id)
-            .values(status="revoked", version=row.version + 1, updated_at=now)
-        )
+        await dao_platform_operators.revoke(db, operator_id, row.version + 1, now)
         await dao_operator_credentials.revoke_all(db, operator_id, now)
         row = await dao_platform_operators.get(db, operator_id)
 

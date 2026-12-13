@@ -42,19 +42,6 @@ router = APIRouter(
 bearer = HTTPBearer(auto_error=False)
 
 
-def _raise(result):
-    match result:
-        case Ok(response):
-            return response
-        case Err(InvalidCredential()):
-            raise HTTPException(401)
-        case Err(AccessDenied()):
-            raise HTTPException(403)
-        case Err(AccountNotFound() | AccountObjectNotFound()):
-            raise HTTPException(404)
-        case unexpected:
-            assert_never(unexpected)
-
 
 @router.get("/care-plans", operation_id="listPatientCarePlans")
 async def list_care_plans(
@@ -64,15 +51,24 @@ async def list_care_plans(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanResponse]:
-    return _raise(
-        await read_care_plans(
+    result = (await read_care_plans(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -87,16 +83,25 @@ async def get_care_plan(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> CarePlanResponse:
-    return _raise(
-        await read_care_plans(
+    result = (await read_care_plans(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             PageQuery(),
             plan_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get("/care-plans/{plan_id}/history", operation_id="listPatientCarePlanHistory")
@@ -108,16 +113,25 @@ async def list_care_plan_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanHistoryResponse]:
-    return _raise(
-        await read_care_plan_history(
+    result = (await read_care_plan_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             plan_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get("/care-plans/{plan_id}/goals", operation_id="listPatientCarePlanGoals")
@@ -129,8 +143,7 @@ async def list_care_plan_goals(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanGoalResponse]:
-    return _raise(
-        await read_care_plan_children(
+    result = (await read_care_plan_children(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -138,8 +151,18 @@ async def list_care_plan_goals(
             plan_id,
             "goals",
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -155,8 +178,7 @@ async def get_care_plan_goal(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> CarePlanGoalResponse:
-    return _raise(
-        await read_care_plan_children(
+    result = (await read_care_plan_children(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -165,8 +187,18 @@ async def get_care_plan_goal(
             "goals",
             PageQuery(),
             goal_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -182,8 +214,7 @@ async def list_care_plan_goal_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanGoalHistoryResponse]:
-    return _raise(
-        await read_care_plan_child_history(
+    result = (await read_care_plan_child_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -192,8 +223,18 @@ async def list_care_plan_goal_history(
             "goals",
             goal_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get("/care-plans/{plan_id}/actions", operation_id="listPatientCarePlanActions")
@@ -205,8 +246,7 @@ async def list_care_plan_actions(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanActionResponse]:
-    return _raise(
-        await read_care_plan_children(
+    result = (await read_care_plan_children(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -214,8 +254,18 @@ async def list_care_plan_actions(
             plan_id,
             "actions",
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -231,8 +281,7 @@ async def get_care_plan_action(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> CarePlanActionResponse:
-    return _raise(
-        await read_care_plan_children(
+    result = (await read_care_plan_children(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -241,8 +290,18 @@ async def get_care_plan_action(
             "actions",
             PageQuery(),
             action_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -258,8 +317,7 @@ async def list_care_plan_action_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanActionHistoryResponse]:
-    return _raise(
-        await read_care_plan_child_history(
+    result = (await read_care_plan_child_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -268,8 +326,18 @@ async def list_care_plan_action_history(
             "actions",
             action_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get("/care-plans/{plan_id}/reviews", operation_id="listPatientCarePlanReviews")
@@ -281,8 +349,7 @@ async def list_care_plan_reviews(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanReviewResponse]:
-    return _raise(
-        await read_care_plan_children(
+    result = (await read_care_plan_children(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -290,8 +357,18 @@ async def list_care_plan_reviews(
             plan_id,
             "reviews",
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -307,8 +384,7 @@ async def get_care_plan_review(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> CarePlanReviewResponse:
-    return _raise(
-        await read_care_plan_children(
+    result = (await read_care_plan_children(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -317,8 +393,18 @@ async def get_care_plan_review(
             "reviews",
             PageQuery(),
             review_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -334,8 +420,7 @@ async def list_care_plan_review_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanReviewHistoryResponse]:
-    return _raise(
-        await read_care_plan_child_history(
+    result = (await read_care_plan_child_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
@@ -344,5 +429,15 @@ async def list_care_plan_review_history(
             "reviews",
             review_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)

@@ -443,3 +443,22 @@ async def read_measurement_summary(
         )
 
     return Ok(response)
+
+
+async def read_patient_measurements_page(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    kind: str,
+    offset: int,
+    limit: int,
+):
+    return await dao_measurements.page_for_kind(
+        db, account_id, patient_id, kind, offset, limit
+    )
+
+
+async def read_patient_measurement_series(
+    db: AsyncSession, account_id: UUID, patient_id: UUID, kind: str
+):
+    return await dao_measurements.series_for_kind(db, account_id, patient_id, kind)

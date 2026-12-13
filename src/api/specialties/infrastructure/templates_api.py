@@ -37,7 +37,20 @@ router = APIRouter(
 bearer = HTTPBearer(auto_error=False)
 
 
-def _raise(result):
+
+@router.get("/specialty-templates", operation_id="listSpecialtyTemplates")
+async def list_templates(
+    account_id: UUID7,
+    query: Annotated[SpecialtyTemplateQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PaginatedResponse[SpecialtyTemplateResponse]:
+    result = (await read_templates(
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            query,
+        ))
     match result:
         case Ok(value):
             return value
@@ -51,23 +64,6 @@ def _raise(result):
             assert_never(unexpected)
 
 
-@router.get("/specialty-templates", operation_id="listSpecialtyTemplates")
-async def list_templates(
-    account_id: UUID7,
-    query: Annotated[SpecialtyTemplateQuery, Query()],
-    db: Annotated[AsyncSession, Depends(get_db)],
-    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> PaginatedResponse[SpecialtyTemplateResponse]:
-    return _raise(
-        await read_templates(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            query,
-        )
-    )
-
-
 @router.get(
     "/specialty-templates/{template_id}",
     operation_id="getSpecialtyTemplate",
@@ -79,15 +75,24 @@ async def get_template(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> SpecialtyTemplateResponse:
-    return _raise(
-        await read_templates(
+    result = (await read_templates(
             db,
             authorization.credentials if authorization else None,
             account_id,
             PageQuery(),
             template_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -101,15 +106,24 @@ async def list_template_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[SpecialtyTemplateHistoryResponse]:
-    return _raise(
-        await read_template_history(
+    result = (await read_template_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
             template_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -123,15 +137,24 @@ async def list_records(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[SpecialtyRecordResponse]:
-    return _raise(
-        await read_specialty_records(
+    result = (await read_specialty_records(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -146,16 +169,25 @@ async def get_record(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> SpecialtyRecordResponse:
-    return _raise(
-        await read_specialty_records(
+    result = (await read_specialty_records(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             PageQuery(),
             record_id,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.get(
@@ -170,13 +202,22 @@ async def list_record_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[SpecialtyRecordHistoryResponse]:
-    return _raise(
-        await read_specialty_record_history(
+    result = (await read_specialty_record_history(
             db,
             authorization.credentials if authorization else None,
             account_id,
             patient_id,
             record_id,
             query,
-        )
-    )
+        ))
+    match result:
+        case Ok(value):
+            return value
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)

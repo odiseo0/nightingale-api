@@ -291,6 +291,38 @@ class ChangeLogDAO(DAO[ChangeLog, BaseModel, BaseModel]):
         if commit:
             await db.commit()
 
+    async def entity_changes_after(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        entity_type: str,
+        sequence: int,
+        limit: int,
+    ) -> list[ChangeLog]:
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.entity_type == entity_type,
+                self.model.sequence > sequence,
+            )
+            .order_by(self.model.sequence)
+            .limit(limit)
+        )
+
+        return list(rows)
+
+    async def max_sequence_for_account(
+        self, db: AsyncSession, account_id: UUID
+    ) -> int:
+        sequence = await db.scalar(
+            select(func.max(self.model.sequence)).where(
+                self.model.account_id == account_id
+            )
+        )
+
+        return sequence or 0
+
 
 class SyncSnapshotDAO(DAO[SyncSnapshot, BaseModel, BaseModel]):
     async def purge_expired(self, db: AsyncSession) -> int:

@@ -16,8 +16,8 @@ from src.api.subscriptions.repository.dao import (
     dao_subscription_periods,
     dao_subscription_plans,
 )
+from src.api.sync.application.sync_cases import publish_external_changes
 from src.api.sync.domain.downloads import SyncItem
-from src.api.sync.repository.dao import dao_changes, dao_heads
 from src.core.utils.utils import Empty, datetime_now
 
 if TYPE_CHECKING:
@@ -105,39 +105,32 @@ async def publish_subscription_change(
         return
 
     members, admin = projections
-    head = await dao_heads.lock_account(db, account_id)
     # The journal trigger requires accepted_at to equal the receipt completed_at.
     now = now or datetime_now()
-    sequence = await dao_heads.advance(
-        db, head, now, permission_changed=False, commit=False
-    )
     group = [
         ("subscription", members),
         ("subscription_admin", admin),
     ]
     group_id = uuid7()
-
-    for ordinal, (entity_type, state) in enumerate(group, 1):
-        await dao_changes.append(
-            db,
-            {
-                "account_id": account_id,
-                "sequence": sequence,
-                "ordinal": ordinal,
-                "group_id": group_id,
-                "group_size": len(group),
-                "source_account_id": account_id,
-                "actor_user_id": actor_user_id,
-                "operation_id": operation_id,
-                "entity_type": entity_type,
-                "entity_key": str(account_id),
-                "entity_version": state.subscription_version,
-                "change_kind": "upsert",
-                "audience": "members" if entity_type == "subscription" else "owner",
-                "projection_json": state.model_dump(mode="json", by_alias=True),
-                "previous_starts_at": None,
-                "previous_ends_at": None,
-                "accepted_at": now,
-            },
-            commit=False,
-        )
+    entries = [
+        {
+            "account_id": account_id,
+            "ordinal": ordinal,
+            "group_id": group_id,
+            "group_size": len(group),
+            "source_account_id": account_id,
+            "actor_user_id": actor_user_id,
+            "operation_id": operation_id,
+            "entity_type": entity_type,
+            "entity_key": str(account_id),
+            "entity_version": state.subscription_version,
+            "change_kind": "upsert",
+            "audience": "members" if entity_type == "subscription" else "owner",
+            "projection_json": state.model_dump(mode="json", by_alias=True),
+            "previous_starts_at": None,
+            "previous_ends_at": None,
+            "accepted_at": now,
+        }
+        for ordinal, (entity_type, state) in enumerate(group, 1)
+    ]
+    await publish_external_changes(db, account_id, now, entries, permission_changed=False)

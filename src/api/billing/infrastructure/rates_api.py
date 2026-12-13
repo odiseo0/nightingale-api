@@ -1,22 +1,24 @@
-from datetime import UTC, date, datetime
-from decimal import Decimal
+from datetime import UTC, datetime
 from typing import Annotated, assert_never
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import UUID7, Field
+from pydantic import UUID7
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.charge_cases import billing_scope
-from src.api.billing.domain.payments import PaymentModel
+from src.api.billing.domain.payments import (
+    BillingRateCreateRequest,
+    BillingRateResponse,
+    PriceResolutionResponse,
+)
 from src.api.billing.repository.dao import dao_exchange_rates
 from src.api.services.application.services_cases import resolve_service_price
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
-from src.core.schema import ApiError, BaseModel, PageQuery, PaginatedResponse
+from src.core.schema import ApiError, PageQuery, PaginatedResponse
 from src.core.utils.utils import Empty
 
 router = APIRouter(
@@ -24,41 +26,6 @@ router = APIRouter(
     responses={code: {"model": ApiError} for code in (401, 403, 404, 409, 422, 503)},
 )
 bearer = HTTPBearer(auto_error=False)
-
-
-class BillingRateCreateRequest(PaymentModel):
-    operation_id: UUID
-    rate_date: date
-    rate_ves_per_usd: Annotated[
-        Decimal, Field(gt=0, decimal_places=6, allow_inf_nan=False)
-    ]
-    source: Annotated[str, Field(min_length=1)]
-
-
-class BillingRateResponse(BaseModel):
-    rate_id: UUID
-    rate_date: date
-    rate_ves_per_usd: Decimal
-    source: str
-    registered_at: datetime
-
-
-class PriceResolutionResponse(BaseModel):
-    service_id: UUID
-    source: str
-    amount: Decimal
-    currency: str
-    resolved_at: datetime
-
-
-def _rate_response(row) -> BillingRateResponse:
-    return BillingRateResponse(
-        rate_id=row.id,
-        rate_date=row.rate_date,
-        rate_ves_per_usd=row.rate_ves_per_usd,
-        source=row.source,
-        registered_at=row.created_at,
-    )
 
 
 @router.get(
@@ -139,7 +106,7 @@ async def list_billing_exchange_rates(
             )
             result = Ok(
                 {
-                    "items": [_rate_response(row) for row in rows],
+                    "items": [BillingRateResponse.from_row(row) for row in rows],
                     "total": total,
                 }
             )
@@ -196,7 +163,7 @@ async def register_billing_exchange_rate(
                 scope.value.actor.user_id,
             )
             row = await dao_exchange_rates.by_date(db, account_id, payload.rate_date)
-            result = Ok(_rate_response(row))
+            result = Ok(BillingRateResponse.from_row(row))
 
     match result:
         case Ok(response):

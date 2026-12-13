@@ -1,8 +1,6 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
-
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.analytics.repository.dao import (
     dao_analytic_etl_state,
@@ -12,7 +10,14 @@ from src.api.analytics.repository.models import AnalyticMeasurementPoint
 from src.api.clinical_records.application.measurements_cases import (
     current_measurement_sources,
 )
+from src.api.sync.application.sync_cases import (
+    max_account_change_sequence,
+    read_entity_changes_after,
+)
 from src.core.utils.utils import Empty
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def run_etl(db: AsyncSession, account_id: UUID, batch_size: int = 500) -> int:
@@ -29,17 +34,8 @@ async def run_etl(db: AsyncSession, account_id: UUID, batch_size: int = 500) -> 
     state = await dao_analytic_etl_state.for_account(db, account_id)
     cursor = 0 if state is Empty else state.last_change_seq
 
-    from src.api.sync.repository.models import ChangeLog
-
-    rows = await db.scalars(
-        select(ChangeLog)
-        .where(
-            ChangeLog.account_id == account_id,
-            ChangeLog.entity_type == "patient_measurement",
-            ChangeLog.sequence > cursor,
-        )
-        .order_by(ChangeLog.sequence)
-        .limit(batch_size)
+    rows = await read_entity_changes_after(
+        db, account_id, "patient_measurement", cursor, batch_size
     )
 
     processed = 0
@@ -107,14 +103,8 @@ async def rebuild_analytics(db: AsyncSession) -> int:
             db, source.account_id, source.measurement_id, point
         )
 
-    from src.api.sync.repository.models import ChangeLog
-
     for account_id in sorted({source.account_id for source in sources}):
-        sequence = await db.scalar(
-            select(func.max(ChangeLog.sequence)).where(
-                ChangeLog.account_id == account_id
-            )
-        )
-        await dao_analytic_etl_state.advance(db, account_id, sequence or 0)
+        sequence = await max_account_change_sequence(db, account_id)
+        await dao_analytic_etl_state.advance(db, account_id, sequence)
 
     return len(sources)

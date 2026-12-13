@@ -13,13 +13,13 @@ from src.api.subscriptions.application.evidence_cases import (
     EvidenceRejected,
     ReportNotFound,
     ReportNotPending,
-    read_evidence,
     upload_evidence,
 )
 from src.api.subscriptions.application.report_cases import (
     IdempotencyConflict,
     PlanUnavailable,
     list_reports,
+    read_evidence_authorized,
     report_detail,
     submit_report,
 )
@@ -172,7 +172,10 @@ async def download_payment_report_evidence(
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> Response:
     context_result = await read_evidence_authorized(
-        db, authorization, account_id, report_id
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        report_id,
     )
 
     match context_result:
@@ -182,41 +185,11 @@ async def download_payment_report_evidence(
                 media_type=content_type,
                 headers={"Cache-Control": "no-store"},
             )
-        case Err(error):
-            raise error
-        case unexpected:
-            assert_never(unexpected)
-
-
-async def read_evidence_authorized(db, authorization, account_id, report_id):
-    from src.api.accounts.application.accounts_cases import get_account_context
-
-    context = await get_account_context(
-        db,
-        authorization.credentials if authorization else None,
-        account_id,
-        require_device=True,
-    )
-
-    match context:
         case Err(InvalidCredential()):
-            return Err(HTTPException(401))
+            raise HTTPException(401)
         case Err(AccessDenied()):
-            return Err(HTTPException(403))
-        case Err(AccountNotFound()):
-            return Err(HTTPException(404))
-        case Ok(account):
-            pass
-
-    if not account.owner:
-        return Err(HTTPException(403))
-
-    result = await read_evidence(db, account_id, report_id)
-
-    match result:
-        case Ok(found):
-            return Ok(found)
-        case Err(ReportNotFound() | EvidenceNotFound()):
-            return Err(HTTPException(404))
+            raise HTTPException(403)
+        case Err(AccountNotFound() | ReportNotFound() | EvidenceNotFound()):
+            raise HTTPException(404)
         case unexpected:
             assert_never(unexpected)

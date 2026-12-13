@@ -163,11 +163,11 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=patient),
             ),
             patch(
-                "src.api.analytics.application.growth_cases.dao_clinical_profiles.get_by",
+                "src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by",
                 AsyncMock(return_value=profile),
             ),
             patch(
-                "src.api.analytics.application.growth_cases.dao_measurements.series_for_kind",
+                "src.api.clinical_records.repository.dao.dao_measurements.series_for_kind",
                 AsyncMock(side_effect=fake_series),
             ),
             patch(

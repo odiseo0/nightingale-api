@@ -251,21 +251,15 @@ async def _active_duplicate(db, context, payload) -> bool:
 
 
 async def _active_duplicate_values(db, context, patient_id, tooth_fdi, surface, finding_kind, exclude_id=None) -> bool:
-    from sqlalchemy import select
-
-    statement = select(DentalFinding.id).where(
-        DentalFinding.account_id == context.account.id,
-        DentalFinding.patient_id == patient_id,
-        DentalFinding.tooth_fdi == tooth_fdi,
-        DentalFinding.finding_kind == finding_kind,
-        DentalFinding.finding_status == "active",
-        DentalFinding.record_status == "valid",
-        DentalFinding.surface.is_(None) if surface is None else DentalFinding.surface == surface,
+    return await dao_dental_findings.has_active_duplicate(
+        db,
+        context.account.id,
+        patient_id,
+        tooth_fdi,
+        surface,
+        finding_kind,
+        exclude_id=exclude_id,
     )
-    if exclude_id is not None:
-        statement = statement.where(DentalFinding.id != exclude_id)
-
-    return await db.scalar(statement) is not None
 
 
 async def _apply_treatment(db, context, action, entity_key, expected_version, payload, operation_id):

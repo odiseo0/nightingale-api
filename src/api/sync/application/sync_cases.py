@@ -63,3 +63,40 @@ async def purge_expired_results(db: AsyncSession) -> Result[int, AccessDenied]:
         )
 
     return Ok(count)
+
+
+async def read_entity_changes_after(
+    db: AsyncSession,
+    account_id: UUID,
+    entity_type: str,
+    sequence: int,
+    limit: int,
+):
+    return await dao_changes.entity_changes_after(
+        db, account_id, entity_type, sequence, limit
+    )
+
+
+async def max_account_change_sequence(db: AsyncSession, account_id: UUID) -> int:
+    return await dao_changes.max_sequence_for_account(db, account_id)
+
+
+async def record_external_receipt(db: AsyncSession, values: dict[str, object]) -> None:
+    await dao_receipts.record(db, values, commit=False)
+
+
+async def publish_external_changes(
+    db: AsyncSession,
+    account_id: UUID,
+    now: datetime,
+    entries: list[dict[str, object]],
+    *,
+    permission_changed: bool = False,
+) -> int:
+    head = await dao_heads.lock_account(db, account_id)
+    sequence = await dao_heads.advance(
+        db, head, now, permission_changed=permission_changed, commit=False
+    )
+    for entry in entries:
+        await dao_changes.append(db, {**entry, "sequence": sequence}, commit=False)
+    return sequence

@@ -32,7 +32,6 @@ class SubscriptionPlanDAO(DAO[SubscriptionPlan, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
     async def all_plans(self, db: AsyncSession) -> list[SubscriptionPlan]:
         rows = await db.scalars(
             select(SubscriptionPlan).order_by(SubscriptionPlan.code)
@@ -105,7 +104,6 @@ class SubscriptionPlanVersionDAO(DAO[SubscriptionPlanVersion, BaseModel, BaseMod
         )
 
         return Empty if row is None else row
-
     async def versions_of(
         self, db: AsyncSession, plan_ids: list[UUID]
     ) -> list[SubscriptionPlanVersion]:
@@ -127,7 +125,6 @@ class AccountSubscriptionDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
     async def by_account_for_update(
         self, db: AsyncSession, account_id: UUID
     ) -> AccountSubscription | EmptyType:
@@ -138,7 +135,6 @@ class AccountSubscriptionDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
     async def insert_subscription(
         self,
         db: AsyncSession,
@@ -176,6 +172,21 @@ class AccountSubscriptionDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
 
         return next_version
 
+    async def update_fields(
+        self,
+        db: AsyncSession,
+        subscription_id: UUID,
+        *,
+        version: int,
+        updated_at: datetime,
+        changes: dict,
+    ) -> None:
+        await db.execute(
+            update(AccountSubscription)
+            .where(AccountSubscription.id == subscription_id)
+            .values(**changes, version=version, updated_at=updated_at)
+        )
+
 
 dao_subscription_plans = SubscriptionPlanDAO(SubscriptionPlan)
 dao_plan_versions = SubscriptionPlanVersionDAO(SubscriptionPlanVersion)
@@ -197,6 +208,15 @@ class PlatformOperatorDAO(DAO[PlatformOperator, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
+
+    async def revoke(
+        self, db: AsyncSession, operator_id: UUID, version: int, now: datetime
+    ) -> None:
+        await db.execute(
+            update(PlatformOperator)
+            .where(PlatformOperator.id == operator_id)
+            .values(status="revoked", version=version, updated_at=now)
+        )
 
     async def page(self, db: AsyncSession, page: int, shows: int) -> tuple[list, int]:
         statement = select(PlatformOperator)
@@ -225,7 +245,6 @@ class PlatformOperatorDAO(DAO[PlatformOperator, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
 
 class PlatformOperatorCredentialDAO(DAO[PlatformOperatorCredential, BaseModel, BaseModel]):
     async def insert_credential(
@@ -286,7 +305,6 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
     async def latest_on_or_before(
         self, db: AsyncSession, day: date
     ) -> BcvExchangeRate | EmptyType:
@@ -298,7 +316,6 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
     async def page(
         self, db: AsyncSession, page: int, shows: int
     ) -> tuple[list[BcvExchangeRate], int]:
@@ -399,7 +416,6 @@ class PaymentReportDAO(DAO[PaymentReport, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
     async def mark_decided(
         self, db: AsyncSession, report_id: UUID, decision: str, expected_version: int
     ) -> bool:
@@ -429,7 +445,6 @@ class PaymentReportDAO(DAO[PaymentReport, BaseModel, BaseModel]):
 
         return Empty if row is None else row
 
-
 class PaymentReportEvidenceDAO(DAO[PaymentReportEvidence, BaseModel, BaseModel]):
     async def by_report(
         self, db: AsyncSession, report_id: UUID
@@ -441,7 +456,6 @@ class PaymentReportEvidenceDAO(DAO[PaymentReportEvidence, BaseModel, BaseModel])
         )
 
         return Empty if row is None else row
-
 
 dao_payment_reports = PaymentReportDAO(PaymentReport)
 dao_report_evidence = PaymentReportEvidenceDAO(PaymentReportEvidence)
@@ -460,7 +474,6 @@ class SubscriptionReviewDAO(DAO[SubscriptionReview, BaseModel, BaseModel]):
 
         return Empty if row is None else row
 
-
 dao_subscription_reviews = SubscriptionReviewDAO(SubscriptionReview)
 
 
@@ -476,7 +489,6 @@ class SubscriptionPeriodDAO(DAO[SubscriptionPeriod, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
     async def period_by_origin(
         self, db: AsyncSession, origin_review_id: UUID
     ) -> SubscriptionPeriod | EmptyType:
@@ -487,7 +499,6 @@ class SubscriptionPeriodDAO(DAO[SubscriptionPeriod, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
-
     async def insert_period(
         self,
         db: AsyncSession,
@@ -610,30 +621,17 @@ class MetricsDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
 
         return list(rows.all())
 
-    async def seats_over_limit(self, db: AsyncSession) -> list[tuple]:
-        from src.api.accounts.repository.models import AccountMembership
-
-        active = (
-            select(
-                AccountMembership.account_id,
-                func.count().label("used"),
-            )
-            .where(AccountMembership.status == "active")
-            .group_by(AccountMembership.account_id)
-            .subquery()
-        )
+    async def account_seat_limits(self, db: AsyncSession) -> list[tuple[UUID, int]]:
         rows = await db.execute(
-            select(AccountSubscription.account_id, active.c.used, SubscriptionPlanVersion.seat_limit)
-            .join(active, active.c.account_id == AccountSubscription.account_id)
+            select(AccountSubscription.account_id, SubscriptionPlanVersion.seat_limit)
             .join(
                 SubscriptionPlanVersion,
                 SubscriptionPlanVersion.id == AccountSubscription.plan_version_id,
             )
-            .where(active.c.used > SubscriptionPlanVersion.seat_limit)
             .order_by(AccountSubscription.account_id)
         )
 
-        return list(rows.all())
+        return [(account_id, int(limit)) for account_id, limit in rows.all()]
 
 
 dao_metrics = MetricsDAO(AccountSubscription)

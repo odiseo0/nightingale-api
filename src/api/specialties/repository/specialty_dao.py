@@ -54,6 +54,30 @@ class DentalFindingDAO(DAO[DentalFinding, BaseModel, BaseModel]):
 
         return list(rows)
 
+    async def has_active_duplicate(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        tooth_fdi: str,
+        surface: str | None,
+        finding_kind: str,
+        exclude_id: UUID | None = None,
+    ) -> bool:
+        statement = select(self.model.id).where(
+            self.model.account_id == account_id,
+            self.model.patient_id == patient_id,
+            self.model.tooth_fdi == tooth_fdi,
+            self.model.finding_kind == finding_kind,
+            self.model.finding_status == "active",
+            self.model.record_status == "valid",
+            self.model.surface.is_(None) if surface is None else self.model.surface == surface,
+        )
+        if exclude_id is not None:
+            statement = statement.where(self.model.id != exclude_id)
+
+        return await db.scalar(statement) is not None
+
 
 class DentalTreatmentDAO(DAO[DentalTreatment, BaseModel, BaseModel]):
     async def for_finding(self, db, account_id: UUID, finding_id: UUID):

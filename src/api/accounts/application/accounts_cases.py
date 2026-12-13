@@ -242,6 +242,10 @@ async def count_active_members(db: AsyncSession, account_id: UUID) -> int:
     return await dao_memberships.count_active(db, account_id)
 
 
+async def active_member_counts_by_account(db: AsyncSession) -> dict[UUID, int]:
+    return await dao_memberships.active_counts_by_account(db)
+
+
 async def get_account_context(
     db: AsyncSession,
     credential: str | None,

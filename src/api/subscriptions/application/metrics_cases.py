@@ -1,6 +1,9 @@
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from src.api.accounts.application.accounts_cases import (
+    active_member_counts_by_account,
+)
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.subscriptions.application.operator_cases import authenticate_operator
 from src.api.subscriptions.domain.metrics import (
@@ -63,7 +66,9 @@ async def subscription_metrics(
             ],
             seats_over_limit=[
                 SeatOverrun(account_id=account_id, used=used, limit=limit)
-                for account_id, used, limit in await dao_metrics.seats_over_limit(db)
+                for counts in [await active_member_counts_by_account(db)]
+                for account_id, limit in await dao_metrics.account_seat_limits(db)
+                if (used := counts.get(account_id, 0)) > limit
             ],
             generated_at=now,
         )

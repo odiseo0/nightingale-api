@@ -8,7 +8,7 @@ from src.api.subscriptions.domain.money import Money
 from src.api.subscriptions.domain.periods import Periodicity
 from src.api.subscriptions.domain.plans import PlanCode
 from src.core.schema import BaseModel
-from src.core.services.private_evidence import (
+from src.core.utils.evidence import (
     detect_content_type as _detect_content_type,
 )
 
