@@ -1,4 +1,7 @@
-from pydantic import UUID7, ConfigDict, Field, field_validator
+from decimal import Decimal
+from typing import Literal, Self
+
+from pydantic import UUID7, ConfigDict, Field, field_validator, model_validator
 
 from src.core.constants import MAX_CLINICAL_DOCUMENT_ITEMS
 from src.core.schema import BaseModel
@@ -32,6 +35,11 @@ class PrescriptionItemInput(BaseModel):
     duration: str | None = Field(default=None, max_length=120)
     quantity: str | None = Field(default=None, max_length=120)
     item_notes: str | None = Field(default=None, max_length=500)
+    weight_kg_basis: Decimal | None = Field(default=None, gt=0, le=300)
+    mg_per_kg_basis: Decimal | None = Field(default=None, gt=0)
+    schedule_kind: Literal["fixed", "conditional"] = "fixed"
+    condition_text: str | None = Field(default=None, max_length=240)
+    bottles_count: int | None = Field(default=None, ge=1, le=99)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -53,10 +61,19 @@ class PrescriptionItemInput(BaseModel):
         "duration",
         "quantity",
         "item_notes",
+        "condition_text",
     )
     @classmethod
     def check_optional_text(cls, value: str | None) -> str | None:
         return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def check_conditional_schedule(self) -> Self:
+        if self.schedule_kind == "conditional" and not self.condition_text:
+            raise ValueError(
+                "Un medicamento condicional requiere especificar la condición de administración"
+            )
+        return self
 
 
 class PrescriptionItemResponse(BaseModel):
@@ -71,6 +88,11 @@ class PrescriptionItemResponse(BaseModel):
     duration: str | None = None
     quantity: str | None = None
     item_notes: str | None = None
+    weight_kg_basis: Decimal | None = None
+    mg_per_kg_basis: Decimal | None = None
+    schedule_kind: Literal["fixed", "conditional"] = "fixed"
+    condition_text: str | None = None
+    bottles_count: int | None = None
 
 
 class PharmacyCopyItem(BaseModel):

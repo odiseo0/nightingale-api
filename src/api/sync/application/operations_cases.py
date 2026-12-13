@@ -68,6 +68,10 @@ from src.api.clinical_records.application.measurements_cases import (
     apply_measurement_operation,
 )
 from src.api.clinical_records.application.notes_cases import apply_note_operation
+from src.api.clinical_records.application.pediatric_cases import (
+    apply_pediatric_development_operation,
+    apply_pediatric_screening_operation,
+)
 from src.api.clinical_records.domain.conditions import (
     SetPatientClinicalSectionReviewPayload,
 )
@@ -120,6 +124,8 @@ from src.api.sync.domain.operations import (
     MEDICATION_SCHEMAS,
     NOTE_SCHEMAS,
     OFFER_SCHEMAS,
+    PEDIATRIC_DEVELOPMENT_SCHEMAS,
+    PEDIATRIC_SCREENING_SCHEMAS,
     RULE_SCHEMAS,
     SERVICE_SCHEMAS,
     SPECIALTY_SCHEMAS,
@@ -279,6 +285,7 @@ def _operation_fingerprint(
         partial = (
             operation.action.startswith("Update")
             or operation.action == "CorrectPatientMeasurement"
+            or operation.action == "SetPatientPerinatalProfile"
         )
         canonical["payload"] = payload.model_dump(
             mode="json",
@@ -493,6 +500,7 @@ async def accept_operation(
             "SetMemberClinicalPermissions": "membership",
             "UpdateAccountDetails": "account",
             "UpdateAccountPolicy": "account",
+            "UpdateAccountSpecialtyModules": "account",
             "SetAccountStatus": "account",
             "UpdateProfessionalProfile": "professional",
             "RevokeAccountDevice": "account_device",
@@ -503,6 +511,7 @@ async def accept_operation(
             "SetPatientCompletion": "patient_profile",
             "AddPatientIdentifier": "patient_identifier",
             "SetPatientSexAtBirth": "patient_clinical_profile",
+            "SetPatientPerinatalProfile": "patient_clinical_profile",
             "CreatePatientCondition": "patient_condition",
             "UpdatePatientCondition": "patient_condition",
             "InvalidatePatientCondition": "patient_condition",
@@ -610,6 +619,8 @@ async def accept_operation(
                 or operation.action in NOTE_SCHEMAS
                 or operation.action in MEASUREMENT_SCHEMAS
                 or operation.action in IMMUNIZATION_SCHEMAS
+                or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
+                or operation.action in PEDIATRIC_SCREENING_SCHEMAS
                 or operation.action in ANTECEDENT_SCHEMAS
                 or operation.action in MEDICATION_SCHEMAS
                 or operation.action in CARE_PLAN_SCHEMAS
@@ -630,6 +641,7 @@ async def accept_operation(
                     "SetMemberClinicalDocumentPermissions",
                     "UpdateAccountDetails",
                     "UpdateAccountPolicy",
+                    "UpdateAccountSpecialtyModules",
                     "SetAccountStatus",
                     "RevokeAccountDevice",
                     "RestoreAccountDevice",
@@ -640,6 +652,7 @@ async def accept_operation(
                     "SetPatientCompletion",
                     "AddPatientIdentifier",
                     "SetPatientSexAtBirth",
+                    "SetPatientPerinatalProfile",
                 )
                 or internal_invitation
             ):
@@ -650,9 +663,11 @@ async def accept_operation(
                     or operation.action in NOTE_SCHEMAS
                     or operation.action in MEASUREMENT_SCHEMAS
                     or operation.action in IMMUNIZATION_SCHEMAS
+                    or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
+                    or operation.action in PEDIATRIC_SCREENING_SCHEMAS
                     or operation.action in ANTECEDENT_SCHEMAS
                     or operation.action in CLINICAL_DOCUMENT_SCHEMAS
-                    or operation.action == "SetPatientSexAtBirth"
+                    or operation.action in ("SetPatientSexAtBirth", "SetPatientPerinatalProfile")
                 ) and not isinstance(operation.entity_key, UUID):
                     return Err(AccountRuleError("VALIDATION_ERROR"))
 
@@ -760,6 +775,30 @@ async def accept_operation(
                     (
                         IMMUNIZATION_SCHEMAS,
                         lambda: apply_immunization_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation.operation_id,
+                        ),
+                    ),
+                    (
+                        PEDIATRIC_DEVELOPMENT_SCHEMAS,
+                        lambda: apply_pediatric_development_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation.operation_id,
+                        ),
+                    ),
+                    (
+                        PEDIATRIC_SCREENING_SCHEMAS,
+                        lambda: apply_pediatric_screening_operation(
                             db,
                             context,
                             operation.action,
@@ -892,7 +931,7 @@ async def accept_operation(
                         ),
                     ),
                     (
-                        {"SetPatientSexAtBirth"},
+                        {"SetPatientSexAtBirth", "SetPatientPerinatalProfile"},
                         lambda: apply_clinical_operation(
                             db,
                             context,

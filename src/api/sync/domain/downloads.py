@@ -32,6 +32,10 @@ from src.api.clinical_records.domain.conditions import (
 )
 from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
 from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
+from src.api.clinical_records.domain.pediatric_development import (
+    PediatricDevelopmentAssessmentResponse,
+    PediatricScreeningResponse,
+)
 from src.api.clinical_records.domain.notes import PatientNoteResponse
 from src.api.diagnostic_results.domain.reports import DiagnosticReportResponse
 from src.api.diagnostic_results.domain.results import (
@@ -88,6 +92,8 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "patient_note": PatientNoteResponse,
     "patient_measurement": PatientMeasurementResponse,
     "patient_immunization": PatientImmunizationResponse,
+    "pediatric_development_assessment": PediatricDevelopmentAssessmentResponse,
+    "pediatric_screening": PediatricScreeningResponse,
     "patient_antecedent": PatientAntecedentResponse,
     "declared_medication": DeclaredMedicationResponse,
     "care_plan": CarePlanResponse,

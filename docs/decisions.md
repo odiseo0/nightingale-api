@@ -344,6 +344,56 @@ La planificación usa las reglas de `planning-task-breakdown`; datasets, bibliot
 - **Enlace del paciente (`CD-O10`):** misma política de concesión de `D28` (activo mientras la cita esté vigente y hasta 30 días tras atención/cierre, o 30 días si es independiente; revocable manualmente; si un documento se sustituye, la concesión hereda visibilidad del sustituto y muestra estado `superseded` en el original).
 - **Almacenamiento y retención (`CD-O11`):** almacenamiento privado de objetos (mismo patrón S3/local de adjuntos y comprobantes), conservado mientras exista la cuenta y nunca borrado al anular o sustituir.
 
+### D31 · Activación y composición modular de especialidades por cuenta (Fase 1, T01)
+
+**Decidido por el usuario el 2026-12-11** en `C01` de [P-20261211-01-specialty-core-foundation](../tasks/P-20261211-01-specialty-core-foundation/plan.md). Cierra `SC-O01` de [specialty-clinical-domains.md](specialty-clinical-domains.md).
+
+- **Catálogo modular por cuenta:** `accounts` incorpora `enabled_specialty_modules` (`text[] NOT NULL DEFAULT ARRAY[]::text[]`) con conjunto cerrado de módulos base (`'pediatrics'`, `'dentistry'`) y sub-módulos (`'neonatology'`, `'adolescent_medicine'`, `'orthodontics'`, `'endodontics'`, `'pediatric_dentistry'`), sin elementos duplicados y con coherencia de dependencia (`'neonatology'` y `'adolescent_medicine'` exigen `'pediatrics'`; `'orthodontics'` y `'endodontics'` exigen `'dentistry'`; `'pediatric_dentistry'` puede activarse sola o compuesta).
+- **Gobierno y sincronización:** solo el propietario modifica los módulos activos mediante `UpdateAccountSpecialtyModules` con `expectedVersion`, proyectado en `AccountResponse`, snapshot/delta y auditoría. Los asistentes leen la configuración activa (`403` si intentan modificarla).
+- **Regla de no-destrucción:** desactivar un módulo oculta su captura activa en la interfaz del escritorio, pero **nunca** elimina registros ni bloquea la consulta histórica en solo lectura bajo los permisos clínicos vigentes.
+- **Retrocompatibilidad:** las cuentas existentes inician con `ARRAY[]::text[]` sin perder ni ocultar registros previos de Etapas 1–3.
+
+### D32 · Base antropométrica, perfil perinatal y datasets LMS oficiales OMS 2006/2007 (Fase 1, T01)
+
+**Decidido por el usuario el 2026-12-11** en `C01` de [P-20261211-01-specialty-core-foundation](../tasks/P-20261211-01-specialty-core-foundation/plan.md). Cierra `SC-O06` de [specialty-clinical-domains.md](specialty-clinical-domains.md).
+
+- **Ampliación de mediciones (`MeasurementKind`):** `clinical_records`, `analytics` y `care_plans` incorporan `'length'` (`cm`, `20..130`), `'height'` (`cm`, `45..250`), `'head_circumference'` (`cm`, `15..80`) y `'respiratory_rate'` (`/min`, `4..120`), conservando intactas las cinco mediciones previas (`weight`, `temperature`, `oxygen_saturation`, `heart_rate`, `blood_pressure`).
+- **Metadatos perinatales:** `patient_clinical_profiles` y su historia añaden `gestational_age_weeks` (`22..44`), `gestational_age_days` (`0..6`, solo cuando hay semanas) y `birth_weight_g` (`200..7000`) opcionales mediante la acción dedicada `SetPatientPerinatalProfile`, manteniendo 100% compatible `SetPatientSexAtBirth`. La edad gestacional corregida aplica automáticamente a nacidos `<37` semanas hasta los `730` días (24 meses cronológicos).
+- **Datasets LMS oficiales y paridad matemática:** reemplaza los fixtures mínimos de `references.py` por tablas LMS oficiales verificadas de **OMS 2006** (0–5 años en días `0–1856`) y **OMS 2007** (5–19 años) con manifiesto versionado (URL oficial, licencia y huella **SHA-256** verificada en carga/pruebas), cinco indicadores completos (incluyendo `head_circumference_for_age`), salto sistemático de `0.7 cm` (`length` $\leftrightarrow$ `height`), ajuste oficial OMS `SD23` para $|Z|>3$ y paridad $\le 0.0001$ contra `WHO anthro`.
+- **Disponibilidad offline en escritorio (`SC-O06`):** API conserva la autoridad remota y el usuario confirmó el `2026-12-11` replicar el mismo paquete LMS verificado con SHA-256 en solo lectura dentro del binario de escritorio.
+
+### D33 · Dosificación ponderal asistida editable y aislamiento estricto de Vademecum (Fase 2, T01 · cierra `SC-O02`)
+
+**Decidido por el usuario el 2026-12-13** en `C01` de [P-20261213-01-pediatrics-module-api](../tasks/P-20261213-01-pediatrics-module-api/plan.md). Cierra `SC-O02` de [specialty-clinical-domains.md](specialty-clinical-domains.md).
+
+- **Aislamiento de `vademecum`:** `vademecum` permanece estrictamente online-only, de solo lectura y sin importación ni acoplamiento con `clinical_documents`. Jamás auto-llena dosis ni fija posologías en récipes.
+- **Metadatos ponderales opcionales en `PrescriptionItem`:** incorpora `weight_kg_basis`, `mg_per_kg_basis`, `schedule_kind` (`"fixed" | "conditional"`), `condition_text` y `bottles_count`, siempre confirmados explícitamente por el profesional antes de emitir; los récipes adultos/generales omiten estos campos con compatibilidad total.
+- **Calculadora aritmética transparente (4 pasos):** la conversión (`mg/kg` $\rightarrow$ `ml`, redondeo práctico `0.5 ml`, techo máximo adulto, frascos totales y avisos por edad) opera como asistencia editable en el borrador, sin prescripción automática.
+
+### D34 · Catálogo acotado de señales informativas pediátricas no bloqueantes (Fase 2, T01 · cierra `SC-O03`)
+
+**Decidido por el usuario el 2026-12-13** en `C01` de [P-20261213-01-pediatrics-module-api](../tasks/P-20261213-01-pediatrics-module-api/plan.md). Cierra `SC-O03` de [specialty-clinical-domains.md](specialty-clinical-domains.md).
+
+- **Carácter estrictamente informativo:** ninguna señal bloquea el guardado clínico ni emite diagnóstico médico automatizado; todas quedan subordinadas al criterio del profesional.
+- **Catálogo cerrado de Fase 2:**
+  1. **Antropometría y vitales (`2A`):** velocidad de crecimiento ($\text{g/día}$), pérdida fisiológica neonatal ($>10\%$ o sin recuperación al día 14), cruce de $\ge 2$ carriles principales de percentil (`P3, P10, P25, P50, P75, P90, P97` / OMS), rangos etarios de FC/FR y clasificación de PA pediátrica AAP 2017 ($\ge 3$ años cruzando Edad + Sexo + Percentil de Talla).
+  2. **Inmunizaciones (`2B`):** reglas puras `CDC CDSi` (*catch-up* sin reinicio de esquema, edad mínima biológica, intervalo mínimo entre dosis, separación $\ge 28$ días entre vacunas vivas atenuadas no simultáneas y ventana de rotavirus $<15\text{ sem}$ / $\le 8\text{ meses}$).
+  3. **Neurodesarrollo y tamizajes (`2C`):** bandera roja por pérdida o regresión de hitos previamente adquiridos y bandas de riesgo en tamizajes puntuados (`M-CHAT-R/F`, `ASQ-3`, `PHQ-9A`, `EPDS`).
+
+### D35 · Entregables imprimibles para padres bajo `clinical_documents` (Fase 2, T01 · cierra `SC-O04`)
+
+**Decidido por el usuario el 2026-12-13** en `C01` de [P-20261213-01-pediatrics-module-api](../tasks/P-20261213-01-pediatrics-module-api/plan.md). Cierra `SC-O04` de [specialty-clinical-domains.md](specialty-clinical-domains.md).
+
+- **Alcance documental:** la hoja de signos de alarma (*safety netting*) y las guías anticipatorias preventivas se integran en `clinical_documents` mediante `document_type = 'parent_guidance'` y campos opcionales `safety_netting_notes` / `anticipatory_guidance_notes` en instantánea inmutable con PDF Carta privado autenticado y retención `D30`.
+- **Exclusiones intactas:** cero exposición de contenido clínico en Hub público o WhatsApp; la copia de farmacia en `prescription` sigue omitiendo la posología del paciente (`D29`) y la copia del paciente separa visualmente medicamentos fijos (`fixed`) de condicionales (`conditional`).
+
+### D36 · Esquemas tipados dedicados para neurodesarrollo y tamizajes bajo permiso `encounters` (Fase 2, T01 · cierra `SC-O05`)
+
+**Decidido por el usuario el 2026-12-13** en `C01` de [P-20261213-01-pediatrics-module-api](../tasks/P-20261213-01-pediatrics-module-api/plan.md). Cierra `SC-O05` de [specialty-clinical-domains.md](specialty-clinical-domains.md).
+
+- **Tablas tipadas propias:** el neurodesarrollo en 4 esferas (`pediatric_development_assessments`) y los tamizajes puntuados (`pediatric_screenings`) usan tablas e historias inmutables tipadas propias en `clinical_records`, sin JSON libre ni sobrecarga de `specialty_templates`.
+- **Autorización bajo los 12 permisos publicados:** se autorizan y proyectan bajo el permiso clínico existente **`encounters`** (`none`/`read`/`read_write`), manteniendo exactamente los 12 permisos publicados en `api-v1.3`.
+
 ## Propuestas
 
 | ID | Propuesta, motivo y alternativa | Consecuencia / revisión |

@@ -42,6 +42,36 @@ class ImmunizationSchemaTests(unittest.TestCase):
         catalog = get_capabilities().value.operation_catalog
         self.assertTrue({"RecordPatientImmunization", "UpdatePatientImmunization", "InvalidatePatientImmunization"}.issubset(catalog))
 
+    def test_extended_pediatric_immunization_fields_and_bounds(self):
+        payload = RecordPatientImmunizationPayload.model_validate({
+            "patientId": str(uuid7()),
+            "vaccineName": "Pentavalente",
+            "occurrenceDate": "2026-12-01",
+            "recordKind": "administered_here",
+            "encounterId": str(uuid7()),
+            "sourceType": "professional",
+            "cvxCode": "120",
+            "manufacturer": "Sanofi",
+            "expirationDate": "2028-06-30",
+            "fundingSource": "private",
+            "adverseEventNote": "Febrícula transitoria",
+        })
+        self.assertEqual(payload.cvx_code, "120")
+        self.assertEqual(payload.funding_source, "private")
+
+        with self.assertRaises(ValidationError):
+            RecordPatientImmunizationPayload.model_validate({
+                "patientId": str(uuid7()),
+                "vaccineName": "Pentavalente",
+                "occurrenceDate": "2026-12-01",
+                "cvxCode": "CVX-120",
+            })
+
+        with self.assertRaises(ValidationError):
+            UpdatePatientImmunizationPayload.model_validate({
+                "fundingSource": None,
+            })
+
 
 if __name__ == "__main__":
     unittest.main()

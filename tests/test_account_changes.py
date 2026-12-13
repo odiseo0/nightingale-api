@@ -2,7 +2,12 @@ import unittest
 
 from pydantic import ValidationError
 
-from src.api.accounts.domain.accounts import AccountDetailsPatch, AccountPolicyPayload, InvitationAcceptRequest
+from src.api.accounts.domain.accounts import (
+    AccountDetailsPatch,
+    AccountPolicyPayload,
+    AccountSpecialtyModulesPayload,
+    InvitationAcceptRequest,
+)
 
 
 class AccountChangeSchemaTests(unittest.TestCase):
@@ -160,3 +165,120 @@ class AccountChangeSchemaTests(unittest.TestCase):
 
         with self.assertRaises(ValidationError):
             InvitationAcceptRequest.model_validate({"operationId": str(uuid7()), "userId": str(uuid7())})
+
+    def test_specialty_modules_payload_validates_catalog_duplicates_and_parents(self):
+        from src.api.sync.application.capabilities_cases import get_capabilities
+
+        for valid in (
+            [],
+            ["dentistry"],
+            ["pediatrics", "neonatology"],
+            ["pediatric_dentistry"],
+            ["pediatrics", "dentistry", "pediatric_dentistry"],
+        ):
+            payload = AccountSpecialtyModulesPayload.model_validate(
+                {"enabledSpecialtyModules": valid}
+            )
+            self.assertEqual(payload.enabled_specialty_modules, valid)
+
+        for invalid in (
+            ["cardiology"],
+            ["pediatrics", "pediatrics"],
+            ["neonatology"],
+            ["adolescent_medicine"],
+            ["orthodontics"],
+            ["endodontics"],
+        ):
+            with self.assertRaises(ValidationError):
+                AccountSpecialtyModulesPayload.model_validate(
+                    {"enabledSpecialtyModules": invalid}
+                )
+
+        capabilities = get_capabilities().value
+        self.assertIn("UpdateAccountSpecialtyModules", capabilities.operation_catalog)
+        self.assertIn("UpdateAccountSpecialtyModules", capabilities.online_only_actions)
+
+    def test_update_account_specialty_modules_owner_version_and_no_changes(self):
+        import asyncio
+        from datetime import UTC, datetime
+        from unittest.mock import AsyncMock, patch
+        from uuid import uuid7
+        from src.api.accounts.application.management_cases import apply_management_operation
+        from src.api.accounts.domain.accounts import AccountContext, AccountResponse
+        from src.api.accounts.domain.errors import AccountRuleError
+        from src.api.authorization.domain.authorization import AuthenticatedActor
+        from src.api.authorization.domain.errors import AccessDenied
+        from src.core import Err, Ok
+
+        account_id = uuid7()
+        user_id = uuid7()
+        now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+        account = AccountResponse(
+            id=account_id,
+            kind="independent",
+            owner_user_id=user_id,
+            display_name="Fixture",
+            time_zone="America/Caracas",
+            location_name="Office",
+            location_address="Street 1",
+            location_country="VE",
+            location_state="Lara",
+            location_city="Barquisimeto",
+            status="active",
+            no_show_grace_minutes=15,
+            reminders_enabled=True,
+            reminder_include_appointment_link=True,
+            enabled_specialty_modules=["pediatrics"],
+            created_at=now,
+            updated_at=now,
+            version=1,
+        )
+        actor = AuthenticatedActor(user_id=user_id, device_id=uuid7(), token_id=uuid7())
+        owner_ctx = AccountContext(actor=actor, account=account, device_status="active", owner=True)
+        assistant_ctx = AccountContext(actor=actor, account=account, device_status="active", owner=False)
+        payload = AccountSpecialtyModulesPayload.model_validate(
+            {"enabledSpecialtyModules": ["pediatrics", "neonatology"]}
+        )
+
+        async def run():
+            res_denied = await apply_management_operation(
+                AsyncMock(), assistant_ctx, "UpdateAccountSpecialtyModules", account_id, 1, payload
+            )
+            self.assertEqual(res_denied, Err(AccessDenied()))
+
+            res_conflict = await apply_management_operation(
+                AsyncMock(), owner_ctx, "UpdateAccountSpecialtyModules", account_id, 2, payload
+            )
+            self.assertEqual(res_conflict, Err(AccountRuleError("VERSION_CONFLICT", 1)))
+
+            res_same = await apply_management_operation(
+                AsyncMock(),
+                owner_ctx,
+                "UpdateAccountSpecialtyModules",
+                account_id,
+                1,
+                AccountSpecialtyModulesPayload.model_validate(
+                    {"enabledSpecialtyModules": ["pediatrics"]}
+                ),
+            )
+            self.assertEqual(res_same, Err(AccountRuleError("NO_CHANGES", 1)))
+
+            updated_row = account.model_copy(
+                update={"enabled_specialty_modules": ["pediatrics", "neonatology"], "version": 2}
+            )
+            with patch(
+                "src.api.accounts.application.management_cases.dao_accounts.revise",
+                AsyncMock(return_value=updated_row),
+            ):
+                res_ok = await apply_management_operation(
+                    AsyncMock(), owner_ctx, "UpdateAccountSpecialtyModules", account_id, 1, payload
+                )
+            self.assertIsInstance(res_ok, Ok)
+            self.assertEqual(res_ok.value.version, 2)
+            self.assertEqual(
+                res_ok.value.state.enabled_specialty_modules,
+                ["pediatrics", "neonatology"],
+            )
+            self.assertEqual(res_ok.value.changes[0].audience, "members")
+
+        asyncio.run(run())

@@ -26,6 +26,7 @@ def get_capabilities() -> Result[CapabilitiesResponse, Never]:
                 "SupersedeClinicalDocument",
                 "UpdateAccountDetails",
                 "UpdateAccountPolicy",
+                "UpdateAccountSpecialtyModules",
                 "VoidClinicalDocument",
             ],
             recovery_required_codes=[

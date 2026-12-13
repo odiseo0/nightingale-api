@@ -1,0 +1,223 @@
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Literal, Self
+
+from pydantic import (
+    UUID7,
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    field_serializer,
+    model_validator,
+)
+
+from src.core.schema import BaseModel, PageQuery
+from src.core.schema.http import SerializedInstant
+
+type SphereStatus = Literal["expected", "monitor", "concern", "not_evaluated"]
+type ScreeningInstrumentCode = Literal[
+    "mchat_rf",
+    "asq3",
+    "phq9a",
+    "epds",
+    "newborn_metabolic",
+    "newborn_hearing",
+    "newborn_pulse_ox",
+    "red_reflex",
+    "visual_acuity",
+    "audiometry",
+    "hemoglobin_12m",
+]
+type ScreeningRiskBand = Literal[
+    "low", "medium", "high", "pass", "refer", "not_applicable"
+]
+
+_INSTRUMENT_MAX_SCORES: dict[str, Decimal] = {
+    "mchat_rf": Decimal("20"),
+    "phq9a": Decimal("27"),
+    "epds": Decimal("30"),
+}
+
+
+class PediatricQuery(PageQuery):
+    include_invalidated: bool = False
+
+
+class PediatricDevelopmentFields(BaseModel):
+    assessed_at: AwareDatetime
+    age_months_at_assessment: int = Field(ge=0, le=240)
+    gross_motor_status: SphereStatus
+    fine_motor_status: SphereStatus
+    language_hearing_status: SphereStatus
+    social_adaptive_status: SphereStatus
+    regression_detected: bool = False
+    regression_notes: str | None = Field(default=None, min_length=1, max_length=1000)
+    summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
+
+    model_config = ConfigDict(extra="forbid", validate_default=True)
+
+
+class RecordPediatricDevelopmentAssessmentPayload(PediatricDevelopmentFields):
+    patient_id: UUID7
+    encounter_id: UUID7 | None = None
+
+
+class UpdatePediatricDevelopmentAssessmentPayload(BaseModel):
+    assessed_at: AwareDatetime | None = None
+    age_months_at_assessment: int | None = Field(default=None, ge=0, le=240)
+    gross_motor_status: SphereStatus | None = None
+    fine_motor_status: SphereStatus | None = None
+    language_hearing_status: SphereStatus | None = None
+    social_adaptive_status: SphereStatus | None = None
+    regression_detected: bool | None = None
+    regression_notes: str | None = Field(default=None, min_length=1, max_length=1000)
+    summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
+    correction_reason: str | None = Field(default=None, min_length=1, max_length=500)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def present_fields(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("El cambio requiere al menos un campo")
+        for name in (
+            "assessed_at",
+            "age_months_at_assessment",
+            "gross_motor_status",
+            "fine_motor_status",
+            "language_hearing_status",
+            "social_adaptive_status",
+            "regression_detected",
+        ):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError("Un campo presente no puede ser nulo")
+        return self
+
+
+class InvalidatePediatricDevelopmentAssessmentPayload(BaseModel):
+    correction_reason: str | None = Field(default=None, min_length=1, max_length=500)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class PediatricDevelopmentAssessmentResponse(PediatricDevelopmentFields):
+    assessment_id: UUID7
+    patient_id: UUID7
+    encounter_id: UUID7 | None
+    red_flag_signal: str | None = None
+    record_status: Literal["valid", "entered-in-error"]
+    correction_reason: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+    @field_serializer("assessed_at", "created_at", "updated_at")
+    def serialize_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+class PediatricDevelopmentAssessmentHistoryResponse(PediatricDevelopmentFields):
+    assessment_id: UUID7
+    patient_id: UUID7
+    encounter_id: UUID7 | None
+    record_status: Literal["valid", "entered-in-error"]
+    correction_reason: str | None
+    action: Literal["created", "updated", "invalidated"]
+    actor_user_id: UUID7
+    operation_id: UUID7
+    changed_at: AwareDatetime
+    version: int
+
+    @field_serializer("assessed_at", "changed_at")
+    def serialize_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+class PediatricScreeningFields(BaseModel):
+    instrument_code: ScreeningInstrumentCode
+    screened_at: AwareDatetime
+    raw_score: Decimal | None = Field(default=None, ge=0)
+    risk_band: ScreeningRiskBand
+    domain_summary: str | None = Field(default=None, min_length=1, max_length=1000)
+    follow_up_note: str | None = Field(default=None, min_length=1, max_length=1000)
+
+    model_config = ConfigDict(extra="forbid", validate_default=True)
+
+    @model_validator(mode="after")
+    def check_score_bounds(self) -> Self:
+        max_score = _INSTRUMENT_MAX_SCORES.get(self.instrument_code)
+        if max_score is not None and self.raw_score is not None and self.raw_score > max_score:
+            raise ValueError(
+                f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
+            )
+        return self
+
+
+class RecordPediatricScreeningPayload(PediatricScreeningFields):
+    patient_id: UUID7
+    encounter_id: UUID7 | None = None
+
+
+class UpdatePediatricScreeningPayload(BaseModel):
+    instrument_code: ScreeningInstrumentCode | None = None
+    screened_at: AwareDatetime | None = None
+    raw_score: Decimal | None = Field(default=None, ge=0)
+    risk_band: ScreeningRiskBand | None = None
+    domain_summary: str | None = Field(default=None, min_length=1, max_length=1000)
+    follow_up_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    correction_reason: str | None = Field(default=None, min_length=1, max_length=500)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def present_fields(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("El cambio requiere al menos un campo")
+        for name in ("instrument_code", "screened_at", "risk_band"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError("Un campo presente no puede ser nulo")
+        if self.instrument_code is not None and self.raw_score is not None:
+            max_score = _INSTRUMENT_MAX_SCORES.get(self.instrument_code)
+            if max_score is not None and self.raw_score > max_score:
+                raise ValueError(
+                    f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
+                )
+        return self
+
+
+class InvalidatePediatricScreeningPayload(BaseModel):
+    correction_reason: str | None = Field(default=None, min_length=1, max_length=500)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class PediatricScreeningResponse(PediatricScreeningFields):
+    screening_id: UUID7
+    patient_id: UUID7
+    encounter_id: UUID7 | None
+    record_status: Literal["valid", "entered-in-error"]
+    correction_reason: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+    @field_serializer("screened_at", "created_at", "updated_at")
+    def serialize_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+class PediatricScreeningHistoryResponse(PediatricScreeningFields):
+    screening_id: UUID7
+    patient_id: UUID7
+    encounter_id: UUID7 | None
+    record_status: Literal["valid", "entered-in-error"]
+    correction_reason: str | None
+    action: Literal["created", "updated", "invalidated"]
+    actor_user_id: UUID7
+    operation_id: UUID7
+    changed_at: AwareDatetime
+    version: int
+
+    @field_serializer("screened_at", "changed_at")
+    def serialize_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")

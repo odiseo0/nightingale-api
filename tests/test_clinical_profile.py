@@ -5,8 +5,15 @@ from uuid import uuid7
 
 from pydantic import ValidationError
 
-from src.api.clinical_records.application.clinical_cases import clinical_profile_response
-from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery, SetPatientSexAtBirthPayload
+from src.api.clinical_records.application.clinical_cases import (
+    apply_clinical_operation,
+    clinical_profile_response,
+)
+from src.api.clinical_records.domain.clinical import (
+    ClinicalHistoryQuery,
+    SetPatientPerinatalProfilePayload,
+    SetPatientSexAtBirthPayload,
+)
 from src.api.sync.application.capabilities_cases import get_capabilities
 
 
@@ -51,6 +58,106 @@ class ClinicalProfileTests(unittest.TestCase):
         patient = SimpleNamespace(patient_id=uuid7(), birth_date=None, version=1)
         profile = SimpleNamespace(sex_at_birth=None, source_type="unknown", version=1, date_added=None, date_updated=None)
         self.assertIsNone(clinical_profile_response(profile, patient, date(2026, 11, 15)).age_years)
+
+    def test_perinatal_payload_validation_and_offline_capability(self):
+        payload = SetPatientPerinatalProfilePayload.model_validate(
+            {
+                "gestationalAgeWeeks": 32,
+                "gestationalAgeDays": 4,
+                "birthWeightG": 1650,
+                "sourceType": "external_document",
+            }
+        )
+        self.assertEqual(payload.gestational_age_weeks, 32)
+        self.assertEqual(payload.gestational_age_days, 4)
+        self.assertEqual(payload.birth_weight_g, 1650)
+
+        for invalid in (
+            {},
+            {"gestationalAgeWeeks": 21},
+            {"gestationalAgeWeeks": 45},
+            {"gestationalAgeWeeks": True},
+            {"gestationalAgeWeeks": None, "gestationalAgeDays": 2},
+            {"gestationalAgeDays": 7, "gestationalAgeWeeks": 35},
+            {"birthWeightG": 199},
+        ):
+            with self.assertRaises(ValidationError):
+                SetPatientPerinatalProfilePayload.model_validate(invalid)
+
+        capabilities = get_capabilities().value
+        self.assertIn("SetPatientPerinatalProfile", capabilities.operation_catalog)
+        self.assertNotIn("SetPatientPerinatalProfile", capabilities.online_only_actions)
+
+    def test_apply_clinical_operation_preserves_perinatal_and_sex_across_updates(self):
+        import asyncio
+        from datetime import UTC, datetime
+        from unittest.mock import AsyncMock, patch
+        from src.api.accounts.domain.accounts import AccountContext, ClinicalPermissions
+        from src.api.authorization.domain.authorization import AuthenticatedActor
+        from src.core import Ok
+
+        account_id = uuid7()
+        patient_id = uuid7()
+        user_id = uuid7()
+        now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+        ctx = AccountContext(
+            actor=AuthenticatedActor(user_id=user_id, device_id=uuid7(), token_id=uuid7()),
+            account=SimpleNamespace(id=account_id, time_zone="America/Caracas", status="active"),
+            device_status="active",
+            owner=True,
+            clinical_permissions=ClinicalPermissions(),
+        )
+        patient = SimpleNamespace(patient_id=patient_id, birth_date=date(2026, 8, 1), version=1)
+        stored: dict[str, object] = {}
+
+        async def fake_add(db, obj):
+            if hasattr(obj, "sex_at_birth") and not hasattr(obj, "action"):
+                stored["profile"] = obj
+
+        async def run():
+            with (
+                patch("src.api.clinical_records.application.clinical_cases.clinical_patient", AsyncMock(return_value=patient)),
+                patch("src.api.clinical_records.application.clinical_cases.clinical_server_time", AsyncMock(return_value=now)),
+                patch("src.api.clinical_records.application.clinical_cases.clinical_today", AsyncMock(return_value=date(2026, 12, 11))),
+                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.get_by", AsyncMock(side_effect=lambda *a, **kw: stored.get("profile") or __import__("src.core.utils.utils", fromlist=["Empty"]).Empty)),
+                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.add", AsyncMock(side_effect=fake_add)),
+                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.flush", AsyncMock()),
+                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profile_histories.add", AsyncMock()),
+            ):
+                res1 = await apply_clinical_operation(
+                    AsyncMock(),
+                    ctx,
+                    "SetPatientPerinatalProfile",
+                    patient_id,
+                    0,
+                    SetPatientPerinatalProfilePayload.model_validate(
+                        {"gestationalAgeWeeks": 32, "gestationalAgeDays": 3, "birthWeightG": 1600, "sourceType": "professional"}
+                    ),
+                    uuid7(),
+                )
+                self.assertIsInstance(res1, Ok)
+                self.assertEqual(res1.value.version, 1)
+                self.assertEqual(res1.value.state.gestational_age_weeks, 32)
+                self.assertIsNone(res1.value.state.sex_at_birth)
+
+                res2 = await apply_clinical_operation(
+                    AsyncMock(),
+                    ctx,
+                    "SetPatientSexAtBirth",
+                    patient_id,
+                    1,
+                    SetPatientSexAtBirthPayload.model_validate(
+                        {"sexAtBirth": "female", "sourceType": "professional"}
+                    ),
+                    uuid7(),
+                )
+                self.assertIsInstance(res2, Ok)
+                self.assertEqual(res2.value.version, 2)
+                self.assertEqual(res2.value.state.sex_at_birth, "female")
+                self.assertEqual(res2.value.state.gestational_age_weeks, 32)
+                self.assertEqual(res2.value.state.birth_weight_g, 1600)
+
+        asyncio.run(run())
 
 
 if __name__ == "__main__":

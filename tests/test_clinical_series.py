@@ -76,6 +76,47 @@ class ClinicalSeriesTests(unittest.TestCase):
         )
         self.assertTrue(changed.invalidated)
 
+    def test_pediatric_measurement_kinds_validate_units_ranges_and_series(self):
+        from pydantic import ValidationError
+        from src.api.clinical_records.domain.measurements import RecordPatientMeasurementPayload
+
+        for kind, unit, valid_value, invalid_value in (
+            ("length", "cm", "64.5", "19"),
+            ("height", "cm", "112", "44"),
+            ("head_circumference", "cm", "42.3", "81"),
+            ("respiratory_rate", "/min", "28", "3"),
+        ):
+            payload = RecordPatientMeasurementPayload.model_validate(
+                {
+                    "patientId": str(uuid7()),
+                    "kind": kind,
+                    "value": valid_value,
+                    "unit": unit,
+                }
+            )
+            self.assertEqual(payload.kind, kind)
+            with self.assertRaises(ValidationError):
+                RecordPatientMeasurementPayload.model_validate(
+                    {
+                        "patientId": str(uuid7()),
+                        "kind": kind,
+                        "value": invalid_value,
+                        "unit": unit,
+                    }
+                )
+            item = SeriesEntry(
+                measurement_id=str(uuid7()),
+                source_version=1,
+                kind=kind,
+                measured_at=date(2026, 12, 11),
+                value=Decimal(valid_value),
+                unit=unit,
+                record_status="valid",
+            )
+            selection = select_valid_series([item], kind)
+            self.assertEqual(len(selection.points), 1)
+            self.assertEqual(selection.points[0].measurement_kind, kind)
+
 
 if __name__ == "__main__":
     unittest.main()

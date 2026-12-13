@@ -235,6 +235,7 @@ Actor/dispositivo no se aceptan en payload. UUID de nuevas entidades procede del
 |---|---|---|---|---|
 | UpdateAccountDetails | accountId | Patch de displayName, timeZone, locationName, locationAddress, locationCountry, locationState y locationCity. | propietario; online | No cambia kind/ownerUserId; coordina profesional y rechaza agenda incompatible. |
 | UpdateAccountPolicy | accountId | noShowGraceMinutes requerido, entero 0–1440. | propietario; online | Margen se revalida al marcar ausencia; no cambia citas/historia anteriores. |
+| UpdateAccountSpecialtyModules | accountId | enabledSpecialtyModules: lista única de módulos/submódulos permitidos (submódulo exige padre). | propietario; online | Actualiza módulos habilitados en solo escritura sin ocultar históricos al desactivar. |
 | SetAccountStatus | accountId | status active / inactive. | propietario; online | Propietario activo puede reactivar aunque cuenta esté inactiva; no borra citas. |
 | CreatePatientEncounter | encounterId nuevo | patientId, appointmentId?, attendingProfessionalId, assistantUserId?, occurredAt?, endedAt?, capturedAtLocal?, motivo/fuente y contenido clínico opcional. | atenciones read_write | Atención real sin cierre; varias por cita; vínculos de la misma ficha. |
 | UpdatePatientEncounter | encounterId | Patch de tiempos/captura/contenido/fuente/correctionReason; versión actual. | atenciones read_write | No cambia ficha/cita/profesional; sin reasignación. |
@@ -248,6 +249,12 @@ Actor/dispositivo no se aceptan en payload. UUID de nuevas entidades procede del
 | RecordPatientImmunization | immunizationId nuevo | patientId, encounterId?, vaccineName, occurrenceDate, recordKind, sourceType, captura y detalles opcionales. | vacunas read_write | administered_here exige atención válida; declaración no prueba administración. |
 | UpdatePatientImmunization | immunizationId | Patch de vacuna/fecha/tipo/fuente/captura/detalles/correctionReason; versión actual. | vacunas read_write | Conserva historia; no cambia ficha/atención. |
 | InvalidatePatientImmunization | immunizationId | correctionReason opcional; versión actual. | vacunas read_write | Anulación terminal. |
+| RecordPediatricDevelopmentAssessment | assessmentId nuevo | patientId, encounterId?, assessedAt, ageMonthsAtAssessment, 4 esferas, regressionDetected?, notas?. | atenciones read_write | Módulos pediátricos (`D36`). |
+| UpdatePediatricDevelopmentAssessment | assessmentId | Patch de esferas, regresión, notas y correctionReason; versión actual. | atenciones read_write | Conserva historia inmutable. |
+| InvalidatePediatricDevelopmentAssessment | assessmentId | correctionReason opcional; versión actual. | atenciones read_write | Anulación terminal. |
+| RecordPediatricScreening | screeningId nuevo | patientId, encounterId?, instrumentCode, screenedAt, rawScore?, riskBand, notas?. | atenciones read_write | Módulos pediátricos (`D36`). |
+| UpdatePediatricScreening | screeningId | Patch de instrumento, fecha, puntaje, banda, notas y correctionReason; versión actual. | atenciones read_write | Conserva historia inmutable. |
+| InvalidatePediatricScreening | screeningId | correctionReason opcional; versión actual. | atenciones read_write | Anulación terminal. |
 | CreatePatientAntecedent | antecedentId nuevo | patientId, encounterId?, category, content, relatedPersonDescription?, occurrenceDate?, sourceType, capturedAtLocal?. | antecedentes read_write | family exige persona relacionada; sin condición derivada. |
 | UpdatePatientAntecedent | antecedentId | Patch de contenido/persona/fecha/fuente/captura/correctionReason; versión actual. | antecedentes read_write | Conserva contexto e historia; valida estado combinado. |
 | InvalidatePatientAntecedent | antecedentId | correctionReason opcional; versión actual. | antecedentes read_write | Anulación terminal. |
@@ -266,6 +273,7 @@ Actor/dispositivo no se aceptan en payload. UUID de nuevas entidades procede del
 | RegisterPatient | patientId nuevo | fullName?, birthDate?, phoneCode?, phone?, identificationBasis?; identifiers? como lista de {id,issuingCountry,documentType,documentNumber}. | miembro | Crea patients y account_patients draft; solo identidad nueva, nunca adjunta una identidad global arbitraria. |
 | UpdatePatientProfile | patientId | Patch de fullName, birthDate, phoneCode, phone, identificationBasis. | miembro | No cambia cuenta/identidad/completitud en silencio; antes de quitar requisito volver explícitamente a draft. |
 | SetPatientSexAtBirth | patientId | sexAtBirth requerido y anulable, sourceType=unknown; versión de perfil, 0 inicial. | perfil read_write | Primera exige valor no nulo; posterior admite nulo. Conserva historia y calcula edad desde nacimiento. |
+| SetPatientPerinatalProfile | patientId | gestationalAgeWeeks (22–44?), gestationalAgeDays (0–6?), birthWeightG (200–7000?), sourceType=unknown; versión de perfil, 0 inicial. | perfil read_write | Registra datos perinatales para edad gestacional corregida hasta 24 meses; conserva historia. |
 | CreatePatientCondition | conditionId nuevo | patientId, name, clinicalStatus=active, verificationStatus=unconfirmed, onsetDate?, abatementDate?, sourceType=unknown. | condiciones read_write | Crea versión 1 y deriva has_entries en la misma aceptación. |
 | UpdatePatientCondition | conditionId | Patch de name, estados, fechas, fuente y correctionReason opcional; versión actual. | condiciones read_write | No cambia ficha ni permite entered-in-error; valida estado combinado. |
 | InvalidatePatientCondition | conditionId | correctionReason opcional; versión actual. | condiciones read_write | Anulación terminal entered-in-error, sin reactivación. |
@@ -1028,3 +1036,76 @@ El `change_log` registra los cambios financieros causados por operaciones del lo
 ### 16.4 Analítica
 
 El primer panel (D28) se sirve con `GET A/billing/metrics` (§15.2) sobre consultas acotadas de la base operativa: siete indicadores, filtros cerrados, totales por moneda sin revalorizar, cargado/saldo por fecha de emisión y cobrado por fecha de aprobación. Los indicadores no leen evidencias ni contenido clínico y exigen `billing_read`. La analítica histórica pesada pertenece al componente `analytics` y su PostgreSQL separado; si el volumen lo exige, `billing` emitirá hechos mínimos (cuenta, tipo de hecho, importe, moneda, fechas, referencias) hacia el cursor ETL existente, sin capturas ni datos bancarios. Ninguna necesidad de gráficos habilita consultas sin límite sobre la transacción operativa.
+
+---
+
+## 17. Base común de especialidades, mediciones pediátricas y crecimiento LMS (Fase 1 · D31/D32)
+
+Diseño HTTP y de sincronización propuesto para `T01` de [P-20261211-01-specialty-core-foundation](../tasks/P-20261211-01-specialty-core-foundation/plan.md) (sujeto a revisión en `C01`; no modifica `contracts/api-v1/` hasta la exportación oficial de `T09`).
+
+### 17.1 Activación modular por cuenta (`SC-O01` / `D31`)
+
+- **`SpecialtyModule`:** literal cerrado `"pediatrics" | "dentistry" | "neonatology" | "adolescent_medicine" | "orthodontics" | "endodontics" | "pediatric_dentistry"`.
+- **`AccountResponse`:** añade `enabledSpecialtyModules: list[SpecialtyModule]`.
+- **Acción batch `UpdateAccountSpecialtyModules`:**
+  - Payload: `{ enabledSpecialtyModules: list[SpecialtyModule] }` con `expectedVersion` de cuenta; rechaza duplicados o sub-módulos sin su módulo padre (`422`).
+  - Autorización: exclusiva del propietario (`403` para asistentes).
+  - Efectos en la misma transacción: actualiza `accounts.enabled_specialty_modules` e incrementa `version`, emite recibo idempotente, registra `change_log` (audiencia administrativa de cuenta) y auditoría. Proyectado en `GET /account`, snapshot y delta.
+
+### 17.2 Mediciones pediátricas, perfil perinatal y compatibilidad
+
+- **Mediciones (`MeasurementKind`):** amplía `RecordPatientMeasurement`, `CorrectPatientMeasurement`, `GET /analytics/series` y metas medibles de `care_plans` con `"length"`, `"height"`, `"head_circumference"` y `"respiratory_rate"`, conservando intactas las 5 mediciones existentes.
+- **Perfil clínico (`ClinicalProfileResponse` y `ClinicalProfileHistoryResponse`):** añaden `gestationalAgeWeeks: int | None`, `gestationalAgeDays: int | None` y `birthWeightG: int | None`.
+- **Acción `SetPatientPerinatalProfile` (`clinical_profile read_write`):**
+  - Payload tipado con `patientId`, `gestationalAgeWeeks` (`22..44 | null`), `gestationalAgeDays` (`0..6 | null`), `birthWeightG` (`200..7000 | null`) y `sourceType`, usando `expectedVersion` del perfil clínico.
+  - Conserva `SetPatientSexAtBirth` 100% compatible hacia atrás para clientes existentes.
+
+### 17.3 Crecimiento OMS oficial en días (5 indicadores · `D32`)
+
+- **`GET /v1/accounts/{account_id}/patients/{patient_id}/analytics/growth?indicator=...`:** amplía `indicator` con `"head_circumference_for_age"` además de `"weight_for_age"`, `"length_height_for_age"`, `"weight_for_length"` y `"bmi_for_age"`. Exige `measurements read`.
+- **`GrowthResponse`:** incluye `patientId`, `indicator`, `referenceCode`, `referenceVersion`, `referenceSha256`, `usesCorrectedAge` (`bool`) y `points`.
+- **`GrowthPoint`:** incluye `measuredAt`, `value`, `ageDays` (`int`), `correctedAgeDays` (`int | None`), `xValue` (`str`), `xUnit` (`"days"` o `"cm"` para `weight_for_length`), `zScore` (`str | None`), `percentile` (`str | None`), `lengthHeightAdjustmentCm` (`str | None` cuando aplica salto $0.7\text{ cm}$), `limitExplanation` (`str | None`), `sourceMeasurementId` y `sourceVersion`.
+
+### 17.4 Plantillas pediátricas
+
+- `SpecialtyTemplateFields.specialty` y `SpecialtyTemplateResponse.specialty` amplían su literal cerrado a `"dentistry" | "pediatrics"` bajo `specialty_templates read_write`.
+
+---
+
+## 18. Módulo de Pediatría (Fase 2 · `2A–2D` · `D33`–`D36`)
+
+Diseño HTTP, de sincronización y documental propuesto en `T01` de [P-20261213-01-pediatrics-module-api](../tasks/P-20261213-01-pediatrics-module-api/plan.md) (sujeto a revisión en `C01`; no modifica `contracts/api-v1/` hasta la exportación oficial de `T08`).
+
+### 18.1 Antropometría avanzada, velocidad y vitales/PA AAP 2017 (`2A` · `measurements read`)
+
+- **`GrowthResponse`:** añade campos opcionales `velocityGPerDay: str | None` y `signals: list[GrowthSignal]` (`code`, `severity: "info"`, `message`, `measuredAt`) para pérdida fisiológica neonatal ($7\text{–}10\%$, recuperación día 10–14) y cruce de $\ge 2$ carriles principales (`D34`).
+- **`GET /v1/accounts/{account_id}/patients/{patient_id}/analytics/pediatric-vitals`:** requiere `measurements read`. Devuelve evaluación informativa no bloqueante de FC y FR según rango etario y percentil/clasificación de PA pediátrica AAP 2017 ($\ge 3$ años, cruzando Edad + Sexo + Percentil de Talla vigente), incluyendo `referenceVersion` y `referenceSha256`.
+
+| Método | Ruta | Operación | Permiso |
+|---|---|---|---|
+| GET | `A/patients/{patient_id}/analytics/pediatric-vitals` | `getPatientPediatricVitals` | mediciones read |
+| GET | `A/patients/{patient_id}/immunizations/schedule-evaluation` | `evaluatePatientImmunizationSchedule` | vacunas read |
+| GET | `A/patients/{patient_id}/pediatric-development` | `listPatientPediatricDevelopment` | atenciones read |
+| GET | `A/patients/{patient_id}/pediatric-development/{assessment_id}/history` | `listPatientPediatricDevelopmentHistory` | atenciones read |
+| GET | `A/patients/{patient_id}/pediatric-screenings` | `listPatientPediatricScreenings` | atenciones read |
+| GET | `A/patients/{patient_id}/pediatric-screenings/{screening_id}/history` | `listPatientPediatricScreeningHistory` | atenciones read |
+
+### 18.2 Inmunizaciones extendidas y evaluación de esquema (`2B` · `immunizations read/read_write`)
+
+- **`RecordPatientImmunization`, `UpdatePatientImmunization` y `PatientImmunizationResponse`:** añaden opcionales `cvxCode`, `manufacturer`, `expirationDate`, `fundingSource` (`"public" | "private" | "unknown"`), `adverseEventNote` y `contraindicationNote`.
+- **`GET /v1/accounts/{account_id}/patients/{patient_id}/immunizations/schedule-evaluation`:** lectura pura (`immunizations read`) que evalúa esquema *catch-up* sin reinicio, dosis vencidas/próximas y avisos no bloqueantes (`live_vaccine_28d_spacing`, `rotavirus_window_exceeded`, `min_age_not_met`, `min_interval_not_met`).
+
+### 18.3 Neurodesarrollo y tamizajes puntuados (`2C` · `encounters read/read_write`)
+
+- **Acciones batch:**
+  - `RecordPediatricDevelopmentAssessment`, `UpdatePediatricDevelopmentAssessment`, `InvalidatePediatricDevelopmentAssessment`.
+  - `RecordPediatricScreening`, `UpdatePediatricScreening`, `InvalidatePediatricScreening`.
+- **Rutas GET paginadas (`page` desde 1, `shows` 100 por defecto, máx. 500):**
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/pediatric-development` y `/pediatric-development/{assessment_id}/history`.
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/pediatric-screenings` y `/pediatric-screenings/{screening_id}/history`.
+- **Autorización y `sync`:** protegidas bajo permiso clínico `encounters` (`D36`); proyectadas en snapshot, delta y `change_log` (excluidas de Hub público y búsqueda).
+
+### 18.4 Dosificación ponderal y entregables a padres (`2D` · `clinical_documents`)
+
+- **`PrescriptionItemInput` y `PrescriptionItemResponse`:** añaden opcionales `weightKgBasis`, `mgPerKgBasis`, `scheduleKind` (`"fixed" | "conditional"`), `conditionText` (obligatorio cuando `scheduleKind == "conditional"`) y `bottlesCount`. `PharmacyCopyItem` sigue omitiendo posología (`D29`).
+- **`ClinicalDocument`:** admite `documentType = "parent_guidance"` y campos opcionales `safetyNettingNotes` / `anticipatoryGuidanceNotes` para generar PDF Carta privado autenticado (sin acceso desde Hub público ni acoplamiento con `vademecum`, `D33`/`D35`).

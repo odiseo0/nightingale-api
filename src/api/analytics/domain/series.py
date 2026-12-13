@@ -7,7 +7,15 @@ from pydantic import ConfigDict, Field
 from src.core.schema import BaseModel
 
 MeasurementKind = Literal[
-    "weight", "temperature", "oxygen_saturation", "heart_rate", "blood_pressure"
+    "weight",
+    "temperature",
+    "oxygen_saturation",
+    "heart_rate",
+    "blood_pressure",
+    "length",
+    "height",
+    "head_circumference",
+    "respiratory_rate",
 ]
 
 RecordStatus = Literal["valid", "entered-in-error"]

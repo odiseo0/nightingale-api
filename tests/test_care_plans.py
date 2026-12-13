@@ -71,6 +71,26 @@ class CarePlanSchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             UpdateCarePlanGoalPayload.model_validate({"description": None})
 
+    def test_measurable_goal_accepts_pediatric_measurement_kinds(self):
+        for kind, unit, target in (
+            ("length", "cm", "75"),
+            ("height", "cm", "110"),
+            ("head_circumference", "cm", "45"),
+            ("respiratory_rate", "/min", "24"),
+        ):
+            goal = AddCarePlanGoalPayload.model_validate(
+                {
+                    "planId": str(uuid7()),
+                    "patientId": str(uuid7()),
+                    "description": f"Meta {kind}",
+                    "goalKind": "measurable",
+                    "measurementKind": kind,
+                    "targetValue": target,
+                    "unit": unit,
+                }
+            )
+            self.assertEqual(goal.measurement_kind, kind)
+
 
 if __name__ == "__main__":
     unittest.main()

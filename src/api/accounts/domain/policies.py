@@ -80,7 +80,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
             None,
             "appointment",
         ),
-        ("SetPatientSexAtBirth", False, "profile", "clinical_record"),
+        ("SetPatientSexAtBirth SetPatientPerinatalProfile", False, "profile", "clinical_record"),
         (
             "CreatePatientCondition UpdatePatientCondition InvalidatePatientCondition SetPatientClinicalSectionReview",
             False,
@@ -156,7 +156,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
         ("CreateInvitation RevokeInvitation", True, None, "invitation"),
         ("SetMembershipStatus SetMemberClinicalPermissions", True, None, "membership"),
         (
-            "UpdateAccountDetails UpdateAccountPolicy SetAccountStatus",
+            "UpdateAccountDetails UpdateAccountPolicy UpdateAccountSpecialtyModules SetAccountStatus",
             True,
             None,
             "account",

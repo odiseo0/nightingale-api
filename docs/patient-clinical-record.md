@@ -591,6 +591,7 @@ Estas páginas sustentan las distinciones indicadas. No se han validado fórmula
 - [Esquema físico](database-schema.md): identidad mínima, ficha por cuenta, nacimiento, reservas e historia funcional de citas.
 - [Contrato v1](api-v1.md): servicio actualmente requerido, acceso del personal, operaciones y recuperación; no incluye estas funciones clínicas.
 - [Contratos](contracts.md), [arquitectura](architecture.md), [acceso](access-design.md) y [calidad](quality.md): reglas transversales que los planes deben conservar o revisar de forma explícita cuando el alcance las cambie.
+- [Dominios clínicos de especialidades](specialty-clinical-domains.md): referencia futura de Fase 0 (`Propuesta de diseño` y `Pendiente SC-O01`–`SC-O06`) para módulos activables por cuenta (Pediatría, Odontología, Odontopediatría) y Playbook de especialidades; no altera Etapas 1–3 aprobadas, `database-schema.md` ni `api-v1.md`.
 
 Los acuerdos de §3 concretan la ampliación futura. Las propuestas y pendientes de este documento no borran decisiones previas ni aceptan checkpoints. Cualquier cambio posterior debe identificar qué regla sustituye y actualizar esta fuente y los planes afectados.
 

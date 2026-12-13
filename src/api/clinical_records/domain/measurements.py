@@ -15,7 +15,15 @@ from src.core.schema import BaseModel, PageQuery
 from src.core.schema.http import SerializedInstant
 
 type MeasurementKind = Literal[
-    "weight", "temperature", "oxygen_saturation", "heart_rate", "blood_pressure"
+    "weight",
+    "temperature",
+    "oxygen_saturation",
+    "heart_rate",
+    "blood_pressure",
+    "length",
+    "height",
+    "head_circumference",
+    "respiratory_rate",
 ]
 UNITS: dict[MeasurementKind, str] = {
     "weight": "kg",
@@ -23,6 +31,10 @@ UNITS: dict[MeasurementKind, str] = {
     "oxygen_saturation": "%",
     "heart_rate": "/min",
     "blood_pressure": "mm[Hg]",
+    "length": "cm",
+    "height": "cm",
+    "head_circumference": "cm",
+    "respiratory_rate": "/min",
 }
 RANGES: dict[MeasurementKind, tuple[Decimal, Decimal]] = {
     "weight": (Decimal("0.01"), Decimal(1000)),
@@ -30,6 +42,10 @@ RANGES: dict[MeasurementKind, tuple[Decimal, Decimal]] = {
     "oxygen_saturation": (Decimal(0), Decimal(100)),
     "heart_rate": (Decimal(1), Decimal(300)),
     "blood_pressure": (Decimal(20), Decimal(300)),
+    "length": (Decimal(20), Decimal(130)),
+    "height": (Decimal(45), Decimal(250)),
+    "head_circumference": (Decimal(15), Decimal(80)),
+    "respiratory_rate": (Decimal(4), Decimal(120)),
 }
 
 

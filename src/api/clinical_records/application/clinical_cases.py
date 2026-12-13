@@ -19,6 +19,7 @@ from src.api.clinical_records.domain.clinical import (
     ClinicalHistoryQuery,
     ClinicalProfileHistoryResponse,
     ClinicalProfileResponse,
+    SetPatientPerinatalProfilePayload,
     SetPatientSexAtBirthPayload,
 )
 from src.api.clinical_records.repository.dao import (
@@ -61,6 +62,9 @@ def clinical_profile_response(
         patient_id=patient.patient_id,
         sex_at_birth=profile.sex_at_birth,
         source_type=profile.source_type,
+        gestational_age_weeks=getattr(profile, "gestational_age_weeks", None),
+        gestational_age_days=getattr(profile, "gestational_age_days", None),
+        birth_weight_g=getattr(profile, "birth_weight_g", None),
         version=profile.version,
         birth_date=birth_date,
         patient_version=patient.version,
@@ -80,13 +84,20 @@ async def apply_clinical_operation(
     payload,
     operation_id: UUID,
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
-    if action != "SetPatientSexAtBirth":
+    if action not in ("SetPatientSexAtBirth", "SetPatientPerinatalProfile"):
         return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
 
     if context.clinical_permissions.clinical_profile != "read_write":
         return Err(AccessDenied())
 
-    if not isinstance(payload, SetPatientSexAtBirthPayload):
+    if action == "SetPatientSexAtBirth" and not isinstance(
+        payload, SetPatientSexAtBirthPayload
+    ):
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
+    if action == "SetPatientPerinatalProfile" and not isinstance(
+        payload, SetPatientPerinatalProfilePayload
+    ):
         return Err(AccountRuleError("VALIDATION_ERROR"))
 
     patient = await clinical_patient(db, context.account.id, entity_key)
@@ -94,27 +105,102 @@ async def apply_clinical_operation(
     if patient is Empty:
         return Err(AccountObjectNotFound())
 
-    profile = await dao_clinical_profiles.get_by(db, where={"account_id": context.account.id, "patient_id": entity_key}, execution_options={"populate_existing": True})
+    profile = await dao_clinical_profiles.get_by(
+        db,
+        where={"account_id": context.account.id, "patient_id": entity_key},
+        execution_options={"populate_existing": True},
+    )
 
-    if profile is Empty:
-        if expected_version != 0:
-            return Err(AccountRuleError("VERSION_CONFLICT"))
+    if action == "SetPatientSexAtBirth":
+        assert isinstance(payload, SetPatientSexAtBirthPayload)
+        if profile is Empty:
+            if expected_version != 0:
+                return Err(AccountRuleError("VERSION_CONFLICT"))
 
-        if payload.sex_at_birth is None:
-            return Err(AccountRuleError("NO_CHANGES", 0))
+            if payload.sex_at_birth is None:
+                return Err(AccountRuleError("NO_CHANGES", 0))
 
-        version = 1
+            version = 1
+            next_sex = payload.sex_at_birth
+            next_weeks = None
+            next_days = None
+            next_birth_weight = None
+        else:
+            if profile.version != expected_version:
+                return Err(AccountRuleError("VERSION_CONFLICT", profile.version))
+
+            if (
+                profile.sex_at_birth == payload.sex_at_birth
+                and profile.source_type == payload.source_type
+            ):
+                return Err(AccountRuleError("NO_CHANGES", profile.version))
+
+            version = profile.version + 1
+            next_sex = payload.sex_at_birth
+            next_weeks = getattr(profile, "gestational_age_weeks", None)
+            next_days = getattr(profile, "gestational_age_days", None)
+            next_birth_weight = getattr(profile, "birth_weight_g", None)
+
+        history_action = "set"
     else:
-        if profile.version != expected_version:
-            return Err(AccountRuleError("VERSION_CONFLICT", profile.version))
+        assert isinstance(payload, SetPatientPerinatalProfilePayload)
+        current_weeks = (
+            None if profile is Empty else getattr(profile, "gestational_age_weeks", None)
+        )
+        current_days = (
+            None if profile is Empty else getattr(profile, "gestational_age_days", None)
+        )
+        current_weight = (
+            None if profile is Empty else getattr(profile, "birth_weight_g", None)
+        )
+        next_weeks = (
+            payload.gestational_age_weeks
+            if "gestational_age_weeks" in payload.model_fields_set
+            else current_weeks
+        )
+        next_days = (
+            payload.gestational_age_days
+            if "gestational_age_days" in payload.model_fields_set
+            else current_days
+        )
+        next_birth_weight = (
+            payload.birth_weight_g
+            if "birth_weight_g" in payload.model_fields_set
+            else current_weight
+        )
 
-        if (
-            profile.sex_at_birth == payload.sex_at_birth
-            and profile.source_type == payload.source_type
-        ):
-            return Err(AccountRuleError("NO_CHANGES", profile.version))
+        if next_days is not None and next_weeks is None:
+            return Err(AccountRuleError("VALIDATION_ERROR"))
 
-        version = profile.version + 1
+        if profile is Empty:
+            if expected_version != 0:
+                return Err(AccountRuleError("VERSION_CONFLICT"))
+
+            if (
+                next_weeks is None
+                and next_days is None
+                and next_birth_weight is None
+            ):
+                return Err(AccountRuleError("NO_CHANGES", 0))
+
+            version = 1
+            next_sex = None
+        else:
+            if profile.version != expected_version:
+                return Err(AccountRuleError("VERSION_CONFLICT", profile.version))
+
+            if (
+                current_weeks == next_weeks
+                and current_days == next_days
+                and current_weight == next_birth_weight
+                and profile.source_type == payload.source_type
+            ):
+                return Err(AccountRuleError("NO_CHANGES", profile.version))
+
+            version = profile.version + 1
+            next_sex = profile.sex_at_birth
+
+        history_action = "set_perinatal"
 
     now = await clinical_server_time(db)
 
@@ -122,8 +208,11 @@ async def apply_clinical_operation(
         profile = PatientClinicalProfile(
             account_id=context.account.id,
             patient_id=entity_key,
-            sex_at_birth=payload.sex_at_birth,
+            sex_at_birth=next_sex,
             source_type=payload.source_type,
+            gestational_age_weeks=next_weeks,
+            gestational_age_days=next_days,
+            birth_weight_g=next_birth_weight,
             created_by_user_id=context.actor.user_id,
             updated_by_user_id=context.actor.user_id,
             date_added=now,
@@ -132,8 +221,11 @@ async def apply_clinical_operation(
         )
         await dao_clinical_profiles.add(db, profile)
     else:
-        profile.sex_at_birth = payload.sex_at_birth
+        profile.sex_at_birth = next_sex
         profile.source_type = payload.source_type
+        profile.gestational_age_weeks = next_weeks
+        profile.gestational_age_days = next_days
+        profile.birth_weight_g = next_birth_weight
         profile.updated_by_user_id = context.actor.user_id
         profile.date_updated = now
         profile.version = version
@@ -145,9 +237,12 @@ async def apply_clinical_operation(
             account_id=context.account.id,
             patient_id=entity_key,
             version=version,
-            sex_at_birth=payload.sex_at_birth,
+            sex_at_birth=next_sex,
             source_type=payload.source_type,
-            action="set",
+            gestational_age_weeks=next_weeks,
+            gestational_age_days=next_days,
+            birth_weight_g=next_birth_weight,
+            action=history_action,
             actor_user_id=context.actor.user_id,
             operation_id=operation_id,
             changed_at=now,

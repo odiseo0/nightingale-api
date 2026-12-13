@@ -1,3 +1,4 @@
+from datetime import date
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -15,6 +16,11 @@ from src.api.clinical_records.application.access_cases import (
 )
 from src.api.clinical_records.application.timeline_cases import project_immunization
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
+from src.api.clinical_records.domain.immunization_rules import (
+    ImmunizationRecordInput,
+    ImmunizationScheduleEvaluationResponse,
+    evaluate_immunization_schedule,
+)
 from src.api.clinical_records.domain.immunizations import (
     ImmunizationQuery,
     InvalidatePatientImmunizationPayload,
@@ -63,6 +69,12 @@ def immunization_response(row: PatientImmunization) -> PatientImmunizationRespon
         body_site=row.body_site,
         location_text=row.location_text,
         administrator_name=row.administrator_name,
+        cvx_code=getattr(row, "cvx_code", None),
+        manufacturer=getattr(row, "manufacturer", None),
+        expiration_date=getattr(row, "expiration_date", None),
+        funding_source=getattr(row, "funding_source", "unknown"),
+        adverse_event_note=getattr(row, "adverse_event_note", None),
+        contraindication_note=getattr(row, "contraindication_note", None),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         created_at=row.date_added,
@@ -90,6 +102,12 @@ def history_response(
         body_site=row.body_site,
         location_text=row.location_text,
         administrator_name=row.administrator_name,
+        cvx_code=getattr(row, "cvx_code", None),
+        manufacturer=getattr(row, "manufacturer", None),
+        expiration_date=getattr(row, "expiration_date", None),
+        funding_source=getattr(row, "funding_source", "unknown"),
+        adverse_event_note=getattr(row, "adverse_event_note", None),
+        contraindication_note=getattr(row, "contraindication_note", None),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         action=row.action,
@@ -222,6 +240,12 @@ async def apply_immunization_operation(
             body_site=row.body_site,
             location_text=row.location_text,
             administrator_name=row.administrator_name,
+            cvx_code=getattr(row, "cvx_code", None),
+            manufacturer=getattr(row, "manufacturer", None),
+            expiration_date=getattr(row, "expiration_date", None),
+            funding_source=getattr(row, "funding_source", "unknown"),
+            adverse_event_note=getattr(row, "adverse_event_note", None),
+            contraindication_note=getattr(row, "contraindication_note", None),
             record_status=row.record_status,
             correction_reason=row.correction_reason,
             version=row.version,
@@ -332,6 +356,56 @@ async def read_immunization_history(
             "ReadPatientImmunizationHistory",
             "patient_immunization",
             str(immunization_id),
+        )
+
+    return Ok(response)
+
+
+async def read_immunization_schedule_evaluation(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    patient_id: UUID,
+) -> Result[
+    ImmunizationScheduleEvaluationResponse,
+    AccessDenied | AccountObjectNotFound | object,
+]:
+    async with transaction(db):
+        scope = await clinical_read_scope(db, credential, account_id, "immunizations")
+        if isinstance(scope, Err):
+            return scope
+
+        patient = await clinical_patient(db, account_id, patient_id)
+        if patient is Empty:
+            return Err(AccountObjectNotFound())
+
+        rows, _ = await dao_immunizations.page(
+            db, account_id, patient_id, ImmunizationQuery(page=1, shows=500)
+        )
+        records = [
+            ImmunizationRecordInput(
+                immunization_id=str(row.id),
+                vaccine_name=row.vaccine_name,
+                cvx_code=getattr(row, "cvx_code", None),
+                occurrence_date=row.occurrence_date,
+                record_status=row.record_status,
+                adverse_event_note=getattr(row, "adverse_event_note", None),
+                contraindication_note=getattr(row, "contraindication_note", None),
+            )
+            for row in rows
+        ]
+        response = evaluate_immunization_schedule(
+            patient_id=str(patient_id),
+            birth_date=getattr(patient, "birth_date", None),
+            evaluated_on=date.today(),
+            records=records,
+        )
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadPatientImmunizationScheduleEvaluation",
+            "patient_immunization",
+            str(patient_id),
         )
 
     return Ok(response)

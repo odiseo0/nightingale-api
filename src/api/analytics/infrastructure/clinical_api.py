@@ -7,7 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.analytics.application.clinical_cases import read_series
-from src.api.analytics.application.growth_cases import GrowthResponse, read_growth
+from src.api.analytics.application.growth_cases import (
+    GrowthResponse,
+    read_growth,
+    read_pediatric_vitals,
+)
+from src.api.analytics.domain.pediatric_vitals import PediatricVitalsResponse
 from src.api.analytics.domain.queries import SeriesQuery, SeriesResponse
 from src.api.analytics.domain.references import Indicator
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
@@ -66,6 +71,33 @@ async def get_growth(
         account_id,
         patient_id,
         indicator,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get("/analytics/pediatric-vitals", operation_id="getPatientPediatricVitals")
+async def get_pediatric_vitals(
+    account_id: UUID7,
+    patient_id: UUID7,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PediatricVitalsResponse:
+    result = await read_pediatric_vitals(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
     )
 
     match result:

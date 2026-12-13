@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import (
@@ -6,6 +7,8 @@ from sqlalchemy import (
     Date,
     DateTime,
     Integer,
+    Numeric,
+    SmallInteger,
     Text,
     func,
 )
@@ -34,6 +37,8 @@ class ClinicalDocument(Base):
     issued_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     issued_time_zone: Mapped[str | None] = mapped_column(Text, nullable=True)
     general_instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    safety_netting_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    anticipatory_guidance_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     clinical_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     header_snapshot_json: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
     professional_snapshot_json: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
@@ -71,6 +76,11 @@ class PrescriptionItem(Base):
     duration: Mapped[str | None] = mapped_column(Text, nullable=True)
     quantity: Mapped[str | None] = mapped_column(Text, nullable=True)
     item_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    weight_kg_basis: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    mg_per_kg_basis: Mapped[Decimal | None] = mapped_column(Numeric(8, 3), nullable=True)
+    schedule_kind: Mapped[str] = mapped_column(Text, nullable=False, server_default="fixed")
+    condition_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bottles_count: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
 
 
 class DiagnosticOrderItem(Base):

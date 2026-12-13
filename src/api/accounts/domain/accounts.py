@@ -18,6 +18,7 @@ from pydantic import (
 )
 
 from src.api.authorization.domain.authorization import AuthenticatedActor
+from src.core.constants import SPECIALTY_SUBMODULE_PARENTS
 from src.core.schema import (
     AdministrativeResponse,
     BaseModel,
@@ -79,6 +80,17 @@ class AccountSummary(BaseModel):
     role: Literal["owner", "assistant"]
 
 
+type SpecialtyModule = Literal[
+    "pediatrics",
+    "dentistry",
+    "neonatology",
+    "adolescent_medicine",
+    "orthodontics",
+    "endodontics",
+    "pediatric_dentistry",
+]
+
+
 class MeResponse(BaseModel):
     user_id: UUID7
     display_name: str
@@ -103,6 +115,7 @@ class AccountResponse(AdministrativeResponse):
     no_show_grace_minutes: int
     reminders_enabled: bool = True
     reminder_include_appointment_link: bool = True
+    enabled_specialty_modules: list[SpecialtyModule] = Field(default_factory=list)
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -410,6 +423,31 @@ class AccountPolicyPayload(BaseModel):
             and self.reminder_include_appointment_link is True
         ):
             raise ValueError("El enlace automático requiere recordatorios activos")
+
+        return self
+
+
+class AccountSpecialtyModulesPayload(BaseModel):
+    enabled_specialty_modules: list[SpecialtyModule]
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def validate_modules(self) -> "AccountSpecialtyModulesPayload":
+        if len(set(self.enabled_specialty_modules)) != len(
+            self.enabled_specialty_modules
+        ):
+            raise ValueError("Los módulos de especialidad no admiten duplicados")
+
+        enabled = set(self.enabled_specialty_modules)
+
+        for module in enabled:
+            parent = SPECIALTY_SUBMODULE_PARENTS.get(module)
+
+            if parent is not None and parent not in enabled:
+                raise ValueError(
+                    f"La sub-especialidad '{module}' requiere activar '{parent}'"
+                )
 
         return self
 

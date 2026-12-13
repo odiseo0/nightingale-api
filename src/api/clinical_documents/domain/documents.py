@@ -24,9 +24,9 @@ from .prescriptions import (
     validate_prescription_items,
 )
 
-type DocumentType = Literal["prescription", "diagnostic_order"]
+type DocumentType = Literal["prescription", "diagnostic_order", "parent_guidance"]
 type DocumentStatus = Literal["draft", "issued", "superseded", "voided"]
-type CopyKind = Literal["pharmacy", "patient", "diagnostic_order"]
+type CopyKind = Literal["pharmacy", "patient", "diagnostic_order", "parent_guidance"]
 type ArtifactStatus = Literal["pending", "ready", "failed"]
 type DocumentEventKind = Literal["created", "updated", "issued", "superseded", "voided"]
 type DocumentGrantAction = Literal["read_document", "download_pdf"]
@@ -40,7 +40,13 @@ def format_document_number(
         raise ValueError("Año de secuencia fuera de rango")
     if sequence < 1:
         raise ValueError("La secuencia debe ser positiva")
-    prefix = "REC" if document_type == "prescription" else "ORD"
+    prefix = (
+        "REC"
+        if document_type == "prescription"
+        else "ORD"
+        if document_type == "diagnostic_order"
+        else "GUI"
+    )
     return f"{prefix}-{year:04d}-{sequence:06d}"
 
 
@@ -106,6 +112,8 @@ class CreatePrescriptionDraftPayload(BaseModel):
     encounter_id: UUID7 | None = None
     items: list[PrescriptionItemInput]
     general_instructions: str | None = Field(default=None, max_length=1000)
+    safety_netting_notes: str | None = Field(default=None, max_length=2000)
+    anticipatory_guidance_notes: str | None = Field(default=None, max_length=2000)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -116,7 +124,11 @@ class CreatePrescriptionDraftPayload(BaseModel):
     ) -> list[PrescriptionItemInput]:
         return validate_prescription_items(value)
 
-    @field_validator("general_instructions")
+    @field_validator(
+        "general_instructions",
+        "safety_netting_notes",
+        "anticipatory_guidance_notes",
+    )
     @classmethod
     def check_instructions(cls, value: str | None) -> str | None:
         return _nonblank_optional(value)
@@ -127,6 +139,8 @@ class UpdatePrescriptionDraftPayload(BaseModel):
     encounter_id: UUID7 | None = None
     items: list[PrescriptionItemInput] | None = None
     general_instructions: str | None = Field(default=None, max_length=1000)
+    safety_netting_notes: str | None = Field(default=None, max_length=2000)
+    anticipatory_guidance_notes: str | None = Field(default=None, max_length=2000)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -271,6 +285,8 @@ class ClinicalDocumentResponse(AdministrativeResponse):
     issued_date: date | None = None
     issued_time_zone: str | None = None
     general_instructions: str | None = None
+    safety_netting_notes: str | None = None
+    anticipatory_guidance_notes: str | None = None
     clinical_reason: str | None = None
     header_snapshot: AccountHeaderSnapshot | None = None
     professional_snapshot: ProfessionalSnapshot | None = None

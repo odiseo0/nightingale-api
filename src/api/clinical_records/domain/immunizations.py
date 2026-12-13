@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal, Self
 
 from pydantic import (
@@ -16,6 +16,7 @@ from src.core.schema import BaseModel, PageQuery
 from src.core.schema.http import SerializedInstant
 
 type RecordKind = Literal["administered_here", "reported", "unknown"]
+type FundingSource = Literal["public", "private", "unknown"]
 
 
 class ImmunizationFields(BaseModel):
@@ -31,6 +32,12 @@ class ImmunizationFields(BaseModel):
     body_site: str | None = Field(default=None, min_length=1)
     location_text: str | None = Field(default=None, min_length=1)
     administrator_name: str | None = Field(default=None, min_length=1)
+    cvx_code: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
+    manufacturer: str | None = Field(default=None, min_length=1)
+    expiration_date: date | None = None
+    funding_source: FundingSource = "unknown"
+    adverse_event_note: str | None = Field(default=None, min_length=1)
+    contraindication_note: str | None = Field(default=None, min_length=1)
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
 
@@ -52,6 +59,7 @@ class UpdatePatientImmunizationPayload(ImmunizationFields):
     occurrence_date: ClinicalDate | None = None
     record_kind: RecordKind | None = None
     source_type: ClinicalSourceType | None = None
+    funding_source: FundingSource | None = None
     correction_reason: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
@@ -59,7 +67,13 @@ class UpdatePatientImmunizationPayload(ImmunizationFields):
         if not self.model_fields_set:
             raise ValueError("El cambio requiere al menos un campo")
 
-        for name in ("vaccine_name", "occurrence_date", "record_kind", "source_type"):
+        for name in (
+            "vaccine_name",
+            "occurrence_date",
+            "record_kind",
+            "source_type",
+            "funding_source",
+        ):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
 

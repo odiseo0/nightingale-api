@@ -20,6 +20,14 @@ from src.api.clinical_records.application.immunizations_cases import (
 )
 from src.api.clinical_records.application.measurements_cases import measurement_response
 from src.api.clinical_records.application.notes_cases import note_response
+from src.api.clinical_records.application.pediatric_cases import (
+    development_response,
+    screening_response,
+)
+from src.api.clinical_records.repository.pediatric_dao import (
+    dao_pediatric_development,
+    dao_pediatric_screenings,
+)
 from src.api.clinical_records.repository.dao import (
     dao_allergies,
     dao_antecedents,
@@ -179,6 +187,26 @@ async def snapshot_clinical(
                 state=note_response(note),
             )
             for note in await dao_notes.valid_snapshot(db, account_id)
+        )
+
+    if "encounters" in sections:
+        items.extend(
+            SyncItem(
+                entity_type="pediatric_development_assessment",
+                entity_key=row.id,
+                entity_version=row.version,
+                state=development_response(row),
+            )
+            for row in await dao_pediatric_development.valid_snapshot(db, account_id)
+        )
+        items.extend(
+            SyncItem(
+                entity_type="pediatric_screening",
+                entity_key=row.id,
+                entity_version=row.version,
+                state=screening_response(row),
+            )
+            for row in await dao_pediatric_screenings.valid_snapshot(db, account_id)
         )
 
     return items

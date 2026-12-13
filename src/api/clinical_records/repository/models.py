@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Numeric, Text
+from sqlalchemy import Boolean, Integer, Numeric, SmallInteger, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.db.model import Base, Date
@@ -13,6 +13,9 @@ class PatientClinicalProfile(Date, Base):
     patient_id: Mapped[UUID] = mapped_column(primary_key=True)
     sex_at_birth: Mapped[str | None] = mapped_column(Text)
     source_type: Mapped[str] = mapped_column(Text, server_default="unknown")
+    gestational_age_weeks: Mapped[int | None] = mapped_column(SmallInteger)
+    gestational_age_days: Mapped[int | None] = mapped_column(SmallInteger)
+    birth_weight_g: Mapped[int | None] = mapped_column(Integer)
     created_by_user_id: Mapped[UUID]
     updated_by_user_id: Mapped[UUID]
     version: Mapped[int] = mapped_column(server_default="1")
@@ -109,6 +112,12 @@ class PatientImmunization(Date, Base):
     body_site: Mapped[str | None] = mapped_column(Text)
     location_text: Mapped[str | None] = mapped_column(Text)
     administrator_name: Mapped[str | None] = mapped_column(Text)
+    cvx_code: Mapped[str | None] = mapped_column(Text)
+    manufacturer: Mapped[str | None] = mapped_column(Text)
+    expiration_date: Mapped[date | None]
+    funding_source: Mapped[str] = mapped_column(Text, server_default="unknown")
+    adverse_event_note: Mapped[str | None] = mapped_column(Text)
+    contraindication_note: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[UUID]
@@ -133,6 +142,12 @@ class PatientImmunizationHistory(Base):
     body_site: Mapped[str | None] = mapped_column(Text)
     location_text: Mapped[str | None] = mapped_column(Text)
     administrator_name: Mapped[str | None] = mapped_column(Text)
+    cvx_code: Mapped[str | None] = mapped_column(Text)
+    manufacturer: Mapped[str | None] = mapped_column(Text)
+    expiration_date: Mapped[date | None]
+    funding_source: Mapped[str] = mapped_column(Text, server_default="unknown")
+    adverse_event_note: Mapped[str | None] = mapped_column(Text)
+    contraindication_note: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)
     version: Mapped[int] = mapped_column(primary_key=True)
@@ -203,6 +218,91 @@ class PatientClinicalProfileHistory(Base):
     version: Mapped[int] = mapped_column(primary_key=True)
     sex_at_birth: Mapped[str | None] = mapped_column(Text)
     source_type: Mapped[str] = mapped_column(Text)
+    gestational_age_weeks: Mapped[int | None] = mapped_column(SmallInteger)
+    gestational_age_days: Mapped[int | None] = mapped_column(SmallInteger)
+    birth_weight_g: Mapped[int | None] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(Text)
+    actor_user_id: Mapped[UUID]
+    operation_id: Mapped[UUID]
+    changed_at: Mapped[datetime]
+
+
+class PediatricDevelopmentAssessment(Date, Base):
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID]
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    assessed_at: Mapped[datetime]
+    age_months_at_assessment: Mapped[int] = mapped_column(SmallInteger)
+    gross_motor_status: Mapped[str] = mapped_column(Text)
+    fine_motor_status: Mapped[str] = mapped_column(Text)
+    language_hearing_status: Mapped[str] = mapped_column(Text)
+    social_adaptive_status: Mapped[str] = mapped_column(Text)
+    regression_detected: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    regression_notes: Mapped[str | None] = mapped_column(Text)
+    summary_notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text, server_default="valid")
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[UUID]
+    updated_by_user_id: Mapped[UUID]
+    version: Mapped[int] = mapped_column(server_default="1")
+
+
+class PediatricDevelopmentAssessmentHistory(Base):
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    assessed_at: Mapped[datetime]
+    age_months_at_assessment: Mapped[int] = mapped_column(SmallInteger)
+    gross_motor_status: Mapped[str] = mapped_column(Text)
+    fine_motor_status: Mapped[str] = mapped_column(Text)
+    language_hearing_status: Mapped[str] = mapped_column(Text)
+    social_adaptive_status: Mapped[str] = mapped_column(Text)
+    regression_detected: Mapped[bool] = mapped_column(Boolean)
+    regression_notes: Mapped[str | None] = mapped_column(Text)
+    summary_notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text)
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(Text)
+    actor_user_id: Mapped[UUID]
+    operation_id: Mapped[UUID]
+    changed_at: Mapped[datetime]
+
+
+class PediatricScreening(Date, Base):
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID]
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    instrument_code: Mapped[str] = mapped_column(Text)
+    screened_at: Mapped[datetime]
+    raw_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    risk_band: Mapped[str] = mapped_column(Text)
+    domain_summary: Mapped[str | None] = mapped_column(Text)
+    follow_up_note: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text, server_default="valid")
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[UUID]
+    updated_by_user_id: Mapped[UUID]
+    version: Mapped[int] = mapped_column(server_default="1")
+
+
+class PediatricScreeningHistory(Base):
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    instrument_code: Mapped[str] = mapped_column(Text)
+    screened_at: Mapped[datetime]
+    raw_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    risk_band: Mapped[str] = mapped_column(Text)
+    domain_summary: Mapped[str | None] = mapped_column(Text)
+    follow_up_note: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text)
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(primary_key=True)
     action: Mapped[str] = mapped_column(Text)
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]

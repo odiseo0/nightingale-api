@@ -20,6 +20,7 @@ from src.api.accounts.domain.accounts import (
     AccountDeviceResponse,
     AccountPolicyPayload,
     AccountResponse,
+    AccountSpecialtyModulesPayload,
     BillingPermissionsPayload,
     ClinicalDocumentPermissionsPayload,
     ClinicalPermissionsPayload,
@@ -95,6 +96,7 @@ from src.api.clinical_records.domain.antecedents import (
 )
 from src.api.clinical_records.domain.clinical import (
     ClinicalProfileResponse,
+    SetPatientPerinatalProfilePayload,
     SetPatientSexAtBirthPayload,
 )
 from src.api.clinical_records.domain.conditions import (
@@ -116,6 +118,16 @@ from src.api.clinical_records.domain.measurements import (
     InvalidatePatientMeasurementPayload,
     PatientMeasurementResponse,
     RecordPatientMeasurementPayload,
+)
+from src.api.clinical_records.domain.pediatric_development import (
+    InvalidatePediatricDevelopmentAssessmentPayload,
+    InvalidatePediatricScreeningPayload,
+    PediatricDevelopmentAssessmentResponse,
+    PediatricScreeningResponse,
+    RecordPediatricDevelopmentAssessmentPayload,
+    RecordPediatricScreeningPayload,
+    UpdatePediatricDevelopmentAssessmentPayload,
+    UpdatePediatricScreeningPayload,
 )
 from src.api.clinical_records.domain.notes import (
     CreatePatientNotePayload,
@@ -282,6 +294,18 @@ IMMUNIZATION_SCHEMAS: dict[str, type[BaseModel]] = {
     "InvalidatePatientImmunization": InvalidatePatientImmunizationPayload,
 }
 
+PEDIATRIC_DEVELOPMENT_SCHEMAS: dict[str, type[BaseModel]] = {
+    "RecordPediatricDevelopmentAssessment": RecordPediatricDevelopmentAssessmentPayload,
+    "UpdatePediatricDevelopmentAssessment": UpdatePediatricDevelopmentAssessmentPayload,
+    "InvalidatePediatricDevelopmentAssessment": InvalidatePediatricDevelopmentAssessmentPayload,
+}
+
+PEDIATRIC_SCREENING_SCHEMAS: dict[str, type[BaseModel]] = {
+    "RecordPediatricScreening": RecordPediatricScreeningPayload,
+    "UpdatePediatricScreening": UpdatePediatricScreeningPayload,
+    "InvalidatePediatricScreening": InvalidatePediatricScreeningPayload,
+}
+
 
 CARE_PLAN_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreatePatientCarePlan": CreatePatientCarePlanPayload,
@@ -389,6 +413,7 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     "SetMemberClinicalDocumentPermissions": ClinicalDocumentPermissionsPayload,
     "UpdateAccountDetails": AccountDetailsPatch,
     "UpdateAccountPolicy": AccountPolicyPayload,
+    "UpdateAccountSpecialtyModules": AccountSpecialtyModulesPayload,
     "SetAccountStatus": MembershipStatusPayload,
     "UpdateProfessionalProfile": ProfessionalPayload,
     "RegisterPatient": RegisterPatientPayload,
@@ -397,12 +422,15 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     "SetPatientCompletion": PatientCompletionPayload,
     "AddPatientIdentifier": AddPatientIdentifierPayload,
     "SetPatientSexAtBirth": SetPatientSexAtBirthPayload,
+    "SetPatientPerinatalProfile": SetPatientPerinatalProfilePayload,
     **CONDITION_SCHEMAS,
     **ALLERGY_SCHEMAS,
     **ENCOUNTER_SCHEMAS,
     **NOTE_SCHEMAS,
     **MEASUREMENT_SCHEMAS,
     **IMMUNIZATION_SCHEMAS,
+    **PEDIATRIC_DEVELOPMENT_SCHEMAS,
+    **PEDIATRIC_SCREENING_SCHEMAS,
     **ANTECEDENT_SCHEMAS,
     **MEDICATION_SCHEMAS,
     **CARE_PLAN_SCHEMAS,
@@ -518,6 +546,8 @@ class OperationBatch(BaseModel):
 type OperationState = (
     AccountDeviceResponse
     | AccountResponse
+    | PediatricDevelopmentAssessmentResponse
+    | PediatricScreeningResponse
     | InvitationResponse
     | InvitationAcceptanceResult
     | MemberResponse

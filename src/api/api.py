@@ -51,6 +51,9 @@ from src.api.clinical_records.infrastructure.measurements_api import (
     router as measurements_router,
 )
 from src.api.clinical_records.infrastructure.notes_api import router as notes_router
+from src.api.clinical_records.infrastructure.pediatric_api import (
+    router as clinical_pediatrics_router,
+)
 from src.api.diagnostic_results.infrastructure.reports_api import (
     router as diagnostic_results_router,
 )
@@ -122,6 +125,7 @@ router.include_router(conditions_router)
 router.include_router(notes_router)
 router.include_router(measurements_router)
 router.include_router(immunizations_router)
+router.include_router(clinical_pediatrics_router)
 router.include_router(history_router)
 router.include_router(antecedents_router)
 router.include_router(allergies_router)

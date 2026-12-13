@@ -6,6 +6,7 @@ from src.core.schema import BaseModel, PageQuery
 
 FieldKind = Literal["text", "number", "boolean", "date_partial"]
 TemplateStatus = Literal["active", "retired"]
+TemplateSpecialty = Literal["dentistry", "pediatrics"]
 
 
 class SpecialtyTemplateField(BaseModel):
@@ -34,7 +35,7 @@ class SpecialtyTemplateField(BaseModel):
 
 class SpecialtyTemplateFields(BaseModel):
     name: str = Field(min_length=1)
-    specialty: Literal["dentistry"] = "dentistry"
+    specialty: TemplateSpecialty = "dentistry"
     change_note: str | None = Field(default=None, min_length=1)
     fields: list[SpecialtyTemplateField] = Field(min_length=1)
 
@@ -82,7 +83,7 @@ class SpecialtyTemplateFieldResponse(SpecialtyTemplateField):
 class SpecialtyTemplateResponse(BaseModel):
     template_id: UUID7
     name: str
-    specialty: Literal["dentistry"]
+    specialty: TemplateSpecialty
     template_status: TemplateStatus
     change_note: str | None
     version: int

@@ -3177,3 +3177,115 @@ Bitácora append-only por transición (`created`, `updated`, `issued`, `supersed
 
 - `account_memberships` incorpora `clinical_documents_read_access` y `clinical_documents_draft_access` (`text NOT NULL DEFAULT 'none'`, `CHECK (... IN ('none', 'granted'))`, `D29`).
 - `change_log.audience` incorpora `'clinical_documents'`.
+
+---
+
+## 22. Base común de especialidades, mediciones pediátricas y perfil perinatal (Fase 1 · D31/D32)
+
+Modelo físico propuesto para `T01` de [P-20261211-01-specialty-core-foundation](../tasks/P-20261211-01-specialty-core-foundation/plan.md) en el esquema `nightingale` (sujeto a revisión en `C01` antes de crear migraciones).
+
+### 22.1 `accounts` (migración `20261211_01_account_specialty_modules.py`)
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave / regla | Significado |
+|---|---|---|---|---|---|
+| `enabled_specialty_modules` | `text[]` | Sí | `ARRAY[]::text[]` | CHECK subconjunto cerrado (`'pediatrics'`, `'dentistry'`, `'neonatology'`, `'adolescent_medicine'`, `'orthodontics'`, `'endodontics'`, `'pediatric_dentistry'`); sin duplicados (`cardinality = count(distinct)`) | Módulos y sub-módulos activos de la cuenta (`D31`). |
+
+CHECK adicional de coherencia de sub-módulos:
+
+- Si contiene `'neonatology'` o `'adolescent_medicine'`, debe contener `'pediatrics'`.
+- Si contiene `'orthodontics'` o `'endodontics'`, debe contener `'dentistry'`.
+- `'pediatric_dentistry'` puede activarse por sí sola o compuesta con `'pediatrics'`/`'dentistry'`.
+
+### 22.2 `patient_measurements`, `patient_measurement_histories` y `analytic_measurement_points` (migración `20261211_02_pediatric_measurements_and_perinatal.py`)
+
+Amplía el conjunto cerrado `kind` / `measurement_kind` (conservando las 5 mediciones vigentes) y añade las restricciones de unidad y rango físico para las 4 nuevas mediciones:
+
+| `kind` | `unit` obligatorio | Rango numérico (`CHECK`) | Nota |
+|---|---|---|---|
+| `'length'` | `'cm'` | `20.0` .. `130.0` | Longitud en decúbito (0–24 meses). |
+| `'height'` | `'cm'` | `45.0` .. `250.0` | Talla de pie ($\ge 24$ meses). |
+| `'head_circumference'` | `'cm'` | `15.0` .. `80.0` | Perímetro cefálico. |
+| `'respiratory_rate'` | `'/min'` | `4` .. `120` | Frecuencia respiratoria. |
+
+`patient_measurement_histories` y `analytic_measurement_points` actualizan su `CHECK` de `kind`/`measurement_kind` con los mismos cuatro valores.
+
+### 22.3 `patient_clinical_profiles` y `patient_clinical_profile_histories` (migración `20261211_02_pediatric_measurements_and_perinatal.py`)
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave / regla | Significado |
+|---|---|---|---|---|---|
+| `gestational_age_weeks` | `smallint` | No | Nulo | `CHECK (gestational_age_weeks IS NULL OR gestational_age_weeks BETWEEN 22 AND 44)` | Semanas de gestación al nacer (`<37` activa edad corregida). |
+| `gestational_age_days` | `smallint` | No | Nulo | `CHECK (gestational_age_days IS NULL OR (gestational_age_weeks IS NOT NULL AND gestational_age_days BETWEEN 0 AND 6))` | Días adicionales de edad gestacional (`0..6`). |
+| `birth_weight_g` | `integer` | No | Nulo | `CHECK (birth_weight_g IS NULL OR birth_weight_g BETWEEN 200 AND 7000)` | Peso al nacer en gramos. |
+
+`patient_clinical_profile_histories` incorpora las mismas tres columnas y amplía `action` (`CHECK (action IN ('set', 'set_perinatal'))`).
+
+### 22.4 `specialty_templates` y `specialty_template_histories`
+
+Amplía `CHECK (specialty IN ('dentistry', 'pediatrics'))` en ambas tablas dentro de la migración `20261211_02_pediatric_measurements_and_perinatal.py`.
+
+### 22.5 Dataset analítico LMS OMS 2006/2007 (`who_reference_values` en almacén analítico)
+
+- Amplía `indicator` para incluir `'head_circumference_for_age'` junto a `'weight_for_age'`, `'length_height_for_age'`, `'weight_for_length'` y `'bmi_for_age'`.
+- Conserva parámetros `L`, `M`, `S` por sexo, edad exacta en días (`0..1856` para OMS 2006) o meses/días (`5–19 años` OMS 2007) o longitud/talla (`45..110 cm` / `65..120 cm`), acompañados de `reference_version` y `source_sha256` verificados contra manifiesto oficial antes de carga.
+
+---
+
+## 23. Módulo de Pediatría (Fase 2 · `2A–2D` · `D33`–`D36`)
+
+Modelo físico propuesto en `T01` de [P-20261213-01-pediatrics-module-api](../tasks/P-20261213-01-pediatrics-module-api/plan.md) en el esquema `nightingale` (sujeto a revisión en `C01` antes de crear migraciones Alembic).
+
+### 23.1 `patient_immunizations` y `patient_immunization_histories` (migración `20261213_01_pediatric_immunizations_extended.py`)
+
+Amplía ambas tablas con columnas opcionales retrocompatibles:
+
+| Columna | Tipo | Obligatoria | Por defecto | Regla (`CHECK`) | Significado |
+|---|---|---|---|---|---|
+| `cvx_code` | `text` | No | Nulo | `CHECK (cvx_code IS NULL OR cvx_code ~ '^[0-9]{1,6}$')` | Código estándar CDC CVX. |
+| `manufacturer` | `text` | No | Nulo | `CHECK (manufacturer IS NULL OR btrim(manufacturer) <> '')` | Fabricante comercial. |
+| `expiration_date` | `date` | No | Nulo | — | Fecha de vencimiento del lote. |
+| `funding_source` | `text` | Sí | `'unknown'` | `CHECK (funding_source IN ('public', 'private', 'unknown'))` | Esquema público vs. privado. |
+| `adverse_event_note` | `text` | No | Nulo | `CHECK (adverse_event_note IS NULL OR btrim(adverse_event_note) <> '')` | Registro ESAVI asociado. |
+| `contraindication_note` | `text` | No | Nulo | `CHECK (contraindication_note IS NULL OR btrim(contraindication_note) <> '')` | Contraindicación o precaución documentada. |
+
+### 23.2 `pediatric_development_assessments` y `pediatric_development_assessment_histories` (migración `20261213_02_pediatric_development_and_screenings.py`)
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave / regla | Significado |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Sí | — | PK UUIDv7 | Identificador de evaluación de desarrollo. |
+| `account_id`, `patient_id` | `uuid` | Sí | — | FK compuesta a `patients(id, account_id)` | Aislamiento por cuenta y paciente. |
+| `encounter_id` | `uuid` | No | Nulo | FK compuesta opcional a `encounters(id, account_id, patient_id)` | Atención asociada si existe. |
+| `assessed_at` | `timestamptz` | Sí | — | — | Instante clínico de evaluación. |
+| `age_months_at_assessment` | `smallint` | Sí | — | `CHECK (age_months_at_assessment >= 0 AND age_months_at_assessment <= 240)` | Edad en meses al evaluar. |
+| `gross_motor_status`, `fine_motor_status`, `language_hearing_status`, `social_adaptive_status` | `text` | Sí | — | `CHECK (... IN ('expected', 'monitor', 'concern', 'not_evaluated'))` | Estado en las 4 esferas de neurodesarrollo. |
+| `regression_detected` | `boolean` | Sí | `false` | — | Señal de pérdida/regresión de hitos (`D34`). |
+| `regression_notes`, `summary_notes` | `text` | No | Nulo | `CHECK (... IS NULL OR btrim(...) <> '')` | Observaciones clínicas no vacías. |
+| `record_status` | `text` | Sí | `'valid'` | `CHECK (record_status IN ('valid', 'entered-in-error'))` | Anulación lógica terminal. |
+| `correction_reason` | `text` | No | Nulo | — | Motivo de corrección o anulación. |
+| `version`, `created_at`, `updated_at` | `integer`, `timestamptz` | Sí | `1` | `CHECK (version >= 1)` | Control optimista optimizado por versión. |
+
+`pediatric_development_assessment_histories` replica la instantánea inmutable con `action` (`CHECK (action IN ('created', 'updated', 'invalidated'))`), `actor_user_id` y `operation_id`.
+
+### 23.3 `pediatric_screenings` y `pediatric_screening_histories` (migración `20261213_02_pediatric_development_and_screenings.py`)
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave / regla | Significado |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Sí | — | PK UUIDv7 | Identificador de tamizaje. |
+| `account_id`, `patient_id`, `encounter_id` | `uuid` | Sí / No | — | FK compuestas a `patients` y opcional `encounters` | Ámbito y atención vinculada. |
+| `instrument_code` | `text` | Sí | — | `CHECK (instrument_code IN ('mchat_rf', 'asq3', 'phq9a', 'epds', 'newborn_metabolic', 'newborn_hearing', 'newborn_pulse_ox', 'red_reflex', 'visual_acuity', 'audiometry', 'hemoglobin_12m'))` | Instrumento estandarizado aplicado. |
+| `screened_at` | `timestamptz` | Sí | — | — | Fecha/hora de realización. |
+| `raw_score` | `numeric(6,2)` | No | Nulo | `CHECK (raw_score IS NULL OR raw_score >= 0)` | Puntaje numérico cuando aplica. |
+| `risk_band` | `text` | Sí | — | `CHECK (risk_band IN ('low', 'medium', 'high', 'pass', 'refer', 'not_applicable'))` | Resultado/banda informativa del instrumento. |
+| `domain_summary`, `follow_up_note` | `text` | No | Nulo | `CHECK (... IS NULL OR btrim(...) <> '')` | Resumen y seguimiento sugerido. |
+| `record_status`, `correction_reason`, `version`, `created_at`, `updated_at` | — | Sí / No | `'valid'`, `1` | Igual que `23.2` | Estado, trazabilidad y concurrencia. |
+
+`pediatric_screening_histories` conserva la historia inmutable equivalente.
+
+### 23.4 `prescription_items` y `clinical_documents` (migración `20261213_03_pediatric_prescriptions_and_deliverables.py`)
+
+- **`prescription_items`:** añade columnas opcionales `weight_kg_basis` (`numeric(5,2)`, `CHECK (weight_kg_basis IS NULL OR (weight_kg_basis > 0 AND weight_kg_basis <= 300))`), `mg_per_kg_basis` (`numeric(8,3)`, `CHECK (mg_per_kg_basis IS NULL OR mg_per_kg_basis > 0)`), `schedule_kind` (`text NOT NULL DEFAULT 'fixed'`, `CHECK (schedule_kind IN ('fixed', 'conditional'))`), `condition_text` (`text`, `CHECK ((schedule_kind = 'conditional' AND condition_text IS NOT NULL AND btrim(condition_text) <> '') OR schedule_kind = 'fixed')`) y `bottles_count` (`smallint`, `CHECK (bottles_count IS NULL OR (bottles_count BETWEEN 1 AND 99))`).
+- **`clinical_documents`:** amplía `document_type` (`CHECK (document_type IN ('prescription', 'diagnostic_order', 'parent_guidance'))`) y añade `safety_netting_notes` (`text`) y `anticipatory_guidance_notes` (`text`) opcionales.
+
+### 23.5 Referencia AAP 2017 y `change_log`
+
+- Almacén analítico incorpora paquete estático verificado por **SHA-256** de tablas normativas **AAP 2017** para percentil de PA pediátrica ($\ge 3$ años) por edad, sexo y percentil de talla.
+- `change_log` proyecta `pediatric_development_assessment` y `pediatric_screening` bajo la audiencia clínica `encounters` (`D36`).

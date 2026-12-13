@@ -169,6 +169,11 @@ def _build_rx_item_rows(
             duration=item.duration,
             quantity=item.quantity,
             item_notes=item.item_notes,
+            weight_kg_basis=item.weight_kg_basis,
+            mg_per_kg_basis=item.mg_per_kg_basis,
+            schedule_kind=item.schedule_kind,
+            condition_text=item.condition_text,
+            bottles_count=item.bottles_count,
         )
         for index, item in enumerate(items, start=1)
     ]
@@ -230,6 +235,8 @@ def _to_response(
         issued_date=doc.issued_date,
         issued_time_zone=doc.issued_time_zone,
         general_instructions=doc.general_instructions,
+        safety_netting_notes=getattr(doc, "safety_netting_notes", None),
+        anticipatory_guidance_notes=getattr(doc, "anticipatory_guidance_notes", None),
         clinical_reason=doc.clinical_reason,
         header_snapshot=header_snapshot,
         professional_snapshot=professional_snapshot,
@@ -314,6 +321,8 @@ async def create_prescription_draft(
         encounter_id=payload.encounter_id,
         draft_author_user_id=context.actor.user_id,
         general_instructions=payload.general_instructions,
+        safety_netting_notes=payload.safety_netting_notes,
+        anticipatory_guidance_notes=payload.anticipatory_guidance_notes,
         template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         created_at=now,
         updated_at=now,
@@ -369,6 +378,16 @@ async def update_prescription_draft(
         if "general_instructions" in fields
         else doc.general_instructions
     )
+    new_safety_netting = (
+        payload.safety_netting_notes
+        if "safety_netting_notes" in fields
+        else getattr(doc, "safety_netting_notes", None)
+    )
+    new_anticipatory = (
+        payload.anticipatory_guidance_notes
+        if "anticipatory_guidance_notes" in fields
+        else getattr(doc, "anticipatory_guidance_notes", None)
+    )
     existing_items = await dao_rx_items.list_for_document(db, context.account.id, doc.id)
     items_unchanged = payload.items is None or [
         (
@@ -381,6 +400,11 @@ async def update_prescription_draft(
             item.duration,
             item.quantity,
             item.item_notes,
+            getattr(item, "weight_kg_basis", None),
+            getattr(item, "mg_per_kg_basis", None),
+            getattr(item, "schedule_kind", "fixed"),
+            getattr(item, "condition_text", None),
+            getattr(item, "bottles_count", None),
         )
         for item in existing_items
     ] == [
@@ -394,6 +418,11 @@ async def update_prescription_draft(
             item.duration,
             item.quantity,
             item.item_notes,
+            item.weight_kg_basis,
+            item.mg_per_kg_basis,
+            item.schedule_kind,
+            item.condition_text,
+            item.bottles_count,
         )
         for item in payload.items
     ]
@@ -401,6 +430,8 @@ async def update_prescription_draft(
         new_appointment_id == doc.appointment_id
         and new_encounter_id == doc.encounter_id
         and new_instructions == doc.general_instructions
+        and new_safety_netting == getattr(doc, "safety_netting_notes", None)
+        and new_anticipatory == getattr(doc, "anticipatory_guidance_notes", None)
         and items_unchanged
     ):
         return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
@@ -415,6 +446,8 @@ async def update_prescription_draft(
     doc.appointment_id = new_appointment_id
     doc.encounter_id = new_encounter_id
     doc.general_instructions = new_instructions
+    doc.safety_netting_notes = new_safety_netting
+    doc.anticipatory_guidance_notes = new_anticipatory
     doc.updated_at = now
     doc.version += 1
     await dao_documents.flush(db)
@@ -471,6 +504,8 @@ async def create_diagnostic_order_draft(
         draft_author_user_id=context.actor.user_id,
         clinical_reason=payload.clinical_reason,
         general_instructions=payload.general_instructions,
+        safety_netting_notes=payload.safety_netting_notes,
+        anticipatory_guidance_notes=payload.anticipatory_guidance_notes,
         template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         created_at=now,
         updated_at=now,
@@ -531,6 +566,16 @@ async def update_diagnostic_order_draft(
         if "general_instructions" in fields
         else doc.general_instructions
     )
+    new_safety_netting = (
+        payload.safety_netting_notes
+        if "safety_netting_notes" in fields
+        else getattr(doc, "safety_netting_notes", None)
+    )
+    new_anticipatory = (
+        payload.anticipatory_guidance_notes
+        if "anticipatory_guidance_notes" in fields
+        else getattr(doc, "anticipatory_guidance_notes", None)
+    )
     existing_items = await dao_order_items.list_for_document(
         db, context.account.id, doc.id
     )
@@ -557,6 +602,8 @@ async def update_diagnostic_order_draft(
     doc.encounter_id = new_encounter_id
     doc.clinical_reason = new_reason
     doc.general_instructions = new_instructions
+    doc.safety_netting_notes = new_safety_netting
+    doc.anticipatory_guidance_notes = new_anticipatory
     doc.updated_at = now
     doc.version += 1
     await dao_documents.flush(db)

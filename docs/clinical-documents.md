@@ -969,6 +969,7 @@ Estas preguntas no impiden revisar la base. Bloquean únicamente las funciones q
 - [D12 · Registro clínico](decisions.md#d12--registro-clínico-y-seguimiento-del-paciente): alcance clínico y prescripción futura.
 - [D14 · Autorización](decisions.md#d14--especificación-separada-de-autorización-rbacabac): modelo de acceso aprobado.
 - [D16 · Facturación y acceso del paciente](decisions.md#d16--especificación-de-facturación-administrativa-de-pacientes): ampliación previa del enlace, sin abrir contenido clínico.
+- [Dominios clínicos de especialidades](specialty-clinical-domains.md): referencia futura de Fase 0 (`SC-O02` dosificación ponderal asistida vs. Vademecum y `SC-O04` entregables educativos/consentimientos); no reabre `CD-D01`–`CD-D08` ni `D29`–`D30`.
 
 ## 30. Resultado de esta entrega
 

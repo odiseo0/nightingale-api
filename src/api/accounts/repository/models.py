@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import Text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.db.model import Base, Date
@@ -23,6 +24,9 @@ class Account(Date, Base):
     reminders_enabled: Mapped[bool] = mapped_column(server_default="true")
     reminder_include_appointment_link: Mapped[bool] = mapped_column(
         server_default="true"
+    )
+    enabled_specialty_modules: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default="{}"
     )
     version: Mapped[int] = mapped_column(server_default="1")
 

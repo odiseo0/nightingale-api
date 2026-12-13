@@ -62,6 +62,21 @@ class SpecialtyTemplateSchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             UpdateSpecialtyRecordPayload.model_validate({})
 
+    def test_template_accepts_pediatrics_and_rejects_unknown_specialty(self):
+        ped = CreateSpecialtyTemplatePayload.model_validate({
+            "name": "PED-CONTROL-SANO",
+            "specialty": "pediatrics",
+            "fields": [FIELD],
+        })
+        self.assertEqual(ped.specialty, "pediatrics")
+
+        with self.assertRaises(ValidationError):
+            CreateSpecialtyTemplatePayload.model_validate({
+                "name": "INVALID",
+                "specialty": "cardiology",
+                "fields": [FIELD],
+            })
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,101 @@
+{
+  "version": "who2006-who2007-lms-20261211",
+  "sources": {
+    "who2006": {
+      "url": "https://www.who.int/tools/child-growth-standards",
+      "repository": "https://github.com/WorldHealthOrganization/anthro",
+      "commitSha": "b776d8a12b1c97369c748b561159fd2ec4f4db58",
+      "license": "WHO Child Growth Standards 2006 LMS tables; raw data distributed via WorldHealthOrganization/anthro under GPL-3"
+    },
+    "who2007": {
+      "url": "https://www.who.int/tools/growth-reference-data-for-5to19-years",
+      "repository": "https://github.com/WorldHealthOrganization/anthroplus",
+      "commitSha": "7cfcdb39026e9a55de55732bc3cf14c82261bcf7",
+      "license": "WHO Reference 2007 (5-19 years) LMS tables; raw data distributed via WorldHealthOrganization/anthroplus under GPL-3"
+    }
+  },
+  "files": {
+    "weianthro.txt": {
+      "sha256": "6c139f44d50b23c0290f7f21878ae561d6ee3eecf978a3b6549029f9cba9a318",
+      "bytes": 108158,
+      "rows": 3654,
+      "referenceCode": "who2006",
+      "indicator": "weight_for_age",
+      "mode": "days",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthro/b776d8a12b1c97369c748b561159fd2ec4f4db58/data-raw/growthstandards/weianthro.txt"
+    },
+    "lenanthro.txt": {
+      "sha256": "8ff0d70c7000697f4fe4138dfb81e2818655f9d2bd4fbcdeb37e2bf0ca56cb52",
+      "bytes": 96668,
+      "rows": 3654,
+      "referenceCode": "who2006",
+      "indicator": "length_height_for_age",
+      "mode": "days",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthro/b776d8a12b1c97369c748b561159fd2ec4f4db58/data-raw/growthstandards/lenanthro.txt"
+    },
+    "bmianthro.txt": {
+      "sha256": "f7cf8d0db5d969453bd7bd83ff7db69c9a5e4addf89b8ee1582b6b9b1a360058",
+      "bytes": 117131,
+      "rows": 3654,
+      "referenceCode": "who2006",
+      "indicator": "bmi_for_age",
+      "mode": "days",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthro/b776d8a12b1c97369c748b561159fd2ec4f4db58/data-raw/growthstandards/bmianthro.txt"
+    },
+    "hcanthro.txt": {
+      "sha256": "e6f9fc5ac0079ad8acc9de59b65bc7990ff945ec07ab5ab6613e8194582499f9",
+      "bytes": 88292,
+      "rows": 3654,
+      "referenceCode": "who2006",
+      "indicator": "head_circumference_for_age",
+      "mode": "days",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthro/b776d8a12b1c97369c748b561159fd2ec4f4db58/data-raw/growthstandards/hcanthro.txt"
+    },
+    "wflanthro.txt": {
+      "sha256": "c171d462cc3b48acb6c0fb9ed115b3ada69931ccc457af01a12009bf055cc0b1",
+      "bytes": 41999,
+      "rows": 1302,
+      "referenceCode": "who2006",
+      "indicator": "weight_for_length",
+      "mode": "length_cm",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthro/b776d8a12b1c97369c748b561159fd2ec4f4db58/data-raw/growthstandards/wflanthro.txt"
+    },
+    "wfhanthro.txt": {
+      "sha256": "743311d0ab73d90245ca437c7d98d3fac26cf681e61e8e96d0b645226182428c",
+      "bytes": 36055,
+      "rows": 1102,
+      "referenceCode": "who2006",
+      "indicator": "weight_for_length",
+      "mode": "height_cm",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthro/b776d8a12b1c97369c748b561159fd2ec4f4db58/data-raw/growthstandards/wfhanthro.txt"
+    },
+    "wfawho2007.txt": {
+      "sha256": "83f2dc9939860f6827f8e6a45f2fbbea2f8e0d414b07ed36b880e71998924dcb",
+      "bytes": 3654,
+      "rows": 124,
+      "referenceCode": "who2007",
+      "indicator": "weight_for_age",
+      "mode": "months",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthroplus/7cfcdb39026e9a55de55732bc3cf14c82261bcf7/data-raw/growthstandards/wfawho2007.txt"
+    },
+    "hfawho2007.txt": {
+      "sha256": "797c2d92af234e31b56343b118dc8d0512cc65236fc4f76620c9de0fd9d9643f",
+      "bytes": 8434,
+      "rows": 340,
+      "referenceCode": "who2007",
+      "indicator": "length_height_for_age",
+      "mode": "months",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthroplus/7cfcdb39026e9a55de55732bc3cf14c82261bcf7/data-raw/growthstandards/hfawho2007.txt"
+    },
+    "bfawho2007.txt": {
+      "sha256": "7c71c5115c0cc042a017eb2693efb7a122d1082911bbbd99a63d96e1925949b2",
+      "bytes": 10134,
+      "rows": 340,
+      "referenceCode": "who2007",
+      "indicator": "bmi_for_age",
+      "mode": "months",
+      "sourceUrl": "https://raw.githubusercontent.com/WorldHealthOrganization/anthroplus/7cfcdb39026e9a55de55732bc3cf14c82261bcf7/data-raw/growthstandards/bfawho2007.txt"
+    }
+  },
+  "datasetSha256": "babc7244de29a778656d4d13ea026d32fb26ea2d0654ca8a6ee73b192e3d9418"
+}

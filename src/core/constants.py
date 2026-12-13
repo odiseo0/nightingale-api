@@ -32,3 +32,29 @@ ONLINE_ONLY_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
         "SetMemberClinicalDocumentPermissions",
     }
 )
+SPECIALTY_MODULES: tuple[str, ...] = (
+    "pediatrics",
+    "dentistry",
+    "neonatology",
+    "adolescent_medicine",
+    "orthodontics",
+    "endodontics",
+    "pediatric_dentistry",
+)
+SPECIALTY_SUBMODULE_PARENTS: dict[str, str] = {
+    "neonatology": "pediatrics",
+    "adolescent_medicine": "pediatrics",
+    "orthodontics": "dentistry",
+    "endodontics": "dentistry",
+}
+MEASUREMENT_KINDS: tuple[str, ...] = (
+    "weight",
+    "temperature",
+    "oxygen_saturation",
+    "heart_rate",
+    "blood_pressure",
+    "length",
+    "height",
+    "head_circumference",
+    "respiratory_rate",
+)

@@ -9,9 +9,13 @@ from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFoun
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.clinical_records.application.immunizations_cases import (
     read_immunization_history,
+    read_immunization_schedule_evaluation,
     read_immunizations,
 )
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
+from src.api.clinical_records.domain.immunization_rules import (
+    ImmunizationScheduleEvaluationResponse,
+)
 from src.api.clinical_records.domain.immunizations import (
     ImmunizationQuery,
     PatientImmunizationHistoryResponse,
@@ -44,6 +48,37 @@ async def list_immunizations(
         account_id,
         patient_id,
         query,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get(
+    "/immunizations/schedule-evaluation",
+    operation_id="evaluatePatientImmunizationSchedule",
+    dependencies=[Depends(no_query_parameters)],
+)
+async def evaluate_immunization_schedule_route(
+    account_id: UUID7,
+    patient_id: UUID7,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> ImmunizationScheduleEvaluationResponse:
+    result = await read_immunization_schedule_evaluation(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
     )
 
     match result:

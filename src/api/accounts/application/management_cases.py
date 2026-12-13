@@ -15,6 +15,7 @@ from src.api.accounts.domain.accounts import (
     AccountEffect,
     AccountPolicyPayload,
     AccountResponse,
+    AccountSpecialtyModulesPayload,
     ClinicalPermissions,
     MemberClinicalPermissionsResponse,
     MemberResponse,
@@ -112,7 +113,12 @@ async def apply_management_operation(
     if not context.owner:
         return Err(AccessDenied())
 
-    if action in ("UpdateAccountDetails", "UpdateAccountPolicy", "SetAccountStatus"):
+    if action in (
+        "UpdateAccountDetails",
+        "UpdateAccountPolicy",
+        "UpdateAccountSpecialtyModules",
+        "SetAccountStatus",
+    ):
         if entity_key != context.account.id:
             return Err(AccountObjectNotFound())
 
@@ -165,6 +171,15 @@ async def apply_management_operation(
                 )
                 if not next_reminders and next_include_link:
                     return Err(AccountRuleError("VALIDATION_ERROR"))
+            elif action == "UpdateAccountSpecialtyModules":
+                if not isinstance(payload, AccountSpecialtyModulesPayload):
+                    return Err(AccountRuleError("VALIDATION_ERROR"))
+
+                changes = {
+                    "enabled_specialty_modules": list(
+                        payload.enabled_specialty_modules
+                    )
+                }
             else:
                 if not isinstance(payload, MembershipStatusPayload):
                     return Err(AccountRuleError("VALIDATION_ERROR"))
