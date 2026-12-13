@@ -1,0 +1,27 @@
+{
+  "profile": "pediatrics",
+  "issuer": "https://127.0.0.1:18443/realms/nightingale-test",
+  "owner": {
+    "subject": "REPLACE_WITH_OWNER_OIDC_SUB",
+    "name": "Dra. Sofía Valbuena",
+    "professionalName": "Dra. Sofía Valbuena"
+  },
+  "assistant": {
+    "subject": "REPLACE_WITH_ASSISTANT_OIDC_SUB",
+    "name": "Camila Rojas"
+  },
+  "practice": {
+    "displayName": "Consulta de Pediatría · Dra. Sofía Valbuena",
+    "timeZone": "America/Caracas",
+    "locationName": "Unidad Pediátrica · Centro Clínico del Norte",
+    "locationAddress": "Av. Fuerzas Armadas con Calle 54, Piso 2, Consultorio 208",
+    "locationCountry": "VE",
+    "locationState": "Lara",
+    "locationCity": "Barquisimeto",
+    "specialtyModules": [
+      "pediatrics",
+      "neonatology",
+      "adolescent_medicine"
+    ]
+  }
+}

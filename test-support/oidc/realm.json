@@ -16,7 +16,7 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://127.0.0.1:18765/callback"],
+      "redirectUris": ["http://127.0.0.1:18765/callback", "http://127.0.0.1/oidc/callback"],
       "attributes": {"pkce.code.challenge.method": "S256"},
       "protocolMappers": [
         {
