@@ -76,18 +76,18 @@ def documents():
                  "payloadModels": {action: model.__module__ + "." + model.__name__ for action, model in sorted(OPERATION_SCHEMAS.items())},
                  "emptyPayloadActions": sorted(EMPTY_PAYLOAD_ACTIONS - {"AcceptInvitation"})}
 
-    design_path = ROOT / "docs/api-v1.md"
-    if design_path.exists():
-        design = design_path.read_text(encoding="utf-8")
-        documented = set()
-        for method, path in re.findall(r"^\| (GET|POST|DELETE) \| `([^`]+)`", design, re.MULTILINE):
-            path = "/v1/accounts/{account_id}" + path[1:] if path == "A" or path.startswith("A/") else path
-            documented.add((method.lower(), path))
-        actual = {(method, path) for path, methods in schema["paths"].items() for method in methods if method in {"get", "post", "delete"}}
-        assert actual == documented, f"Route mismatch: code only {sorted(actual-documented)}, design only {sorted(documented-actual)}"
-        action_section = design.split("## 5.", 1)[1].split("## 6.", 1)[0]
-        actions = set(re.findall(r"^\| ([A-Za-z]+) \|", action_section, re.MULTILINE))
-        assert actions == set(capabilities.operation_catalog), f"Action mismatch: code only {set(capabilities.operation_catalog)-actions}, design only {actions-set(capabilities.operation_catalog)}"
+    # The design remains a human source for access rules; check its route/action
+    # catalogue against the generated code before publishing either artifact.
+    design = (ROOT / "docs/api-v1.md").read_text(encoding="utf-8")
+    documented = set()
+    for method, path in re.findall(r"^\| (GET|POST|DELETE) \| `([^`]+)`", design, re.MULTILINE):
+        path = "/v1/accounts/{account_id}" + path[1:] if path == "A" or path.startswith("A/") else path
+        documented.add((method.lower(), path))
+    actual = {(method, path) for path, methods in schema["paths"].items() for method in methods if method in {"get", "post", "delete"}}
+    assert actual == documented, f"Route mismatch: code only {sorted(actual-documented)}, design only {sorted(documented-actual)}"
+    action_section = design.split("## 5.", 1)[1].split("## 6.", 1)[0]
+    actions = set(re.findall(r"^\| ([A-Za-z]+) \|", action_section, re.MULTILINE))
+    assert actions == set(capabilities.operation_catalog), f"Action mismatch: code only {set(capabilities.operation_catalog)-actions}, design only {actions-set(capabilities.operation_catalog)}"
     return {"openapi.json": schema, "public-models.schema.json": public_models,
             "accepted-operations.schema.json": operations, "sse.schema.json": sse, "capabilities.json": catalogue}
 
