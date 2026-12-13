@@ -147,6 +147,27 @@ class ProjectStructureTests(unittest.TestCase):
                 continue
             self.assertTrue((agents_md.parent / target).exists(), f"Broken link in AGENTS.md: {target}")
 
+    def test_routes_with_dict_return_declare_response_model_and_ratchet(self):
+        dict_routes = 0
+        for path in (ROOT / "src/api").glob("*/infrastructure/*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in tree.body:
+                if not isinstance(node, ast.AsyncFunctionDef) or node.returns is None:
+                    continue
+                ret = ast.unparse(node.returns)
+                if ret == "dict" or ret.startswith("dict["):
+                    dict_routes += 1
+                    has_response_model = any(
+                        isinstance(dec, ast.Call)
+                        and any(kw.arg == "response_model" for kw in dec.keywords)
+                        for dec in node.decorator_list
+                    )
+                    self.assertTrue(
+                        has_response_model,
+                        f"Untyped dict route missing response_model in {path}:{node.lineno} ({node.name})",
+                    )
+        self.assertLessEqual(dict_routes, 18)
+
 
 if __name__ == "__main__":
     unittest.main()
