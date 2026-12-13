@@ -214,6 +214,13 @@
             "title": "Displayname",
             "type": "string"
           },
+          "enabledSpecialtyModules": {
+            "items": {
+              "$ref": "#/components/schemas/SpecialtyModule"
+            },
+            "title": "Enabledspecialtymodules",
+            "type": "array"
+          },
           "id": {
             "format": "uuid7",
             "title": "Id",
@@ -381,6 +388,76 @@
           "other"
         ],
         "type": "string"
+      },
+      "AntigenSeriesCode": {
+        "enum": [
+          "bcg",
+          "hepb",
+          "dtap_hib_polio",
+          "pcv",
+          "rotavirus",
+          "mmr",
+          "varicella",
+          "yellow_fever",
+          "hepa",
+          "influenza",
+          "hpv",
+          "tdap"
+        ],
+        "type": "string"
+      },
+      "AntigenSeriesEvaluation": {
+        "additionalProperties": false,
+        "properties": {
+          "antigen": {
+            "$ref": "#/components/schemas/AntigenSeriesCode"
+          },
+          "catchUpNoRestart": {
+            "default": false,
+            "title": "Catchupnorestart",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "nextDueDoseNumber": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextduedosenumber"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SeriesStatus"
+          },
+          "targetDoses": {
+            "title": "Targetdoses",
+            "type": "integer"
+          },
+          "validDosesRecorded": {
+            "title": "Validdosesrecorded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "antigen",
+          "label",
+          "validDosesRecorded",
+          "targetDoses",
+          "status",
+          "note"
+        ],
+        "title": "AntigenSeriesEvaluation",
+        "type": "object"
       },
       "ApiError": {
         "properties": {
@@ -1828,6 +1905,16 @@
         "title": "Body_uploadPaymentReportEvidence",
         "type": "object"
       },
+      "BpCategory": {
+        "enum": [
+          "normal",
+          "elevated",
+          "stage_1_range",
+          "stage_2_range",
+          "unavailable"
+        ],
+        "type": "string"
+      },
       "CancellationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2381,7 +2468,11 @@
                   "temperature",
                   "oxygen_saturation",
                   "heart_rate",
-                  "blood_pressure"
+                  "blood_pressure",
+                  "length",
+                  "height",
+                  "head_circumference",
+                  "respiratory_rate"
                 ],
                 "type": "string"
               },
@@ -2593,7 +2684,11 @@
                   "temperature",
                   "oxygen_saturation",
                   "heart_rate",
-                  "blood_pressure"
+                  "blood_pressure",
+                  "length",
+                  "height",
+                  "head_circumference",
+                  "respiratory_rate"
                 ],
                 "type": "string"
               },
@@ -3603,6 +3698,17 @@
             "title": "Accountid",
             "type": "string"
           },
+          "anticipatoryGuidanceNotes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anticipatoryguidancenotes"
+          },
           "appointmentId": {
             "anyOf": [
               {
@@ -3798,6 +3904,17 @@
                 "type": "null"
               }
             ]
+          },
+          "safetyNettingNotes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safetynettingnotes"
           },
           "status": {
             "$ref": "#/components/schemas/DocumentStatus"
@@ -4046,7 +4163,10 @@
       "ClinicalProfileHistoryResponse": {
         "properties": {
           "action": {
-            "const": "set",
+            "enum": [
+              "set",
+              "set_perinatal"
+            ],
             "title": "Action",
             "type": "string"
           },
@@ -4055,10 +4175,43 @@
             "title": "Actoruserid",
             "type": "string"
           },
+          "birthWeightG": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthweightg"
+          },
           "changedAt": {
             "format": "date-time",
             "title": "Changedat",
             "type": "string"
+          },
+          "gestationalAgeDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gestationalagedays"
+          },
+          "gestationalAgeWeeks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gestationalageweeks"
           },
           "operationId": {
             "format": "uuid7",
@@ -4133,6 +4286,17 @@
             ],
             "title": "Birthdate"
           },
+          "birthWeightG": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthweightg"
+          },
           "createdAt": {
             "anyOf": [
               {
@@ -4144,6 +4308,28 @@
               }
             ],
             "title": "Createdat"
+          },
+          "gestationalAgeDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gestationalagedays"
+          },
+          "gestationalAgeWeeks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gestationalageweeks"
           },
           "patientId": {
             "format": "uuid7",
@@ -4563,7 +4749,8 @@
         "enum": [
           "pharmacy",
           "patient",
-          "diagnostic_order"
+          "diagnostic_order",
+          "parent_guidance"
         ],
         "type": "string"
       },
@@ -6562,7 +6749,8 @@
       "DocumentType": {
         "enum": [
           "prescription",
-          "diagnostic_order"
+          "diagnostic_order",
+          "parent_guidance"
         ],
         "type": "string"
       },
@@ -6614,6 +6802,14 @@
         ],
         "title": "FieldError",
         "type": "object"
+      },
+      "FundingSource": {
+        "enum": [
+          "public",
+          "private",
+          "unknown"
+        ],
+        "type": "string"
       },
       "GrantCreateRequest": {
         "additionalProperties": false,
@@ -6886,9 +7082,31 @@
       "GrowthPoint": {
         "additionalProperties": false,
         "properties": {
-          "ageMonths": {
-            "title": "Agemonths",
+          "ageDays": {
+            "title": "Agedays",
             "type": "integer"
+          },
+          "correctedAgeDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctedagedays"
+          },
+          "lengthHeightAdjustmentCm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lengthheightadjustmentcm"
           },
           "limitExplanation": {
             "anyOf": [
@@ -6905,6 +7123,17 @@
             "title": "Measuredat",
             "type": "string"
           },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile"
+          },
           "sourceMeasurementId": {
             "title": "Sourcemeasurementid",
             "type": "string"
@@ -6915,6 +7144,18 @@
           },
           "value": {
             "title": "Value",
+            "type": "string"
+          },
+          "xUnit": {
+            "enum": [
+              "days",
+              "cm"
+            ],
+            "title": "Xunit",
+            "type": "string"
+          },
+          "xValue": {
+            "title": "Xvalue",
             "type": "string"
           },
           "zScore": {
@@ -6932,7 +7173,9 @@
         "required": [
           "measuredAt",
           "value",
-          "ageMonths",
+          "ageDays",
+          "xValue",
+          "xUnit",
           "sourceMeasurementId",
           "sourceVersion"
         ],
@@ -6947,7 +7190,8 @@
               "weight_for_age",
               "length_height_for_age",
               "weight_for_length",
-              "bmi_for_age"
+              "bmi_for_age",
+              "head_circumference_for_age"
             ],
             "title": "Indicator",
             "type": "string"
@@ -6963,6 +7207,32 @@
             "title": "Points",
             "type": "array"
           },
+          "referenceCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "who2006",
+                  "who2007"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencecode"
+          },
+          "referenceSha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencesha256"
+          },
           "referenceVersion": {
             "anyOf": [
               {
@@ -6973,6 +7243,29 @@
               }
             ],
             "title": "Referenceversion"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/GrowthSignal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "usesCorrectedAge": {
+            "default": false,
+            "title": "Usescorrectedage",
+            "type": "boolean"
+          },
+          "velocityGPerDay": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Velocitygperday"
           }
         },
         "required": [
@@ -6981,6 +7274,36 @@
           "points"
         ],
         "title": "GrowthResponse",
+        "type": "object"
+      },
+      "GrowthSignal": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "measuredAt": {
+            "title": "Measuredat",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "severity": {
+            "const": "info",
+            "default": "info",
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "measuredAt"
+        ],
+        "title": "GrowthSignal",
         "type": "object"
       },
       "HistorySection": {
@@ -6993,6 +7316,85 @@
             "type": "string"
           }
         ]
+      },
+      "ImmunizationRuleSignal": {
+        "additionalProperties": false,
+        "properties": {
+          "antigen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AntigenSeriesCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "severity": {
+            "const": "info",
+            "default": "info",
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ImmunizationRuleSignal",
+        "type": "object"
+      },
+      "ImmunizationScheduleEvaluationResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "ageDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agedays"
+          },
+          "evaluatedOn": {
+            "title": "Evaluatedon",
+            "type": "string"
+          },
+          "patientId": {
+            "title": "Patientid",
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/AntigenSeriesEvaluation"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/ImmunizationRuleSignal"
+            },
+            "title": "Signals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "patientId",
+          "evaluatedOn"
+        ],
+        "title": "ImmunizationScheduleEvaluationResponse",
+        "type": "object"
       },
       "InvitationAcceptRequest": {
         "additionalProperties": false,
@@ -7243,7 +7645,11 @@
           "temperature",
           "oxygen_saturation",
           "heart_rate",
-          "blood_pressure"
+          "blood_pressure",
+          "length",
+          "height",
+          "head_circumference",
+          "respiratory_rate"
         ],
         "type": "string"
       },
@@ -8530,6 +8936,12 @@
           },
           {
             "$ref": "#/components/schemas/AccountResponse"
+          },
+          {
+            "$ref": "#/components/schemas/PediatricDevelopmentAssessmentResponse"
+          },
+          {
+            "$ref": "#/components/schemas/PediatricScreeningResponse"
           },
           {
             "$ref": "#/components/schemas/InvitationResponse"
@@ -10401,6 +10813,94 @@
         "title": "PaginatedResponse[PaymentReportResponse]",
         "type": "object"
       },
+      "PaginatedResponse_PediatricDevelopmentAssessmentHistoryResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricDevelopmentAssessmentHistoryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[PediatricDevelopmentAssessmentHistoryResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_PediatricDevelopmentAssessmentResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricDevelopmentAssessmentResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[PediatricDevelopmentAssessmentResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_PediatricScreeningHistoryResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricScreeningHistoryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[PediatricScreeningHistoryResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_PediatricScreeningResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricScreeningResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[PediatricScreeningResponse]",
+        "type": "object"
+      },
       "PaginatedResponse_ProfessionalResponse_": {
         "properties": {
           "items": {
@@ -12259,6 +12759,18 @@
             ],
             "title": "Administratorname"
           },
+          "adverseEventNote": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adverseeventnote"
+          },
           "bodySite": {
             "anyOf": [
               {
@@ -12281,6 +12793,18 @@
             "title": "Changedat",
             "type": "string"
           },
+          "contraindicationNote": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contraindicationnote"
+          },
           "correctionReason": {
             "anyOf": [
               {
@@ -12291,6 +12815,18 @@
               }
             ],
             "title": "Correctionreason"
+          },
+          "cvxCode": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvxcode"
           },
           "doseDescription": {
             "anyOf": [
@@ -12315,6 +12851,22 @@
               }
             ],
             "title": "Encounterid"
+          },
+          "expirationDate": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirationdate"
+          },
+          "fundingSource": {
+            "$ref": "#/components/schemas/FundingSource",
+            "default": "unknown"
           },
           "immunizationId": {
             "format": "uuid7",
@@ -12344,6 +12896,18 @@
               }
             ],
             "title": "Lotnumber"
+          },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
           },
           "occurrenceDate": {
             "$ref": "#/components/schemas/ClinicalDate"
@@ -12440,6 +13004,18 @@
             ],
             "title": "Administratorname"
           },
+          "adverseEventNote": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adverseeventnote"
+          },
           "bodySite": {
             "anyOf": [
               {
@@ -12457,6 +13033,18 @@
             "title": "Capturedatlocal",
             "type": "string"
           },
+          "contraindicationNote": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contraindicationnote"
+          },
           "correctionReason": {
             "anyOf": [
               {
@@ -12472,6 +13060,18 @@
             "format": "date-time",
             "title": "Createdat",
             "type": "string"
+          },
+          "cvxCode": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvxcode"
           },
           "doseDescription": {
             "anyOf": [
@@ -12496,6 +13096,22 @@
               }
             ],
             "title": "Encounterid"
+          },
+          "expirationDate": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirationdate"
+          },
+          "fundingSource": {
+            "$ref": "#/components/schemas/FundingSource",
+            "default": "unknown"
           },
           "immunizationId": {
             "format": "uuid7",
@@ -12525,6 +13141,18 @@
               }
             ],
             "title": "Lotnumber"
+          },
+          "manufacturer": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer"
           },
           "occurrenceDate": {
             "$ref": "#/components/schemas/ClinicalDate"
@@ -14009,6 +14637,746 @@
         "title": "PaymentResponse",
         "type": "object"
       },
+      "PediatricBpEvaluation": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/BpCategory"
+          },
+          "diastolicMmhg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diastolicmmhg"
+          },
+          "heightPercentileUsed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heightpercentileused"
+          },
+          "limitExplanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limitexplanation"
+          },
+          "measuredAt": {
+            "title": "Measuredat",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "p90Dbp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90Dbp"
+          },
+          "p90Sbp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90Sbp"
+          },
+          "p95Dbp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95Dbp"
+          },
+          "p95Sbp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95Sbp"
+          },
+          "severity": {
+            "const": "info",
+            "default": "info",
+            "title": "Severity",
+            "type": "string"
+          },
+          "systolicMmhg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Systolicmmhg"
+          }
+        },
+        "required": [
+          "measuredAt",
+          "category",
+          "message"
+        ],
+        "title": "PediatricBpEvaluation",
+        "type": "object"
+      },
+      "PediatricDevelopmentAssessmentHistoryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "created",
+              "updated",
+              "invalidated"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actorUserId": {
+            "format": "uuid7",
+            "title": "Actoruserid",
+            "type": "string"
+          },
+          "ageMonthsAtAssessment": {
+            "maximum": 240.0,
+            "minimum": 0.0,
+            "title": "Agemonthsatassessment",
+            "type": "integer"
+          },
+          "assessedAt": {
+            "format": "date-time",
+            "title": "Assessedat",
+            "type": "string"
+          },
+          "assessmentId": {
+            "format": "uuid7",
+            "title": "Assessmentid",
+            "type": "string"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "title": "Changedat",
+            "type": "string"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "fineMotorStatus": {
+            "$ref": "#/components/schemas/SphereStatus"
+          },
+          "grossMotorStatus": {
+            "$ref": "#/components/schemas/SphereStatus"
+          },
+          "languageHearingStatus": {
+            "$ref": "#/components/schemas/SphereStatus"
+          },
+          "operationId": {
+            "format": "uuid7",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "regressionDetected": {
+            "default": false,
+            "title": "Regressiondetected",
+            "type": "boolean"
+          },
+          "regressionNotes": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regressionnotes"
+          },
+          "socialAdaptiveStatus": {
+            "$ref": "#/components/schemas/SphereStatus"
+          },
+          "summaryNotes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summarynotes"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assessedAt",
+          "ageMonthsAtAssessment",
+          "grossMotorStatus",
+          "fineMotorStatus",
+          "languageHearingStatus",
+          "socialAdaptiveStatus",
+          "assessmentId",
+          "patientId",
+          "encounterId",
+          "recordStatus",
+          "correctionReason",
+          "action",
+          "actorUserId",
+          "operationId",
+          "changedAt",
+          "version"
+        ],
+        "title": "PediatricDevelopmentAssessmentHistoryResponse",
+        "type": "object"
+      },
+      "PediatricDevelopmentAssessmentResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "ageMonthsAtAssessment": {
+            "maximum": 240.0,
+            "minimum": 0.0,
+            "title": "Agemonthsatassessment",
+            "type": "integer"
+          },
+          "assessedAt": {
+            "format": "date-time",
+            "title": "Assessedat",
+            "type": "string"
+          },
+          "assessmentId": {
+            "format": "uuid7",
+            "title": "Assessmentid",
+            "type": "string"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "fineMotorStatus": {
+            "$ref": "#/components/schemas/SphereStatus"
+          },
+          "grossMotorStatus": {
+            "$ref": "#/components/schemas/SphereStatus"
+          },
+          "languageHearingStatus": {
+            "$ref": "#/components/schemas/SphereStatus"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "redFlagSignal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redflagsignal"
+          },
+          "regressionDetected": {
+            "default": false,
+            "title": "Regressiondetected",
+            "type": "boolean"
+          },
+          "regressionNotes": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regressionnotes"
+          },
+          "socialAdaptiveStatus": {
+            "$ref": "#/components/schemas/SphereStatus"
+          },
+          "summaryNotes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summarynotes"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assessedAt",
+          "ageMonthsAtAssessment",
+          "grossMotorStatus",
+          "fineMotorStatus",
+          "languageHearingStatus",
+          "socialAdaptiveStatus",
+          "assessmentId",
+          "patientId",
+          "encounterId",
+          "recordStatus",
+          "correctionReason",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "PediatricDevelopmentAssessmentResponse",
+        "type": "object"
+      },
+      "PediatricScreeningHistoryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "created",
+              "updated",
+              "invalidated"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actorUserId": {
+            "format": "uuid7",
+            "title": "Actoruserid",
+            "type": "string"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "title": "Changedat",
+            "type": "string"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "domainSummary": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domainsummary"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "followUpNote": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followupnote"
+          },
+          "instrumentCode": {
+            "$ref": "#/components/schemas/ScreeningInstrumentCode"
+          },
+          "operationId": {
+            "format": "uuid7",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "rawScore": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rawscore"
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "riskBand": {
+            "$ref": "#/components/schemas/ScreeningRiskBand"
+          },
+          "screenedAt": {
+            "format": "date-time",
+            "title": "Screenedat",
+            "type": "string"
+          },
+          "screeningId": {
+            "format": "uuid7",
+            "title": "Screeningid",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instrumentCode",
+          "screenedAt",
+          "riskBand",
+          "screeningId",
+          "patientId",
+          "encounterId",
+          "recordStatus",
+          "correctionReason",
+          "action",
+          "actorUserId",
+          "operationId",
+          "changedAt",
+          "version"
+        ],
+        "title": "PediatricScreeningHistoryResponse",
+        "type": "object"
+      },
+      "PediatricScreeningResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "domainSummary": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domainsummary"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "followUpNote": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followupnote"
+          },
+          "instrumentCode": {
+            "$ref": "#/components/schemas/ScreeningInstrumentCode"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "rawScore": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rawscore"
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "riskBand": {
+            "$ref": "#/components/schemas/ScreeningRiskBand"
+          },
+          "screenedAt": {
+            "format": "date-time",
+            "title": "Screenedat",
+            "type": "string"
+          },
+          "screeningId": {
+            "format": "uuid7",
+            "title": "Screeningid",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instrumentCode",
+          "screenedAt",
+          "riskBand",
+          "screeningId",
+          "patientId",
+          "encounterId",
+          "recordStatus",
+          "correctionReason",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "PediatricScreeningResponse",
+        "type": "object"
+      },
+      "PediatricVitalsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "ageDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agedays"
+          },
+          "bloodPressure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PediatricBpEvaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluatedOn": {
+            "title": "Evaluatedon",
+            "type": "string"
+          },
+          "heartRate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VitalBoundEvaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "patientId": {
+            "title": "Patientid",
+            "type": "string"
+          },
+          "referenceSha256": {
+            "title": "Referencesha256",
+            "type": "string"
+          },
+          "referenceVersion": {
+            "title": "Referenceversion",
+            "type": "string"
+          },
+          "respiratoryRate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VitalBoundEvaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "patientId",
+          "evaluatedOn",
+          "referenceVersion",
+          "referenceSha256"
+        ],
+        "title": "PediatricVitalsResponse",
+        "type": "object"
+      },
       "PendingReportsSummary": {
         "additionalProperties": false,
         "properties": {
@@ -14243,6 +15611,28 @@
       },
       "PrescriptionItemResponse": {
         "properties": {
+          "bottlesCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bottlescount"
+          },
+          "conditionText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditiontext"
+          },
           "dosageForm": {
             "anyOf": [
               {
@@ -14300,6 +15690,17 @@
             "title": "Medicationname",
             "type": "string"
           },
+          "mgPerKgBasis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mgperkgbasis"
+          },
           "position": {
             "minimum": 1.0,
             "title": "Position",
@@ -14327,6 +15728,15 @@
             ],
             "title": "Route"
           },
+          "scheduleKind": {
+            "default": "fixed",
+            "enum": [
+              "fixed",
+              "conditional"
+            ],
+            "title": "Schedulekind",
+            "type": "string"
+          },
           "strength": {
             "anyOf": [
               {
@@ -14337,6 +15747,17 @@
               }
             ],
             "title": "Strength"
+          },
+          "weightKgBasis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weightkgbasis"
           }
         },
         "required": [
@@ -15566,6 +16987,33 @@
         "title": "ScheduleRuleResponse",
         "type": "object"
       },
+      "ScreeningInstrumentCode": {
+        "enum": [
+          "mchat_rf",
+          "asq3",
+          "phq9a",
+          "epds",
+          "newborn_metabolic",
+          "newborn_hearing",
+          "newborn_pulse_ox",
+          "red_reflex",
+          "visual_acuity",
+          "audiometry",
+          "hemoglobin_12m"
+        ],
+        "type": "string"
+      },
+      "ScreeningRiskBand": {
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "pass",
+          "refer",
+          "not_applicable"
+        ],
+        "type": "string"
+      },
       "SeatOverrun": {
         "additionalProperties": false,
         "properties": {
@@ -15639,7 +17087,11 @@
               "temperature",
               "oxygen_saturation",
               "heart_rate",
-              "blood_pressure"
+              "blood_pressure",
+              "length",
+              "height",
+              "head_circumference",
+              "respiratory_rate"
             ],
             "title": "Measurementkind",
             "type": "string"
@@ -15698,7 +17150,11 @@
               "temperature",
               "oxygen_saturation",
               "heart_rate",
-              "blood_pressure"
+              "blood_pressure",
+              "length",
+              "height",
+              "head_circumference",
+              "respiratory_rate"
             ],
             "title": "Measurementkind",
             "type": "string"
@@ -15728,6 +17184,17 @@
         ],
         "title": "SeriesResponse",
         "type": "object"
+      },
+      "SeriesStatus": {
+        "enum": [
+          "complete",
+          "due_now",
+          "catch_up_due",
+          "upcoming",
+          "aged_out",
+          "contraindicated"
+        ],
+        "type": "string"
       },
       "ServiceOfferPriceResponse": {
         "properties": {
@@ -16138,6 +17605,18 @@
         "title": "SnapshotResponse",
         "type": "object"
       },
+      "SpecialtyModule": {
+        "enum": [
+          "pediatrics",
+          "dentistry",
+          "neonatology",
+          "adolescent_medicine",
+          "orthodontics",
+          "endodontics",
+          "pediatric_dentistry"
+        ],
+        "type": "string"
+      },
       "SpecialtyRecordHistoryResponse": {
         "additionalProperties": false,
         "properties": {
@@ -16529,7 +18008,10 @@
             "type": "string"
           },
           "specialty": {
-            "const": "dentistry",
+            "enum": [
+              "dentistry",
+              "pediatrics"
+            ],
             "title": "Specialty",
             "type": "string"
           },
@@ -16605,7 +18087,10 @@
             "type": "string"
           },
           "specialty": {
-            "const": "dentistry",
+            "enum": [
+              "dentistry",
+              "pediatrics"
+            ],
             "title": "Specialty",
             "type": "string"
           },
@@ -16645,6 +18130,15 @@
         ],
         "title": "SpecialtyTemplateResponse",
         "type": "object"
+      },
+      "SphereStatus": {
+        "enum": [
+          "expected",
+          "monitor",
+          "concern",
+          "not_evaluated"
+        ],
+        "type": "string"
       },
       "SubscriptionMetricsResponse": {
         "additionalProperties": false,
@@ -17306,6 +18800,68 @@
         ],
         "title": "VerifiedAmount",
         "type": "object"
+      },
+      "VitalBoundEvaluation": {
+        "additionalProperties": false,
+        "properties": {
+          "ageGroup": {
+            "title": "Agegroup",
+            "type": "string"
+          },
+          "measuredAt": {
+            "title": "Measuredat",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "referenceMax": {
+            "title": "Referencemax",
+            "type": "integer"
+          },
+          "referenceMin": {
+            "title": "Referencemin",
+            "type": "integer"
+          },
+          "severity": {
+            "const": "info",
+            "default": "info",
+            "title": "Severity",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VitalStatus"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "measuredAt",
+          "value",
+          "unit",
+          "ageGroup",
+          "referenceMin",
+          "referenceMax",
+          "status",
+          "message"
+        ],
+        "title": "VitalBoundEvaluation",
+        "type": "object"
+      },
+      "VitalStatus": {
+        "enum": [
+          "within_reference",
+          "below_reference",
+          "above_reference"
+        ],
+        "type": "string"
       },
       "src__api__billing__application__review_cases__EvidenceView": {
         "additionalProperties": false,
@@ -21039,7 +22595,8 @@
               "enum": [
                 "pharmacy",
                 "patient",
-                "diagnostic_order"
+                "diagnostic_order",
+                "parent_guidance"
               ],
               "title": "Copy Kind",
               "type": "string"
@@ -21159,7 +22716,8 @@
               "enum": [
                 "pharmacy",
                 "patient",
-                "diagnostic_order"
+                "diagnostic_order",
+                "parent_guidance"
               ],
               "title": "Copy Kind",
               "type": "string"
@@ -23223,7 +24781,8 @@
                 "weight_for_age",
                 "length_height_for_age",
                 "weight_for_length",
-                "bmi_for_age"
+                "bmi_for_age",
+                "head_circumference_for_age"
               ],
               "title": "Indicator",
               "type": "string"
@@ -23303,6 +24862,104 @@
         ]
       }
     },
+    "/v1/accounts/{account_id}/patients/{patient_id}/analytics/pediatric-vitals": {
+      "get": {
+        "operationId": "getPatientPediatricVitals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PediatricVitalsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Pediatric Vitals",
+        "tags": [
+          "clinical-analytics"
+        ]
+      }
+    },
     "/v1/accounts/{account_id}/patients/{patient_id}/analytics/series": {
       "get": {
         "operationId": "getPatientMeasurementSeries",
@@ -23360,7 +25017,11 @@
                 "temperature",
                 "oxygen_saturation",
                 "heart_rate",
-                "blood_pressure"
+                "blood_pressure",
+                "length",
+                "height",
+                "head_circumference",
+                "respiratory_rate"
               ],
               "title": "Kind",
               "type": "string"
@@ -29769,6 +31430,104 @@
         ]
       }
     },
+    "/v1/accounts/{account_id}/patients/{patient_id}/immunizations/schedule-evaluation": {
+      "get": {
+        "operationId": "evaluatePatientImmunizationSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImmunizationScheduleEvaluationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Evaluate Immunization Schedule Route",
+        "tags": [
+          "clinical-immunizations"
+        ]
+      }
+    },
     "/v1/accounts/{account_id}/patients/{patient_id}/immunizations/{immunization_id}": {
       "get": {
         "operationId": "getPatientImmunization",
@@ -31079,6 +32838,564 @@
         "summary": "List Note History",
         "tags": [
           "clinical-notes"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/pediatric-development": {
+      "get": {
+        "operationId": "listPatientPediatricDevelopment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeInvalidated",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Includeinvalidated",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_PediatricDevelopmentAssessmentResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Pediatric Development",
+        "tags": [
+          "clinical-pediatrics"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/pediatric-development/{assessment_id}/history": {
+      "get": {
+        "operationId": "listPatientPediatricDevelopmentHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assessment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Assessment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "afterVersion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Afterversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_PediatricDevelopmentAssessmentHistoryResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Pediatric Development History",
+        "tags": [
+          "clinical-pediatrics"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/pediatric-screenings": {
+      "get": {
+        "operationId": "listPatientPediatricScreenings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeInvalidated",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Includeinvalidated",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_PediatricScreeningResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Pediatric Screenings",
+        "tags": [
+          "clinical-pediatrics"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/pediatric-screenings/{screening_id}/history": {
+      "get": {
+        "operationId": "listPatientPediatricScreeningHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "screening_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Screening Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "afterVersion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Afterversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_PediatricScreeningHistoryResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Pediatric Screening History",
+        "tags": [
+          "clinical-pediatrics"
         ]
       }
     },
@@ -38265,7 +40582,8 @@
               "enum": [
                 "pharmacy",
                 "patient",
-                "diagnostic_order"
+                "diagnostic_order",
+                "parent_guidance"
               ],
               "title": "Copy Kind",
               "type": "string"
@@ -38398,7 +40716,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "846d5b2a9cc9391dd5675acfcbb7a42768d97736",
-    "sourceSha256": "00162f4f4b42e25933cd434296d773eb6fb621870231fa2585747eb3398b8bde"
+    "sourceHead": "7ede8abf138814947ebdb6617daf830429373b1d",
+    "sourceSha256": "09a7e19ef49578dc9a9911c39573f8588e8935fc528d3060136fe1671c821b6d"
   }
 }

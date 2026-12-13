@@ -142,6 +142,23 @@
       "title": "AccountPolicyPayload",
       "type": "object"
     },
+    "AccountSpecialtyModulesPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "enabledSpecialtyModules": {
+          "items": {
+            "$ref": "#/$defs/SpecialtyModule"
+          },
+          "title": "Enabledspecialtymodules",
+          "type": "array"
+        }
+      },
+      "required": [
+        "enabledSpecialtyModules"
+      ],
+      "title": "AccountSpecialtyModulesPayload",
+      "type": "object"
+    },
     "AddCarePlanActionPayload": {
       "additionalProperties": false,
       "properties": {
@@ -254,7 +271,11 @@
                 "temperature",
                 "oxygen_saturation",
                 "heart_rate",
-                "blood_pressure"
+                "blood_pressure",
+                "length",
+                "height",
+                "head_circumference",
+                "respiratory_rate"
               ],
               "type": "string"
             },
@@ -2304,6 +2325,19 @@
     "CreatePrescriptionDraftPayload": {
       "additionalProperties": false,
       "properties": {
+        "anticipatoryGuidanceNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anticipatoryguidancenotes"
+        },
         "appointmentId": {
           "anyOf": [
             {
@@ -2354,6 +2388,19 @@
           "format": "uuid7",
           "title": "Patientid",
           "type": "string"
+        },
+        "safetyNettingNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Safetynettingnotes"
         }
       },
       "required": [
@@ -2584,8 +2631,11 @@
           "type": "string"
         },
         "specialty": {
-          "const": "dentistry",
           "default": "dentistry",
+          "enum": [
+            "dentistry",
+            "pediatrics"
+          ],
           "title": "Specialty",
           "type": "string"
         }
@@ -2815,6 +2865,14 @@
       ],
       "title": "EvaluateCarePlanGoalPayload",
       "type": "object"
+    },
+    "FundingSource": {
+      "enum": [
+        "public",
+        "private",
+        "unknown"
+      ],
+      "type": "string"
     },
     "IdentifierInput": {
       "additionalProperties": false,
@@ -3152,6 +3210,48 @@
       "title": "InvalidatePatientNotePayload",
       "type": "object"
     },
+    "InvalidatePediatricDevelopmentAssessmentPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "correctionReason": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        }
+      },
+      "title": "InvalidatePediatricDevelopmentAssessmentPayload",
+      "type": "object"
+    },
+    "InvalidatePediatricScreeningPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "correctionReason": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        }
+      },
+      "title": "InvalidatePediatricScreeningPayload",
+      "type": "object"
+    },
     "InvalidateReportAttachmentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -3205,7 +3305,11 @@
         "temperature",
         "oxygen_saturation",
         "heart_rate",
-        "blood_pressure"
+        "blood_pressure",
+        "length",
+        "height",
+        "head_circumference",
+        "respiratory_rate"
       ],
       "type": "string"
     },
@@ -3444,6 +3548,33 @@
       "additionalProperties": false,
       "description": "Typed medication item for prescription drafts and emissions (D29 / CD-O05).",
       "properties": {
+        "bottlesCount": {
+          "anyOf": [
+            {
+              "maximum": 99,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bottlescount"
+        },
+        "conditionText": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conditiontext"
+        },
         "dosageForm": {
           "anyOf": [
             {
@@ -3508,6 +3639,22 @@
           "title": "Medicationname",
           "type": "string"
         },
+        "mgPerKgBasis": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mgperkgbasis"
+        },
         "quantity": {
           "anyOf": [
             {
@@ -3534,6 +3681,15 @@
           "default": null,
           "title": "Route"
         },
+        "scheduleKind": {
+          "default": "fixed",
+          "enum": [
+            "fixed",
+            "conditional"
+          ],
+          "title": "Schedulekind",
+          "type": "string"
+        },
         "strength": {
           "anyOf": [
             {
@@ -3546,6 +3702,23 @@
           ],
           "default": null,
           "title": "Strength"
+        },
+        "weightKgBasis": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 300.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weightkgbasis"
         }
       },
       "required": [
@@ -3700,6 +3873,19 @@
           "default": null,
           "title": "Administratorname"
         },
+        "adverseEventNote": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adverseeventnote"
+        },
         "bodySite": {
           "anyOf": [
             {
@@ -3725,6 +3911,32 @@
           ],
           "default": null,
           "title": "Capturedatlocal"
+        },
+        "contraindicationNote": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contraindicationnote"
+        },
+        "cvxCode": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cvxcode"
         },
         "doseDescription": {
           "anyOf": [
@@ -3752,6 +3964,23 @@
           "default": null,
           "title": "Encounterid"
         },
+        "expirationDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expirationdate"
+        },
+        "fundingSource": {
+          "$ref": "#/$defs/FundingSource",
+          "default": "unknown"
+        },
         "locationText": {
           "anyOf": [
             {
@@ -3777,6 +4006,19 @@
           ],
           "default": null,
           "title": "Lotnumber"
+        },
+        "manufacturer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manufacturer"
         },
         "occurrenceDate": {
           "$ref": "#/$defs/ClinicalDate"
@@ -3966,6 +4208,182 @@
         "patientId"
       ],
       "title": "RecordPatientMeasurementPayload",
+      "type": "object"
+    },
+    "RecordPediatricDevelopmentAssessmentPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "ageMonthsAtAssessment": {
+          "maximum": 240,
+          "minimum": 0,
+          "title": "Agemonthsatassessment",
+          "type": "integer"
+        },
+        "assessedAt": {
+          "format": "date-time",
+          "title": "Assessedat",
+          "type": "string"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "fineMotorStatus": {
+          "$ref": "#/$defs/SphereStatus"
+        },
+        "grossMotorStatus": {
+          "$ref": "#/$defs/SphereStatus"
+        },
+        "languageHearingStatus": {
+          "$ref": "#/$defs/SphereStatus"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "regressionDetected": {
+          "default": false,
+          "title": "Regressiondetected",
+          "type": "boolean"
+        },
+        "regressionNotes": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regressionnotes"
+        },
+        "socialAdaptiveStatus": {
+          "$ref": "#/$defs/SphereStatus"
+        },
+        "summaryNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summarynotes"
+        }
+      },
+      "required": [
+        "assessedAt",
+        "ageMonthsAtAssessment",
+        "grossMotorStatus",
+        "fineMotorStatus",
+        "languageHearingStatus",
+        "socialAdaptiveStatus",
+        "patientId"
+      ],
+      "title": "RecordPediatricDevelopmentAssessmentPayload",
+      "type": "object"
+    },
+    "RecordPediatricScreeningPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "domainSummary": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Domainsummary"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "followUpNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Followupnote"
+        },
+        "instrumentCode": {
+          "$ref": "#/$defs/ScreeningInstrumentCode"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "rawScore": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rawscore"
+        },
+        "riskBand": {
+          "$ref": "#/$defs/ScreeningRiskBand"
+        },
+        "screenedAt": {
+          "format": "date-time",
+          "title": "Screenedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instrumentCode",
+        "screenedAt",
+        "riskBand",
+        "patientId"
+      ],
+      "title": "RecordPediatricScreeningPayload",
       "type": "object"
     },
     "RegisterPatientPayload": {
@@ -4403,6 +4821,33 @@
       "title": "ScheduleRuleStatusPayload",
       "type": "object"
     },
+    "ScreeningInstrumentCode": {
+      "enum": [
+        "mchat_rf",
+        "asq3",
+        "phq9a",
+        "epds",
+        "newborn_metabolic",
+        "newborn_hearing",
+        "newborn_pulse_ox",
+        "red_reflex",
+        "visual_acuity",
+        "audiometry",
+        "hemoglobin_12m"
+      ],
+      "type": "string"
+    },
+    "ScreeningRiskBand": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "pass",
+        "refer",
+        "not_applicable"
+      ],
+      "type": "string"
+    },
     "ServicePatch": {
       "additionalProperties": false,
       "properties": {
@@ -4486,6 +4931,59 @@
         "informationStatus"
       ],
       "title": "SetPatientClinicalSectionReviewPayload",
+      "type": "object"
+    },
+    "SetPatientPerinatalProfilePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "birthWeightG": {
+          "anyOf": [
+            {
+              "maximum": 7000,
+              "minimum": 200,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Birthweightg"
+        },
+        "gestationalAgeDays": {
+          "anyOf": [
+            {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gestationalagedays"
+        },
+        "gestationalAgeWeeks": {
+          "anyOf": [
+            {
+              "maximum": 44,
+              "minimum": 22,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gestationalageweeks"
+        },
+        "sourceType": {
+          "$ref": "#/$defs/ClinicalSourceType",
+          "default": "unknown"
+        }
+      },
+      "title": "SetPatientPerinatalProfilePayload",
       "type": "object"
     },
     "SetPatientSexAtBirthPayload": {
@@ -4580,6 +5078,18 @@
         "female",
         "other",
         "unknown"
+      ],
+      "type": "string"
+    },
+    "SpecialtyModule": {
+      "enum": [
+        "pediatrics",
+        "dentistry",
+        "neonatology",
+        "adolescent_medicine",
+        "orthodontics",
+        "endodontics",
+        "pediatric_dentistry"
       ],
       "type": "string"
     },
@@ -4704,6 +5214,15 @@
       ],
       "title": "SpecialtyTemplateField",
       "type": "object"
+    },
+    "SphereStatus": {
+      "enum": [
+        "expected",
+        "monitor",
+        "concern",
+        "not_evaluated"
+      ],
+      "type": "string"
     },
     "SupersedeClinicalDocumentPayload": {
       "additionalProperties": false,
@@ -4861,7 +5380,11 @@
                 "temperature",
                 "oxygen_saturation",
                 "heart_rate",
-                "blood_pressure"
+                "blood_pressure",
+                "length",
+                "height",
+                "head_circumference",
+                "respiratory_rate"
               ],
               "type": "string"
             },
@@ -6201,6 +6724,19 @@
           "default": null,
           "title": "Administratorname"
         },
+        "adverseEventNote": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adverseeventnote"
+        },
         "bodySite": {
           "anyOf": [
             {
@@ -6227,6 +6763,19 @@
           "default": null,
           "title": "Capturedatlocal"
         },
+        "contraindicationNote": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contraindicationnote"
+        },
         "correctionReason": {
           "anyOf": [
             {
@@ -6240,6 +6789,19 @@
           "default": null,
           "title": "Correctionreason"
         },
+        "cvxCode": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cvxcode"
+        },
         "doseDescription": {
           "anyOf": [
             {
@@ -6252,6 +6814,30 @@
           ],
           "default": null,
           "title": "Dosedescription"
+        },
+        "expirationDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expirationdate"
+        },
+        "fundingSource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FundingSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "locationText": {
           "anyOf": [
@@ -6278,6 +6864,19 @@
           ],
           "default": null,
           "title": "Lotnumber"
+        },
+        "manufacturer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manufacturer"
         },
         "occurrenceDate": {
           "anyOf": [
@@ -6401,9 +7000,254 @@
       "title": "UpdatePatientNotePayload",
       "type": "object"
     },
+    "UpdatePediatricDevelopmentAssessmentPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "ageMonthsAtAssessment": {
+          "anyOf": [
+            {
+              "maximum": 240,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agemonthsatassessment"
+        },
+        "assessedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assessedat"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        },
+        "fineMotorStatus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SphereStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "grossMotorStatus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SphereStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "languageHearingStatus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SphereStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "regressionDetected": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regressiondetected"
+        },
+        "regressionNotes": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Regressionnotes"
+        },
+        "socialAdaptiveStatus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SphereStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "summaryNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summarynotes"
+        }
+      },
+      "title": "UpdatePediatricDevelopmentAssessmentPayload",
+      "type": "object"
+    },
+    "UpdatePediatricScreeningPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "correctionReason": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        },
+        "domainSummary": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Domainsummary"
+        },
+        "followUpNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Followupnote"
+        },
+        "instrumentCode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreeningInstrumentCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rawScore": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rawscore"
+        },
+        "riskBand": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreeningRiskBand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "screenedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Screenedat"
+        }
+      },
+      "title": "UpdatePediatricScreeningPayload",
+      "type": "object"
+    },
     "UpdatePrescriptionDraftPayload": {
       "additionalProperties": false,
       "properties": {
+        "anticipatoryGuidanceNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anticipatoryguidancenotes"
+        },
         "appointmentId": {
           "anyOf": [
             {
@@ -6457,6 +7301,19 @@
           ],
           "default": null,
           "title": "Items"
+        },
+        "safetyNettingNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Safetynettingnotes"
         }
       },
       "title": "UpdatePrescriptionDraftPayload",
@@ -6571,8 +7428,11 @@
           "title": "Name"
         },
         "specialty": {
-          "const": "dentistry",
           "default": "dentistry",
+          "enum": [
+            "dentistry",
+            "pediatrics"
+          ],
           "title": "Specialty",
           "type": "string"
         }
@@ -7435,6 +8295,36 @@
         {
           "properties": {
             "action": {
+              "const": "InvalidatePediatricDevelopmentAssessment"
+            },
+            "payload": {
+              "$ref": "#/$defs/InvalidatePediatricDevelopmentAssessmentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "InvalidatePediatricScreening"
+            },
+            "payload": {
+              "$ref": "#/$defs/InvalidatePediatricScreeningPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "InvalidateReportAttachment"
             },
             "payload": {
@@ -7544,6 +8434,36 @@
             },
             "payload": {
               "$ref": "#/$defs/RecordPatientMeasurementPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "RecordPediatricDevelopmentAssessment"
+            },
+            "payload": {
+              "$ref": "#/$defs/RecordPediatricDevelopmentAssessmentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "RecordPediatricScreening"
+            },
+            "payload": {
+              "$ref": "#/$defs/RecordPediatricScreeningPayload"
             }
           },
           "required": [
@@ -7844,6 +8764,21 @@
         {
           "properties": {
             "action": {
+              "const": "SetPatientPerinatalProfile"
+            },
+            "payload": {
+              "$ref": "#/$defs/SetPatientPerinatalProfilePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "SetPatientProfileStatus"
             },
             "payload": {
@@ -8013,6 +8948,21 @@
             },
             "payload": {
               "$ref": "#/$defs/AccountPolicyPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateAccountSpecialtyModules"
+            },
+            "payload": {
+              "$ref": "#/$defs/AccountSpecialtyModulesPayload"
             }
           },
           "required": [
@@ -8309,6 +9259,36 @@
         {
           "properties": {
             "action": {
+              "const": "UpdatePediatricDevelopmentAssessment"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdatePediatricDevelopmentAssessmentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdatePediatricScreening"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdatePediatricScreeningPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "UpdatePrescriptionDraft"
             },
             "payload": {
@@ -8487,7 +9467,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "846d5b2a9cc9391dd5675acfcbb7a42768d97736",
-    "sourceSha256": "00162f4f4b42e25933cd434296d773eb6fb621870231fa2585747eb3398b8bde"
+    "sourceHead": "7ede8abf138814947ebdb6617daf830429373b1d",
+    "sourceSha256": "09a7e19ef49578dc9a9911c39573f8588e8935fc528d3060136fe1671c821b6d"
   }
 }
