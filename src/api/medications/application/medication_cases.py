@@ -373,3 +373,12 @@ async def read_declared_medication_history(
         )
 
     return Ok(response)
+
+
+async def valid_declared_medications_for_patient(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+) -> list[DeclaredMedication]:
+    rows, _ = await dao_declared_medications.page(
+        db, account_id, patient_id, DeclaredMedicationQuery(shows=500)
+    )
+    return [row for row in rows if row.record_status == "valid"]

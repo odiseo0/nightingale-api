@@ -45,9 +45,16 @@ from src.api.diagnostic_results.domain.results import (
 from src.api.encounters.domain.encounters import PatientEncounterResponse
 from src.api.medications.domain.medications import DeclaredMedicationResponse
 from src.api.schedule.domain.schedule import AbsoluteInterval, ScheduleRuleFields
+from src.api.specialties.domain.dental_sessions import (
+    DentalLabOrderResponse,
+    DentalSessionNoteResponse,
+)
 from src.api.specialties.domain.odontogram import (
     DentalFindingResponse,
     DentalTreatmentResponse,
+)
+from src.api.specialties.domain.periodontogram import (
+    DentalPeriodontalChartResponse,
 )
 from src.api.specialties.domain.records import SpecialtyRecordResponse
 from src.api.specialties.domain.templates import SpecialtyTemplateResponse
@@ -107,6 +114,9 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "specialty_record": SpecialtyRecordResponse,
     "dental_finding": DentalFindingResponse,
     "dental_treatment": DentalTreatmentResponse,
+    "dental_periodontal_chart": DentalPeriodontalChartResponse,
+    "dental_session_note": DentalSessionNoteResponse,
+    "dental_lab_order": DentalLabOrderResponse,
     "clinical_document": ClinicalDocumentResponse,
 }
 

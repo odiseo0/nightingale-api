@@ -54,10 +54,12 @@ from src.api.billing.domain.payments import BillingPaymentProjection
 from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
     CreateDiagnosticOrderDraftPayload,
+    CreateInformedConsentDraftPayload,
     CreatePrescriptionDraftPayload,
     EmitClinicalDocumentPayload,
     SupersedeClinicalDocumentPayload,
     UpdateDiagnosticOrderDraftPayload,
+    UpdateInformedConsentDraftPayload,
     UpdatePrescriptionDraftPayload,
     VoidClinicalDocumentPayload,
 )
@@ -205,6 +207,14 @@ from src.api.services.domain.services import (
     ServiceStatusPayload,
     SetServicePricePayload,
 )
+from src.api.specialties.domain.dental_sessions import (
+    CreateDentalLabOrderPayload,
+    InvalidateDentalLabOrderPayload,
+    InvalidateDentalSessionNotePayload,
+    RecordDentalSessionNotePayload,
+    UpdateDentalLabOrderPayload,
+    UpdateDentalSessionNotePayload,
+)
 from src.api.specialties.domain.odontogram import (
     AddDentalTreatmentPayload,
     DentalFindingResponse,
@@ -215,6 +225,11 @@ from src.api.specialties.domain.odontogram import (
     ResolveDentalFindingPayload,
     UpdateDentalFindingPayload,
     UpdateDentalTreatmentPayload,
+)
+from src.api.specialties.domain.periodontogram import (
+    InvalidateDentalPeriodontalChartPayload,
+    RecordDentalPeriodontalChartPayload,
+    UpdateDentalPeriodontalChartPayload,
 )
 from src.api.specialties.domain.records import (
     CaptureSpecialtyRecordPayload,
@@ -354,6 +369,15 @@ DENTAL_SCHEMAS: dict[str, type[BaseModel]] = {
     "AddDentalTreatment": AddDentalTreatmentPayload,
     "UpdateDentalTreatment": UpdateDentalTreatmentPayload,
     "InvalidateDentalTreatment": InvalidateDentalTreatmentPayload,
+    "RecordDentalPeriodontalChart": RecordDentalPeriodontalChartPayload,
+    "UpdateDentalPeriodontalChart": UpdateDentalPeriodontalChartPayload,
+    "InvalidateDentalPeriodontalChart": InvalidateDentalPeriodontalChartPayload,
+    "RecordDentalSessionNote": RecordDentalSessionNotePayload,
+    "UpdateDentalSessionNote": UpdateDentalSessionNotePayload,
+    "InvalidateDentalSessionNote": InvalidateDentalSessionNotePayload,
+    "CreateDentalLabOrder": CreateDentalLabOrderPayload,
+    "UpdateDentalLabOrder": UpdateDentalLabOrderPayload,
+    "InvalidateDentalLabOrder": InvalidateDentalLabOrderPayload,
 }
 
 
@@ -400,6 +424,8 @@ CLINICAL_DOCUMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "UpdatePrescriptionDraft": UpdatePrescriptionDraftPayload,
     "CreateDiagnosticOrderDraft": CreateDiagnosticOrderDraftPayload,
     "UpdateDiagnosticOrderDraft": UpdateDiagnosticOrderDraftPayload,
+    "CreateInformedConsentDraft": CreateInformedConsentDraftPayload,
+    "UpdateInformedConsentDraft": UpdateInformedConsentDraftPayload,
     "EmitClinicalDocument": EmitClinicalDocumentPayload,
     "SupersedeClinicalDocument": SupersedeClinicalDocumentPayload,
     "VoidClinicalDocument": VoidClinicalDocumentPayload,

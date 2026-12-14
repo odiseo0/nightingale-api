@@ -20,6 +20,16 @@ from src.api.patients.application.patients_cases import (
     clinical_server_time,
     lock_clinical_patient,
 )
+from src.api.specialties.application.dental_sessions_cases import (
+    LAB_ORDER_ACTIONS,
+    SESSION_ACTIONS,
+    apply_dental_lab_order_operation,
+    apply_dental_session_operation,
+)
+from src.api.specialties.application.periodontogram_cases import (
+    PERIODONTAL_ACTIONS,
+    apply_periodontal_operation,
+)
 from src.api.specialties.domain.odontogram import (
     AddDentalTreatmentPayload,
     DentalFindingHistoryResponse,
@@ -63,6 +73,7 @@ def finding_response(row: DentalFinding) -> DentalFindingResponse:
         finding_id=row.id,
         patient_id=row.patient_id,
         encounter_id=row.encounter_id,
+        layer=row.layer,
         tooth_fdi=row.tooth_fdi,
         surface=row.surface,
         finding_kind=row.finding_kind,
@@ -123,6 +134,21 @@ async def apply_dental_operation(
     if action in TREATMENT_ACTIONS:
         return await _apply_treatment(db, context, action, entity_key, expected_version, payload, operation_id)
 
+    if action in PERIODONTAL_ACTIONS:
+        return await apply_periodontal_operation(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
+
+    if action in SESSION_ACTIONS:
+        return await apply_dental_session_operation(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
+
+    if action in LAB_ORDER_ACTIONS:
+        return await apply_dental_lab_order_operation(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
+
     return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
 
 
@@ -175,12 +201,18 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
         if action == "InvalidateDentalFinding":
             if not isinstance(payload, InvalidateDentalFindingPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
+            if row.layer == "preexisting" and (
+                payload.correction_reason is None or not payload.correction_reason.strip()
+            ):
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
             row.record_status = "entered-in-error"
             row.correction_reason = payload.correction_reason
             event = "invalidated"
         elif action == "ResolveDentalFinding":
             if not isinstance(payload, ResolveDentalFindingPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
+            if row.layer == "preexisting":
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
             if row.finding_status == "resolved":
                 return Err(AccountRuleError("NO_CHANGES", row.version))
             row.finding_status = "resolved"
@@ -189,15 +221,18 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
             if not isinstance(payload, UpdateDentalFindingPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             changes = payload.model_dump(exclude_unset=True)
+            if row.layer == "preexisting" or changes.get("layer") == "preexisting":
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+            candidate_layer = changes.get("layer", row.layer)
             candidate_tooth = changes.get("tooth_fdi", row.tooth_fdi)
             candidate_surface = changes.get("surface", row.surface)
             candidate_kind = changes.get("finding_kind", row.finding_kind)
-            if (candidate_tooth, candidate_surface, candidate_kind) != (
-                row.tooth_fdi, row.surface, row.finding_kind,
+            if (candidate_layer, candidate_tooth, candidate_surface, candidate_kind) != (
+                row.layer, row.tooth_fdi, row.surface, row.finding_kind,
             ):
                 duplicate = await _active_duplicate_values(
                     db, context, row.patient_id, candidate_tooth, candidate_surface,
-                    candidate_kind, exclude_id=row.id,
+                    candidate_kind, layer=candidate_layer, exclude_id=row.id,
                 )
                 if duplicate:
                     return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
@@ -246,11 +281,11 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
 async def _active_duplicate(db, context, payload) -> bool:
     return await _active_duplicate_values(
         db, context, payload.patient_id, payload.tooth_fdi, payload.surface,
-        payload.finding_kind,
+        payload.finding_kind, layer=payload.layer,
     )
 
 
-async def _active_duplicate_values(db, context, patient_id, tooth_fdi, surface, finding_kind, exclude_id=None) -> bool:
+async def _active_duplicate_values(db, context, patient_id, tooth_fdi, surface, finding_kind, *, layer="active_finding", exclude_id=None) -> bool:
     return await dao_dental_findings.has_active_duplicate(
         db,
         context.account.id,
@@ -258,6 +293,7 @@ async def _active_duplicate_values(db, context, patient_id, tooth_fdi, surface, 
         tooth_fdi,
         surface,
         finding_kind,
+        layer=layer,
         exclude_id=exclude_id,
     )
 
@@ -408,6 +444,7 @@ def _finding_history(row: DentalFindingHistory) -> DentalFindingHistoryResponse:
         finding_id=row.id,
         patient_id=row.patient_id,
         encounter_id=row.encounter_id,
+        layer=row.layer,
         tooth_fdi=row.tooth_fdi,
         surface=row.surface,
         finding_kind=row.finding_kind,

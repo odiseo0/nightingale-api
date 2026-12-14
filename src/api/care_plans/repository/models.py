@@ -21,6 +21,12 @@ class CarePlan(Date, Base):
     plan_status: Mapped[str] = mapped_column(Text, server_default="active")
     status_reason: Mapped[str | None] = mapped_column(Text)
     captured_at_local: Mapped[datetime | None]
+    treatment_phase: Mapped[str | None] = mapped_column(Text)
+    clinical_lifecycle_status: Mapped[str | None] = mapped_column(Text)
+    alternative_group_id: Mapped[UUID | None]
+    alternative_label: Mapped[str | None] = mapped_column(Text)
+    is_selected_alternative: Mapped[bool | None]
+    provisional_due_date: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[UUID]
@@ -41,6 +47,12 @@ class CarePlanHistory(Date, Base):
     plan_status: Mapped[str] = mapped_column(Text)
     status_reason: Mapped[str | None] = mapped_column(Text)
     captured_at_local: Mapped[datetime | None]
+    treatment_phase: Mapped[str | None] = mapped_column(Text)
+    clinical_lifecycle_status: Mapped[str | None] = mapped_column(Text)
+    alternative_group_id: Mapped[UUID | None]
+    alternative_label: Mapped[str | None] = mapped_column(Text)
+    is_selected_alternative: Mapped[bool | None]
+    provisional_due_date: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)
     version: Mapped[int] = mapped_column(primary_key=True)

@@ -1,14 +1,33 @@
 from typing import Literal, Self
 
-from pydantic import UUID7, AwareDatetime, ConfigDict, Field, model_validator
+from pydantic import UUID7, AwareDatetime, ConfigDict, Field, field_validator, model_validator
 
 from src.api.clinical_records.domain.clinical import ClinicalSourceType
 from src.api.clinical_records.domain.conditions import ClinicalDate
 from src.api.diagnostic_results.domain.results import CorrectDiagnosticReportResultPayload
+from src.api.specialties.domain.odontogram import ToothFdi, _valid_fdi
 from src.core.schema import BaseModel, PageQuery
 
 ReportKind = Literal["laboratory", "imaging", "pathology", "other"]
 ReportStatus = Literal["preliminary", "final"]
+DentalImagingModality = Literal[
+    "periapical",
+    "bitewing",
+    "panoramic",
+    "cbct",
+    "intraoral_photo",
+    "extraoral_photo",
+]
+
+
+def _unique_fdi(value: list[ToothFdi] | None) -> list[ToothFdi] | None:
+    if value is None:
+        return None
+    if not value:
+        raise ValueError("La lista de piezas FDI no puede estar vacía")
+    if len(value) != len(set(value)):
+        raise ValueError("No se permiten piezas FDI duplicadas")
+    return value
 
 
 class DiagnosticReportFields(BaseModel):
@@ -19,10 +38,29 @@ class DiagnosticReportFields(BaseModel):
     issued_date: ClinicalDate | None = None
     report_kind: ReportKind
     report_status: ReportStatus
+    imaging_modality: DentalImagingModality | None = None
+    teeth_fdi: list[ToothFdi] | None = None
     clinical_summary: str | None = Field(default=None, min_length=1)
     captured_at_local: AwareDatetime | None = None
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
+
+    @field_validator("teeth_fdi")
+    @classmethod
+    def check_teeth_fdi(cls, value: list[ToothFdi] | None) -> list[ToothFdi] | None:
+        return _unique_fdi(value)
+
+    @model_validator(mode="after")
+    def imaging_fields_consistent(self) -> Self:
+        if (
+            self.imaging_modality is not None
+            and self.report_kind is not None
+            and self.report_kind != "imaging"
+        ):
+            raise ValueError(
+                "imagingModality solo aplica a informes con reportKind='imaging'"
+            )
+        return self
 
 
 class CreateDiagnosticReportPayload(DiagnosticReportFields):
@@ -84,12 +122,22 @@ class DiagnosticReportHistoryResponse(DiagnosticReportResponse):
 class DiagnosticReportQuery(PageQuery):
     report_kind: ReportKind | None = None
     report_status: ReportStatus | None = None
+    imaging_modality: DentalImagingModality | None = None
+    tooth_fdi: int | None = None
     record_status: Literal["valid", "entered-in-error"] | None = None
+
+    @field_validator("tooth_fdi")
+    @classmethod
+    def check_tooth_fdi(cls, value: int | None) -> int | None:
+        if value is not None and not _valid_fdi(value):
+            raise ValueError("La pieza debe usar numeración FDI válida")
+        return value
 
 
 __all__ = [
     "CorrectDiagnosticReportPayload",
     "CreateDiagnosticReportPayload",
+    "DentalImagingModality",
     "DiagnosticReportFields",
     "DiagnosticReportHistoryResponse",
     "DiagnosticReportQuery",

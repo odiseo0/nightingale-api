@@ -22,6 +22,8 @@ OFFLINE_ALLOWED_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
         "UpdatePrescriptionDraft",
         "CreateDiagnosticOrderDraft",
         "UpdateDiagnosticOrderDraft",
+        "CreateInformedConsentDraft",
+        "UpdateInformedConsentDraft",
     }
 )
 ONLINE_ONLY_DOCUMENT_ACTIONS: frozenset[str] = frozenset(

@@ -19,6 +19,9 @@ from src.api.clinical_documents.application.document_cases import (
     dao_order_items,
     dao_rx_items,
 )
+from src.api.clinical_documents.application.consent_templates import (
+    render_informed_consent_pdf,
+)
 from src.api.clinical_documents.application.order_templates import (
     render_diagnostic_order_pdf,
 )
@@ -54,6 +57,8 @@ def _copy_matches_document(document_type: str, copy_kind: CopyKind) -> bool:
         return copy_kind in ("pharmacy", "patient")
     if document_type == "diagnostic_order":
         return copy_kind == "diagnostic_order"
+    if document_type == "informed_consent":
+        return copy_kind == "informed_consent"
     return False
 
 
@@ -115,6 +120,11 @@ async def render_and_store_artifact(
             pdf_bytes = render_prescription_copy_pdf(
                 state,
                 "pharmacy" if rx_copy == "pharmacy" else "patient",
+                verification_url=effective_qr_url,
+            )
+        elif doc.document_type == "informed_consent":
+            pdf_bytes = render_informed_consent_pdf(
+                state,
                 verification_url=effective_qr_url,
             )
         else:

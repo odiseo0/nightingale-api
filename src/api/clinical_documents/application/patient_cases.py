@@ -140,6 +140,10 @@ async def issue_document_grant(
     doc = await dao_documents.get_for_account(db, account_id, data.document_id)
     if doc is None:
         return Err(ClinicalDocumentNotFound())
+    if doc.document_type == "informed_consent":
+        return Err(
+            ClinicalDocumentRuleError("INFORMED_CONSENT_HUB_FORBIDDEN", doc.version)
+        )
     if doc.status == "draft":
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_ISSUED", doc.version))
 

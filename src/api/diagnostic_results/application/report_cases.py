@@ -90,6 +90,8 @@ def report_response(row: DiagnosticReport) -> DiagnosticReportResponse:
         issued_date=row.issued_date,
         report_kind=row.report_kind,
         report_status=row.report_status,
+        imaging_modality=getattr(row, "imaging_modality", None),
+        teeth_fdi=getattr(row, "teeth_fdi", None),
         attachment_id=row.attachment_id,
         clinical_summary=row.clinical_summary,
         captured_at_local=row.captured_at_local,
@@ -240,6 +242,12 @@ async def _apply_report(db, context, action, entity_key, expected_version, paylo
             changes = payload.model_dump(exclude_unset=True)
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
+            candidate_kind = changes.get("report_kind", row.report_kind)
+            candidate_modality = changes.get(
+                "imaging_modality", getattr(row, "imaging_modality", None)
+            )
+            if candidate_modality is not None and candidate_kind != "imaging":
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
             attachment_id = changes.get("attachment_id")
             if attachment_id is not None and not await _attachment_matches_report(
                 db, context.account.id, row.patient_id, attachment_id
@@ -767,6 +775,8 @@ def report_history_view(row: DiagnosticReportHistory) -> DiagnosticReportRespons
         issued_date=row.issued_date,
         report_kind=row.report_kind,
         report_status=row.report_status,
+        imaging_modality=getattr(row, "imaging_modality", None),
+        teeth_fdi=getattr(row, "teeth_fdi", None),
         attachment_id=row.attachment_id,
         clinical_summary=row.clinical_summary,
         captured_at_local=row.captured_at_local,

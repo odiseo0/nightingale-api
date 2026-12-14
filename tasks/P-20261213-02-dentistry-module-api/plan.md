@@ -1,8 +1,8 @@
 # P-20261213-02-dentistry-module-api: Módulo de Odontología (3A–3D) en Nightingale API (Fase 3)
 
-**Status:** Draft
+**Status:** Completed
 **Created:** 2026-12-13
-**Updated:** 2026-12-13
+**Updated:** 2026-12-14
 **Task list:** [todo.md](todo.md)
 
 ## Overview
@@ -54,26 +54,26 @@ T01 (D37–D40, database-schema.md y api-v1.md)
 ## Task List
 
 ### Phase 1: Normativa y Contratos (`3A–3D`)
-- [ ] T01: Formalizar decisiones `D37`–`D40` en `docs/decisions.md`, `docs/database-schema.md` y `docs/api-v1.md`
+- [x] T01: Formalizar decisiones `D37`–`D40` en `docs/decisions.md`, `docs/database-schema.md` y `docs/api-v1.md`
 
 ### C01: Revisión de decisiones `D37`–`D40`, esquema físico y contrato HTTP de Fase 3
-- [ ] Aprobación del usuario sobre `D37`–`D40`, migraciones previstas y contratos HTTP/batch/sync antes de escribir código
+- [x] Aprobación del usuario sobre `D37`–`D40`, migraciones previstas y contratos HTTP/batch/sync antes de escribir código (Aceptado el 2026-12-14.)
 
 ### Phase 2: Odontograma 3 Capas (`3A`) y Periodontograma 6 Puntos (`3B`)
-- [ ] T02: Implementar `3A` (migración Alembic + extensión de `specialties/odontogram` para `layer` con `preexisting` inmutable, catálogo ampliado, dentición mixta y proyección `sync`)
-- [ ] T03: Implementar `3B` (migración Alembic + módulo tipado de periodontograma 6 puntos en `specialties` con `NIC = sondaje + recesión`, `BOP`, supuración, movilidad, furca, comparativa longitudinal, HTTP, batch y `sync`)
+- [x] T02: Implementar `3A` (migración Alembic + extensión de `specialties/odontogram` para `layer` con `preexisting` inmutable, catálogo ampliado, dentición mixta y proyección `sync`)
+- [x] T03: Implementar `3B` (migración Alembic + módulo tipado de periodontograma 6 puntos en `specialties` con `NIC = sondaje + recesión`, `BOP`, supuración, movilidad, furca, comparativa longitudinal, HTTP, batch y `sync`)
 
 ### C02: Revisión de `3A` (Odontograma) y `3B` (Periodontograma)
-- [ ] Pruebas unitarias, paridad NIC/BOP y revisión de contratos de `3A`–`3B` aprobadas por el usuario
+- [x] Pruebas unitarias, paridad NIC/BOP y revisión de contratos de `3A`–`3B` aprobadas por el usuario (Aceptado el 2026-12-14.)
 
 ### Phase 3: Fases Biológicas (`3C`), Sesión/Laboratorio/Imagenología/Consentimientos/Cruce (`3D`) y Cierre
-- [ ] T04: Implementar `3C` (migración Alembic + extensión de `care_plans` para 5 fases biológicas, `Plan A/B/C` sin finanzas y seguimiento de provisionales vencidos + `sync`)
-- [ ] T05: Implementar `3D` parte 1 (migración Alembic + evolución técnica tipada por sesión dental y control de laboratorio dental externo + HTTP, batch y `sync`)
-- [ ] T06: Implementar `3D` parte 2 (imagenología dental tipada en `diagnostic_results`, consentimientos informados `CON` en `clinical_documents` y motor puro no bloqueante de cruce sistémico dental)
-- [ ] T07: Ejecutar verificación integral (4 capas de `specialty-clinical-domains.md` §8.2, aislamiento Hub/búsqueda, controles de estructura, PostgreSQL aislado y `export_contracts.py --check`)
+- [x] T04: Implementar `3C` (migración Alembic + extensión de `care_plans` para 5 fases biológicas, `Plan A/B/C` sin finanzas y seguimiento de provisionales vencidos + `sync`)
+- [x] T05: Implementar `3D` parte 1 (migración Alembic + evolución técnica tipada por sesión dental y control de laboratorio dental externo + HTTP, batch y `sync`)
+- [x] T06: Implementar `3D` parte 2 (imagenología dental tipada en `diagnostic_results`, consentimientos informados `CON` en `clinical_documents` y motor puro no bloqueante de cruce sistémico dental)
+- [x] T07: Ejecutar verificación integral (4 capas de `specialty-clinical-domains.md` §8.2, aislamiento Hub/búsqueda, controles de estructura, PostgreSQL aislado y `export_contracts.py --check`)
 
 ### C03: Revisión final Fase 3 API y entrega oficial del contrato `api-v1`
-- [ ] Pruebas, aislamiento y contrato exportado verificados sin regresiones; aceptación final del usuario antes de Fase 3 escritorio
+- [x] Pruebas, aislamiento y contrato exportado verificados sin regresiones; aceptación final del usuario antes de Fase 3 escritorio *(Aceptado por el usuario el 2026-12-14).*
 
 ## Risks and Mitigations
 

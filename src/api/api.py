@@ -66,8 +66,14 @@ from src.api.patients.infrastructure.contacts_api import router as contacts_rout
 from src.api.patients.infrastructure.patients_api import router as patients_router
 from src.api.schedule.infrastructure.schedule_api import router as schedule_router
 from src.api.services.infrastructure.services_api import router as services_router
+from src.api.specialties.infrastructure.dental_sessions_api import (
+    router as dental_sessions_router,
+)
 from src.api.specialties.infrastructure.odontogram_api import (
     router as odontogram_router,
+)
+from src.api.specialties.infrastructure.periodontogram_api import (
+    router as periodontogram_router,
 )
 from src.api.specialties.infrastructure.templates_api import (
     router as specialties_router,
@@ -149,6 +155,8 @@ router.include_router(clinical_documents_verification_router)
 router.include_router(diagnostic_results_router)
 router.include_router(specialties_router)
 router.include_router(odontogram_router)
+router.include_router(periodontogram_router)
+router.include_router(dental_sessions_router)
 router.include_router(analytics_router)
 router.include_router(vademecum_products_router)
 router.include_router(vademecum_monographs_router)

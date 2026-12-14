@@ -375,3 +375,18 @@ async def read_allergy_review(
         "ReadAllergySectionReview",
         lambda: dao_allergies.active_count(db, account_id, patient_id),
     )
+
+
+async def valid_allergies_for_patient(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+) -> list[PatientAllergyIntolerance]:
+    rows, _ = await dao_allergies.page(
+        db, account_id, patient_id, AllergyQuery(shows=500)
+    )
+    return [
+        row
+        for row in rows
+        if row.record_status == "valid"
+        and row.verification_status not in ("refuted", "entered-in-error")
+        and row.clinical_status == "active"
+    ]

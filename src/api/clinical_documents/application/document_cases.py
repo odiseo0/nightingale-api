@@ -36,6 +36,7 @@ from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
     CopyKind,
     CreateDiagnosticOrderDraftPayload,
+    CreateInformedConsentDraftPayload,
     CreatePrescriptionDraftPayload,
     DocumentEventKind,
     DocumentStatus,
@@ -44,6 +45,7 @@ from src.api.clinical_documents.domain.documents import (
     PatientSnapshot,
     ProfessionalSnapshot,
     UpdateDiagnosticOrderDraftPayload,
+    UpdateInformedConsentDraftPayload,
     UpdatePrescriptionDraftPayload,
     can_edit_draft,
     can_emit,
@@ -101,6 +103,10 @@ def _document_type(value: str) -> DocumentType:
         return "prescription"
     if value == "diagnostic_order":
         return "diagnostic_order"
+    if value == "parent_guidance":
+        return "parent_guidance"
+    if value == "informed_consent":
+        return "informed_consent"
     raise ValueError(f"Unsupported document_type: {value}")
 
 
@@ -238,6 +244,10 @@ def _to_response(
         safety_netting_notes=getattr(doc, "safety_netting_notes", None),
         anticipatory_guidance_notes=getattr(doc, "anticipatory_guidance_notes", None),
         clinical_reason=doc.clinical_reason,
+        procedure_name=getattr(doc, "procedure_name", None),
+        teeth_fdi=getattr(doc, "teeth_fdi", None),
+        specific_risks=getattr(doc, "specific_risks", None),
+        alternatives_discussed=getattr(doc, "alternatives_discussed", None),
         header_snapshot=header_snapshot,
         professional_snapshot=professional_snapshot,
         patient_snapshot=patient_snapshot,
@@ -629,6 +639,157 @@ async def update_diagnostic_order_draft(
     return Ok(state)
 
 
+async def create_informed_consent_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreateInformedConsentDraftPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+) -> Result[ClinicalDocumentResponse, AccessDenied | ClinicalDocumentNotFound]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    links = await _validate_links(
+        db,
+        context.account.id,
+        payload.patient_id,
+        payload.appointment_id,
+        payload.encounter_id,
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc_id = document_id or uuid7()
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=payload.patient_id,
+        document_type="informed_consent",
+        status="draft",
+        appointment_id=payload.appointment_id,
+        encounter_id=payload.encounter_id,
+        draft_author_user_id=context.actor.user_id,
+        procedure_name=payload.procedure_name,
+        teeth_fdi=payload.teeth_fdi,
+        specific_risks=payload.specific_risks,
+        alternatives_discussed=payload.alternatives_discussed,
+        general_instructions=payload.general_instructions,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+    state = _to_response(doc, [], [], [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="created",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def update_informed_consent_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: UpdateInformedConsentDraftPayload,
+    *,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None or doc.document_type != "informed_consent":
+        return Err(ClinicalDocumentNotFound())
+    if not can_edit_draft(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+
+    fields = payload.model_fields_set
+    new_appointment_id = (
+        payload.appointment_id if "appointment_id" in fields else doc.appointment_id
+    )
+    new_encounter_id = (
+        payload.encounter_id if "encounter_id" in fields else doc.encounter_id
+    )
+    new_procedure = (
+        payload.procedure_name
+        if "procedure_name" in fields and payload.procedure_name is not None
+        else getattr(doc, "procedure_name", None)
+    )
+    new_teeth = (
+        payload.teeth_fdi
+        if "teeth_fdi" in fields
+        else getattr(doc, "teeth_fdi", None)
+    )
+    new_risks = (
+        payload.specific_risks
+        if "specific_risks" in fields and payload.specific_risks is not None
+        else getattr(doc, "specific_risks", None)
+    )
+    new_alternatives = (
+        payload.alternatives_discussed
+        if "alternatives_discussed" in fields
+        else getattr(doc, "alternatives_discussed", None)
+    )
+    new_instructions = (
+        payload.general_instructions
+        if "general_instructions" in fields
+        else doc.general_instructions
+    )
+    if (
+        new_appointment_id == doc.appointment_id
+        and new_encounter_id == doc.encounter_id
+        and new_procedure == getattr(doc, "procedure_name", None)
+        and new_teeth == getattr(doc, "teeth_fdi", None)
+        and new_risks == getattr(doc, "specific_risks", None)
+        and new_alternatives == getattr(doc, "alternatives_discussed", None)
+        and new_instructions == doc.general_instructions
+    ):
+        return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
+
+    links = await _validate_links(
+        db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc.appointment_id = new_appointment_id
+    doc.encounter_id = new_encounter_id
+    doc.procedure_name = new_procedure
+    doc.teeth_fdi = new_teeth
+    doc.specific_risks = new_risks
+    doc.alternatives_discussed = new_alternatives
+    doc.general_instructions = new_instructions
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    state = _to_response(doc, [], [], [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="updated",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
 async def emit_clinical_document(
     db: AsyncSession,
     context: AccountContext,
@@ -674,7 +835,14 @@ async def emit_clinical_document(
             return Err(
                 ClinicalDocumentRuleError("PRESCRIPTION_ITEMS_REQUIRED", doc.version)
             )
-    else:
+    elif doc.document_type == "informed_consent":
+        if not (getattr(doc, "procedure_name", None) or "").strip() or not (
+            getattr(doc, "specific_risks", None) or ""
+        ).strip():
+            return Err(
+                ClinicalDocumentRuleError("INFORMED_CONSENT_FIELDS_REQUIRED", doc.version)
+            )
+    elif doc.document_type == "diagnostic_order":
         if not (doc.clinical_reason or "").strip():
             return Err(
                 ClinicalDocumentRuleError("CLINICAL_REASON_REQUIRED", doc.version)
@@ -737,6 +905,10 @@ async def emit_clinical_document(
     copy_kinds: tuple[CopyKind, ...] = (
         ("pharmacy", "patient")
         if doc_type == "prescription"
+        else ("informed_consent",)
+        if doc_type == "informed_consent"
+        else ("parent_guidance",)
+        if doc_type == "parent_guidance"
         else ("diagnostic_order",)
     )
     artifacts = [

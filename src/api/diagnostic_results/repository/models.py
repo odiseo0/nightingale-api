@@ -4,7 +4,8 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Numeric, Text, and_
+from sqlalchemy import BigInteger, Numeric, SmallInteger, Text, and_
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
 
 from src.core.db.model import Base, Date
@@ -21,6 +22,8 @@ class DiagnosticReport(Date, Base):
     issued_date: Mapped[str | None] = mapped_column(Text)
     report_kind: Mapped[str] = mapped_column(Text)
     report_status: Mapped[str] = mapped_column(Text)
+    imaging_modality: Mapped[str | None] = mapped_column(Text)
+    teeth_fdi: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
     attachment_id: Mapped[UUID | None]
     clinical_summary: Mapped[str | None] = mapped_column(Text)
     captured_at_local: Mapped[datetime | None]
@@ -50,6 +53,8 @@ class DiagnosticReportHistory(Date, Base):
     issued_date: Mapped[str | None] = mapped_column(Text)
     report_kind: Mapped[str] = mapped_column(Text)
     report_status: Mapped[str] = mapped_column(Text)
+    imaging_modality: Mapped[str | None] = mapped_column(Text)
+    teeth_fdi: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger))
     attachment_id: Mapped[UUID | None]
     clinical_summary: Mapped[str | None] = mapped_column(Text)
     captured_at_local: Mapped[datetime | None]

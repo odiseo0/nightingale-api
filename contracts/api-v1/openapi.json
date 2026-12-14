@@ -2797,6 +2797,34 @@
             "title": "Actoruserid",
             "type": "string"
           },
+          "alternativeGroupId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternativegroupid"
+          },
+          "alternativeLabel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "plan_a",
+                  "plan_b",
+                  "plan_c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternativelabel"
+          },
           "capturedAtLocal": {
             "anyOf": [
               {
@@ -2813,6 +2841,24 @@
             "format": "date-time",
             "title": "Changedat",
             "type": "string"
+          },
+          "clinicalLifecycleStatus": {
+            "anyOf": [
+              {
+                "enum": [
+                  "proposed",
+                  "approved",
+                  "in_progress_provisional",
+                  "completed",
+                  "interrupted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clinicallifecyclestatus"
           },
           "conditionId": {
             "anyOf": [
@@ -2864,6 +2910,22 @@
               }
             ]
           },
+          "isProvisionalOverdue": {
+            "default": false,
+            "title": "Isprovisionaloverdue",
+            "type": "boolean"
+          },
+          "isSelectedAlternative": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isselectedalternative"
+          },
           "operationId": {
             "format": "uuid7",
             "title": "Operationid",
@@ -2888,6 +2950,16 @@
             ],
             "title": "Planstatus",
             "type": "string"
+          },
+          "provisionalDueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "purpose": {
             "anyOf": [
@@ -2934,6 +3006,24 @@
             "minLength": 1,
             "title": "Title",
             "type": "string"
+          },
+          "treatmentPhase": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1_urgency",
+                  "2_hygienic_periodontal",
+                  "3_restorative_endodontic",
+                  "4_rehabilitation_prosthetic_orthodontic",
+                  "5_maintenance"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatmentphase"
           },
           "updatedAt": {
             "format": "date-time",
@@ -2969,6 +3059,34 @@
       "CarePlanResponse": {
         "additionalProperties": false,
         "properties": {
+          "alternativeGroupId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternativegroupid"
+          },
+          "alternativeLabel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "plan_a",
+                  "plan_b",
+                  "plan_c"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternativelabel"
+          },
           "capturedAtLocal": {
             "anyOf": [
               {
@@ -2980,6 +3098,24 @@
               }
             ],
             "title": "Capturedatlocal"
+          },
+          "clinicalLifecycleStatus": {
+            "anyOf": [
+              {
+                "enum": [
+                  "proposed",
+                  "approved",
+                  "in_progress_provisional",
+                  "completed",
+                  "interrupted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clinicallifecyclestatus"
           },
           "conditionId": {
             "anyOf": [
@@ -3031,6 +3167,22 @@
               }
             ]
           },
+          "isProvisionalOverdue": {
+            "default": false,
+            "title": "Isprovisionaloverdue",
+            "type": "boolean"
+          },
+          "isSelectedAlternative": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isselectedalternative"
+          },
           "patientId": {
             "format": "uuid7",
             "title": "Patientid",
@@ -3050,6 +3202,16 @@
             ],
             "title": "Planstatus",
             "type": "string"
+          },
+          "provisionalDueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "purpose": {
             "anyOf": [
@@ -3096,6 +3258,24 @@
             "minLength": 1,
             "title": "Title",
             "type": "string"
+          },
+          "treatmentPhase": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1_urgency",
+                  "2_hygienic_periodontal",
+                  "3_restorative_endodontic",
+                  "4_rehabilitation_prosthetic_orthodontic",
+                  "5_maintenance"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Treatmentphase"
           },
           "updatedAt": {
             "format": "date-time",
@@ -3698,6 +3878,17 @@
             "title": "Accountid",
             "type": "string"
           },
+          "alternativesDiscussed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternativesdiscussed"
+          },
           "anticipatoryGuidanceNotes": {
             "anyOf": [
               {
@@ -3883,6 +4074,17 @@
             "title": "Prescriptionitems",
             "type": "array"
           },
+          "procedureName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procedurename"
+          },
           "professionalId": {
             "anyOf": [
               {
@@ -3916,6 +4118,17 @@
             ],
             "title": "Safetynettingnotes"
           },
+          "specificRisks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specificrisks"
+          },
           "status": {
             "$ref": "#/components/schemas/DocumentStatus"
           },
@@ -3942,6 +4155,20 @@
               }
             ],
             "title": "Supersedesdocumentid"
+          },
+          "teethFdi": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teethfdi"
           },
           "templateVersion": {
             "title": "Templateversion",
@@ -4750,7 +4977,8 @@
           "pharmacy",
           "patient",
           "diagnostic_order",
-          "parent_guidance"
+          "parent_guidance",
+          "informed_consent"
         ],
         "type": "string"
       },
@@ -5307,6 +5535,15 @@
               "filling",
               "crown",
               "fracture",
+              "amalgam",
+              "implant",
+              "root_remnant",
+              "fistula",
+              "mobility",
+              "periapical_lesion",
+              "leaking_restoration",
+              "sealant",
+              "endodontic_treatment",
               "other"
             ],
             "title": "Findingkind",
@@ -5318,6 +5555,16 @@
               "resolved"
             ],
             "title": "Findingstatus",
+            "type": "string"
+          },
+          "layer": {
+            "default": "active_finding",
+            "enum": [
+              "preexisting",
+              "active_finding",
+              "performed_treatment"
+            ],
+            "title": "Layer",
             "type": "string"
           },
           "note": {
@@ -5371,7 +5618,8 @@
                   "distal",
                   "oclusal",
                   "incisal",
-                  "cervical"
+                  "cervical",
+                  "radicular"
                 ],
                 "type": "string"
               },
@@ -5471,6 +5719,15 @@
               "filling",
               "crown",
               "fracture",
+              "amalgam",
+              "implant",
+              "root_remnant",
+              "fistula",
+              "mobility",
+              "periapical_lesion",
+              "leaking_restoration",
+              "sealant",
+              "endodontic_treatment",
               "other"
             ],
             "title": "Findingkind",
@@ -5482,6 +5739,16 @@
               "resolved"
             ],
             "title": "Findingstatus",
+            "type": "string"
+          },
+          "layer": {
+            "default": "active_finding",
+            "enum": [
+              "preexisting",
+              "active_finding",
+              "performed_treatment"
+            ],
+            "title": "Layer",
             "type": "string"
           },
           "note": {
@@ -5530,7 +5797,8 @@
                   "distal",
                   "oclusal",
                   "incisal",
-                  "cervical"
+                  "cervical",
+                  "radicular"
                 ],
                 "type": "string"
               },
@@ -5568,6 +5836,1822 @@
           "version"
         ],
         "title": "DentalFindingResponse",
+        "type": "object"
+      },
+      "DentalLabOrderHistoryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "created",
+              "updated",
+              "invalidated"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actorUserId": {
+            "format": "uuid7",
+            "title": "Actoruserid",
+            "type": "string"
+          },
+          "appointmentId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appointmentid"
+          },
+          "biteRegistrationNote": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Biteregistrationnote"
+          },
+          "carePlanId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Careplanid"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "title": "Changedat",
+            "type": "string"
+          },
+          "clinicalStage": {
+            "default": "structure_try_in",
+            "enum": [
+              "structure_try_in",
+              "esthetic_try_in",
+              "final_cementation"
+            ],
+            "title": "Clinicalstage",
+            "type": "string"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "laboratoryName": {
+            "minLength": 1,
+            "title": "Laboratoryname",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "operationId": {
+            "format": "uuid7",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid7",
+            "title": "Orderid",
+            "type": "string"
+          },
+          "orderStatus": {
+            "default": "ordered",
+            "enum": [
+              "ordered",
+              "sent_to_lab",
+              "received_from_lab",
+              "try_in_completed",
+              "cemented",
+              "cancelled"
+            ],
+            "title": "Orderstatus",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "promisedDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receivedDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "sentDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shadeSpec": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadespec"
+          },
+          "teethFdi": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Teethfdi",
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "workType": {
+            "minLength": 1,
+            "title": "Worktype",
+            "type": "string"
+          }
+        },
+        "required": [
+          "laboratoryName",
+          "workType",
+          "teethFdi",
+          "orderId",
+          "patientId",
+          "encounterId",
+          "carePlanId",
+          "appointmentId",
+          "recordStatus",
+          "correctionReason",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "action",
+          "actorUserId",
+          "operationId",
+          "changedAt"
+        ],
+        "title": "DentalLabOrderHistoryResponse",
+        "type": "object"
+      },
+      "DentalLabOrderResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "appointmentId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appointmentid"
+          },
+          "biteRegistrationNote": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Biteregistrationnote"
+          },
+          "carePlanId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Careplanid"
+          },
+          "clinicalStage": {
+            "default": "structure_try_in",
+            "enum": [
+              "structure_try_in",
+              "esthetic_try_in",
+              "final_cementation"
+            ],
+            "title": "Clinicalstage",
+            "type": "string"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "laboratoryName": {
+            "minLength": 1,
+            "title": "Laboratoryname",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "orderId": {
+            "format": "uuid7",
+            "title": "Orderid",
+            "type": "string"
+          },
+          "orderStatus": {
+            "default": "ordered",
+            "enum": [
+              "ordered",
+              "sent_to_lab",
+              "received_from_lab",
+              "try_in_completed",
+              "cemented",
+              "cancelled"
+            ],
+            "title": "Orderstatus",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "promisedDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receivedDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "sentDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shadeSpec": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadespec"
+          },
+          "teethFdi": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Teethfdi",
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "workType": {
+            "minLength": 1,
+            "title": "Worktype",
+            "type": "string"
+          }
+        },
+        "required": [
+          "laboratoryName",
+          "workType",
+          "teethFdi",
+          "orderId",
+          "patientId",
+          "encounterId",
+          "carePlanId",
+          "appointmentId",
+          "recordStatus",
+          "correctionReason",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "DentalLabOrderResponse",
+        "type": "object"
+      },
+      "DentalPeriodontalChartHistoryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "created",
+              "updated",
+              "invalidated"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actorUserId": {
+            "format": "uuid7",
+            "title": "Actoruserid",
+            "type": "string"
+          },
+          "capturedAtLocal": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capturedatlocal"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "title": "Changedat",
+            "type": "string"
+          },
+          "chartId": {
+            "format": "uuid7",
+            "title": "Chartid",
+            "type": "string"
+          },
+          "chartedAt": {
+            "format": "date-time",
+            "title": "Chartedat",
+            "type": "string"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "operationId": {
+            "format": "uuid7",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PeriodontalChartSummary"
+          },
+          "teeth": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodontalToothResponse"
+            },
+            "title": "Teeth",
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chartId",
+          "patientId",
+          "encounterId",
+          "chartedAt",
+          "notes",
+          "capturedAtLocal",
+          "teeth",
+          "summary",
+          "recordStatus",
+          "correctionReason",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "action",
+          "actorUserId",
+          "operationId",
+          "changedAt"
+        ],
+        "title": "DentalPeriodontalChartHistoryResponse",
+        "type": "object"
+      },
+      "DentalPeriodontalChartResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "capturedAtLocal": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capturedatlocal"
+          },
+          "chartId": {
+            "format": "uuid7",
+            "title": "Chartid",
+            "type": "string"
+          },
+          "chartedAt": {
+            "format": "date-time",
+            "title": "Chartedat",
+            "type": "string"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PeriodontalChartSummary"
+          },
+          "teeth": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodontalToothResponse"
+            },
+            "title": "Teeth",
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chartId",
+          "patientId",
+          "encounterId",
+          "chartedAt",
+          "notes",
+          "capturedAtLocal",
+          "teeth",
+          "summary",
+          "recordStatus",
+          "correctionReason",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "DentalPeriodontalChartResponse",
+        "type": "object"
+      },
+      "DentalPeriodontalComparisonResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "baselineChartId": {
+            "format": "uuid7",
+            "title": "Baselinechartid",
+            "type": "string"
+          },
+          "baselineChartedAt": {
+            "format": "date-time",
+            "title": "Baselinechartedat",
+            "type": "string"
+          },
+          "bopPercentDelta": {
+            "title": "Boppercentdelta",
+            "type": "string"
+          },
+          "currentChartId": {
+            "format": "uuid7",
+            "title": "Currentchartid",
+            "type": "string"
+          },
+          "currentChartedAt": {
+            "format": "date-time",
+            "title": "Currentchartedat",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "pocketsGe4MmDelta": {
+            "title": "Pocketsge4Mmdelta",
+            "type": "integer"
+          },
+          "teeth": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodontalToothComparison"
+            },
+            "title": "Teeth",
+            "type": "array"
+          }
+        },
+        "required": [
+          "patientId",
+          "baselineChartId",
+          "currentChartId",
+          "baselineChartedAt",
+          "currentChartedAt",
+          "bopPercentDelta",
+          "pocketsGe4MmDelta",
+          "teeth"
+        ],
+        "title": "DentalPeriodontalComparisonResponse",
+        "type": "object"
+      },
+      "DentalSessionNoteHistoryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "created",
+              "updated",
+              "invalidated"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actorUserId": {
+            "format": "uuid7",
+            "title": "Actoruserid",
+            "type": "string"
+          },
+          "adhesiveSystem": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adhesivesystem"
+          },
+          "anesthesiaCarpules": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anesthesiacarpules"
+          },
+          "anesthesiaTechnique": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anesthesiatechnique"
+          },
+          "anestheticDrug": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anestheticdrug"
+          },
+          "branch": {
+            "enum": [
+              "operative",
+              "endodontics",
+              "surgery_extraction",
+              "rehabilitation_implants",
+              "periodontics",
+              "orthodontics",
+              "general"
+            ],
+            "title": "Branch",
+            "type": "string"
+          },
+          "canalCount": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canalcount"
+          },
+          "capturedAtLocal": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capturedatlocal"
+          },
+          "carePlanId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Careplanid"
+          },
+          "cementType": {
+            "anyOf": [
+              {
+                "enum": [
+                  "provisional",
+                  "definitive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cementtype"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "title": "Changedat",
+            "type": "string"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "extractionComplexity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "simple",
+                  "complex"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extractioncomplexity"
+          },
+          "implantBrand": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implantbrand"
+          },
+          "implantDiameterMm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implantdiametermm"
+          },
+          "implantLengthMm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implantlengthmm"
+          },
+          "insertionTorqueNcm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Insertiontorquencm"
+          },
+          "irrigant": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irrigant"
+          },
+          "isolationKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "absolute_rubber_dam",
+                  "relative",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isolationkind"
+          },
+          "masterApicalFile": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masterapicalfile"
+          },
+          "obturationOrMedication": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obturationormedication"
+          },
+          "operationId": {
+            "format": "uuid7",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "postOpBitePrecaution": {
+            "default": false,
+            "title": "Postopbiteprecaution",
+            "type": "boolean"
+          },
+          "postOpExtractionCare": {
+            "default": false,
+            "title": "Postopextractioncare",
+            "type": "boolean"
+          },
+          "postOpNotes": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postopnotes"
+          },
+          "postOpWhiteDiet": {
+            "default": false,
+            "title": "Postopwhitediet",
+            "type": "boolean"
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "referencePoint": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencepoint"
+          },
+          "resinBrand": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resinbrand"
+          },
+          "resinShade": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resinshade"
+          },
+          "sessionAt": {
+            "format": "date-time",
+            "title": "Sessionat",
+            "type": "string"
+          },
+          "sessionId": {
+            "format": "uuid7",
+            "title": "Sessionid",
+            "type": "string"
+          },
+          "shadeGuide": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadeguide"
+          },
+          "surfaces": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "vestibular",
+                    "palatina",
+                    "lingual",
+                    "mesial",
+                    "distal",
+                    "oclusal",
+                    "incisal",
+                    "cervical",
+                    "radicular"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surfaces"
+          },
+          "sutureMaterial": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suturematerial"
+          },
+          "sutureRemovalDueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "teethFdi": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Teethfdi",
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "vasoconstrictor": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vasoconstrictor"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "workingLengthMm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workinglengthmm"
+          }
+        },
+        "required": [
+          "sessionAt",
+          "branch",
+          "teethFdi",
+          "sessionId",
+          "patientId",
+          "encounterId",
+          "carePlanId",
+          "recordStatus",
+          "correctionReason",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "action",
+          "actorUserId",
+          "operationId",
+          "changedAt"
+        ],
+        "title": "DentalSessionNoteHistoryResponse",
+        "type": "object"
+      },
+      "DentalSessionNoteResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "adhesiveSystem": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adhesivesystem"
+          },
+          "anesthesiaCarpules": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anesthesiacarpules"
+          },
+          "anesthesiaTechnique": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anesthesiatechnique"
+          },
+          "anestheticDrug": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anestheticdrug"
+          },
+          "branch": {
+            "enum": [
+              "operative",
+              "endodontics",
+              "surgery_extraction",
+              "rehabilitation_implants",
+              "periodontics",
+              "orthodontics",
+              "general"
+            ],
+            "title": "Branch",
+            "type": "string"
+          },
+          "canalCount": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canalcount"
+          },
+          "capturedAtLocal": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capturedatlocal"
+          },
+          "carePlanId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Careplanid"
+          },
+          "cementType": {
+            "anyOf": [
+              {
+                "enum": [
+                  "provisional",
+                  "definitive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cementtype"
+          },
+          "correctionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correctionreason"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "encounterId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encounterid"
+          },
+          "extractionComplexity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "simple",
+                  "complex"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extractioncomplexity"
+          },
+          "implantBrand": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implantbrand"
+          },
+          "implantDiameterMm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implantdiametermm"
+          },
+          "implantLengthMm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implantlengthmm"
+          },
+          "insertionTorqueNcm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Insertiontorquencm"
+          },
+          "irrigant": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irrigant"
+          },
+          "isolationKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "absolute_rubber_dam",
+                  "relative",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isolationkind"
+          },
+          "masterApicalFile": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masterapicalfile"
+          },
+          "obturationOrMedication": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obturationormedication"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "postOpBitePrecaution": {
+            "default": false,
+            "title": "Postopbiteprecaution",
+            "type": "boolean"
+          },
+          "postOpExtractionCare": {
+            "default": false,
+            "title": "Postopextractioncare",
+            "type": "boolean"
+          },
+          "postOpNotes": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postopnotes"
+          },
+          "postOpWhiteDiet": {
+            "default": false,
+            "title": "Postopwhitediet",
+            "type": "boolean"
+          },
+          "recordStatus": {
+            "enum": [
+              "valid",
+              "entered-in-error"
+            ],
+            "title": "Recordstatus",
+            "type": "string"
+          },
+          "referencePoint": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencepoint"
+          },
+          "resinBrand": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resinbrand"
+          },
+          "resinShade": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resinshade"
+          },
+          "sessionAt": {
+            "format": "date-time",
+            "title": "Sessionat",
+            "type": "string"
+          },
+          "sessionId": {
+            "format": "uuid7",
+            "title": "Sessionid",
+            "type": "string"
+          },
+          "shadeGuide": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadeguide"
+          },
+          "surfaces": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "vestibular",
+                    "palatina",
+                    "lingual",
+                    "mesial",
+                    "distal",
+                    "oclusal",
+                    "incisal",
+                    "cervical",
+                    "radicular"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surfaces"
+          },
+          "sutureMaterial": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suturematerial"
+          },
+          "sutureRemovalDueDate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "teethFdi": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Teethfdi",
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "vasoconstrictor": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vasoconstrictor"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "workingLengthMm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workinglengthmm"
+          }
+        },
+        "required": [
+          "sessionAt",
+          "branch",
+          "teethFdi",
+          "sessionId",
+          "patientId",
+          "encounterId",
+          "carePlanId",
+          "recordStatus",
+          "correctionReason",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "DentalSessionNoteResponse",
+        "type": "object"
+      },
+      "DentalSystemicAlert": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "anticoagulant_bleeding_risk",
+              "bisphosphonate_onj_risk",
+              "penicillin_allergy",
+              "latex_allergy",
+              "anesthetic_allergy",
+              "pregnancy_precaution",
+              "hypertension_vasoconstrictor_precaution",
+              "diabetes_healing_infection_precaution",
+              "ketorolac_duration_ceiling"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "matchedTerms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matchedterms",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "severity": {
+            "default": "warning",
+            "enum": [
+              "info",
+              "warning"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "sourceSection": {
+            "enum": [
+              "allergies",
+              "declared_medications",
+              "conditions",
+              "antecedents",
+              "prescription_plan"
+            ],
+            "title": "Sourcesection",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "sourceSection",
+          "message"
+        ],
+        "title": "DentalSystemicAlert",
+        "type": "object"
+      },
+      "DentalSystemicCrosscheckResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/DentalSystemicAlert"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "evaluatedAt": {
+            "format": "date-time",
+            "title": "Evaluatedat",
+            "type": "string"
+          },
+          "missingReadSections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missingreadsections",
+            "type": "array"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "patientId",
+          "evaluatedAt"
+        ],
+        "title": "DentalSystemicCrosscheckResponse",
         "type": "object"
       },
       "DentalTreatmentHistoryResponse": {
@@ -5664,6 +7748,13 @@
               "filling",
               "crown",
               "extraction",
+              "endodontics",
+              "implant",
+              "prophylaxis",
+              "periodontal_therapy",
+              "prosthesis",
+              "sealant",
+              "orthodontics",
               "other"
             ],
             "title": "Treatmentkind",
@@ -5776,6 +7867,13 @@
               "filling",
               "crown",
               "extraction",
+              "endodontics",
+              "implant",
+              "prophylaxis",
+              "periodontal_therapy",
+              "prosthesis",
+              "sealant",
+              "orthodontics",
               "other"
             ],
             "title": "Treatmentkind",
@@ -6090,6 +8188,25 @@
             ],
             "title": "Encounterid"
           },
+          "imagingModality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "periapical",
+                  "bitewing",
+                  "panoramic",
+                  "cbct",
+                  "intraoral_photo",
+                  "extraoral_photo"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imagingmodality"
+          },
           "issuedDate": {
             "anyOf": [
               {
@@ -6159,6 +8276,20 @@
           "sourceType": {
             "$ref": "#/components/schemas/ClinicalSourceType",
             "default": "unknown"
+          },
+          "teethFdi": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teethfdi"
           },
           "updatedAt": {
             "format": "date-time",
@@ -6258,6 +8389,25 @@
             ],
             "title": "Encounterid"
           },
+          "imagingModality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "periapical",
+                  "bitewing",
+                  "panoramic",
+                  "cbct",
+                  "intraoral_photo",
+                  "extraoral_photo"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imagingmodality"
+          },
           "issuedDate": {
             "anyOf": [
               {
@@ -6322,6 +8472,20 @@
           "sourceType": {
             "$ref": "#/components/schemas/ClinicalSourceType",
             "default": "unknown"
+          },
+          "teethFdi": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teethfdi"
           },
           "updatedAt": {
             "format": "date-time",
@@ -6750,7 +8914,8 @@
         "enum": [
           "prescription",
           "diagnostic_order",
-          "parent_guidance"
+          "parent_guidance",
+          "informed_consent"
         ],
         "type": "string"
       },
@@ -10151,6 +12316,138 @@
           "total"
         ],
         "title": "PaginatedResponse[DentalFindingResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_DentalLabOrderHistoryResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DentalLabOrderHistoryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[DentalLabOrderHistoryResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_DentalLabOrderResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DentalLabOrderResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[DentalLabOrderResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_DentalPeriodontalChartHistoryResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DentalPeriodontalChartHistoryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[DentalPeriodontalChartHistoryResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_DentalPeriodontalChartResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DentalPeriodontalChartResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[DentalPeriodontalChartResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_DentalSessionNoteHistoryResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DentalSessionNoteHistoryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[DentalSessionNoteHistoryResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_DentalSessionNoteResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DentalSessionNoteResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[DentalSessionNoteResponse]",
         "type": "object"
       },
       "PaginatedResponse_DentalTreatmentHistoryResponse_": {
@@ -15402,6 +17699,316 @@
           "count"
         ],
         "title": "PendingReportsSummary",
+        "type": "object"
+      },
+      "PeriodontalChartSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "bopPercent": {
+            "title": "Boppercent",
+            "type": "string"
+          },
+          "bopSitesCount": {
+            "title": "Bopsitescount",
+            "type": "integer"
+          },
+          "chartedTeethCount": {
+            "title": "Chartedteethcount",
+            "type": "integer"
+          },
+          "maxNicMm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxnicmm"
+          },
+          "maxProbingDepthMm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxprobingdepthmm"
+          },
+          "meanNicMm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meannicmm"
+          },
+          "meanProbingDepthMm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meanprobingdepthmm"
+          },
+          "missingTeethCount": {
+            "title": "Missingteethcount",
+            "type": "integer"
+          },
+          "plaqueSitesCount": {
+            "title": "Plaquesitescount",
+            "type": "integer"
+          },
+          "pocketsGe4MmCount": {
+            "title": "Pocketsge4Mmcount",
+            "type": "integer"
+          },
+          "suppurationSitesCount": {
+            "title": "Suppurationsitescount",
+            "type": "integer"
+          },
+          "totalSites": {
+            "title": "Totalsites",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chartedTeethCount",
+          "missingTeethCount",
+          "totalSites",
+          "bopSitesCount",
+          "bopPercent",
+          "suppurationSitesCount",
+          "plaqueSitesCount",
+          "pocketsGe4MmCount",
+          "maxProbingDepthMm",
+          "meanProbingDepthMm",
+          "maxNicMm",
+          "meanNicMm"
+        ],
+        "title": "PeriodontalChartSummary",
+        "type": "object"
+      },
+      "PeriodontalSiteDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "baselineBop": {
+            "title": "Baselinebop",
+            "type": "boolean"
+          },
+          "baselineNicMm": {
+            "title": "Baselinenicmm",
+            "type": "integer"
+          },
+          "baselineProbingDepthMm": {
+            "title": "Baselineprobingdepthmm",
+            "type": "integer"
+          },
+          "currentBop": {
+            "title": "Currentbop",
+            "type": "boolean"
+          },
+          "currentNicMm": {
+            "title": "Currentnicmm",
+            "type": "integer"
+          },
+          "currentProbingDepthMm": {
+            "title": "Currentprobingdepthmm",
+            "type": "integer"
+          },
+          "nicDeltaMm": {
+            "title": "Nicdeltamm",
+            "type": "integer"
+          },
+          "probingDepthDeltaMm": {
+            "title": "Probingdepthdeltamm",
+            "type": "integer"
+          },
+          "siteCode": {
+            "enum": [
+              "MB",
+              "B",
+              "DB",
+              "ML",
+              "L",
+              "DL"
+            ],
+            "title": "Sitecode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "siteCode",
+          "baselineProbingDepthMm",
+          "currentProbingDepthMm",
+          "probingDepthDeltaMm",
+          "baselineNicMm",
+          "currentNicMm",
+          "nicDeltaMm",
+          "baselineBop",
+          "currentBop"
+        ],
+        "title": "PeriodontalSiteDelta",
+        "type": "object"
+      },
+      "PeriodontalSiteResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "bleedingOnProbing": {
+            "default": false,
+            "title": "Bleedingonprobing",
+            "type": "boolean"
+          },
+          "gingivalMarginMm": {
+            "default": 0,
+            "maximum": 15.0,
+            "minimum": -10.0,
+            "title": "Gingivalmarginmm",
+            "type": "integer"
+          },
+          "isActivePocket": {
+            "title": "Isactivepocket",
+            "type": "boolean"
+          },
+          "nicMm": {
+            "title": "Nicmm",
+            "type": "integer"
+          },
+          "plaque": {
+            "default": false,
+            "title": "Plaque",
+            "type": "boolean"
+          },
+          "probingDepthMm": {
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "title": "Probingdepthmm",
+            "type": "integer"
+          },
+          "siteCode": {
+            "enum": [
+              "MB",
+              "B",
+              "DB",
+              "ML",
+              "L",
+              "DL"
+            ],
+            "title": "Sitecode",
+            "type": "string"
+          },
+          "suppuration": {
+            "default": false,
+            "title": "Suppuration",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "siteCode",
+          "probingDepthMm",
+          "nicMm",
+          "isActivePocket"
+        ],
+        "title": "PeriodontalSiteResponse",
+        "type": "object"
+      },
+      "PeriodontalToothComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "siteDeltas": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodontalSiteDelta"
+            },
+            "title": "Sitedeltas",
+            "type": "array"
+          },
+          "toothFdi": {
+            "title": "Toothfdi",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "toothFdi",
+          "siteDeltas"
+        ],
+        "title": "PeriodontalToothComparison",
+        "type": "object"
+      },
+      "PeriodontalToothResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "furcationGrade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Furcationgrade"
+          },
+          "isImplant": {
+            "title": "Isimplant",
+            "type": "boolean"
+          },
+          "isMissing": {
+            "title": "Ismissing",
+            "type": "boolean"
+          },
+          "mobilityGrade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mobilitygrade"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodontalSiteResponse"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "toothFdi": {
+            "title": "Toothfdi",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "toothFdi",
+          "isMissing",
+          "isImplant",
+          "mobilityGrade",
+          "furcationGrade",
+          "note",
+          "sites"
+        ],
+        "title": "PeriodontalToothResponse",
         "type": "object"
       },
       "PlanChangeRequest": {
@@ -22596,7 +25203,8 @@
                 "pharmacy",
                 "patient",
                 "diagnostic_order",
-                "parent_guidance"
+                "parent_guidance",
+                "informed_consent"
               ],
               "title": "Copy Kind",
               "type": "string"
@@ -22717,7 +25325,8 @@
                 "pharmacy",
                 "patient",
                 "diagnostic_order",
-                "parent_guidance"
+                "parent_guidance",
+                "informed_consent"
               ],
               "title": "Copy Kind",
               "type": "string"
@@ -25739,6 +28348,79 @@
                 }
               ],
               "title": "Recordstatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "treatmentPhase",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1_urgency",
+                    "2_hygienic_periodontal",
+                    "3_restorative_endodontic",
+                    "4_rehabilitation_prosthetic_orthodontic",
+                    "5_maintenance"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Treatmentphase"
+            }
+          },
+          {
+            "in": "query",
+            "name": "clinicalLifecycleStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "proposed",
+                    "approved",
+                    "in_progress_provisional",
+                    "completed",
+                    "interrupted"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Clinicallifecyclestatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alternativeGroupId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid7",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Alternativegroupid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "onlyOverdueProvisionals",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Onlyoverdueprovisionals",
+              "type": "boolean"
             }
           }
         ],
@@ -29362,6 +32044,27 @@
           },
           {
             "in": "query",
+            "name": "layer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "preexisting",
+                    "active_finding",
+                    "performed_treatment"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Layer"
+            }
+          },
+          {
+            "in": "query",
             "name": "toothFdi",
             "required": false,
             "schema": {
@@ -29390,6 +32093,15 @@
                     "filling",
                     "crown",
                     "fracture",
+                    "amalgam",
+                    "implant",
+                    "root_remnant",
+                    "fistula",
+                    "mobility",
+                    "periapical_lesion",
+                    "leaking_restoration",
+                    "sealant",
+                    "endodontic_treatment",
                     "other"
                   ],
                   "type": "string"
@@ -29879,6 +32591,870 @@
         ]
       }
     },
+    "/v1/accounts/{account_id}/patients/{patient_id}/dental-lab-orders": {
+      "get": {
+        "operationId": "listPatientDentalLabOrders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ordered",
+                    "sent_to_lab",
+                    "received_from_lab",
+                    "try_in_completed",
+                    "cemented",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Orderstatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "clinicalStage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "structure_try_in",
+                    "esthetic_try_in",
+                    "final_cementation"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Clinicalstage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recordStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "valid",
+                    "entered-in-error"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recordstatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_DentalLabOrderResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Dental Lab Orders",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/dental-lab-orders/{order_id}": {
+      "get": {
+        "operationId": "getPatientDentalLabOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentalLabOrderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Dental Lab Order",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/dental-lab-orders/{order_id}/history": {
+      "get": {
+        "operationId": "listPatientDentalLabOrderHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "afterVersion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Afterversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_DentalLabOrderHistoryResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Dental Lab Order History",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/dental-sessions": {
+      "get": {
+        "operationId": "listPatientDentalSessions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "operative",
+                    "endodontics",
+                    "surgery_extraction",
+                    "rehabilitation_implants",
+                    "periodontics",
+                    "orthodontics",
+                    "general"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branch"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recordStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "valid",
+                    "entered-in-error"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recordstatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_DentalSessionNoteResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Dental Sessions",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/dental-sessions/{session_id}": {
+      "get": {
+        "operationId": "getPatientDentalSession",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentalSessionNoteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Dental Session",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/dental-sessions/{session_id}/history": {
+      "get": {
+        "operationId": "listPatientDentalSessionHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "afterVersion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Afterversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_DentalSessionNoteHistoryResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Dental Session History",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
     "/v1/accounts/{account_id}/patients/{patient_id}/dental-treatments/{treatment_id}": {
       "get": {
         "operationId": "getDentalTreatment",
@@ -30135,6 +33711,156 @@
         ]
       }
     },
+    "/v1/accounts/{account_id}/patients/{patient_id}/dental/systemic-crosscheck": {
+      "get": {
+        "operationId": "evaluateDentalSystemicCrosscheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plannedProcedure",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plannedprocedure"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plannedAnalgesic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plannedanalgesic"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plannedDurationDays",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 60,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Planneddurationdays"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentalSystemicCrosscheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Evaluate Dental Systemic Crosscheck Route",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
     "/v1/accounts/{account_id}/patients/{patient_id}/diagnostic-reports": {
       "get": {
         "operationId": "listPatientDiagnosticReports",
@@ -30222,6 +33948,46 @@
                 }
               ],
               "title": "Reportstatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "imagingModality",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "periapical",
+                    "bitewing",
+                    "panoramic",
+                    "cbct",
+                    "intraoral_photo",
+                    "extraoral_photo"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Imagingmodality"
+            }
+          },
+          {
+            "in": "query",
+            "name": "toothFdi",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Toothfdi"
             }
           },
           {
@@ -33396,6 +37162,521 @@
         "summary": "List Pediatric Screening History",
         "tags": [
           "clinical-pediatrics"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/periodontal-charts": {
+      "get": {
+        "operationId": "listPatientPeriodontalCharts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recordStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "valid",
+                    "entered-in-error"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Recordstatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_DentalPeriodontalChartResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Periodontal Charts",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/periodontal-charts/compare": {
+      "get": {
+        "operationId": "comparePatientPeriodontalCharts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baselineChartId",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Baselinechartid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currentChartId",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Currentchartid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentalPeriodontalComparisonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Compare Periodontal Charts",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/periodontal-charts/{chart_id}": {
+      "get": {
+        "operationId": "getPatientPeriodontalChart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chart_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Chart Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentalPeriodontalChartResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Periodontal Chart",
+        "tags": [
+          "clinical-dental"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/periodontal-charts/{chart_id}/history": {
+      "get": {
+        "operationId": "listPatientPeriodontalChartHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chart_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Chart Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "afterVersion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Afterversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_DentalPeriodontalChartHistoryResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Periodontal Chart History",
+        "tags": [
+          "clinical-dental"
         ]
       }
     },
@@ -40583,7 +44864,8 @@
                 "pharmacy",
                 "patient",
                 "diagnostic_order",
-                "parent_guidance"
+                "parent_guidance",
+                "informed_consent"
               ],
               "title": "Copy Kind",
               "type": "string"
@@ -40716,7 +44998,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "5c433e1309b14880823d89402d3753c9aa3e5ad7",
-    "sourceSha256": "57fc3e3ad24e99ed12636bd1945c19311718de4a9ce8f9a5bb4800cd861d7d41"
+    "sourceHead": "092ab28d0e62b2215592701f224a8357a6472f2c",
+    "sourceSha256": "588d70f2d531d2e29c7928e2a0d4a4fa8687015ec4eed1a5dbc1e13c8b7ec311"
   }
 }

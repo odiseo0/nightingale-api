@@ -315,3 +315,16 @@ async def read_antecedent_history(
         )
 
     return Ok(response)
+
+
+async def valid_antecedents_for_patient(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+) -> list[PatientAntecedent]:
+    rows, _ = await dao_antecedents.page(
+        db, account_id, patient_id, AntecedentQuery(shows=500)
+    )
+    return [
+        row
+        for row in rows
+        if row.record_status == "valid" and row.category == "personal"
+    ]

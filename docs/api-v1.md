@@ -376,6 +376,17 @@ Confirmar ya confirmed bajo otra operationId devuelve INVALID_STATE_TRANSITION; 
 | SupersedeClinicalDocument | documentId | replacementDocumentId,reason. | propietario | Exclusivamente online (D29); vincula sustituto emitido y marca `superseded`. |
 | VoidClinicalDocument | documentId | reason. | propietario | Exclusivamente online (D29); anulación terminal sin borrar artefactos ni historia. |
 | SetMemberClinicalDocumentPermissions | userId miembro | clinicalDocumentPermissions{clinicalDocumentsRead,clinicalDocumentsDraft} none / granted. | propietario | Exclusivamente online (D29); denegado por defecto; invalida capturas del alcance. |
+| RecordDentalPeriodontalChart | chartId nuevo | patientId, encounterId?, chartedAt, notes?, capturedAtLocal?, teeth[]. | especialidad read_write | Periodontograma de 6 puntos con cálculo determinista NIC y % BOP (D38). |
+| UpdateDentalPeriodontalChart | chartId | Patch de chartedAt?, notes?, capturedAtLocal?, teeth?, correctionReason?. | especialidad read_write | Conserva versiones inmutables por sesión. |
+| InvalidateDentalPeriodontalChart | chartId | correctionReason opcional. | especialidad read_write | Anulación terminal `entered-in-error`. |
+| RecordDentalSessionNote | sessionId nuevo | patientId, encounterId?, carePlanId?, sessionAt, branch, teethFdi, campos por rama e indicaciones. | especialidad read_write | Evolución técnica tipada por rama sin JSON libre (D38). |
+| UpdateDentalSessionNote | sessionId | Patch de sesión, rama, piezas, anestesia, materiales, indicaciones y correctionReason. | especialidad read_write | Conserva historia inmutable; nunca escribe en `appointment_histories`. |
+| InvalidateDentalSessionNote | sessionId | correctionReason opcional. | especialidad read_write | Anulación terminal `entered-in-error`. |
+| CreateDentalLabOrder | orderId nuevo | patientId, encounterId?, carePlanId?, appointmentId?, laboratoryName, workType, teethFdi, etapas y fechas. | especialidad read_write | Control de laboratorio dental externo (D38). |
+| UpdateDentalLabOrder | orderId | Patch de laboratorio, etapa clínica, estado, fechas, especificaciones y correctionReason. | especialidad read_write | Conserva historia inmutable. |
+| InvalidateDentalLabOrder | orderId | correctionReason opcional. | especialidad read_write | Anulación terminal `entered-in-error`. |
+| CreateInformedConsentDraft | documentId nuevo | patientId, appointmentId?, encounterId?, procedureName, teethFdi?, specificRisks, alternativesDiscussed?, generalInstructions?. | clinical_documents draft | Borrador de consentimiento informado `CON` privado, nunca en Hub público (D40). |
+| UpdateInformedConsentDraft | documentId | Patch de appointmentId?, encounterId?, procedureName?, teethFdi?, specificRisks?, alternativesDiscussed?, generalInstructions?. | clinical_documents draft | Solo `draft`; preparable offline. |
 
 ## 6. Resultados, idempotencia y errores
 
@@ -1109,3 +1120,66 @@ Diseño HTTP, de sincronización y documental propuesto en `T01` de [P-20261213-
 
 - **`PrescriptionItemInput` y `PrescriptionItemResponse`:** añaden opcionales `weightKgBasis`, `mgPerKgBasis`, `scheduleKind` (`"fixed" | "conditional"`), `conditionText` (obligatorio cuando `scheduleKind == "conditional"`) y `bottlesCount`. `PharmacyCopyItem` sigue omitiendo posología (`D29`).
 - **`ClinicalDocument`:** admite `documentType = "parent_guidance"` y campos opcionales `safetyNettingNotes` / `anticipatoryGuidanceNotes` para generar PDF Carta privado autenticado (sin acceso desde Hub público ni acoplamiento con `vademecum`, `D33`/`D35`).
+
+---
+
+## 19. Módulo de Odontología (Fase 3 · `3A–3D` · `D37`–`D40`)
+
+Diseño HTTP, batch y de sincronización propuesto en `T01` de [P-20261213-02-dentistry-module-api](../tasks/P-20261213-02-dentistry-module-api/plan.md) (sujeto a revisión en `C01`; conserva `contractVersion=1` y no modifica `contracts/api-v1/` hasta la exportación oficial de `T07`).
+
+### 19.1 Odontograma en 3 capas y dentición mixta (`3A` · `specialty_templates`)
+
+- **`DentalFindingFields`, `DentalFindingResponse` y `DentalFindingQuery`:** añaden `layer` (`"preexisting" | "active_finding" | "performed_treatment"`, por defecto `"active_finding"` en creación para retrocompatibilidad).
+- **Catálogos ampliados:** `Surface` añade `"radicular"`; `FindingKind` añade `"amalgam"`, `"implant"`, `"root_remnant"`, `"fistula"`, `"mobility"`, `"periapical_lesion"`, `"leaking_restoration"`, `"sealant"`, `"endodontic_treatment"`; `TreatmentKind` añade `"endodontics"`, `"implant"`, `"prophylaxis"`, `"periodontal_therapy"`, `"prosthesis"`, `"sealant"`, `"orthodontics"`.
+- **Inmutabilidad de `preexisting`:** `UpdateDentalFinding` y `ResolveDentalFinding` sobre un registro `layer="preexisting"` devuelven `409 INVALID_STATE_TRANSITION`; `InvalidateDentalFinding` sobre `preexisting` exige `correctionReason` no vacío.
+- **Dentición mixta:** `toothFdi` acepta simultáneamente piezas permanentes (`11..48`) y temporales (`51..85`) y rechaza valores inválidos (`56..89`, etc.).
+
+### 19.2 Periodontograma de 6 puntos (`3B` · `specialty_templates`)
+
+| Método | Ruta | Operación | Permiso |
+|---|---|---|---|
+| GET | `A/patients/{patient_id}/periodontal-charts` | `listPatientPeriodontalCharts` | especialidad read |
+| GET | `A/patients/{patient_id}/periodontal-charts/compare` | `comparePatientPeriodontalCharts` | especialidad read |
+| GET | `A/patients/{patient_id}/periodontal-charts/{chart_id}` | `getPatientPeriodontalChart` | especialidad read |
+| GET | `A/patients/{patient_id}/periodontal-charts/{chart_id}/history` | `listPatientPeriodontalChartHistory` | especialidad read |
+| GET | `A/patients/{patient_id}/dental-sessions` | `listPatientDentalSessions` | especialidad read |
+| GET | `A/patients/{patient_id}/dental-sessions/{session_id}` | `getPatientDentalSession` | especialidad read |
+| GET | `A/patients/{patient_id}/dental-sessions/{session_id}/history` | `listPatientDentalSessionHistory` | especialidad read |
+| GET | `A/patients/{patient_id}/dental-lab-orders` | `listPatientDentalLabOrders` | especialidad read |
+| GET | `A/patients/{patient_id}/dental-lab-orders/{order_id}` | `getPatientDentalLabOrder` | especialidad read |
+| GET | `A/patients/{patient_id}/dental-lab-orders/{order_id}/history` | `listPatientDentalLabOrderHistory` | especialidad read |
+| GET | `A/patients/{patient_id}/dental/systemic-crosscheck` | `evaluateDentalSystemicCrosscheck` | especialidad read |
+
+- **Rutas GET** (todas con `page`/`shows`, orden estable y autorización `specialty_templates read`):
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/periodontal-charts` (`listPatientPeriodontalCharts`).
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/periodontal-charts/compare?baselineChartId=...&currentChartId=...` (`comparePatientPeriodontalCharts`, registrada antes de `/{chart_id}`).
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/periodontal-charts/{chart_id}` (`getPatientPeriodontalChart`).
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/periodontal-charts/{chart_id}/history` (`listPatientPeriodontalChartHistory`).
+- **Acciones batch (`specialty_templates read_write`):** `RecordDentalPeriodontalChart`, `UpdateDentalPeriodontalChart`, `InvalidateDentalPeriodontalChart`.
+- **Modelos públicos:** `DentalPeriodontalChartResponse` incluye `teeth` (cada una con `toothFdi`, `isMissing`, `isImplant`, `mobilityGrade`, `furcationGrade` y 6 sitios `MB/B/DB/ML/L/DL` con `probingDepthMm`, `gingivalMarginMm`, `nicMm`, `bleedingOnProbing`, `suppuration`, `plaque`) y `summary` (`totalSites`, `bopSitesCount`, `bopPercent`, `pocketsGe4mmCount`, `maxProbingDepthMm`, `maxNicMm`). `DentalPeriodontalComparisonResponse` entrega deltas deterministas por pieza/sitio entre dos sesiones válidas.
+- **Proyección `sync`:** entidad `dental_periodontal_chart` bajo audiencia `clinical_specialty_templates`.
+
+### 19.3 Fases biológicas, `Plan A/B/C` y provisionales (`3C` · `care_plans`)
+
+- **`CreatePatientCarePlan`, `UpdatePatientCarePlan` y `CarePlanResponse`:** incorporan opcionales `treatmentPhase` (`"1_urgency" | "2_hygienic_periodontal" | "3_restorative_endodontic" | "4_rehabilitation_prosthetic_orthodontic" | "5_maintenance"`), `clinicalLifecycleStatus` (`"proposed" | "approved" | "in_progress_provisional" | "completed" | "interrupted"`), `alternativeGroupId`, `alternativeLabel` (`"plan_a" | "plan_b" | "plan_c"`), `isSelectedAlternative`, `provisionalDueDate` y campo derivado `isProvisionalOverdue` (`bool`, calculado en lectura contra la fecha local de la cuenta).
+- **Filtros GET en `/care-plans`:** añade `treatmentPhase`, `clinicalLifecycleStatus`, `alternativeGroupId` y `onlyOverdueProvisionals`.
+- **Aislamiento financiero:** todos los esquemas usan `extra="forbid"` y prohíben cualquier campo de precio, presupuesto o cobro.
+
+### 19.4 Evolución técnica por sesión y laboratorio dental (`3D` parte 1 · `specialty_templates`)
+
+- **Rutas GET (`specialty_templates read`):**
+  - `/dental-sessions`, `/dental-sessions/{session_id}`, `/dental-sessions/{session_id}/history` (`listPatientDentalSessions`, `getPatientDentalSession`, `listPatientDentalSessionHistory`).
+  - `/dental-lab-orders`, `/dental-lab-orders/{order_id}`, `/dental-lab-orders/{order_id}/history` (`listPatientDentalLabOrders`, `getPatientDentalLabOrder`, `listPatientDentalLabOrderHistory`).
+- **Acciones batch (`specialty_templates read_write`):** `RecordDentalSessionNote`, `UpdateDentalSessionNote`, `InvalidateDentalSessionNote`, `CreateDentalLabOrder`, `UpdateDentalLabOrder`, `InvalidateDentalLabOrder`.
+- **Proyección `sync` y aislamiento:** entidades `dental_session_note` y `dental_lab_order` bajo audiencia `clinical_specialty_templates`; nunca se copian a `appointment_histories` ni se exponen en Hub público.
+
+### 19.5 Imagenología tipada, consentimientos `CON` y cruce sistémico (`3D` parte 2)
+
+- **Imagenología tipada (`diagnostic_results`):** `CreateDiagnosticReport`, `UpdateDiagnosticReport` y `DiagnosticReportResponse` añaden `imagingModality` (`"periapical" | "bitewing" | "panoramic" | "cbct" | "intraoral_photo" | "extraoral_photo"`) y `teethFdi: list[ToothFdi]`; `GET /diagnostic-reports` añade filtros `imagingModality` y `toothFdi`, conservando adjuntos S3 privados.
+- **Consentimientos informados `CON` (`clinical_documents`):**
+  - Acciones batch `CreateInformedConsentDraft` y `UpdateInformedConsentDraft` (`clinicalDocumentsDraft`), además de `EmitClinicalDocument`, `SupersedeClinicalDocument` y `VoidClinicalDocument` (solo propietario profesional).
+  - Numeración `CON-YYYY-000001`, copia PDF privada `informed_consent` para firma manuscrita. Exclusión estricta de `patient_document_grants` y de `/v1/patient/documents` (`422` si se intenta otorgar acceso público).
+- **Cruce sistémico dental no bloqueante (`specialties`):**
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/dental/systemic-crosscheck` (`evaluateDentalSystemicCrosscheck`, requiere `specialty_templates read`).
+  - Query opcionales: `plannedProcedure`, `plannedAnalgesic`, `plannedDurationDays`.
+  - Respuesta `DentalSystemicCrosscheckResponse` con `patientId`, `evaluatedAt`, `missingReadSections` (secciones de alergias/medicación/condiciones/antecedentes no legibles por el actor) y `alerts` (códigos cerrados: `anticoagulant_bleeding_risk`, `bisphosphonate_onj_risk`, `penicillin_allergy`, `latex_allergy`, `anesthetic_allergy`, `pregnancy_precaution`, `hypertension_vasoconstrictor_precaution`, `diabetes_healing_infection_precaution`, `ketorolac_duration_ceiling`). Nunca emite diagnósticos ni bloquea la atención, y jamás se expone en Hub público ni búsqueda administrativa.

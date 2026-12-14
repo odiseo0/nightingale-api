@@ -148,7 +148,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
             "clinical_record",
         ),
         (
-            "RecordDentalFinding UpdateDentalFinding ResolveDentalFinding InvalidateDentalFinding AddDentalTreatment UpdateDentalTreatment InvalidateDentalTreatment",
+            "RecordDentalFinding UpdateDentalFinding ResolveDentalFinding InvalidateDentalFinding AddDentalTreatment UpdateDentalTreatment InvalidateDentalTreatment RecordDentalPeriodontalChart UpdateDentalPeriodontalChart InvalidateDentalPeriodontalChart RecordDentalSessionNote UpdateDentalSessionNote InvalidateDentalSessionNote CreateDentalLabOrder UpdateDentalLabOrder InvalidateDentalLabOrder",
             False,
             "specialty_templates",
             "clinical_record",
@@ -178,7 +178,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
         ),
         ("SetMemberBillingPermissions", True, None, "membership"),
         (
-            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft",
+            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft UpdateInformedConsentDraft",
             False,
             None,
             "clinical_document",
@@ -408,6 +408,9 @@ def projection_audiences() -> dict[str, tuple[str, ...]]:
         ("specialty_record", "CaptureSpecialtyRecord"),
         ("dental_finding", "RecordDentalFinding"),
         ("dental_treatment", "AddDentalTreatment"),
+        ("dental_periodontal_chart", "RecordDentalPeriodontalChart"),
+        ("dental_session_note", "RecordDentalSessionNote"),
+        ("dental_lab_order", "CreateDentalLabOrder"),
     ):
         rules[entity] = tuple(
             "clinical_" + section for section in policies[action].sections

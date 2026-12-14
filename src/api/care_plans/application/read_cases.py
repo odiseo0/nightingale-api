@@ -33,7 +33,11 @@ from src.api.clinical_records.application.access_cases import (
     record_clinical_read,
 )
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
-from src.api.patients.application.patients_cases import clinical_patient
+from src.api.patients.application.patients_cases import (
+    clinical_date,
+    clinical_patient,
+    clinical_server_time,
+)
 from src.core import Err, Ok
 from src.core.db import transaction
 from src.core.schema import PageQuery
@@ -59,17 +63,30 @@ async def read_care_plans(
         if await clinical_patient(db, account_id, patient_id) is Empty:
             return Err(AccountObjectNotFound())
 
+        now = await clinical_server_time(db)
+        today = await clinical_date(db, scope.value.account.time_zone, now)
+
         if plan_id is None:
             if not isinstance(query, CarePlanQuery):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             rows, total = await dao_care_plans.page(db, account_id, patient_id, query)
-            response = clinical_page(rows, total, plan_response)
+            if query.only_overdue_provisionals:
+                items = [
+                    plan_response(row, today=today)
+                    for row in rows
+                    if plan_response(row, today=today).is_provisional_overdue
+                ]
+                response = clinical_page(items, len(items), lambda item: item)
+            else:
+                response = clinical_page(
+                    rows, total, lambda row: plan_response(row, today=today)
+                )
             action = "ReadPatientCarePlans"
         else:
             row = await dao_care_plans.get_by(db, where={"account_id": account_id, "id": plan_id}, execution_options={"populate_existing": True})
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
-            response = plan_response(row)
+            response = plan_response(row, today=today)
             action = "ReadPatientCarePlan"
 
         await record_clinical_read(

@@ -454,6 +454,13 @@
             "filling",
             "crown",
             "extraction",
+            "endodontics",
+            "implant",
+            "prophylaxis",
+            "periodontal_therapy",
+            "prosthesis",
+            "sealant",
+            "orthodontics",
             "other"
           ],
           "title": "Treatmentkind",
@@ -1478,6 +1485,188 @@
       "title": "CreateAppointmentPayload",
       "type": "object"
     },
+    "CreateDentalLabOrderPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "biteRegistrationNote": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Biteregistrationnote"
+        },
+        "carePlanId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Careplanid"
+        },
+        "clinicalStage": {
+          "default": "structure_try_in",
+          "enum": [
+            "structure_try_in",
+            "esthetic_try_in",
+            "final_cementation"
+          ],
+          "title": "Clinicalstage",
+          "type": "string"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "laboratoryName": {
+          "minLength": 1,
+          "title": "Laboratoryname",
+          "type": "string"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "orderStatus": {
+          "default": "ordered",
+          "enum": [
+            "ordered",
+            "sent_to_lab",
+            "received_from_lab",
+            "try_in_completed",
+            "cemented",
+            "cancelled"
+          ],
+          "title": "Orderstatus",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "promisedDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "receivedDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sentDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "shadeSpec": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shadespec"
+        },
+        "teethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Teethfdi",
+          "type": "array"
+        },
+        "workType": {
+          "minLength": 1,
+          "title": "Worktype",
+          "type": "string"
+        }
+      },
+      "required": [
+        "laboratoryName",
+        "workType",
+        "teethFdi",
+        "patientId"
+      ],
+      "title": "CreateDentalLabOrderPayload",
+      "type": "object"
+    },
     "CreateDiagnosticOrderDraftPayload": {
       "additionalProperties": false,
       "properties": {
@@ -1602,6 +1791,26 @@
           "default": null,
           "title": "Encounterid"
         },
+        "imagingModality": {
+          "anyOf": [
+            {
+              "enum": [
+                "periapical",
+                "bitewing",
+                "panoramic",
+                "cbct",
+                "intraoral_photo",
+                "extraoral_photo"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Imagingmodality"
+        },
         "issuedDate": {
           "anyOf": [
             {
@@ -1655,6 +1864,21 @@
         "sourceType": {
           "$ref": "#/$defs/ClinicalSourceType",
           "default": "unknown"
+        },
+        "teethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Teethfdi"
         }
       },
       "required": [
@@ -1664,6 +1888,102 @@
         "patientId"
       ],
       "title": "CreateDiagnosticReportPayload",
+      "type": "object"
+    },
+    "CreateInformedConsentDraftPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "alternativesDiscussed": {
+          "anyOf": [
+            {
+              "maxLength": 1500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternativesdiscussed"
+        },
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generalinstructions"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "procedureName": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Procedurename",
+          "type": "string"
+        },
+        "specificRisks": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Specificrisks",
+          "type": "string"
+        },
+        "teethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Teethfdi"
+        }
+      },
+      "required": [
+        "patientId",
+        "procedureName",
+        "specificRisks"
+      ],
+      "title": "CreateInformedConsentDraftPayload",
       "type": "object"
     },
     "CreateInvitationPayload": {
@@ -1848,6 +2168,36 @@
     "CreatePatientCarePlanPayload": {
       "additionalProperties": false,
       "properties": {
+        "alternativeGroupId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternativegroupid"
+        },
+        "alternativeLabel": {
+          "anyOf": [
+            {
+              "enum": [
+                "plan_a",
+                "plan_b",
+                "plan_c"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternativelabel"
+        },
         "capturedAtLocal": {
           "anyOf": [
             {
@@ -1860,6 +2210,25 @@
           ],
           "default": null,
           "title": "Capturedatlocal"
+        },
+        "clinicalLifecycleStatus": {
+          "anyOf": [
+            {
+              "enum": [
+                "proposed",
+                "approved",
+                "in_progress_provisional",
+                "completed",
+                "interrupted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clinicallifecyclestatus"
         },
         "conditionId": {
           "anyOf": [
@@ -1898,10 +2267,33 @@
           ],
           "default": null
         },
+        "isSelectedAlternative": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Isselectedalternative"
+        },
         "patientId": {
           "format": "uuid7",
           "title": "Patientid",
           "type": "string"
+        },
+        "provisionalDueDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "purpose": {
           "anyOf": [
@@ -1931,6 +2323,25 @@
           "minLength": 1,
           "title": "Title",
           "type": "string"
+        },
+        "treatmentPhase": {
+          "anyOf": [
+            {
+              "enum": [
+                "1_urgency",
+                "2_hygienic_periodontal",
+                "3_restorative_endodontic",
+                "4_rehabilitation_prosthetic_orthodontic",
+                "5_maintenance"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Treatmentphase"
         }
       },
       "required": [
@@ -2990,6 +3401,66 @@
       "title": "InvalidateDentalFindingPayload",
       "type": "object"
     },
+    "InvalidateDentalLabOrderPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "correctionReason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        }
+      },
+      "title": "InvalidateDentalLabOrderPayload",
+      "type": "object"
+    },
+    "InvalidateDentalPeriodontalChartPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "correctionReason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        }
+      },
+      "title": "InvalidateDentalPeriodontalChartPayload",
+      "type": "object"
+    },
+    "InvalidateDentalSessionNotePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "correctionReason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        }
+      },
+      "title": "InvalidateDentalSessionNotePayload",
+      "type": "object"
+    },
     "InvalidateDentalTreatmentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -3544,6 +4015,129 @@
       "title": "PatientStatusPayload",
       "type": "object"
     },
+    "PeriodontalSiteInput": {
+      "additionalProperties": false,
+      "properties": {
+        "bleedingOnProbing": {
+          "default": false,
+          "title": "Bleedingonprobing",
+          "type": "boolean"
+        },
+        "gingivalMarginMm": {
+          "default": 0,
+          "maximum": 15,
+          "minimum": -10,
+          "title": "Gingivalmarginmm",
+          "type": "integer"
+        },
+        "plaque": {
+          "default": false,
+          "title": "Plaque",
+          "type": "boolean"
+        },
+        "probingDepthMm": {
+          "maximum": 15,
+          "minimum": 0,
+          "title": "Probingdepthmm",
+          "type": "integer"
+        },
+        "siteCode": {
+          "enum": [
+            "MB",
+            "B",
+            "DB",
+            "ML",
+            "L",
+            "DL"
+          ],
+          "title": "Sitecode",
+          "type": "string"
+        },
+        "suppuration": {
+          "default": false,
+          "title": "Suppuration",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "siteCode",
+        "probingDepthMm"
+      ],
+      "title": "PeriodontalSiteInput",
+      "type": "object"
+    },
+    "PeriodontalToothInput": {
+      "additionalProperties": false,
+      "properties": {
+        "furcationGrade": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Furcationgrade"
+        },
+        "isImplant": {
+          "default": false,
+          "title": "Isimplant",
+          "type": "boolean"
+        },
+        "isMissing": {
+          "default": false,
+          "title": "Ismissing",
+          "type": "boolean"
+        },
+        "mobilityGrade": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mobilitygrade"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "sites": {
+          "items": {
+            "$ref": "#/$defs/PeriodontalSiteInput"
+          },
+          "title": "Sites",
+          "type": "array"
+        },
+        "toothFdi": {
+          "title": "Toothfdi",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "toothFdi"
+      ],
+      "title": "PeriodontalToothInput",
+      "type": "object"
+    },
     "PrescriptionItemInput": {
       "additionalProperties": false,
       "description": "Typed medication item for prescription drafts and emissions (D29 / CD-O05).",
@@ -3780,9 +4374,28 @@
             "filling",
             "crown",
             "fracture",
+            "amalgam",
+            "implant",
+            "root_remnant",
+            "fistula",
+            "mobility",
+            "periapical_lesion",
+            "leaking_restoration",
+            "sealant",
+            "endodontic_treatment",
             "other"
           ],
           "title": "Findingkind",
+          "type": "string"
+        },
+        "layer": {
+          "default": "active_finding",
+          "enum": [
+            "preexisting",
+            "active_finding",
+            "performed_treatment"
+          ],
+          "title": "Layer",
           "type": "string"
         },
         "note": {
@@ -3825,7 +4438,8 @@
                 "distal",
                 "oclusal",
                 "incisal",
-                "cervical"
+                "cervical",
+                "radicular"
               ],
               "type": "string"
             },
@@ -3847,6 +4461,538 @@
         "patientId"
       ],
       "title": "RecordDentalFindingPayload",
+      "type": "object"
+    },
+    "RecordDentalPeriodontalChartPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capturedatlocal"
+        },
+        "chartedAt": {
+          "format": "date-time",
+          "title": "Chartedat",
+          "type": "string"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "teeth": {
+          "items": {
+            "$ref": "#/$defs/PeriodontalToothInput"
+          },
+          "title": "Teeth",
+          "type": "array"
+        }
+      },
+      "required": [
+        "patientId",
+        "chartedAt",
+        "teeth"
+      ],
+      "title": "RecordDentalPeriodontalChartPayload",
+      "type": "object"
+    },
+    "RecordDentalSessionNotePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "adhesiveSystem": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adhesivesystem"
+        },
+        "anesthesiaCarpules": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 20.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anesthesiacarpules"
+        },
+        "anesthesiaTechnique": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anesthesiatechnique"
+        },
+        "anestheticDrug": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anestheticdrug"
+        },
+        "branch": {
+          "enum": [
+            "operative",
+            "endodontics",
+            "surgery_extraction",
+            "rehabilitation_implants",
+            "periodontics",
+            "orthodontics",
+            "general"
+          ],
+          "title": "Branch",
+          "type": "string"
+        },
+        "canalCount": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canalcount"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capturedatlocal"
+        },
+        "carePlanId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Careplanid"
+        },
+        "cementType": {
+          "anyOf": [
+            {
+              "enum": [
+                "provisional",
+                "definitive"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cementtype"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "extractionComplexity": {
+          "anyOf": [
+            {
+              "enum": [
+                "simple",
+                "complex"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extractioncomplexity"
+        },
+        "implantBrand": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implantbrand"
+        },
+        "implantDiameterMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 20.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implantdiametermm"
+        },
+        "implantLengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 40.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implantlengthmm"
+        },
+        "insertionTorqueNcm": {
+          "anyOf": [
+            {
+              "maximum": 120.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Insertiontorquencm"
+        },
+        "irrigant": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Irrigant"
+        },
+        "isolationKind": {
+          "anyOf": [
+            {
+              "enum": [
+                "absolute_rubber_dam",
+                "relative",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Isolationkind"
+        },
+        "masterApicalFile": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Masterapicalfile"
+        },
+        "obturationOrMedication": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Obturationormedication"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "postOpBitePrecaution": {
+          "default": false,
+          "title": "Postopbiteprecaution",
+          "type": "boolean"
+        },
+        "postOpExtractionCare": {
+          "default": false,
+          "title": "Postopextractioncare",
+          "type": "boolean"
+        },
+        "postOpNotes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postopnotes"
+        },
+        "postOpWhiteDiet": {
+          "default": false,
+          "title": "Postopwhitediet",
+          "type": "boolean"
+        },
+        "referencePoint": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Referencepoint"
+        },
+        "resinBrand": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resinbrand"
+        },
+        "resinShade": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resinshade"
+        },
+        "sessionAt": {
+          "format": "date-time",
+          "title": "Sessionat",
+          "type": "string"
+        },
+        "shadeGuide": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shadeguide"
+        },
+        "surfaces": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "vestibular",
+                  "palatina",
+                  "lingual",
+                  "mesial",
+                  "distal",
+                  "oclusal",
+                  "incisal",
+                  "cervical",
+                  "radicular"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Surfaces"
+        },
+        "sutureMaterial": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suturematerial"
+        },
+        "sutureRemovalDueDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "teethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Teethfdi",
+          "type": "array"
+        },
+        "vasoconstrictor": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vasoconstrictor"
+        },
+        "workingLengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 50.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workinglengthmm"
+        }
+      },
+      "required": [
+        "sessionAt",
+        "branch",
+        "teethFdi",
+        "patientId"
+      ],
+      "title": "RecordDentalSessionNotePayload",
       "type": "object"
     },
     "RecordKind": {
@@ -5479,6 +6625,15 @@
                 "filling",
                 "crown",
                 "fracture",
+                "amalgam",
+                "implant",
+                "root_remnant",
+                "fistula",
+                "mobility",
+                "periapical_lesion",
+                "leaking_restoration",
+                "sealant",
+                "endodontic_treatment",
                 "other"
               ],
               "type": "string"
@@ -5489,6 +6644,23 @@
           ],
           "default": null,
           "title": "Findingkind"
+        },
+        "layer": {
+          "anyOf": [
+            {
+              "enum": [
+                "preexisting",
+                "active_finding",
+                "performed_treatment"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Layer"
         },
         "note": {
           "anyOf": [
@@ -5525,7 +6697,8 @@
                 "distal",
                 "oclusal",
                 "incisal",
-                "cervical"
+                "cervical",
+                "radicular"
               ],
               "type": "string"
             },
@@ -5537,14 +6710,761 @@
           "title": "Surface"
         },
         "toothFdi": {
-          "title": "Toothfdi",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Toothfdi"
         }
       },
-      "required": [
-        "toothFdi"
-      ],
       "title": "UpdateDentalFindingPayload",
+      "type": "object"
+    },
+    "UpdateDentalLabOrderPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "biteRegistrationNote": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Biteregistrationnote"
+        },
+        "clinicalStage": {
+          "anyOf": [
+            {
+              "enum": [
+                "structure_try_in",
+                "esthetic_try_in",
+                "final_cementation"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clinicalstage"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        },
+        "laboratoryName": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Laboratoryname"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "orderStatus": {
+          "anyOf": [
+            {
+              "enum": [
+                "ordered",
+                "sent_to_lab",
+                "received_from_lab",
+                "try_in_completed",
+                "cemented",
+                "cancelled"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Orderstatus"
+        },
+        "promisedDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "receivedDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sentDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "shadeSpec": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shadespec"
+        },
+        "teethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Teethfdi"
+        },
+        "workType": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Worktype"
+        }
+      },
+      "title": "UpdateDentalLabOrderPayload",
+      "type": "object"
+    },
+    "UpdateDentalPeriodontalChartPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capturedatlocal"
+        },
+        "chartedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chartedat"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "teeth": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PeriodontalToothInput"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Teeth"
+        }
+      },
+      "title": "UpdateDentalPeriodontalChartPayload",
+      "type": "object"
+    },
+    "UpdateDentalSessionNotePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "adhesiveSystem": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adhesivesystem"
+        },
+        "anesthesiaCarpules": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 20.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anesthesiacarpules"
+        },
+        "anesthesiaTechnique": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anesthesiatechnique"
+        },
+        "anestheticDrug": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anestheticdrug"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "enum": [
+                "operative",
+                "endodontics",
+                "surgery_extraction",
+                "rehabilitation_implants",
+                "periodontics",
+                "orthodontics",
+                "general"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "canalCount": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canalcount"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capturedatlocal"
+        },
+        "cementType": {
+          "anyOf": [
+            {
+              "enum": [
+                "provisional",
+                "definitive"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cementtype"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        },
+        "extractionComplexity": {
+          "anyOf": [
+            {
+              "enum": [
+                "simple",
+                "complex"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extractioncomplexity"
+        },
+        "implantBrand": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implantbrand"
+        },
+        "implantDiameterMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 20.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implantdiametermm"
+        },
+        "implantLengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 40.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implantlengthmm"
+        },
+        "insertionTorqueNcm": {
+          "anyOf": [
+            {
+              "maximum": 120.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Insertiontorquencm"
+        },
+        "irrigant": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Irrigant"
+        },
+        "isolationKind": {
+          "anyOf": [
+            {
+              "enum": [
+                "absolute_rubber_dam",
+                "relative",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Isolationkind"
+        },
+        "masterApicalFile": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Masterapicalfile"
+        },
+        "obturationOrMedication": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Obturationormedication"
+        },
+        "postOpBitePrecaution": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postopbiteprecaution"
+        },
+        "postOpExtractionCare": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postopextractioncare"
+        },
+        "postOpNotes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postopnotes"
+        },
+        "postOpWhiteDiet": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postopwhitediet"
+        },
+        "referencePoint": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Referencepoint"
+        },
+        "resinBrand": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resinbrand"
+        },
+        "resinShade": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resinshade"
+        },
+        "sessionAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sessionat"
+        },
+        "shadeGuide": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shadeguide"
+        },
+        "surfaces": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "vestibular",
+                  "palatina",
+                  "lingual",
+                  "mesial",
+                  "distal",
+                  "oclusal",
+                  "incisal",
+                  "cervical",
+                  "radicular"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Surfaces"
+        },
+        "sutureMaterial": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suturematerial"
+        },
+        "sutureRemovalDueDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "teethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Teethfdi"
+        },
+        "vasoconstrictor": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vasoconstrictor"
+        },
+        "workingLengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 50.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workinglengthmm"
+        }
+      },
+      "title": "UpdateDentalSessionNotePayload",
       "type": "object"
     },
     "UpdateDentalTreatmentPayload": {
@@ -5595,6 +7515,13 @@
                 "filling",
                 "crown",
                 "extraction",
+                "endodontics",
+                "implant",
+                "prophylaxis",
+                "periodontal_therapy",
+                "prosthesis",
+                "sealant",
+                "orthodontics",
                 "other"
               ],
               "type": "string"
@@ -5756,6 +7683,26 @@
           "default": null,
           "title": "Correctionreason"
         },
+        "imagingModality": {
+          "anyOf": [
+            {
+              "enum": [
+                "periapical",
+                "bitewing",
+                "panoramic",
+                "cbct",
+                "intraoral_photo",
+                "extraoral_photo"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Imagingmodality"
+        },
         "issuedDate": {
           "anyOf": [
             {
@@ -5828,6 +7775,21 @@
         "sourceType": {
           "$ref": "#/$defs/ClinicalSourceType",
           "default": "unknown"
+        },
+        "teethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Teethfdi"
         }
       },
       "title": "UpdateDiagnosticReportPayload",
@@ -5964,6 +7926,108 @@
         }
       },
       "title": "UpdateDiagnosticReportResultPayload",
+      "type": "object"
+    },
+    "UpdateInformedConsentDraftPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "alternativesDiscussed": {
+          "anyOf": [
+            {
+              "maxLength": 1500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternativesdiscussed"
+        },
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generalinstructions"
+        },
+        "procedureName": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Procedurename"
+        },
+        "specificRisks": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Specificrisks"
+        },
+        "teethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Teethfdi"
+        }
+      },
+      "title": "UpdateInformedConsentDraftPayload",
       "type": "object"
     },
     "UpdatePatientAllergyIntolerancePayload": {
@@ -6173,6 +8237,36 @@
     "UpdatePatientCarePlanPayload": {
       "additionalProperties": false,
       "properties": {
+        "alternativeGroupId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternativegroupid"
+        },
+        "alternativeLabel": {
+          "anyOf": [
+            {
+              "enum": [
+                "plan_a",
+                "plan_b",
+                "plan_c"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Alternativelabel"
+        },
         "capturedAtLocal": {
           "anyOf": [
             {
@@ -6185,6 +8279,25 @@
           ],
           "default": null,
           "title": "Capturedatlocal"
+        },
+        "clinicalLifecycleStatus": {
+          "anyOf": [
+            {
+              "enum": [
+                "proposed",
+                "approved",
+                "in_progress_provisional",
+                "completed",
+                "interrupted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clinicallifecyclestatus"
         },
         "correctionReason": {
           "anyOf": [
@@ -6210,6 +8323,18 @@
           ],
           "default": null
         },
+        "isSelectedAlternative": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Isselectedalternative"
+        },
         "planStatus": {
           "anyOf": [
             {
@@ -6227,6 +8352,17 @@
           ],
           "default": null,
           "title": "Planstatus"
+        },
+        "provisionalDueDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "purpose": {
           "anyOf": [
@@ -6277,6 +8413,25 @@
           ],
           "default": null,
           "title": "Title"
+        },
+        "treatmentPhase": {
+          "anyOf": [
+            {
+              "enum": [
+                "1_urgency",
+                "2_hygienic_periodontal",
+                "3_restorative_endodontic",
+                "4_rehabilitation_prosthetic_orthodontic",
+                "5_maintenance"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Treatmentphase"
         }
       },
       "title": "UpdatePatientCarePlanPayload",
@@ -7770,6 +9925,21 @@
         {
           "properties": {
             "action": {
+              "const": "CreateDentalLabOrder"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateDentalLabOrderPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "CreateDiagnosticOrderDraft"
             },
             "payload": {
@@ -7789,6 +9959,21 @@
             },
             "payload": {
               "$ref": "#/$defs/CreateDiagnosticReportPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CreateInformedConsentDraft"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateInformedConsentDraftPayload"
             }
           },
           "required": [
@@ -8130,6 +10315,51 @@
         {
           "properties": {
             "action": {
+              "const": "InvalidateDentalLabOrder"
+            },
+            "payload": {
+              "$ref": "#/$defs/InvalidateDentalLabOrderPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "InvalidateDentalPeriodontalChart"
+            },
+            "payload": {
+              "$ref": "#/$defs/InvalidateDentalPeriodontalChartPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "InvalidateDentalSessionNote"
+            },
+            "payload": {
+              "$ref": "#/$defs/InvalidateDentalSessionNotePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "InvalidateDentalTreatment"
             },
             "payload": {
@@ -8404,6 +10634,36 @@
             },
             "payload": {
               "$ref": "#/$defs/RecordDentalFindingPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "RecordDentalPeriodontalChart"
+            },
+            "payload": {
+              "$ref": "#/$defs/RecordDentalPeriodontalChartPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "RecordDentalSessionNote"
+            },
+            "payload": {
+              "$ref": "#/$defs/RecordDentalSessionNotePayload"
             }
           },
           "required": [
@@ -9034,6 +11294,51 @@
         {
           "properties": {
             "action": {
+              "const": "UpdateDentalLabOrder"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateDentalLabOrderPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateDentalPeriodontalChart"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateDentalPeriodontalChartPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateDentalSessionNote"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateDentalSessionNotePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "UpdateDentalTreatment"
             },
             "payload": {
@@ -9083,6 +11388,21 @@
             },
             "payload": {
               "$ref": "#/$defs/UpdateDiagnosticReportResultPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateInformedConsentDraft"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateInformedConsentDraftPayload"
             }
           },
           "required": [
@@ -9467,7 +11787,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "5c433e1309b14880823d89402d3753c9aa3e5ad7",
-    "sourceSha256": "57fc3e3ad24e99ed12636bd1945c19311718de4a9ce8f9a5bb4800cd861d7d41"
+    "sourceHead": "092ab28d0e62b2215592701f224a8357a6472f2c",
+    "sourceSha256": "588d70f2d531d2e29c7928e2a0d4a4fa8687015ec4eed1a5dbc1e13c8b7ec311"
   }
 }

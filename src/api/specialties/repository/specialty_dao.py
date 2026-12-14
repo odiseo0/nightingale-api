@@ -20,6 +20,9 @@ class DentalFindingDAO(DAO[DentalFinding, BaseModel, BaseModel]):
             self.model.account_id == account_id, self.model.patient_id == patient_id
         )
 
+        if query.layer is not None:
+            statement = statement.where(self.model.layer == query.layer)
+
         if query.tooth_fdi is not None:
             statement = statement.where(self.model.tooth_fdi == query.tooth_fdi)
 
@@ -59,14 +62,16 @@ class DentalFindingDAO(DAO[DentalFinding, BaseModel, BaseModel]):
         db: AsyncSession,
         account_id: UUID,
         patient_id: UUID,
-        tooth_fdi: str,
+        tooth_fdi: int,
         surface: str | None,
         finding_kind: str,
+        layer: str = "active_finding",
         exclude_id: UUID | None = None,
     ) -> bool:
         statement = select(self.model.id).where(
             self.model.account_id == account_id,
             self.model.patient_id == patient_id,
+            self.model.layer == layer,
             self.model.tooth_fdi == tooth_fdi,
             self.model.finding_kind == finding_kind,
             self.model.finding_status == "active",

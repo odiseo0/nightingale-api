@@ -13,6 +13,7 @@ from pydantic import (
 from src.api.clinical_records.domain.conditions import ClinicalDate
 from src.core.schema import BaseModel, PageQuery
 
+OdontogramLayer = Literal["preexisting", "active_finding", "performed_treatment"]
 Surface = Literal[
     "vestibular",
     "palatina",
@@ -22,6 +23,7 @@ Surface = Literal[
     "oclusal",
     "incisal",
     "cervical",
+    "radicular",
 ]
 FindingKind = Literal[
     "healthy",
@@ -30,9 +32,31 @@ FindingKind = Literal[
     "filling",
     "crown",
     "fracture",
+    "amalgam",
+    "implant",
+    "root_remnant",
+    "fistula",
+    "mobility",
+    "periapical_lesion",
+    "leaking_restoration",
+    "sealant",
+    "endodontic_treatment",
     "other",
 ]
-TreatmentKind = Literal["cleaning", "filling", "crown", "extraction", "other"]
+TreatmentKind = Literal[
+    "cleaning",
+    "filling",
+    "crown",
+    "extraction",
+    "endodontics",
+    "implant",
+    "prophylaxis",
+    "periodontal_therapy",
+    "prosthesis",
+    "sealant",
+    "orthodontics",
+    "other",
+]
 FindingStatus = Literal["active", "resolved"]
 TreatmentStatus = Literal["planned", "performed"]
 
@@ -61,6 +85,7 @@ ToothFdi = Annotated[int, AfterValidator(_validate_fdi)]
 
 
 class DentalFindingFields(BaseModel):
+    layer: OdontogramLayer = "active_finding"
     tooth_fdi: ToothFdi
     surface: Surface | None = None
     finding_kind: FindingKind
@@ -77,6 +102,8 @@ class RecordDentalFindingPayload(DentalFindingFields):
 
 
 class UpdateDentalFindingPayload(DentalFindingFields):
+    layer: OdontogramLayer | None = None
+    tooth_fdi: ToothFdi | None = None
     finding_kind: FindingKind | None = None
     note: str | None = Field(default=None, min_length=1)
     correction_reason: str | None = Field(default=None, min_length=1)
@@ -86,7 +113,7 @@ class UpdateDentalFindingPayload(DentalFindingFields):
         if not self.model_fields_set:
             raise ValueError("El cambio requiere al menos un campo")
 
-        for name in ("tooth_fdi", "finding_kind"):
+        for name in ("layer", "tooth_fdi", "finding_kind"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
 
@@ -181,6 +208,7 @@ class DentalTreatmentHistoryResponse(DentalTreatmentResponse):
 
 
 class DentalFindingQuery(PageQuery):
+    layer: OdontogramLayer | None = None
     tooth_fdi: int | None = None
     finding_kind: FindingKind | None = None
     finding_status: FindingStatus | None = None

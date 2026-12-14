@@ -1,3 +1,4 @@
+from datetime import date
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -32,6 +33,7 @@ from src.api.care_plans.domain.plans import (
     CreatePatientCarePlanPayload,
     InvalidatePatientCarePlanPayload,
     UpdatePatientCarePlanPayload,
+    is_provisional_overdue,
 )
 from src.api.care_plans.repository.dao import (
     dao_care_plan_action_histories,
@@ -55,6 +57,7 @@ from src.api.care_plans.repository.models import (
 )
 from src.api.encounters.application.encounters_cases import valid_encounter_for_record
 from src.api.patients.application.patients_cases import (
+    clinical_date,
     clinical_server_time,
     lock_clinical_patient,
 )
@@ -71,7 +74,13 @@ ACTION_ACTIONS = ("AddCarePlanAction",)
 REVIEW_ACTIONS = ("AddCarePlanReview",)
 
 
-def plan_response(row: CarePlan) -> CarePlanResponse:
+def plan_response(row: CarePlan, *, today: date | None = None) -> CarePlanResponse:
+    treatment_phase = getattr(row, "treatment_phase", None)
+    clinical_lifecycle_status = getattr(row, "clinical_lifecycle_status", None)
+    alternative_group_id = getattr(row, "alternative_group_id", None)
+    alternative_label = getattr(row, "alternative_label", None)
+    is_selected_alternative = getattr(row, "is_selected_alternative", None)
+    provisional_due_date = getattr(row, "provisional_due_date", None)
     return CarePlanResponse(
         plan_id=row.id,
         patient_id=row.patient_id,
@@ -81,6 +90,15 @@ def plan_response(row: CarePlan) -> CarePlanResponse:
         purpose=row.purpose,
         start_date=row.start_date,
         expected_end_date=row.expected_end_date,
+        treatment_phase=treatment_phase,
+        clinical_lifecycle_status=clinical_lifecycle_status,
+        alternative_group_id=alternative_group_id,
+        alternative_label=alternative_label,
+        is_selected_alternative=is_selected_alternative,
+        provisional_due_date=provisional_due_date,
+        is_provisional_overdue=is_provisional_overdue(
+            clinical_lifecycle_status, provisional_due_date, today
+        ),
         plan_status=row.plan_status,
         status_reason=row.status_reason,
         captured_at_local=row.captured_at_local,
@@ -279,6 +297,35 @@ async def _apply_plan(
         ):
             return Err(AccountObjectNotFound())
 
+        if (
+            payload.provisional_due_date is not None
+            and payload.clinical_lifecycle_status != "in_progress_provisional"
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+
+        if payload.alternative_group_id is not None:
+            if (
+                payload.alternative_label is not None
+                and await dao_care_plans.has_alternative_label_conflict(
+                    db,
+                    context.account.id,
+                    payload.patient_id,
+                    payload.alternative_group_id,
+                    payload.alternative_label,
+                )
+            ):
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", 1))
+            if (
+                payload.is_selected_alternative is True
+                and await dao_care_plans.has_selected_alternative_conflict(
+                    db,
+                    context.account.id,
+                    payload.patient_id,
+                    payload.alternative_group_id,
+                )
+            ):
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", 1))
+
         now = await clinical_server_time(db)
         row = CarePlan(
             id=entity_key,
@@ -335,6 +382,60 @@ async def _apply_plan(
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
 
+            candidate_group = changes.get(
+                "alternative_group_id", getattr(row, "alternative_group_id", None)
+            )
+            candidate_label = changes.get(
+                "alternative_label", getattr(row, "alternative_label", None)
+            )
+            candidate_selected = changes.get(
+                "is_selected_alternative",
+                getattr(row, "is_selected_alternative", None),
+            )
+            candidate_lifecycle = changes.get(
+                "clinical_lifecycle_status",
+                getattr(row, "clinical_lifecycle_status", None),
+            )
+            candidate_due = changes.get(
+                "provisional_due_date", getattr(row, "provisional_due_date", None)
+            )
+
+            if (
+                candidate_label is not None or candidate_selected is not None
+            ) and candidate_group is None:
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
+
+            if (
+                candidate_due is not None
+                and candidate_lifecycle != "in_progress_provisional"
+            ):
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
+
+            if candidate_group is not None:
+                if (
+                    candidate_label is not None
+                    and await dao_care_plans.has_alternative_label_conflict(
+                        db,
+                        context.account.id,
+                        row.patient_id,
+                        candidate_group,
+                        candidate_label,
+                        exclude_id=row.id,
+                    )
+                ):
+                    return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+                if (
+                    candidate_selected is True
+                    and await dao_care_plans.has_selected_alternative_conflict(
+                        db,
+                        context.account.id,
+                        row.patient_id,
+                        candidate_group,
+                        exclude_id=row.id,
+                    )
+                ):
+                    return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+
             for name, value in changes.items():
                 setattr(row, name, value)
 
@@ -342,18 +443,27 @@ async def _apply_plan(
         else:
             return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
 
+        now = await clinical_server_time(db)
         row.updated_by_user_id = context.actor.user_id
-        row.date_updated = await clinical_server_time(db)
+        row.date_updated = now
         row.version += 1
         await dao_care_plans.flush(db)
 
+    today = await clinical_date(db, context.account.time_zone, now)
+    state = plan_response(row, today=today)
     await dao_care_plan_histories.add(
         db,
         CarePlanHistory(
             account_id=row.account_id,
             id=row.id,
-            **plan_response(row).model_dump(
-                exclude={"plan_id", "version", "created_at", "updated_at"}
+            **state.model_dump(
+                exclude={
+                    "plan_id",
+                    "version",
+                    "created_at",
+                    "updated_at",
+                    "is_provisional_overdue",
+                }
             ),
             created_by_user_id=row.created_by_user_id,
             updated_by_user_id=row.updated_by_user_id,
@@ -366,7 +476,6 @@ async def _apply_plan(
             changed_at=row.date_updated,
         ),
     )
-    state = plan_response(row)
     from src.api.clinical_records.application.timeline_cases import (
         _date_precision,
         project_stage3_entry,
@@ -795,4 +904,19 @@ async def _apply_review(
             ],
             False,
         )
+    )
+
+
+async def valid_care_plan_for_record(
+    db: AsyncSession, account_id: UUID, patient_id: UUID, care_plan_id: UUID
+) -> bool:
+    row = await dao_care_plans.get_by(
+        db,
+        where={"account_id": account_id, "id": care_plan_id},
+        execution_options={"populate_existing": True},
+    )
+    return (
+        row is not Empty
+        and row.patient_id == patient_id
+        and row.record_status == "valid"
     )

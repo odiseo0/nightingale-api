@@ -387,3 +387,18 @@ async def read_section_review(
         "ReadClinicalSectionReview",
         lambda: dao_conditions.active_count(db, account_id, patient_id),
     )
+
+
+async def valid_conditions_for_patient(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+) -> list[PatientCondition]:
+    rows, _ = await dao_conditions.page(
+        db, account_id, patient_id, ConditionQuery(shows=500)
+    )
+    return [
+        row
+        for row in rows
+        if row.record_status == "valid"
+        and row.verification_status not in ("refuted", "entered-in-error")
+        and row.clinical_status in ("active", "recurrence", "relapse")
+    ]

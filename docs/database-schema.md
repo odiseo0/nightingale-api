@@ -3289,3 +3289,84 @@ Amplía ambas tablas con columnas opcionales retrocompatibles:
 
 - Almacén analítico incorpora paquete estático verificado por **SHA-256** de tablas normativas **AAP 2017** para percentil de PA pediátrica ($\ge 3$ años) por edad, sexo y percentil de talla.
 - `change_log` proyecta `pediatric_development_assessment` y `pediatric_screening` bajo la audiencia clínica `encounters` (`D36`).
+
+---
+
+## 24. Módulo de Odontología (Fase 3 · `3A–3D` · `D37`–`D40`)
+
+Modelo físico propuesto en `T01` de [P-20261213-02-dentistry-module-api](../tasks/P-20261213-02-dentistry-module-api/plan.md) en el esquema `nightingale` (sujeto a revisión en `C01` antes de crear migraciones Alembic).
+
+### 24.1 `dental_findings`, `dental_finding_histories`, `dental_treatments` y `dental_treatment_histories` (migración `20261213_04_dental_odontogram_3layers.py` · `3A`)
+
+- **`dental_findings` y `dental_finding_histories`:**
+  - Añaden columna `layer` (`text NOT NULL DEFAULT 'active_finding'`, sin default en historia, `CHECK (layer IN ('preexisting', 'active_finding', 'performed_treatment'))`).
+  - Amplían `surface` `CHECK` con `'radicular'` además de las 8 existentes (`'vestibular'`, `'palatina'`, `'lingual'`, `'mesial'`, `'distal'`, `'oclusal'`, `'incisal'`, `'cervical'`).
+  - Amplían `finding_kind` `CHECK` con `'amalgam'`, `'implant'`, `'root_remnant'`, `'fistula'`, `'mobility'`, `'periapical_lesion'`, `'leaking_restoration'`, `'sealant'`, `'endodontic_treatment'`.
+  - Conservan el `CHECK` estricto de dentición mixta FDI (`11..48` dígito `1..8`, `51..85` dígito `1..5`).
+  - Reemplazan `uq_dental_findings_active` por índice único parcial sobre `(account_id, patient_id, layer, tooth_fdi, COALESCE(surface, ''), finding_kind) WHERE record_status = 'valid' AND finding_status = 'active'`.
+  - Añaden trigger `guard_dental_preexisting_immutable` (`BEFORE UPDATE` en `dental_findings`): cuando `OLD.layer = 'preexisting'`, solo permite la transición de anulación terminal (`OLD.record_status = 'valid' AND NEW.record_status = 'entered-in-error'` con `correction_reason` no vacío y sin mutar campos clínicos); rechaza cualquier otra actualización o resolución.
+- **`dental_treatments` y `dental_treatment_histories`:**
+  - Amplían `treatment_kind` `CHECK` con `'endodontics'`, `'implant'`, `'prophylaxis'`, `'periodontal_therapy'`, `'prosthesis'`, `'sealant'`, `'orthodontics'`.
+
+### 24.2 Periodontograma de 6 puntos (`specialties` · migración `20261213_05_dental_periodontogram.py` · `3B`)
+
+Cuatro tablas tipadas (sin JSON libre) bajo propietario `specialties` y permiso `specialty_templates`:
+
+- **`dental_periodontal_charts` y `dental_periodontal_chart_histories`:**
+  - `id` (`uuid` PK UUIDv7), `account_id`, `patient_id` (FK compuesta a `account_patients`, `RESTRICT`), `encounter_id` (FK compuesta opcional a `clinical_encounters`, `RESTRICT`), `charted_at` (`timestamptz` finito), `notes` (`text` opcional no vacío), `captured_at_local` (`timestamptz` opcional finito), `record_status` (`'valid' | 'entered-in-error'`), `correction_reason` (`text` opcional no vacío), `created_by_user_id`, `updated_by_user_id` (FK a `account_memberships`), `created_at`, `updated_at`, `version` (`integer >= 1`, FK diferida a historia).
+  - `dental_periodontal_chart_histories` replica la instantánea de cabecera más `teeth_snapshot_json` o filas asociadas inmutables con `action` (`'created' | 'updated' | 'invalidated'`), `actor_user_id`, `operation_id` (FK diferida a `operation_receipts`) y `changed_at`, protegida con `guard_history` (`SELECT, INSERT` para `nightingale_runtime`).
+- **`dental_periodontal_teeth`:**
+  - `id` (`uuid` PK UUIDv7), `account_id`, `patient_id`, `chart_id` (FK compuesta a `dental_periodontal_charts(account_id, id, patient_id)`), `chart_version` (`integer >= 1`), `tooth_fdi` (`smallint`, `CHECK` FDI mixto `11..48`/`51..85`), `is_missing` (`boolean NOT NULL DEFAULT false`), `is_implant` (`boolean NOT NULL DEFAULT false`), `mobility_grade` (`smallint`, `CHECK (mobility_grade IS NULL OR mobility_grade BETWEEN 0 AND 3)`), `furcation_grade` (`smallint`, `CHECK (furcation_grade IS NULL OR furcation_grade BETWEEN 0 AND 3)`), `note` (`text` opcional no vacío).
+  - `UNIQUE (account_id, chart_id, chart_version, tooth_fdi)`.
+- **`dental_periodontal_sites`:**
+  - `id` (`uuid` PK UUIDv7), `account_id`, `patient_id`, `tooth_record_id` (FK a `dental_periodontal_teeth(id)`), `site_code` (`text NOT NULL CHECK (site_code IN ('MB', 'B', 'DB', 'ML', 'L', 'DL'))`), `probing_depth_mm` (`smallint NOT NULL CHECK (probing_depth_mm BETWEEN 0 AND 15)`), `gingival_margin_mm` (`smallint NOT NULL CHECK (gingival_margin_mm BETWEEN -10 AND 15)` — negativo permitido para sobrecrecimiento/margen coronal), `bleeding_on_probing` (`boolean NOT NULL DEFAULT false`), `suppuration` (`boolean NOT NULL DEFAULT false`), `plaque` (`boolean NOT NULL DEFAULT false`).
+  - `UNIQUE (tooth_record_id, site_code)`.
+  - `NIC = probing_depth_mm + gingival_margin_mm` y `% BOP` se calculan de forma determinista en dominio (sin duplicar columnas calculadas mutables).
+
+### 24.3 Fases biológicas, `Plan A/B/C` y provisionales (`care_plans` · migración `20261213_06_care_plans_dental_phases.py` · `3C`)
+
+Extiende `care_plans` y `care_plan_histories` con columnas opcionales retrocompatibles (estrictamente **sin precios, montos ni campos financieros**):
+
+| Columna | Tipo | Obligatoria | Regla (`CHECK`) | Significado |
+|---|---|---|---|---|
+| `treatment_phase` | `text` | No | `IN ('1_urgency', '2_hygienic_periodontal', '3_restorative_endodontic', '4_rehabilitation_prosthetic_orthodontic', '5_maintenance')` | Jerarquía biológica odontológica. |
+| `clinical_lifecycle_status` | `text` | No | `IN ('proposed', 'approved', 'in_progress_provisional', 'completed', 'interrupted')` | Ciclo clínico de avance/abandono. |
+| `alternative_group_id` | `uuid` | No | `uuid_extract_version(alternative_group_id) IS NOT DISTINCT FROM 7` | Agrupa alternativas `Plan A/B/C` comparables. |
+| `alternative_label` | `text` | No | `IN ('plan_a', 'plan_b', 'plan_c')`; en pareja con `alternative_group_id` | Etiqueta de alternativa terapéutica. |
+| `is_selected_alternative` | `boolean` | No | Solo presente si `alternative_group_id IS NOT NULL` | Marca la alternativa elegida frente a las descartadas. |
+| `provisional_due_date` | `text` | No | Fecha clínica parcial válida (`ClinicalDate`) | Fecha límite de curación/provisional para alerta de vencimiento. |
+
+- Índices únicos parciales en `care_plans`:
+  - `uq_care_plans_alternative_label`: `(account_id, patient_id, alternative_group_id, alternative_label) WHERE record_status = 'valid' AND alternative_group_id IS NOT NULL`.
+  - `uq_care_plans_selected_alternative`: `(account_id, patient_id, alternative_group_id) WHERE record_status = 'valid' AND is_selected_alternative = true`.
+
+### 24.4 Evolución técnica por sesión y laboratorio dental (`specialties` · migración `20261213_07_dental_sessions_and_lab_orders.py` · `3D` parte 1)
+
+Dos pares de tablas tipadas (estado actual + historia inmutable append-only) bajo propietario `specialties` y permiso `specialty_templates`:
+
+- **`dental_session_notes` y `dental_session_note_histories`:**
+  - Ámbito: `id`, `account_id`, `patient_id`, `encounter_id` (opcional), `care_plan_id` (opcional FK compuesta a `care_plans`), `session_at` (`timestamptz` finito), `branch` (`'operative' | 'endodontics' | 'surgery_extraction' | 'rehabilitation_implants' | 'periodontics' | 'orthodontics' | 'general'`), `teeth_fdi` (`smallint[]` FDI válido no vacío), `surfaces` (`text[]` subconjunto cerrado de `Surface`).
+  - Anestesia y aislamiento: `anesthesia_technique`, `anesthetic_drug`, `vasoconstrictor`, `anesthesia_carpules` (`numeric(4,2) CHECK (> 0 AND <= 20)`), `isolation_kind` (`'absolute_rubber_dam' | 'relative' | 'none'`).
+  - Campos tipados por rama (sin JSON libre):
+    - Operatoria: `adhesive_system`, `resin_brand`, `resin_shade`.
+    - Endodoncia: `canal_count` (`smallint 1..8`), `working_length_mm` (`numeric(5,2) > 0`), `reference_point`, `master_apical_file`, `irrigant`, `obturation_or_medication`.
+    - Cirugía/Exodoncia: `extraction_complexity` (`'simple' | 'complex'`), `suture_material`, `suture_removal_due_date` (`ClinicalDate`).
+    - Rehabilitación/Implantes: `implant_brand`, `implant_diameter_mm` (`numeric(4,2) > 0`), `implant_length_mm` (`numeric(4,2) > 0`), `insertion_torque_ncm` (`numeric(5,2) >= 0`), `shade_guide`, `cement_type` (`'provisional' | 'definitive'`).
+  - Indicaciones post-operatorias tipadas: `post_op_bite_precaution` (`boolean`), `post_op_extraction_care` (`boolean`), `post_op_white_diet` (`boolean`), `post_op_notes` (`text` opcional no vacío), más columnas estándar de vigencia (`record_status`, `correction_reason`, autores, `version`).
+- **`dental_lab_orders` y `dental_lab_order_histories`:**
+  - Ámbito: `id`, `account_id`, `patient_id`, `encounter_id` (opcional), `care_plan_id` (opcional), `appointment_id` (opcional FK compuesta a `appointments`), `laboratory_name` (`text NOT NULL` no vacío), `work_type` (`text NOT NULL` no vacío), `teeth_fdi` (`smallint[]` FDI válido no vacío), `material` (`text` opcional no vacío), `shade_spec` (`text` opcional no vacío), `bite_registration_note` (`text` opcional no vacío), `clinical_stage` (`'structure_try_in' | 'esthetic_try_in' | 'final_cementation'`), `order_status` (`'ordered' | 'sent_to_lab' | 'received_from_lab' | 'try_in_completed' | 'cemented' | 'cancelled'`), `sent_date` (`ClinicalDate`), `promised_date` (`ClinicalDate`), `received_date` (`ClinicalDate`), `notes` (`text` opcional no vacío), más columnas estándar de vigencia (`record_status`, `correction_reason`, autores, `version`).
+
+### 24.5 Imagenología tipada y consentimientos informados `CON` (migración `20261213_08_dental_imaging_and_consents.py` · `3D` parte 2)
+
+- **`diagnostic_reports` y `diagnostic_report_histories`:**
+  - Añaden `imaging_modality` (`text`, `CHECK (imaging_modality IS NULL OR (report_kind = 'imaging' AND imaging_modality IN ('periapical', 'bitewing', 'panoramic', 'cbct', 'intraoral_photo', 'extraoral_photo')))`) y `teeth_fdi` (`smallint[]`, `CHECK` FDI válido sin duplicados cuando presente).
+- **`clinical_documents` y `clinical_document_artifacts`:**
+  - `clinical_documents.document_type` amplía su `CHECK` a `('prescription', 'diagnostic_order', 'parent_guidance', 'informed_consent')`.
+  - `clinical_documents` añade `procedure_name` (`text`), `teeth_fdi` (`smallint[]` FDI válido), `specific_risks` (`text`) y `alternatives_discussed` (`text`). Un `CHECK` exige `procedure_name` y `specific_risks` no vacíos cuando `document_type = 'informed_consent'`.
+  - `clinical_document_artifacts.copy_kind` amplía su `CHECK` a `('pharmacy', 'patient', 'diagnostic_order', 'parent_guidance', 'informed_consent')`.
+  - `clinical_document_sequences` admite `document_type = 'informed_consent'` para emitir numeración `CON-YYYY-000001`.
+  - `patient_document_grants` mantiene exclusión aplicativa para `document_type = 'informed_consent'` (nunca concedible al Hub público).
+
+### 24.6 `change_log` y proyecciones `sync`
+
+- `change_log` y las proyecciones `sync` incorporan `dental_periodontal_chart`, `dental_session_note` y `dental_lab_order` bajo la audiencia clínica `clinical_specialty_templates` (`specialty_templates`), y amplían `dental_finding`, `dental_treatment`, `care_plan`, `diagnostic_report` y `clinical_document` de forma retrocompatible. No se crean permisos clínicos nuevos ni audiencias adicionales.

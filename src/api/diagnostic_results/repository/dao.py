@@ -28,6 +28,14 @@ class DiagnosticReportDAO(DAO[DiagnosticReport, BaseModel, BaseModel]):
         if query.report_status is not None:
             statement = statement.where(self.model.report_status == query.report_status)
 
+        if query.imaging_modality is not None:
+            statement = statement.where(
+                self.model.imaging_modality == query.imaging_modality
+            )
+
+        if query.tooth_fdi is not None:
+            statement = statement.where(self.model.teeth_fdi.any(query.tooth_fdi))
+
         if query.record_status is not None:
             statement = statement.where(self.model.record_status == query.record_status)
         else:

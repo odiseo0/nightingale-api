@@ -394,6 +394,40 @@ La planificación usa las reglas de `planning-task-breakdown`; datasets, bibliot
 - **Tablas tipadas propias:** el neurodesarrollo en 4 esferas (`pediatric_development_assessments`) y los tamizajes puntuados (`pediatric_screenings`) usan tablas e historias inmutables tipadas propias en `clinical_records`, sin JSON libre ni sobrecarga de `specialty_templates`.
 - **Autorización bajo los 12 permisos publicados:** se autorizan y proyectan bajo el permiso clínico existente **`encounters`** (`none`/`read`/`read_write`), manteniendo exactamente los 12 permisos publicados en `api-v1.3`.
 
+### D37 · Odontograma en 3 capas, inmutabilidad de capa preexistente y dentición mixta (Fase 3, T01 · `3A`)
+
+**Decidido por el usuario el 2026-12-14** en `C01` de [P-20261213-02-dentistry-module-api](../tasks/P-20261213-02-dentistry-module-api/plan.md).
+
+- **Tres capas temporales explícitas:** `dental_findings` y `dental_finding_histories` incorporan `layer` (`'preexisting' | 'active_finding' | 'performed_treatment'`, por defecto `'active_finding'` para retrocompatibilidad con registros previos).
+- **Inmutabilidad médico-legal de `preexisting`:** tras su creación confirmada, los registros con `layer = 'preexisting'` rechazan `UpdateDentalFinding` y `ResolveDentalFinding` (`409 INVALID_STATE_TRANSITION`) en dominio, caso de uso y trigger SQL `BEFORE UPDATE`. Solo admiten anulación terminal `InvalidateDentalFinding` (`entered-in-error`) con `correctionReason` obligatorio y no vacío para corregir errores de registro inicial.
+- **Catálogo ampliado (`3A`):** `Surface` añade `'radicular'` a las 8 existentes (`vestibular`, `palatina`, `lingual`, `mesial`, `distal`, `oclusal`, `incisal`, `cervical`). `FindingKind` añade `'amalgam'`, `'implant'`, `'root_remnant'`, `'fistula'`, `'mobility'`, `'periapical_lesion'`, `'leaking_restoration'`, `'sealant'`, `'endodontic_treatment'`. `TreatmentKind` añade `'endodontics'`, `'implant'`, `'prophylaxis'`, `'periodontal_therapy'`, `'prosthesis'`, `'sealant'`, `'orthodontics'`.
+- **Dentición mixta simultánea:** conserva la validación FDI estricta (`11–48` con dígitos `1..8` y `51–85` con dígitos `1..5`; rechaza `56–89`, etc.) permitiendo coexistencia simultánea de piezas temporales y permanentes en el mismo paciente.
+- **Unicidad activa por capa:** `uq_dental_findings_active` incluye `layer` y `COALESCE(surface, '')` para que hallazgos preexistentes, patologías activas y tratamientos realizados no colisionen entre capas sobre la misma pieza/superficie.
+
+### D38 · Periodontograma de 6 puntos, evolución técnica dental y laboratorio dental tipados en `specialties` (Fase 3, T01 · `3B`/`3D` · cierra `SC-O05` para Odontología)
+
+**Decidido por el usuario el 2026-12-14** en `C01` de [P-20261213-02-dentistry-module-api](../tasks/P-20261213-02-dentistry-module-api/plan.md). Cierra `SC-O05` de [specialty-clinical-domains.md](specialty-clinical-domains.md) para Odontología.
+
+- **Esquemas tipados dedicados:** periodontograma de 6 puntos, evolución técnica por sesión dental y órdenes de laboratorio dental externo usan tablas propias, historias inmutables append-only, DAOs (`commit=False`) y modelos Pydantic estrictos (`extra="forbid"`) dentro del componente `specialties`, sin JSON libre ni sobrecarga de `specialty_templates`.
+- **Autorización bajo los 12 permisos publicados:** se autorizan, auditan y proyectan en `sync` bajo el permiso clínico vigente **`specialty_templates`** (`none`/`read`/`read_write`, audiencia `clinical_specialty_templates`), conservando exactamente los 12 permisos publicados en `api-v1.3`.
+- **Periodontograma de 6 puntos (`3B`):** 6 sitios por pieza (`MB`, `B`, `DB`, `ML`, `L`, `DL`), `probing_depth_mm` (`0..15`), `gingival_margin_mm` (`-10..15`, admitiendo negativos para sobrecrecimiento/margen coronal), cálculo determinista **`NIC = probing_depth_mm + gingival_margin_mm`**, sangrado al sondaje (`BOP` + `% BOP`), supuración, placa, movilidad (`0..3`), furca (`0..3`) y comparativa longitudinal pura entre sesiones.
+
+### D39 · Plan de tratamiento dental en 5 fases biológicas, alternativas `Plan A/B/C` sin finanzas y provisionales en `care_plans` (Fase 3, T01 · `3C`)
+
+**Decidido por el usuario el 2026-12-14** en `C01` de [P-20261213-02-dentistry-module-api](../tasks/P-20261213-02-dentistry-module-api/plan.md).
+
+- **Extensión retrocompatible de `care_plans`:** `care_plans` y `care_plan_histories` añaden columnas opcionales `treatment_phase` (`'1_urgency' | '2_hygienic_periodontal' | '3_restorative_endodontic' | '4_rehabilitation_prosthetic_orthodontic' | '5_maintenance'`), `clinical_lifecycle_status` (`'proposed' | 'approved' | 'in_progress_provisional' | 'completed' | 'interrupted'`), `alternative_group_id` (`uuid`), `alternative_label` (`'plan_a' | 'plan_b' | 'plan_c'`), `is_selected_alternative` (`bool | null`) y `provisional_due_date` (`ClinicalDate | null`), manteniendo intacto `plan_status` (`active`/`suspended`/`closed`/`cancelled`) para planes no odontológicos.
+- **Integridad de alternativas y provisionales:** unicidad parcial por `(account_id, patient_id, alternative_group_id, alternative_label)` y máximo una alternativa seleccionada (`is_selected_alternative = true`) por grupo en registros válidos. `is_provisional_overdue` se deriva en lectura comparando `provisional_due_date` contra la fecha civil local de la cuenta en el servidor.
+- **Aislamiento financiero estricto (`D26` / `O13`):** `care_plans` jamás almacena precios, montos, monedas, presupuestos ni cobros (`extra="forbid"`, propiedad exclusiva de `billing`).
+
+### D40 · Imagenología dental tipada, consentimientos informados `CON` privados y cruce sistémico dental no bloqueante (Fase 3, T01 · `3D` · cierra `SC-O03`/`SC-O04` para Odontología)
+
+**Decidido por el usuario el 2026-12-14** en `C01` de [P-20261213-02-dentistry-module-api](../tasks/P-20261213-02-dentistry-module-api/plan.md). Cierra `SC-O03` y `SC-O04` de [specialty-clinical-domains.md](specialty-clinical-domains.md) para Odontología.
+
+- **Imagenología dental tipada (`diagnostic_results`):** `diagnostic_reports` y `diagnostic_report_histories` incorporan `imaging_modality` (`'periapical' | 'bitewing' | 'panoramic' | 'cbct' | 'intraoral_photo' | 'extraoral_photo'`, solo cuando `report_kind = 'imaging'`) y `teeth_fdi` (`smallint[]` FDI válido sin duplicados), conservando adjuntos S3 privados (`report_attachments`) y permiso `diagnostic_reports`.
+- **Consentimientos informados `CON` privados (`clinical_documents`):** amplía `document_type` y `copy_kind` con `'informed_consent'`, prefijo secuencial **`CON-YYYY-000001`** por cuenta y año civil (`D29`), y campos tipados opcionales (`procedure_name`, `teeth_fdi`, `specific_risks`, `alternatives_discussed`, obligatorios en `informed_consent`) con PDF Carta privado para firma manuscrita bajo `clinicalDocumentsRead`/`clinicalDocumentsDraft` (solo el propietario profesional emite, sustituye o anula). **Exclusión total del Hub público:** no admite concesiones `patient_document_grants` ni exposición en `/v1/patient/documents` o WhatsApp.
+- **Cruce sistémico dental no bloqueante (`specialties`):** motor puro de lectura (`GET A/patients/{patient_id}/dental/systemic-crosscheck`) que evalúa alergias (penicilina, látex, anestésicos), medicación declarada (anticoagulantes, bifosfonatos), condiciones/antecedentes (embarazo, HTA, diabetes) y tope de ketorolaco (`3–5 días`). Emite señales informativas sin diagnóstico automático ni bloqueo del criterio profesional, e informa `missingReadSections` si el actor carece de permiso de lectura en alguna sección fuente.
+
 ## Propuestas
 
 | ID | Propuesta, motivo y alternativa | Consecuencia / revisión |

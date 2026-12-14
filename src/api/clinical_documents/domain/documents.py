@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from src.api.specialties.domain.odontogram import ToothFdi
 from src.core.schema import AdministrativeResponse, BaseModel, PageQuery
 
 from .diagnostic_orders import (
@@ -24,9 +25,13 @@ from .prescriptions import (
     validate_prescription_items,
 )
 
-type DocumentType = Literal["prescription", "diagnostic_order", "parent_guidance"]
+type DocumentType = Literal[
+    "prescription", "diagnostic_order", "parent_guidance", "informed_consent"
+]
 type DocumentStatus = Literal["draft", "issued", "superseded", "voided"]
-type CopyKind = Literal["pharmacy", "patient", "diagnostic_order", "parent_guidance"]
+type CopyKind = Literal[
+    "pharmacy", "patient", "diagnostic_order", "parent_guidance", "informed_consent"
+]
 type ArtifactStatus = Literal["pending", "ready", "failed"]
 type DocumentEventKind = Literal["created", "updated", "issued", "superseded", "voided"]
 type DocumentGrantAction = Literal["read_document", "download_pdf"]
@@ -45,6 +50,8 @@ def format_document_number(
         if document_type == "prescription"
         else "ORD"
         if document_type == "diagnostic_order"
+        else "CON"
+        if document_type == "informed_consent"
         else "GUI"
     )
     return f"{prefix}-{year:04d}-{sequence:06d}"
@@ -230,6 +237,91 @@ class UpdateDiagnosticOrderDraftPayload(BaseModel):
         return self
 
 
+class CreateInformedConsentDraftPayload(BaseModel):
+    patient_id: UUID7
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    procedure_name: str = Field(min_length=1, max_length=300)
+    teeth_fdi: list[ToothFdi] | None = None
+    specific_risks: str = Field(min_length=1, max_length=2000)
+    alternatives_discussed: str | None = Field(default=None, max_length=1500)
+    general_instructions: str | None = Field(default=None, max_length=1000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("procedure_name")
+    @classmethod
+    def check_procedure(cls, value: str) -> str:
+        return _nonblank_required(value, "El procedimiento")
+
+    @field_validator("specific_risks")
+    @classmethod
+    def check_risks(cls, value: str) -> str:
+        return _nonblank_required(value, "Los riesgos específicos")
+
+    @field_validator("teeth_fdi")
+    @classmethod
+    def check_teeth(cls, value: list[ToothFdi] | None) -> list[ToothFdi] | None:
+        if value is not None:
+            if not value:
+                raise ValueError("La lista de piezas FDI no puede estar vacía")
+            if len(value) != len(set(value)):
+                raise ValueError("No se permiten piezas FDI duplicadas")
+        return value
+
+    @field_validator("alternatives_discussed", "general_instructions")
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+
+class UpdateInformedConsentDraftPayload(BaseModel):
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    procedure_name: str | None = Field(default=None, min_length=1, max_length=300)
+    teeth_fdi: list[ToothFdi] | None = None
+    specific_risks: str | None = Field(default=None, min_length=1, max_length=2000)
+    alternatives_discussed: str | None = Field(default=None, max_length=1500)
+    general_instructions: str | None = Field(default=None, max_length=1000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("procedure_name")
+    @classmethod
+    def check_procedure(cls, value: str | None) -> str | None:
+        if value is None:
+            raise ValueError("El procedimiento no puede ser nulo")
+        return _nonblank_required(value, "El procedimiento")
+
+    @field_validator("specific_risks")
+    @classmethod
+    def check_risks(cls, value: str | None) -> str | None:
+        if value is None:
+            raise ValueError("Los riesgos específicos no pueden ser nulos")
+        return _nonblank_required(value, "Los riesgos específicos")
+
+    @field_validator("teeth_fdi")
+    @classmethod
+    def check_teeth(cls, value: list[ToothFdi] | None) -> list[ToothFdi] | None:
+        if value is not None:
+            if not value:
+                raise ValueError("La lista de piezas FDI no puede estar vacía")
+            if len(value) != len(set(value)):
+                raise ValueError("No se permiten piezas FDI duplicadas")
+        return value
+
+    @field_validator("alternatives_discussed", "general_instructions")
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def require_changes(self) -> "UpdateInformedConsentDraftPayload":
+        if not self.model_fields_set:
+            raise ValueError("La actualización requiere al menos un campo")
+        return self
+
+
 class EmitClinicalDocumentPayload(BaseModel):
     selected_patient_identifier_id: UUID7 | None = None
 
@@ -288,6 +380,10 @@ class ClinicalDocumentResponse(AdministrativeResponse):
     safety_netting_notes: str | None = None
     anticipatory_guidance_notes: str | None = None
     clinical_reason: str | None = None
+    procedure_name: str | None = None
+    teeth_fdi: list[int] | None = None
+    specific_risks: str | None = None
+    alternatives_discussed: str | None = None
     header_snapshot: AccountHeaderSnapshot | None = None
     professional_snapshot: ProfessionalSnapshot | None = None
     patient_snapshot: PatientSnapshot | None = None
