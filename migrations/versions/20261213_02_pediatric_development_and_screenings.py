@@ -56,13 +56,13 @@ def upgrade() -> None:
         sa.Column("created_by_user_id", UUID(as_uuid=True), nullable=False),
         sa.Column("updated_by_user_id", UUID(as_uuid=True), nullable=False),
         sa.Column(
-            "date_added",
+            "created_at",
             sa.DateTime(timezone=True),
             nullable=False,
             server_default=sa.func.current_timestamp(),
         ),
         sa.Column(
-            "date_updated",
+            "updated_at",
             sa.DateTime(timezone=True),
             nullable=False,
             server_default=sa.func.current_timestamp(),
@@ -147,13 +147,13 @@ def upgrade() -> None:
         sa.Column("created_by_user_id", UUID(as_uuid=True), nullable=False),
         sa.Column("updated_by_user_id", UUID(as_uuid=True), nullable=False),
         sa.Column(
-            "date_added",
+            "created_at",
             sa.DateTime(timezone=True),
             nullable=False,
             server_default=sa.func.current_timestamp(),
         ),
         sa.Column(
-            "date_updated",
+            "updated_at",
             sa.DateTime(timezone=True),
             nullable=False,
             server_default=sa.func.current_timestamp(),
@@ -203,6 +203,19 @@ def upgrade() -> None:
             name="psh_action_check",
         ),
         schema="nightingale",
+    )
+
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE ON nightingale.pediatric_development_assessments TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT, INSERT ON nightingale.pediatric_development_assessment_histories TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE ON nightingale.pediatric_screenings TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT, INSERT ON nightingale.pediatric_screening_histories TO nightingale_runtime"
     )
 
 

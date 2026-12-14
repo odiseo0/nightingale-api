@@ -69,7 +69,7 @@ def upgrade() -> None:
         )
         for col in ("manufacturer", "adverse_event_note", "contraindication_note"):
             op.create_check_constraint(
-                f"{table}_{col}_nonblank_check",
+                f"{table}_{col}_nonblank",
                 table,
                 f"{col} IS NULL OR btrim({col}) <> ''",
                 schema="nightingale",
@@ -80,7 +80,7 @@ def downgrade() -> None:
     for table in _TABLES:
         for col in ("manufacturer", "adverse_event_note", "contraindication_note"):
             op.drop_constraint(
-                f"{table}_{col}_nonblank_check",
+                f"{table}_{col}_nonblank",
                 table,
                 schema="nightingale",
                 type_="check",
