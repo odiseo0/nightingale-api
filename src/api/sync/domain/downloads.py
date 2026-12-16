@@ -23,6 +23,14 @@ from src.api.care_plans.domain.goals import (
 )
 from src.api.care_plans.domain.plans import CarePlanResponse
 from src.api.clinical_documents.domain.documents import ClinicalDocumentResponse
+from src.api.inventory.domain.items import (
+    InventoryBatchResponse,
+    InventoryItemResponse,
+    InventoryLocationResponse,
+    InventorySupplierResponse,
+)
+from src.api.inventory.domain.movements import InventoryMovementResponse
+from src.api.inventory.domain.restock import RestockOrderResponse
 from src.api.clinical_records.domain.allergies import PatientAllergyIntoleranceResponse
 from src.api.clinical_records.domain.antecedents import PatientAntecedentResponse
 from src.api.clinical_records.domain.clinical import ClinicalProfileResponse
@@ -122,7 +130,22 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "dental_lab_order": DentalLabOrderResponse,
     "pediatric_dental_preventive_record": PediatricDentalPreventiveResponse,
     "clinical_document": ClinicalDocumentResponse,
+    "inventory_location": InventoryLocationResponse,
+    "inventory_supplier": InventorySupplierResponse,
+    "inventory_item": InventoryItemResponse,
+    "inventory_batch": InventoryBatchResponse,
+    "inventory_movement": InventoryMovementResponse,
+    "inventory_restock_order": RestockOrderResponse,
 }
+
+type InventoryProjectionState = (
+    InventoryLocationResponse
+    | InventorySupplierResponse
+    | InventoryItemResponse
+    | InventoryBatchResponse
+    | InventoryMovementResponse
+    | RestockOrderResponse
+)
 
 
 class SyncWindow(AbsoluteInterval):
@@ -182,7 +205,7 @@ class SyncChange(BaseModel):
     entity_key: UUID7 | dict[str, UUID7 | str]
     entity_version: int = Field(ge=1)
     change_kind: Literal["upsert", "remove"]
-    state: OperationState | AppointmentHistoryProjection | None
+    state: OperationState | AppointmentHistoryProjection | InventoryProjectionState | None
 
     @model_validator(mode="after")
     def state_matches_kind(self) -> Self:
@@ -265,7 +288,7 @@ class SyncItem(BaseModel):
     entity_type: str
     entity_key: UUID7 | dict[str, UUID7 | str]
     entity_version: int = Field(ge=1)
-    state: OperationState | AppointmentHistoryProjection
+    state: OperationState | AppointmentHistoryProjection | InventoryProjectionState
 
     @model_validator(mode="after")
     def typed_state(self) -> Self:

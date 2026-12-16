@@ -25,11 +25,13 @@ from src.api.accounts.domain.accounts import (
     ClinicalDocumentPermissionsPayload,
     ClinicalPermissionsPayload,
     CreateInvitationPayload,
+    InventoryPermissionsPayload,
     InvitationAcceptanceResult,
     InvitationResponse,
     MemberBillingPermissionsResponse,
     MemberClinicalDocumentPermissionsResponse,
     MemberClinicalPermissionsResponse,
+    MemberInventoryPermissionsResponse,
     MemberResponse,
     MembershipStatusPayload,
     ProfessionalPayload,
@@ -51,6 +53,41 @@ from src.api.billing.domain.charges import (
     UpdatePatientChargePayload,
 )
 from src.api.billing.domain.payments import BillingPaymentProjection
+from src.api.inventory.domain.items import (
+    CreateInventoryItemPayload,
+    CreateInventoryLocationPayload,
+    CreateInventorySupplierPayload,
+    InventoryBatchResponse,
+    InventoryItemResponse,
+    InventoryLocationResponse,
+    InventoryStatusPayload,
+    InventorySupplierResponse,
+    UpdateInventoryItemPayload,
+    UpdateInventoryLocationPayload,
+    UpdateInventorySupplierPayload,
+)
+from src.api.inventory.domain.movements import (
+    InventoryMovementResponse,
+    RecordInventoryRestockInPayload,
+    RecordInventoryUsagePayload,
+    RecordInventoryWastePayload,
+    SetInventoryBatchQuarantinePayload,
+    SubmitInventoryCycleCountPayload,
+    SubmitInventoryCycleCountResult,
+    UpdateInventoryInstrumentStatusPayload,
+)
+from src.api.inventory.domain.restock import (
+    CancelInventoryRestockOrderPayload,
+    CreateInventoryRestockOrderPayload,
+    MarkInventoryRestockOrderSentPayload,
+    ReceiveInventoryRestockOrderPayload,
+    RestockOrderResponse,
+    UpdateInventoryRestockOrderPayload,
+)
+from src.api.inventory.domain.templates import (
+    ApplyInventoryTemplatePayload,
+    ApplyInventoryTemplateResult,
+)
 from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
     CreateDiagnosticOrderDraftPayload,
@@ -451,12 +488,37 @@ CLINICAL_DOCUMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "VoidClinicalDocument": VoidClinicalDocumentPayload,
 }
 
+INVENTORY_SCHEMAS: dict[str, type[BaseModel]] = {
+    "CreateInventoryLocation": CreateInventoryLocationPayload,
+    "UpdateInventoryLocation": UpdateInventoryLocationPayload,
+    "SetInventoryLocationStatus": InventoryStatusPayload,
+    "CreateInventorySupplier": CreateInventorySupplierPayload,
+    "UpdateInventorySupplier": UpdateInventorySupplierPayload,
+    "SetInventorySupplierStatus": InventoryStatusPayload,
+    "CreateInventoryItem": CreateInventoryItemPayload,
+    "UpdateInventoryItem": UpdateInventoryItemPayload,
+    "SetInventoryItemStatus": InventoryStatusPayload,
+    "ApplyInventoryTemplate": ApplyInventoryTemplatePayload,
+    "RecordInventoryUsage": RecordInventoryUsagePayload,
+    "RecordInventoryWaste": RecordInventoryWastePayload,
+    "RecordInventoryRestockIn": RecordInventoryRestockInPayload,
+    "SetInventoryBatchQuarantine": SetInventoryBatchQuarantinePayload,
+    "SubmitInventoryCycleCount": SubmitInventoryCycleCountPayload,
+    "UpdateInventoryInstrumentStatus": UpdateInventoryInstrumentStatusPayload,
+    "CreateInventoryRestockOrder": CreateInventoryRestockOrderPayload,
+    "UpdateInventoryRestockOrder": UpdateInventoryRestockOrderPayload,
+    "MarkInventoryRestockOrderSent": MarkInventoryRestockOrderSentPayload,
+    "ReceiveInventoryRestockOrder": ReceiveInventoryRestockOrderPayload,
+    "CancelInventoryRestockOrder": CancelInventoryRestockOrderPayload,
+}
+
 OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreateInvitation": CreateInvitationPayload,
     "SetMembershipStatus": MembershipStatusPayload,
     "SetMemberClinicalPermissions": ClinicalPermissionsPayload,
     "SetMemberBillingPermissions": BillingPermissionsPayload,
     "SetMemberClinicalDocumentPermissions": ClinicalDocumentPermissionsPayload,
+    "SetMemberInventoryPermissions": InventoryPermissionsPayload,
     "UpdateAccountDetails": AccountDetailsPatch,
     "UpdateAccountPolicy": AccountPolicyPayload,
     "UpdateAccountSpecialtyModules": AccountSpecialtyModulesPayload,
@@ -488,6 +550,7 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     **OFFER_SCHEMAS,
     **BILLING_CHARGE_SCHEMAS,
     **CLINICAL_DOCUMENT_SCHEMAS,
+    **INVENTORY_SCHEMAS,
     **RULE_SCHEMAS,
     **EXCEPTION_SCHEMAS,
     **BLOCK_SCHEMAS,
@@ -609,8 +672,17 @@ type OperationState = (
     | ServiceOfferPriceResponse
     | MemberBillingPermissionsResponse
     | MemberClinicalDocumentPermissionsResponse
+    | MemberInventoryPermissionsResponse
     | ChargeResponse
     | ClinicalDocumentResponse
+    | InventoryLocationResponse
+    | InventorySupplierResponse
+    | InventoryItemResponse
+    | InventoryBatchResponse
+    | InventoryMovementResponse
+    | ApplyInventoryTemplateResult
+    | SubmitInventoryCycleCountResult
+    | RestockOrderResponse
     | BillingPaymentProjection
     | ScheduleRuleResponse
     | ScheduleExceptionResponse

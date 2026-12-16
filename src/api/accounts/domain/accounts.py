@@ -223,6 +223,64 @@ class MemberClinicalDocumentPermissionsResponse(BaseModel):
     membership_version: int
 
 
+type InventoryAccess = Literal["none", "granted"]
+type InventoryAction = Literal["inventory_read", "inventory_use", "inventory_manage"]
+
+
+class InventoryPermissions(BaseModel):
+    """Independent practice inventory permissions (D44); assistants start with none."""
+
+    inventory_read: InventoryAccess = "none"
+    inventory_use: InventoryAccess = "none"
+    inventory_manage: InventoryAccess = "none"
+
+    def granted(self, action: InventoryAction) -> bool:
+        if action == "inventory_manage":
+            return self.inventory_manage == "granted"
+        if action == "inventory_use":
+            return self.inventory_use == "granted" or self.inventory_manage == "granted"
+        return (
+            self.inventory_read == "granted"
+            or self.inventory_use == "granted"
+            or self.inventory_manage == "granted"
+        )
+
+
+def normalize_inventory_permissions(
+    permissions: InventoryPermissions,
+) -> InventoryPermissions:
+    """Enforce hierarchical inventory grants (manage -> use -> read)."""
+    if permissions.inventory_manage == "granted":
+        return InventoryPermissions(
+            inventory_read="granted",
+            inventory_use="granted",
+            inventory_manage="granted",
+        )
+    if permissions.inventory_use == "granted":
+        return InventoryPermissions(
+            inventory_read="granted",
+            inventory_use="granted",
+            inventory_manage="none",
+        )
+    return InventoryPermissions(
+        inventory_read=permissions.inventory_read,
+        inventory_use="none",
+        inventory_manage="none",
+    )
+
+
+class InventoryPermissionsPayload(BaseModel):
+    inventory_permissions: InventoryPermissions
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class MemberInventoryPermissionsResponse(BaseModel):
+    user_id: UUID7
+    inventory_permissions: InventoryPermissions
+    membership_version: int
+
+
 class BillingPermissionsPayload(BaseModel):
     billing_permissions: BillingPermissions
 
@@ -254,6 +312,7 @@ class AccessResponse(BaseModel):
     clinical_document_permissions: ClinicalDocumentPermissions = (
         ClinicalDocumentPermissions()
     )
+    inventory_permissions: InventoryPermissions = InventoryPermissions()
 
 
 class ProfessionalResponse(AdministrativeResponse):
@@ -356,6 +415,7 @@ class AccountChange:
         "clinical_specialty_templates",
         "billing",
         "clinical_documents",
+        "inventory",
     ] = "owner"
     account_id: UUID | None = None
     previous_starts_at: datetime | None = None
@@ -476,6 +536,9 @@ class AccountContext:
     )
     clinical_document_permissions: ClinicalDocumentPermissions = dataclass_field(
         default_factory=ClinicalDocumentPermissions
+    )
+    inventory_permissions: InventoryPermissions = dataclass_field(
+        default_factory=InventoryPermissions
     )
 
 

@@ -59,6 +59,7 @@ from src.api.diagnostic_results.domain.results import (
 )
 from src.api.encounters.application.snapshot_cases import snapshot_encounters
 from src.api.encounters.domain.encounters import PatientEncounterResponse
+from src.api.inventory.application.snapshot_cases import snapshot_inventory
 from src.api.medications.application.snapshot_cases import (
     snapshot_declared_medications,
 )
@@ -299,6 +300,7 @@ async def create_snapshot(
         items.extend(await snapshot_schedule(db, context, window))
         items.extend(billing_items)
         items.extend(clinical_doc_items)
+        items.extend(await snapshot_inventory(db, context, today))
         items.extend(appointments)
         items.extend(clinical_items)
         items = [
@@ -316,6 +318,7 @@ async def create_snapshot(
                 clinical_documents=context.clinical_document_permissions.granted(
                     "clinical_documents_read"
                 ),
+                inventory=context.inventory_permissions.granted("inventory_read"),
             )
         ]
         items.sort(

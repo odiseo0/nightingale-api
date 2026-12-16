@@ -79,6 +79,7 @@ from src.api.diagnostic_results.application.report_cases import (
     apply_diagnostic_operation,
 )
 from src.api.encounters.application.encounters_cases import apply_encounter_operation
+from src.api.inventory.application.dispatch_cases import apply_inventory_operation
 from src.api.medications.application.medication_cases import (
     apply_declared_medication_operation,
 )
@@ -123,6 +124,7 @@ from src.api.sync.domain.operations import (
     ENCOUNTER_SCHEMAS,
     EXCEPTION_SCHEMAS,
     IMMUNIZATION_SCHEMAS,
+    INVENTORY_SCHEMAS,
     MEASUREMENT_SCHEMAS,
     MEDICATION_SCHEMAS,
     NOTE_SCHEMAS,
@@ -515,6 +517,7 @@ async def accept_operation(
             "SetMemberClinicalPermissions": "membership",
             "SetMemberBillingPermissions": "membership",
             "SetMemberClinicalDocumentPermissions": "membership",
+            "SetMemberInventoryPermissions": "membership",
             "UpdateAccountDetails": "account",
             "UpdateAccountPolicy": "account",
             "UpdateAccountSpecialtyModules": "account",
@@ -607,6 +610,27 @@ async def accept_operation(
             "RecordPediatricDentalPreventive": "pediatric_dental_preventive_record",
             "UpdatePediatricDentalPreventive": "pediatric_dental_preventive_record",
             "InvalidatePediatricDentalPreventive": "pediatric_dental_preventive_record",
+            "CreateInventoryLocation": "inventory_location",
+            "UpdateInventoryLocation": "inventory_location",
+            "SetInventoryLocationStatus": "inventory_location",
+            "CreateInventorySupplier": "inventory_supplier",
+            "UpdateInventorySupplier": "inventory_supplier",
+            "SetInventorySupplierStatus": "inventory_supplier",
+            "CreateInventoryItem": "inventory_item",
+            "UpdateInventoryItem": "inventory_item",
+            "SetInventoryItemStatus": "inventory_item",
+            "ApplyInventoryTemplate": "inventory_item",
+            "RecordInventoryUsage": "inventory_item",
+            "RecordInventoryWaste": "inventory_item",
+            "RecordInventoryRestockIn": "inventory_item",
+            "SubmitInventoryCycleCount": "inventory_item",
+            "UpdateInventoryInstrumentStatus": "inventory_item",
+            "SetInventoryBatchQuarantine": "inventory_batch",
+            "CreateInventoryRestockOrder": "inventory_restock_order",
+            "UpdateInventoryRestockOrder": "inventory_restock_order",
+            "MarkInventoryRestockOrderSent": "inventory_restock_order",
+            "ReceiveInventoryRestockOrder": "inventory_restock_order",
+            "CancelInventoryRestockOrder": "inventory_restock_order",
         }.get(operation.action, "invitation" if internal_invitation else "unknown")
         changes = []
         permission_changed = policy is not None and policy.changes_scope
@@ -666,6 +690,7 @@ async def accept_operation(
                 or operation.action in SERVICE_SCHEMAS
                 or operation.action in BILLING_CHARGE_SCHEMAS
                 or operation.action in CLINICAL_DOCUMENT_SCHEMAS
+                or operation.action in INVENTORY_SCHEMAS
                 or operation.action in CONTACT_SCHEMAS
                 or operation.action
                 in (
@@ -675,6 +700,7 @@ async def accept_operation(
                     "SetMemberClinicalPermissions",
                     "SetMemberBillingPermissions",
                     "SetMemberClinicalDocumentPermissions",
+                    "SetMemberInventoryPermissions",
                     "UpdateAccountDetails",
                     "UpdateAccountPolicy",
                     "UpdateAccountSpecialtyModules",
@@ -708,6 +734,7 @@ async def accept_operation(
                     or operation.action in SPECIALTY_SCHEMAS
                     or operation.action in DENTAL_SCHEMAS
                     or operation.action in CLINICAL_DOCUMENT_SCHEMAS
+                    or operation.action in INVENTORY_SCHEMAS
                     or operation.action in ("SetPatientSexAtBirth", "SetPatientPerinatalProfile")
                 ) and not isinstance(operation.entity_key, UUID):
                     return Err(AccountRuleError("VALIDATION_ERROR"))
@@ -781,6 +808,18 @@ async def accept_operation(
                     (
                         CLINICAL_DOCUMENT_SCHEMAS,
                         lambda: apply_clinical_document_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation_id=operation.operation_id,
+                        ),
+                    ),
+                    (
+                        INVENTORY_SCHEMAS,
+                        lambda: apply_inventory_operation(
                             db,
                             context,
                             operation.action,
@@ -1026,6 +1065,7 @@ async def accept_operation(
                             "SetMemberClinicalPermissions",
                             "SetMemberBillingPermissions",
                             "SetMemberClinicalDocumentPermissions",
+                            "SetMemberInventoryPermissions",
                         )
                         or internal_invitation
                         else apply_management_operation(
@@ -1059,7 +1099,12 @@ async def accept_operation(
                             operation.operation_id,
                             correlation_id,
                             "conflict"
-                            if code in ("VERSION_CONFLICT", "SLOT_UNAVAILABLE")
+                            if code
+                            in (
+                                "VERSION_CONFLICT",
+                                "SLOT_UNAVAILABLE",
+                                "INSUFFICIENT_STOCK",
+                            )
                             else "rejected",
                             code,
                             version=version,

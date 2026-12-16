@@ -36,6 +36,11 @@ KNOWN_DAO_NAMES: dict[str, set[str]] = {
         "ClinicalDocumentHistoryDAO", "ClinicalDocumentSequenceDAO",
         "ClinicalDocumentArtifactDAO", "PatientDocumentGrantDAO",
     },
+    "inventory": {
+        "InventoryLocationDAO", "InventorySupplierDAO", "InventoryItemDAO",
+        "InventoryBatchDAO", "InventoryMovementDAO", "InventoryRestockOrderDAO",
+        "InventoryRestockOrderItemDAO",
+    },
 }
 
 

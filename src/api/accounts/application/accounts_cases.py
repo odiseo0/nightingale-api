@@ -15,6 +15,7 @@ from src.api.accounts.domain.accounts import (
     BootstrapPracticeInput,
     ClinicalPermissions,
     ClinicalSection,
+    InventoryPermissions,
     MeResponse,
     PracticeCreated,
     ProfessionalResponse,
@@ -321,6 +322,11 @@ async def account_context(
                 clinical_documents_read=membership.clinical_documents_read_access,
                 clinical_documents_draft=membership.clinical_documents_draft_access,
             ),
+            inventory_permissions=InventoryPermissions(
+                inventory_read=membership.inventory_read_access,
+                inventory_use=membership.inventory_use_access,
+                inventory_manage=membership.inventory_manage_access,
+            ),
         )
     )
 
@@ -440,6 +446,7 @@ async def get_access(
             clinical_permissions=context.clinical_permissions,
             billing_permissions=context.billing_permissions,
             clinical_document_permissions=context.clinical_document_permissions,
+            inventory_permissions=context.inventory_permissions,
             allowed_actions=published_actions(context),
         )
 

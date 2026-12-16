@@ -14,6 +14,7 @@ from src.api.accounts.application.accounts_cases import (
 )
 from src.api.accounts.application.management_cases import (
     get_member_clinical_permissions,
+    get_member_inventory_permissions,
     get_professionals,
     get_team,
 )
@@ -23,6 +24,7 @@ from src.api.accounts.domain.accounts import (
     AccountResponse,
     AccountSummary,
     MemberClinicalPermissionsResponse,
+    MemberInventoryPermissionsResponse,
     MemberResponse,
     MeResponse,
     ProfessionalQuery,
@@ -80,6 +82,38 @@ async def read_member_clinical_permissions(
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> MemberClinicalPermissionsResponse:
     result = await get_member_clinical_permissions(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        user_id,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get(
+    "/accounts/{account_id}/members/{user_id}/inventory-permissions",
+    operation_id="getMemberInventoryPermissions",
+    dependencies=[Depends(no_query_parameters)],
+    responses={403: {"model": ApiError}, 404: {"model": ApiError}},
+)
+async def read_member_inventory_permissions(
+    account_id: UUID7,
+    user_id: UUID7,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> MemberInventoryPermissionsResponse:
+    result = await get_member_inventory_permissions(
         db,
         authorization.credentials if authorization else None,
         account_id,

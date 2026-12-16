@@ -55,6 +55,7 @@ A equivale exactamente a /v1/accounts/{account_id}. Parámetros de ruta y filtro
 | GET | `A/access` | miembro | AccessResponse | rol, acciones efectivas, estado y permissionEpoch; funciona antes de registrar instalación en la cuenta |
 | GET | `A/members` | propietario | PaginatedResponse<MemberResponse> | userId, displayName, rol derivado y estado; sin claims OIDC |
 | GET | `A/members/{user_id}/clinical-permissions` | propietario | MemberClinicalPermissionsResponse | niveles clínicos configurados y versión de pertenencia |
+| GET | `A/members/{user_id}/inventory-permissions` | propietario | MemberInventoryPermissionsResponse | permisos de inventario configurados y versión de pertenencia |
 | GET | `A/invitations` | propietario | PaginatedResponse<InvitationResponse> | filtro status; destinatario solo por userId |
 | GET | `A/devices` | propietario | PaginatedResponse<AccountDeviceResponse> | solo autorizaciones de la cuenta, sin otras cuentas ni tokens |
 | GET | `A/audit-events` | propietario | PaginatedResponse<AuditEventResponse> | from, until, action, objectType, objectId; orden (occurredAt,id) |
@@ -171,6 +172,17 @@ GET /openapi.json, GET /docs y GET /redoc se habilitan solo en desarrollo/prueba
 | GET | `/v1/patient/clinical-documents/{document_id}` | enlace de concesión | PatientClinicalDocumentView | detalle seguro para paciente |
 | GET | `/v1/patient/clinical-documents/{document_id}/artifacts/{copy_kind}/download` | enlace de concesión | application/pdf | descarga PDF para paciente (copia `patient` u orden; bloquea `pharmacy`) |
 | GET | `/v1/public/clinical-documents/verify/{token}` | público QR | QrVerificationResponse | proyección mínima anti-enumeración (404 uniforme ante inválido/borrador) |
+| GET | `A/inventory/summary` | inventory_read | InventorySummaryResponse | resumen operativo (agotados, bajo mínimo, por vencer a 30 días, vencidos y activos) |
+| GET | `A/inventory/locations` | inventory_read | PaginatedResponse<InventoryLocationResponse> | filtros q, status; orden name,id |
+| GET | `A/inventory/suppliers` | inventory_read | PaginatedResponse<InventorySupplierResponse> | filtros q, status; orden name,id |
+| GET | `A/inventory/items` | inventory_read | PaginatedResponse<InventoryItemResponse> | filtros q, category, itemKind, locationId, supplierId, stockStatus, status |
+| GET | `A/inventory/items/{item_id}` | inventory_read | InventoryItemResponse | incluye lotes FEFO ordenados para expirable_consumable |
+| GET | `A/inventory/items/{item_id}/movements` | inventory_read | PaginatedResponse<InventoryMovementResponse> | Kardex cronológico descendente; filtro movementKind |
+| GET | `A/inventory/templates` | inventory_read | PaginatedResponse<InventoryTemplateItem> | catálogo estático filtrable por profile (general/pediatrics/dentistry) |
+| GET | `A/inventory/batches/expiring` | inventory_read | PaginatedResponse<ExpiringBatchResponse> | radar FEFO por band (expired/expiring_30d/expiring_60d/expiring_90d) |
+| GET | `A/inventory/restock-suggestions` | inventory_read | PaginatedResponse<RestockSuggestionResponse> | artículos activos con currentQty <= minStock filtrables por supplierId |
+| GET | `A/inventory/restock-orders` | inventory_read | PaginatedResponse<RestockOrderResponse> | filtros status, supplierId |
+| GET | `A/inventory/restock-orders/{order_id}` | inventory_read | RestockOrderResponse | detalle de orden y líneas |
 
 ## 4. Modelos públicos
 
@@ -392,6 +404,28 @@ Confirmar ya confirmed bajo otra operationId devuelve INVALID_STATE_TRANSITION; 
 | RecordPediatricDentalPreventive | recordId nuevo | patientId, encounterId?, recordedAt, cariesRiskLevel, flúor, sellantes FDI, erupción y guías por edad. | especialidad read_write | Protocolo preventivo odontopediátrico tipado sin JSON libre (D42). |
 | UpdatePediatricDentalPreventive | recordId | Patch de riesgo, flúor, sellantes FDI, erupción, guías, notas y correctionReason. | especialidad read_write | Conserva historia inmutable por versión. |
 | InvalidatePediatricDentalPreventive | recordId | correctionReason opcional. | especialidad read_write | Anulación terminal `entered-in-error`. |
+| SetMemberInventoryPermissions | userId miembro | inventoryPermissions{inventoryRead,inventoryUse,inventoryManage} none / granted. | propietario; online | Denegado por defecto (`D44`); invalida capturas/cursores del alcance. |
+| CreateInventoryLocation | locationId nuevo | name, description?. | inventory_manage | Ubicación física de almacenamiento; unicidad por cuenta. |
+| UpdateInventoryLocation | locationId | Patch de name y description; versión actual. | inventory_manage | Control optimista con `expectedVersion`. |
+| SetInventoryLocationStatus | locationId | status active / inactive; versión actual. | inventory_manage | Archivo lógico sin borrar historial. |
+| CreateInventorySupplier | supplierId nuevo | name, phoneCode?, phone?, email?, notes?. | inventory_manage | Proveedor de reposición; teléfono VE opcional emparejado. |
+| UpdateInventorySupplier | supplierId | Patch de name, teléfono, email y notes; versión actual. | inventory_manage | Control optimista con `expectedVersion`. |
+| SetInventorySupplierStatus | supplierId | status active / inactive; versión actual. | inventory_manage | Archivo lógico sin alterar órdenes previas. |
+| CreateInventoryItem | itemId nuevo | name, itemKind, category, countingUnit, minStock, parLevel, currentQty?, cost?, ubicación/proveedor. | inventory_manage | Si `currentQty > 0` inserta `initial_balance` en Kardex. |
+| UpdateInventoryItem | itemId | Patch de metadatos, umbrales, proveedor y ubicación; versión actual. | inventory_manage | No muta stock directamente; `reusable_instrument` exige estado operativo. |
+| SetInventoryItemStatus | itemId | status active / inactive; versión actual. | inventory_manage | Conserva Kardex e historial. |
+| ApplyInventoryTemplate | templateRunId nuevo | profile (general/pediatrics/dentistry), itemCodes?. | inventory_manage | Alta idempotente de ubicaciones y artículos por `templateItemCode`. |
+| RecordInventoryUsage | itemId | qty > 0, batchId?, reason?. | inventory_use | Descuento FEFO atómico (`FOR UPDATE`); 409 `INSUFFICIENT_STOCK` si no alcanza. |
+| RecordInventoryWaste | itemId | qty > 0, reason, batchId?. | inventory_manage | Merma/descarte con motivo obligatorio en Kardex. |
+| RecordInventoryRestockIn | itemId | qty > 0, batchCode?, expiresAt?, unitCost?, costCurrency?, reason?. | inventory_manage | Exige lote/caducidad en `expirable_consumable`; actualiza costo opcional. |
+| SetInventoryBatchQuarantine | batchId | quarantined bool, reason?; versión actual. | inventory_manage | Pasa lote entre `active` y `quarantined`. |
+| SubmitInventoryCycleCount | countId nuevo | entries[{itemId, countedQty}], reason?. | inventory_use | Conteo cíclico atómico; emite `cycle_count_adjustment` solo ante diferencia real. |
+| UpdateInventoryInstrumentStatus | itemId | instrumentStatus, maintenanceNotes?, nextMaintenanceDate?; versión actual. | inventory_manage | Solo `reusable_instrument`; registra bitácora operativa en Kardex. |
+| CreateInventoryRestockOrder | orderId nuevo | supplierId?, notes?, lines[{itemId, requestedQty}]. | inventory_manage | Crea orden `draft` con líneas únicas. |
+| UpdateInventoryRestockOrder | orderId | Patch de supplierId, notes y lines; versión actual. | inventory_manage | Permitido solo en estado `draft`. |
+| MarkInventoryRestockOrderSent | orderId | {}; versión actual. | inventory_manage | Transición `draft` → `sent` con marca de envío. |
+| ReceiveInventoryRestockOrder | orderId | lines[{itemId, receivedQty, unitCost?, costCurrency?, batchCode?, expiresAt?}]; versión actual. | inventory_manage | Suma existencias, crea lotes, guarda costo y bloquea re-recepción. |
+| CancelInventoryRestockOrder | orderId | reason?; versión actual. | inventory_manage | Transición desde `draft` / `sent` a `cancelled`. |
 
 ## 6. Resultados, idempotencia y errores
 
@@ -1245,3 +1279,36 @@ Diseño HTTP, batch y de sincronización propuesto en `T01` de [P-20261214-01-pe
 - **`GET /v1/accounts/{account_id}/appointments/{appointment_id}/clinical-context` (`getAppointmentClinicalContext`, `appointments read`):**
   - Respuesta `AppointmentClinicalContextResponse`: `appointmentId`, `patientId`, `serviceId`, `serviceName`, `enabledSpecialtyModules`, `recommendedModule` (`"pediatric_dentistry" | "pediatrics" | "dentistry" | "general"`), `isPediatricPatient` (`bool | null`, derivado únicamente de nacimiento/edad administrativa sin revelar historia clínica).
   - Orienta la vista inicial del módulo en el escritorio sin ocultar el historial clínico permitido ni exponer datos clínicos en rutas administrativas o del Hub público.
+
+## 21. Módulo de Inventario de Consultorio (`inventory` · `D44` · `api-v1.3`)
+
+Contrato HTTP y de sincronización de `inventory` (`P-20261216-01-practice-inventory-api`) bajo las convenciones de §1–§4 (`BaseModel` camelCase, `extra="forbid"`, paginación `page`/`shows` → `items`/`total`, idempotencia por `operationId` y aislamiento total frente a datos clínicos y facturación de pacientes).
+
+### 21.1 Rutas de consulta (`inventory_read`)
+
+- `GET /v1/accounts/{account_id}/inventory/summary` (`getInventorySummary`): resumen operativo de tablero (`outOfStockCount`, `lowStockCount`, `expiring30dCount`, `expiredCount`, `activeItemsCount`).
+- `GET /v1/accounts/{account_id}/inventory/items` (`listInventoryItems`): listado paginado con filtros `q`, `category`, `itemKind`, `locationId`, `supplierId`, `stockStatus` (`"ok" | "low_stock" | "out_of_stock"`), `status` (`"active" | "inactive"`). Cada ítem proyecta `stockStatus` y `suggestedReorderQty` (`max(parLevel - currentQty, 0)`).
+- `GET /v1/accounts/{account_id}/inventory/items/{item_id}` (`getInventoryItem`): ficha completa del artículo; cuando `itemKind == "expirable_consumable"` incluye lotes ordenados por FEFO (`expiresAt ASC, id ASC`) con `expiryBand` (`"expired" | "expiring_30d" | "expiring_60d" | "expiring_90d" | "valid"`).
+- `GET /v1/accounts/{account_id}/inventory/items/{item_id}/movements` (`listInventoryItemMovements`): Kardex cronológico paginado del artículo.
+- `GET /v1/accounts/{account_id}/inventory/batches/expiring` (`listExpiringInventoryBatches`): radar FEFO paginado filtrable por `band` (`"expired" | "expiring_30d" | "expiring_60d" | "expiring_90d"`).
+- `GET /v1/accounts/{account_id}/inventory/locations` (`listInventoryLocations`) y `GET /v1/accounts/{account_id}/inventory/suppliers` (`listInventorySuppliers`): listados paginados filtrables por `q` y `status`.
+- `GET /v1/accounts/{account_id}/inventory/restock-suggestions` (`listInventoryRestockSuggestions`): artículos activos con `currentQty <= minStock`, agrupables/ordenables por `preferredSupplierId` con `suggestedQty`.
+- `GET /v1/accounts/{account_id}/inventory/restock-orders` (`listInventoryRestockOrders`) y `GET /v1/accounts/{account_id}/inventory/restock-orders/{order_id}` (`getInventoryRestockOrder`): historial y detalle de pedidos de reposición (`draft | sent | received | cancelled`).
+- `GET /v1/accounts/{account_id}/inventory/templates` (`listInventoryTemplates`): catálogo estático de solo lectura filtrable por `profile` (`"general" | "pediatrics" | "dentistry"`).
+
+### 21.2 Acciones tipadas en `POST /v1/accounts/{account_id}/sync/operations`
+
+| Grupo | Acciones | Permiso requerido | Reglas clave |
+|---|---|---|---|
+| Permisos | `SetMemberInventoryPermissions` | Propietario (online) | Actualiza `inventoryRead`, `inventoryUse`, `inventoryManage` (`"none" \| "granted"`) con normalización jerárquica e invalida capturas/cursores `inventory`. |
+| Ubicaciones y proveedores | `CreateInventoryLocation`, `UpdateInventoryLocation`, `SetInventoryLocationStatus`, `CreateInventorySupplier`, `UpdateInventorySupplier`, `SetInventorySupplierStatus` | `inventory_manage` | Edición con `expectedVersion`; unicidad case-insensitive por cuenta. |
+| Catálogo y plantillas | `CreateInventoryItem`, `UpdateInventoryItem`, `SetInventoryItemStatus`, `ApplyInventoryTemplate` | `inventory_manage` | `ApplyInventoryTemplate` es idempotente por `templateItemCode` sin sobrescribir artículos existentes. |
+| Uso diario y conteo | `RecordInventoryUsage`, `SubmitInventoryCycleCount` | `inventory_use` | `RecordInventoryUsage` descuenta por delta (`qty > 0`); si `itemKind == "expirable_consumable"` y se omite `batchId`, consume en orden FEFO excluyendo vencidos/cuarentena (`IN-O04`). Rechaza con `409 INSUFFICIENT_STOCK` si no alcanza el stock (`IN-O03`). `SubmitInventoryCycleCount` reconcilia en una transacción generando `cycle_count_adjustment` solo en ítems con diferencia; en `expirable_consumable` descuenta faltantes FEFO manteniendo `sum(batches) == currentQty` y rechaza sobrantes sin lote (`BATCH_REQUIRED_FOR_EXPIRABLE`). |
+| Entradas, mermas, lotes e instrumental | `RecordInventoryRestockIn`, `RecordInventoryWaste`, `SetInventoryBatchQuarantine`, `UpdateInventoryInstrumentStatus` | `inventory_manage` | `RecordInventoryRestockIn` admite `batchCode`/`expiresAt` (obligatorios en `expirable_consumable`) y `unitCost`/`costCurrency` opcionales; rechaza ingreso sobre lote en cuarentena (`BATCH_UNAVAILABLE`). `SetInventoryBatchQuarantine` persiste `quarantineReason`. `UpdateInventoryInstrumentStatus` aplica solo a `reusable_instrument`. |
+| Órdenes de reposición | `CreateInventoryRestockOrder`, `UpdateInventoryRestockOrder`, `MarkInventoryRestockOrderSent`, `ReceiveInventoryRestockOrder`, `CancelInventoryRestockOrder` | `inventory_manage` | `ReceiveInventoryRestockOrder` suma existencias, crea lotes si aplica, registra `purchase_in` en Kardex y guarda costo unitario opcional en decimal exacto. |
+
+### 21.3 `AccessResponse`, audiencia `sync` y aislamiento
+
+- `AccessResponse` incorpora `inventoryPermissions: { inventoryRead, inventoryUse, inventoryManage }` (`"none" | "granted"`).
+- Las capturas `REPEATABLE READ` y páginas incrementales de `sync` utilizan la audiencia cerrada `inventory` (con acceso validado por `inventory_read`), proyectando `inventory_location`, `inventory_supplier`, `inventory_item`, `inventory_batch`, `inventory_movement` e `inventory_restock_order`.
+- `inventory` nunca expone datos clínicos ni recibe información de pacientes; ningún endpoint público del Patient Hub consulta ni publica existencias de inventario.

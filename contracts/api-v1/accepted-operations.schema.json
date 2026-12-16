@@ -665,6 +665,25 @@
       ],
       "type": "string"
     },
+    "ApplyInventoryTemplatePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/TemplateProfile"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Profiles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "profiles"
+      ],
+      "title": "ApplyInventoryTemplatePayload",
+      "type": "object"
+    },
     "AppointmentInterval": {
       "additionalProperties": false,
       "properties": {
@@ -743,6 +762,26 @@
         "billingPermissions"
       ],
       "title": "BillingPermissionsPayload",
+      "type": "object"
+    },
+    "CancelInventoryRestockOrderPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "title": "CancelInventoryRestockOrderPayload",
       "type": "object"
     },
     "CancelPatientChargePayload": {
@@ -1419,6 +1458,26 @@
       "title": "CorrectPatientMeasurementPayload",
       "type": "object"
     },
+    "CostCurrency": {
+      "enum": [
+        "USD",
+        "VES"
+      ],
+      "type": "string"
+    },
+    "CountingUnit": {
+      "enum": [
+        "unit",
+        "box",
+        "pack",
+        "bottle",
+        "roll",
+        "set",
+        "kit",
+        "tray"
+      ],
+      "type": "string"
+    },
     "CreateAppointmentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -1984,6 +2043,323 @@
         "specificRisks"
       ],
       "title": "CreateInformedConsentDraftPayload",
+      "type": "object"
+    },
+    "CreateInventoryItemPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "$ref": "#/$defs/ItemCategory"
+        },
+        "costCurrency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostCurrency"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "countingUnit": {
+          "$ref": "#/$defs/CountingUnit"
+        },
+        "initialQty": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Initialqty",
+          "type": "integer"
+        },
+        "instrumentStatus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstrumentStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "itemKind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "lastUnitCost": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lastunitcost"
+        },
+        "locationId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locationid"
+        },
+        "maintenanceNotes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maintenancenotes"
+        },
+        "minStock": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Minstock",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 180,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "nextMaintenanceDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nextmaintenancedate"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "packSizeNote": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Packsizenote"
+        },
+        "parLevel": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Parlevel",
+          "type": "integer"
+        },
+        "preferredSupplierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preferredsupplierid"
+        },
+        "sku": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sku"
+        }
+      },
+      "required": [
+        "name",
+        "itemKind",
+        "category",
+        "countingUnit"
+      ],
+      "title": "CreateInventoryItemPayload",
+      "type": "object"
+    },
+    "CreateInventoryLocationPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "CreateInventoryLocationPayload",
+      "type": "object"
+    },
+    "CreateInventoryRestockOrderPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/RestockOrderLineInput"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "supplierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supplierid"
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "title": "CreateInventoryRestockOrderPayload",
+      "type": "object"
+    },
+    "CreateInventorySupplierPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Email"
+        },
+        "name": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phone"
+        },
+        "phoneCode": {
+          "anyOf": [
+            {
+              "pattern": "^\\+[0-9]{1,4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phonecode"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "CreateInventorySupplierPayload",
       "type": "object"
     },
     "CreateInvitationPayload": {
@@ -3139,6 +3515,27 @@
       "title": "CreateSpecialtyTemplatePayload",
       "type": "object"
     },
+    "CycleCountEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "countedQty": {
+          "minimum": 0,
+          "title": "Countedqty",
+          "type": "integer"
+        },
+        "itemId": {
+          "format": "uuid7",
+          "title": "Itemid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "itemId",
+        "countedQty"
+      ],
+      "title": "CycleCountEntry",
+      "type": "object"
+    },
     "DeclarePatientMedicationPayload": {
       "additionalProperties": false,
       "properties": {
@@ -3401,6 +3798,16 @@
       ],
       "title": "IdentifierInput",
       "type": "object"
+    },
+    "InstrumentStatus": {
+      "enum": [
+        "operational",
+        "in_sterilization",
+        "maintenance",
+        "damaged",
+        "retired"
+      ],
+      "type": "string"
     },
     "InvalidateCarePlanActionPayload": {
       "additionalProperties": false,
@@ -3864,13 +4271,98 @@
       "title": "InvalidateSpecialtyRecordPayload",
       "type": "object"
     },
+    "InventoryAccess": {
+      "enum": [
+        "none",
+        "granted"
+      ],
+      "type": "string"
+    },
+    "InventoryEntityStatus": {
+      "enum": [
+        "active",
+        "inactive"
+      ],
+      "type": "string"
+    },
+    "InventoryPermissions": {
+      "description": "Independent practice inventory permissions (D44); assistants start with none.",
+      "properties": {
+        "inventoryManage": {
+          "$ref": "#/$defs/InventoryAccess",
+          "default": "none"
+        },
+        "inventoryRead": {
+          "$ref": "#/$defs/InventoryAccess",
+          "default": "none"
+        },
+        "inventoryUse": {
+          "$ref": "#/$defs/InventoryAccess",
+          "default": "none"
+        }
+      },
+      "title": "InventoryPermissions",
+      "type": "object"
+    },
+    "InventoryPermissionsPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "inventoryPermissions": {
+          "$ref": "#/$defs/InventoryPermissions"
+        }
+      },
+      "required": [
+        "inventoryPermissions"
+      ],
+      "title": "InventoryPermissionsPayload",
+      "type": "object"
+    },
+    "InventoryStatusPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/InventoryEntityStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "InventoryStatusPayload",
+      "type": "object"
+    },
     "IssuePatientChargePayload": {
       "additionalProperties": false,
       "properties": {},
       "title": "IssuePatientChargePayload",
       "type": "object"
     },
+    "ItemCategory": {
+      "enum": [
+        "ppe_biosafety",
+        "wound_care_injection",
+        "reusable_instruments",
+        "diagnostic_equipment",
+        "specialty_supplies",
+        "emergency_kit",
+        "waste_and_office"
+      ],
+      "type": "string"
+    },
+    "ItemKind": {
+      "enum": [
+        "consumable",
+        "expirable_consumable",
+        "reusable_instrument"
+      ],
+      "type": "string"
+    },
     "JsonValue": {},
+    "MarkInventoryRestockOrderSentPayload": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "MarkInventoryRestockOrderSentPayload",
+      "type": "object"
+    },
     "MeasurementKind": {
       "enum": [
         "weight",
@@ -4437,6 +4929,112 @@
         "publicName"
       ],
       "title": "ProfessionalPayload",
+      "type": "object"
+    },
+    "ReceiveInventoryRestockOrderPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/ReceiveOrderLineInput"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "title": "ReceiveInventoryRestockOrderPayload",
+      "type": "object"
+    },
+    "ReceiveOrderLineInput": {
+      "additionalProperties": false,
+      "properties": {
+        "batchCode": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batchcode"
+        },
+        "costCurrency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostCurrency"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expiresat"
+        },
+        "itemId": {
+          "format": "uuid7",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "receivedQty": {
+          "minimum": 0,
+          "title": "Receivedqty",
+          "type": "integer"
+        },
+        "unitCost": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unitcost"
+        }
+      },
+      "required": [
+        "itemId",
+        "receivedQty"
+      ],
+      "title": "ReceiveOrderLineInput",
       "type": "object"
     },
     "RecordDentalFindingPayload": {
@@ -5095,6 +5693,176 @@
         "patientId"
       ],
       "title": "RecordDentalSessionNotePayload",
+      "type": "object"
+    },
+    "RecordInventoryRestockInPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "batchCode": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batchcode"
+        },
+        "costCurrency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostCurrency"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expiresat"
+        },
+        "qty": {
+          "minimum": 1,
+          "title": "Qty",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "unitCost": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unitcost"
+        }
+      },
+      "required": [
+        "qty"
+      ],
+      "title": "RecordInventoryRestockInPayload",
+      "type": "object"
+    },
+    "RecordInventoryUsagePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "batchId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batchid"
+        },
+        "qty": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Qty",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "title": "RecordInventoryUsagePayload",
+      "type": "object"
+    },
+    "RecordInventoryWastePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "batchId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Batchid"
+        },
+        "kind": {
+          "enum": [
+            "waste_expired",
+            "waste_damaged"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "qty": {
+          "minimum": 1,
+          "title": "Qty",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "kind",
+        "qty"
+      ],
+      "title": "RecordInventoryWastePayload",
       "type": "object"
     },
     "RecordKind": {
@@ -6011,6 +6779,27 @@
       "title": "ResolveDentalFindingPayload",
       "type": "object"
     },
+    "RestockOrderLineInput": {
+      "additionalProperties": false,
+      "properties": {
+        "itemId": {
+          "format": "uuid7",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "requestedQty": {
+          "minimum": 1,
+          "title": "Requestedqty",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "itemId",
+        "requestedQty"
+      ],
+      "title": "RestockOrderLineInput",
+      "type": "object"
+    },
     "RetireSpecialtyTemplatePayload": {
       "additionalProperties": false,
       "properties": {},
@@ -6307,6 +7096,33 @@
         "status"
       ],
       "title": "ServiceStatusPayload",
+      "type": "object"
+    },
+    "SetInventoryBatchQuarantinePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "quarantined": {
+          "title": "Quarantined",
+          "type": "boolean"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "quarantined"
+      ],
+      "title": "SetInventoryBatchQuarantinePayload",
       "type": "object"
     },
     "SetPatientClinicalSectionReviewPayload": {
@@ -6633,6 +7449,38 @@
       ],
       "type": "string"
     },
+    "SubmitInventoryCycleCountPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/CycleCountEntry"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "title": "Entries",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "title": "SubmitInventoryCycleCountPayload",
+      "type": "object"
+    },
     "SupersedeClinicalDocumentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -6654,6 +7502,14 @@
       ],
       "title": "SupersedeClinicalDocumentPayload",
       "type": "object"
+    },
+    "TemplateProfile": {
+      "enum": [
+        "general",
+        "pediatrics",
+        "dentistry"
+      ],
+      "type": "string"
     },
     "UpdateCarePlanActionPayload": {
       "additionalProperties": false,
@@ -8304,6 +9160,402 @@
         }
       },
       "title": "UpdateInformedConsentDraftPayload",
+      "type": "object"
+    },
+    "UpdateInventoryInstrumentStatusPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "instrumentStatus": {
+          "$ref": "#/$defs/InstrumentStatus"
+        },
+        "maintenanceNotes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maintenancenotes"
+        },
+        "nextMaintenanceDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nextmaintenancedate"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 240,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "instrumentStatus"
+      ],
+      "title": "UpdateInventoryInstrumentStatusPayload",
+      "type": "object"
+    },
+    "UpdateInventoryItemPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemCategory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "costCurrency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostCurrency"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "countingUnit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CountingUnit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lastUnitCost": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lastunitcost"
+        },
+        "locationId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locationid"
+        },
+        "maintenanceNotes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maintenancenotes"
+        },
+        "minStock": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minstock"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 180,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "nextMaintenanceDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nextmaintenancedate"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "packSizeNote": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Packsizenote"
+        },
+        "parLevel": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parlevel"
+        },
+        "preferredSupplierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preferredsupplierid"
+        },
+        "sku": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sku"
+        }
+      },
+      "title": "UpdateInventoryItemPayload",
+      "type": "object"
+    },
+    "UpdateInventoryLocationPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        }
+      },
+      "title": "UpdateInventoryLocationPayload",
+      "type": "object"
+    },
+    "UpdateInventoryRestockOrderPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "lines": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RestockOrderLineInput"
+              },
+              "maxItems": 200,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lines"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "supplierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supplierid"
+        }
+      },
+      "title": "UpdateInventoryRestockOrderPayload",
+      "type": "object"
+    },
+    "UpdateInventorySupplierPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Email"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phone"
+        },
+        "phoneCode": {
+          "anyOf": [
+            {
+              "pattern": "^\\+[0-9]{1,4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phonecode"
+        }
+      },
+      "title": "UpdateInventorySupplierPayload",
       "type": "object"
     },
     "UpdateParentGuidanceDraftPayload": {
@@ -10352,10 +11604,40 @@
         {
           "properties": {
             "action": {
+              "const": "ApplyInventoryTemplate"
+            },
+            "payload": {
+              "$ref": "#/$defs/ApplyInventoryTemplatePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "CancelAppointment"
             },
             "payload": {
               "$ref": "#/$defs/AppointmentReasonPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CancelInventoryRestockOrder"
+            },
+            "payload": {
+              "$ref": "#/$defs/CancelInventoryRestockOrderPayload"
             }
           },
           "required": [
@@ -10551,6 +11833,66 @@
             },
             "payload": {
               "$ref": "#/$defs/CreateInformedConsentDraftPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CreateInventoryItem"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateInventoryItemPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CreateInventoryLocation"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateInventoryLocationPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CreateInventoryRestockOrder"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateInventoryRestockOrderPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CreateInventorySupplier"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateInventorySupplierPayload"
             }
           },
           "required": [
@@ -11222,10 +12564,40 @@
         {
           "properties": {
             "action": {
+              "const": "MarkInventoryRestockOrderSent"
+            },
+            "payload": {
+              "$ref": "#/$defs/MarkInventoryRestockOrderSentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "OfferService"
             },
             "payload": {
               "$ref": "#/$defs/OfferServicePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "ReceiveInventoryRestockOrder"
+            },
+            "payload": {
+              "$ref": "#/$defs/ReceiveInventoryRestockOrderPayload"
             }
           },
           "required": [
@@ -11271,6 +12643,51 @@
             },
             "payload": {
               "$ref": "#/$defs/RecordDentalSessionNotePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "RecordInventoryRestockIn"
+            },
+            "payload": {
+              "$ref": "#/$defs/RecordInventoryRestockInPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "RecordInventoryUsage"
+            },
+            "payload": {
+              "$ref": "#/$defs/RecordInventoryUsagePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "RecordInventoryWaste"
+            },
+            "payload": {
+              "$ref": "#/$defs/RecordInventoryWastePayload"
             }
           },
           "required": [
@@ -11541,6 +12958,66 @@
         {
           "properties": {
             "action": {
+              "const": "SetInventoryBatchQuarantine"
+            },
+            "payload": {
+              "$ref": "#/$defs/SetInventoryBatchQuarantinePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "SetInventoryItemStatus"
+            },
+            "payload": {
+              "$ref": "#/$defs/InventoryStatusPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "SetInventoryLocationStatus"
+            },
+            "payload": {
+              "$ref": "#/$defs/InventoryStatusPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "SetInventorySupplierStatus"
+            },
+            "payload": {
+              "$ref": "#/$defs/InventoryStatusPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "SetMemberBillingPermissions"
             },
             "payload": {
@@ -11575,6 +13052,21 @@
             },
             "payload": {
               "$ref": "#/$defs/ClinicalPermissionsPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "SetMemberInventoryPermissions"
+            },
+            "payload": {
+              "$ref": "#/$defs/InventoryPermissionsPayload"
             }
           },
           "required": [
@@ -11785,6 +13277,21 @@
             },
             "payload": {
               "$ref": "#/$defs/ServiceStatusPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "SubmitInventoryCycleCount"
+            },
+            "payload": {
+              "$ref": "#/$defs/SubmitInventoryCycleCountPayload"
             }
           },
           "required": [
@@ -12025,6 +13532,81 @@
             },
             "payload": {
               "$ref": "#/$defs/UpdateInformedConsentDraftPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateInventoryInstrumentStatus"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateInventoryInstrumentStatusPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateInventoryItem"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateInventoryItemPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateInventoryLocation"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateInventoryLocationPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateInventoryRestockOrder"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateInventoryRestockOrderPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdateInventorySupplier"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateInventorySupplierPayload"
             }
           },
           "required": [
@@ -12439,7 +14021,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "3ca6b829ce6452b00644bb2e5328808048b165c7",
-    "sourceSha256": "ef756b83f14f0018515b1741aef5817d56a31f195f31b1d08ca20ea16059da8d"
+    "sourceHead": "2495bdc00f6b1e36306971d0c2018a7bff54772f",
+    "sourceSha256": "e2afc2998f6a31c528c3716d701b52f3beafa9d5ec528cff26accda36c57a0cf"
   }
 }

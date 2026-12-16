@@ -37,6 +37,11 @@ ONLINE_ONLY_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
         "SetMemberClinicalDocumentPermissions",
     }
 )
+ONLINE_ONLY_INVENTORY_ACTIONS: frozenset[str] = frozenset(
+    {
+        "SetMemberInventoryPermissions",
+    }
+)
 SPECIALTY_MODULES: tuple[str, ...] = (
     "pediatrics",
     "dentistry",

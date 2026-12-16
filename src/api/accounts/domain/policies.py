@@ -9,6 +9,8 @@ from src.api.accounts.domain.accounts import (
     ClinicalLevel,
     ClinicalPermissions,
     ClinicalSection,
+    InventoryAction,
+    InventoryPermissions,
 )
 from src.core.schema import BaseModel
 
@@ -29,6 +31,7 @@ type ObjectRule = Literal[
     "own_offer",
     "billing_charge",
     "clinical_document",
+    "inventory",
 ]
 
 
@@ -42,6 +45,8 @@ class OperationPolicy(BaseModel):
     billing: BillingAction | None = None
     # Printable clinical documents grant of D29 required from assistants.
     clinical_document: ClinicalDocumentAction | None = None
+    # Practice inventory grant of D44 required from assistants.
+    inventory: InventoryAction | None = None
     changes_scope: bool = False
     # A shared review has two public positions, but only one descriptor.
     publication: tuple[tuple[int, ClinicalSection | None], ...] = ()
@@ -196,6 +201,26 @@ def operation_policies() -> dict[str, OperationPolicy]:
             "clinical_document",
         ),
         ("SetMemberClinicalDocumentPermissions", True, None, "membership"),
+        ("SetMemberInventoryPermissions", True, None, "membership"),
+        (
+            "RecordInventoryUsage SubmitInventoryCycleCount",
+            False,
+            None,
+            "inventory",
+        ),
+        (
+            "CreateInventoryLocation UpdateInventoryLocation SetInventoryLocationStatus "
+            "CreateInventorySupplier UpdateInventorySupplier SetInventorySupplierStatus "
+            "CreateInventoryItem UpdateInventoryItem SetInventoryItemStatus "
+            "ApplyInventoryTemplate RecordInventoryRestockIn RecordInventoryWaste "
+            "SetInventoryBatchQuarantine UpdateInventoryInstrumentStatus "
+            "CreateInventoryRestockOrder UpdateInventoryRestockOrder "
+            "MarkInventoryRestockOrderSent ReceiveInventoryRestockOrder "
+            "CancelInventoryRestockOrder",
+            False,
+            None,
+            "inventory",
+        ),
     )
     policies: dict[str, OperationPolicy] = {}
     position = 0
@@ -215,6 +240,14 @@ def operation_policies() -> dict[str, OperationPolicy]:
                     clinical_document="clinical_documents_draft"
                     if object_rule == "clinical_document" and not owner_only
                     else None,
+                    inventory=(
+                        "inventory_use"
+                        if action
+                        in ("RecordInventoryUsage", "SubmitInventoryCycleCount")
+                        else "inventory_manage"
+                        if object_rule == "inventory"
+                        else None
+                    ),
                     changes_scope=action
                     in (
                         "RegisterAccountDevice",
@@ -223,6 +256,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
                         "SetMemberClinicalPermissions",
                         "SetMemberBillingPermissions",
                         "SetMemberClinicalDocumentPermissions",
+                        "SetMemberInventoryPermissions",
                         "RevokeAccountDevice",
                         "RestoreAccountDevice",
                     ),
@@ -283,6 +317,9 @@ def policy_allows(
         return context.owner or context.clinical_document_permissions.granted(
             policy.clinical_document
         )
+
+    if policy.inventory is not None:
+        return context.owner or context.inventory_permissions.granted(policy.inventory)
 
     if policy.sections:
         if section not in policy.sections:
@@ -389,6 +426,15 @@ def projection_audiences() -> dict[str, tuple[str, ...]]:
     rules["billing_charge"] = ("billing",)
     rules["billing_payment"] = ("billing",)
     rules["clinical_document"] = ("clinical_documents",)
+    for entity in (
+        "inventory_location",
+        "inventory_supplier",
+        "inventory_item",
+        "inventory_batch",
+        "inventory_movement",
+        "inventory_restock_order",
+    ):
+        rules[entity] = ("inventory",)
     rules["appointment_booking_reason"] = ("clinical_encounters",)
     policies = operation_policies()
 
@@ -436,6 +482,7 @@ def projection_allowed(
     section: ClinicalSection | None = None,
     billing: bool = False,
     clinical_documents: bool = False,
+    inventory: bool = False,
 ) -> bool:
     audiences = projection_audiences().get(entity)
 
@@ -465,6 +512,10 @@ def projection_allowed(
     if audience == "clinical_documents":
         # Closed clinical documents audience (D29): never derived from clinical sections.
         return owner or clinical_documents
+
+    if audience == "inventory":
+        # Closed practice inventory audience (D44): never derived from clinical or billing.
+        return owner or inventory
 
     clinical_section = clinical_audiences().get(audience)
 
@@ -515,4 +566,14 @@ def clinical_document_permission_values(
     return {
         "clinical_documents_read_access": permissions.clinical_documents_read,
         "clinical_documents_draft_access": permissions.clinical_documents_draft,
+    }
+
+
+def inventory_permission_values(
+    permissions: InventoryPermissions,
+) -> dict[str, str]:
+    return {
+        "inventory_read_access": permissions.inventory_read,
+        "inventory_use_access": permissions.inventory_use,
+        "inventory_manage_access": permissions.inventory_manage,
     }

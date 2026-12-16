@@ -3,6 +3,7 @@ from typing import Never
 from src.api.sync.domain.capabilities import CapabilitiesResponse
 from src.api.sync.domain.operations import EMPTY_PAYLOAD_ACTIONS, OPERATION_SCHEMAS
 from src.core import Ok, Result
+from src.core.constants import ONLINE_ONLY_INVENTORY_ACTIONS
 
 
 def get_capabilities() -> Result[CapabilitiesResponse, Never]:
@@ -11,24 +12,27 @@ def get_capabilities() -> Result[CapabilitiesResponse, Never]:
             operation_catalog=sorted(
                 (set(OPERATION_SCHEMAS) | EMPTY_PAYLOAD_ACTIONS) - {"AcceptInvitation"}
             ),
-            online_only_actions=[
-                "AcceptInvitation",
-                "CreateInvitation",
-                "EmitClinicalDocument",
-                "RegisterAccountDevice",
-                "RestoreAccountDevice",
-                "RevokeAccountDevice",
-                "RevokeInvitation",
-                "SetAccountStatus",
-                "SetMembershipStatus",
-                "SetMemberClinicalDocumentPermissions",
-                "SetMemberClinicalPermissions",
-                "SupersedeClinicalDocument",
-                "UpdateAccountDetails",
-                "UpdateAccountPolicy",
-                "UpdateAccountSpecialtyModules",
-                "VoidClinicalDocument",
-            ],
+            online_only_actions=sorted(
+                {
+                    "AcceptInvitation",
+                    "CreateInvitation",
+                    "EmitClinicalDocument",
+                    "RegisterAccountDevice",
+                    "RestoreAccountDevice",
+                    "RevokeAccountDevice",
+                    "RevokeInvitation",
+                    "SetAccountStatus",
+                    "SetMembershipStatus",
+                    "SetMemberClinicalDocumentPermissions",
+                    "SetMemberClinicalPermissions",
+                    "SupersedeClinicalDocument",
+                    "UpdateAccountDetails",
+                    "UpdateAccountPolicy",
+                    "UpdateAccountSpecialtyModules",
+                    "VoidClinicalDocument",
+                    *ONLINE_ONLY_INVENTORY_ACTIONS,
+                }
+            ),
             recovery_required_codes=[
                 "CURSOR_EXPIRED",
                 "SNAPSHOT_EXPIRED",

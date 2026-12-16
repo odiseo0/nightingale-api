@@ -17,7 +17,9 @@ from src.api.accounts.domain.accounts import (
     AccountResponse,
     AccountSpecialtyModulesPayload,
     ClinicalPermissions,
+    InventoryPermissions,
     MemberClinicalPermissionsResponse,
+    MemberInventoryPermissionsResponse,
     MemberResponse,
     MembershipStatusPayload,
     ProfessionalPayload,
@@ -459,6 +461,53 @@ async def get_member_clinical_permissions(
                 care_plans=row.care_plans_access,
                 diagnostic_reports=row.diagnostic_reports_access,
                 specialty_templates=row.specialty_templates_access,
+            ),
+            membership_version=row.version,
+        )
+
+    return Ok(response)
+
+
+async def get_member_inventory_permissions(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    user_id: UUID,
+):
+    async with transaction(db):
+        identity = await authenticate(db, credential)
+
+        if isinstance(identity, Err):
+            return identity
+
+        scope = await account_context(
+            db, identity.value, account_id, require_device=True
+        )
+
+        if isinstance(scope, Err):
+            return scope
+
+        context = scope.value
+
+        if not context.owner or context.account.status != "active":
+            return Err(AccessDenied())
+
+        row = await dao_memberships.get_by(
+            db,
+            where={"account_id": account_id, "user_id": user_id},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
+
+        if row is Empty:
+            return Err(AccountObjectNotFound())
+
+        response = MemberInventoryPermissionsResponse(
+            user_id=row.user_id,
+            inventory_permissions=InventoryPermissions(
+                inventory_read=row.inventory_read_access,
+                inventory_use=row.inventory_use_access,
+                inventory_manage=row.inventory_manage_access,
             ),
             membership_version=row.version,
         )

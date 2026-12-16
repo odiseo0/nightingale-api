@@ -16,20 +16,25 @@ from src.api.accounts.domain.accounts import (
     ClinicalPermissions,
     ClinicalPermissionsPayload,
     CreateInvitationPayload,
+    InventoryPermissions,
+    InventoryPermissionsPayload,
     InvitationAcceptanceResult,
     InvitationQuery,
     InvitationResponse,
     MemberBillingPermissionsResponse,
     MemberClinicalDocumentPermissionsResponse,
     MemberClinicalPermissionsResponse,
+    MemberInventoryPermissionsResponse,
     MemberResponse,
     MembershipStatusPayload,
+    normalize_inventory_permissions,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.accounts.domain.policies import (
     billing_permission_values,
     clinical_document_permission_values,
     clinical_permission_values,
+    inventory_permission_values,
     scope_changes,
 )
 from src.api.accounts.repository.dao import (
@@ -150,6 +155,7 @@ async def apply_invitation_operation(
             "SetMemberClinicalPermissions",
             "SetMemberBillingPermissions",
             "SetMemberClinicalDocumentPermissions",
+            "SetMemberInventoryPermissions",
         )
         and payload.model_fields_set
     ):
@@ -263,6 +269,11 @@ async def apply_invitation_operation(
                 [AccountChange("membership", str(entity_key), member, member.version)],
                 scope_changes(action),
             )
+        )
+
+    if action == "SetMemberInventoryPermissions":
+        return await _apply_inventory_permissions(
+            db, context, action, entity_key, expected_version, payload, now
         )
 
     if action == "SetMemberClinicalPermissions":
@@ -563,3 +574,68 @@ async def get_invitations(
         )
 
     return Ok(response)
+
+
+async def _apply_inventory_permissions(
+    db: AsyncSession,
+    context: AccountContext,
+    action: str,
+    entity_key: UUID,
+    expected_version: int,
+    payload: BaseModel,
+    now,
+) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
+    if not isinstance(payload, InventoryPermissionsPayload):
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
+    if entity_key == context.account.owner_user_id:
+        return Err(AccessDenied())
+
+    membership = await dao_memberships.get_by(
+        db,
+        where={"account_id": context.account.id, "user_id": entity_key},
+        for_update=True,
+        execution_options={"populate_existing": True},
+    )
+
+    if membership is Empty:
+        return Err(AccountObjectNotFound())
+
+    if membership.version != expected_version:
+        return Err(AccountRuleError("VERSION_CONFLICT", membership.version))
+
+    data = normalize_inventory_permissions(
+        InventoryPermissions(**payload.inventory_permissions.model_dump())
+    )
+    changes = inventory_permission_values(data)
+
+    if all(getattr(membership, name) == value for name, value in changes.items()):
+        return Err(AccountRuleError("NO_CHANGES", membership.version))
+
+    membership = await dao_memberships.set_inventory_permissions(
+        db, membership, changes, now
+    )
+    state = MemberInventoryPermissionsResponse(
+        user_id=membership.user_id,
+        inventory_permissions=data,
+        membership_version=membership.version,
+    )
+    users = await identified_users(db, [entity_key])
+    member = MemberResponse(
+        user_id=entity_key,
+        display_name=users[entity_key].display_name,
+        role="assistant",
+        status=membership.status,
+        created_at=membership.date_added,
+        updated_at=membership.date_updated,
+        version=membership.version,
+    )
+
+    return Ok(
+        AccountEffect(
+            state,
+            state.membership_version,
+            [AccountChange("membership", str(entity_key), member, member.version)],
+            scope_changes(action),
+        )
+    )

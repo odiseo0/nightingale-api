@@ -5,16 +5,27 @@ from src.api.accounts.domain.accounts import (
     BillingPermissions,
     ClinicalDocumentPermissions,
     ClinicalPermissions,
+    InventoryPermissions,
 )
 from src.api.accounts.domain.policies import operation_policies, policy_allows, published_actions
 from src.api.sync.application.capabilities_cases import get_capabilities
-from src.api.sync.domain.operations import BLOCK_SCHEMAS, OFFER_SCHEMAS, SERVICE_SCHEMAS
+from src.api.sync.domain.operations import (
+    BLOCK_SCHEMAS,
+    INVENTORY_SCHEMAS,
+    OFFER_SCHEMAS,
+    SERVICE_SCHEMAS,
+)
 
 
 class AuthorizationPolicyTests(unittest.TestCase):
     def test_object_rules_cover_exactly_the_existing_dispatch_groups(self):
         policies = operation_policies()
-        for rule, schemas in (("own_catalog", SERVICE_SCHEMAS), ("own_offer", OFFER_SCHEMAS), ("block", BLOCK_SCHEMAS)):
+        for rule, schemas in (
+            ("own_catalog", SERVICE_SCHEMAS),
+            ("own_offer", OFFER_SCHEMAS),
+            ("block", BLOCK_SCHEMAS),
+            ("inventory", INVENTORY_SCHEMAS),
+        ):
             self.assertEqual({name for name, policy in policies.items() if policy.object_rule == rule}, set(schemas))
         self.assertEqual(policies["UpdateProfessionalProfile"].object_rule, "own_professional")
 
@@ -23,11 +34,13 @@ class AuthorizationPolicyTests(unittest.TestCase):
         clinical_documents = permissions.pop(
             "clinical_document_permissions", ClinicalDocumentPermissions()
         )
+        inventory = permissions.pop("inventory_permissions", InventoryPermissions())
         return SimpleNamespace(
             owner=owner, account=SimpleNamespace(status=account), device_status=device,
             clinical_permissions=ClinicalPermissions(**permissions),
             billing_permissions=billing,
             clinical_document_permissions=clinical_documents,
+            inventory_permissions=inventory,
         )
 
     def test_catalog_covers_transport_and_keeps_private_invitation_acceptance(self):
@@ -43,7 +56,7 @@ class AuthorizationPolicyTests(unittest.TestCase):
             UpdateAccountDetails UpdateAccountPolicy UpdateAccountSpecialtyModules SetAccountStatus RevokeAccountDevice RestoreAccountDevice
             UpdateProfessionalProfile CreateService UpdateService SetServiceStatus SetServicePrice OfferService
             UpdateServiceOffer SetServiceOfferStatus SetServiceOfferPrice RemoveServiceOfferPrice
-            SetMemberBillingPermissions SetMemberClinicalDocumentPermissions
+            SetMemberBillingPermissions SetMemberClinicalDocumentPermissions SetMemberInventoryPermissions
             EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument""".split())
         policies = operation_policies()
         self.assertEqual({name for name, rule in policies.items() if rule.owner_only}, expected)

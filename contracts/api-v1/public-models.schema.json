@@ -56,6 +56,14 @@
           "title": "Deviceid",
           "type": "string"
         },
+        "inventoryPermissions": {
+          "$ref": "#/$defs/InventoryPermissions",
+          "default": {
+            "inventoryManage": "none",
+            "inventoryRead": "none",
+            "inventoryUse": "none"
+          }
+        },
         "permissionEpoch": {
           "title": "Permissionepoch",
           "type": "integer"
@@ -487,6 +495,32 @@
         "correlationId"
       ],
       "title": "ApiError",
+      "type": "object"
+    },
+    "ApplyInventoryTemplateResult": {
+      "properties": {
+        "createdItems": {
+          "minimum": 0.0,
+          "title": "Createditems",
+          "type": "integer"
+        },
+        "createdLocations": {
+          "minimum": 0.0,
+          "title": "Createdlocations",
+          "type": "integer"
+        },
+        "skippedExistingItems": {
+          "minimum": 0.0,
+          "title": "Skippedexistingitems",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "createdItems",
+        "skippedExistingItems",
+        "createdLocations"
+      ],
+      "title": "ApplyInventoryTemplateResult",
       "type": "object"
     },
     "AppointmentBookingReasonResponse": {
@@ -1399,6 +1433,14 @@
       ],
       "title": "BalanceView",
       "type": "object"
+    },
+    "BatchStatus": {
+      "enum": [
+        "active",
+        "quarantined",
+        "depleted"
+      ],
+      "type": "string"
     },
     "BcvRateCreateRequest": {
       "additionalProperties": false,
@@ -5173,6 +5215,26 @@
         "diagnostic_order",
         "parent_guidance",
         "informed_consent"
+      ],
+      "type": "string"
+    },
+    "CostCurrency": {
+      "enum": [
+        "USD",
+        "VES"
+      ],
+      "type": "string"
+    },
+    "CountingUnit": {
+      "enum": [
+        "unit",
+        "box",
+        "pack",
+        "bottle",
+        "roll",
+        "set",
+        "kit",
+        "tray"
       ],
       "type": "string"
     },
@@ -9301,6 +9363,73 @@
       ],
       "type": "string"
     },
+    "ExpiringBatchResponse": {
+      "properties": {
+        "batchCode": {
+          "title": "Batchcode",
+          "type": "string"
+        },
+        "batchId": {
+          "format": "uuid7",
+          "title": "Batchid",
+          "type": "string"
+        },
+        "countingUnit": {
+          "title": "Countingunit",
+          "type": "string"
+        },
+        "expiresAt": {
+          "format": "date",
+          "title": "Expiresat",
+          "type": "string"
+        },
+        "expiryBand": {
+          "$ref": "#/$defs/ExpiryBand"
+        },
+        "itemId": {
+          "format": "uuid7",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "itemName": {
+          "title": "Itemname",
+          "type": "string"
+        },
+        "locationId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Locationid"
+        },
+        "qtyRemaining": {
+          "title": "Qtyremaining",
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/BatchStatus"
+        }
+      },
+      "required": [
+        "batchId",
+        "itemId",
+        "itemName",
+        "countingUnit",
+        "locationId",
+        "batchCode",
+        "expiresAt",
+        "qtyRemaining",
+        "status",
+        "expiryBand"
+      ],
+      "title": "ExpiringBatchResponse",
+      "type": "object"
+    },
     "ExpiringSubscription": {
       "additionalProperties": false,
       "properties": {
@@ -9321,6 +9450,16 @@
       ],
       "title": "ExpiringSubscription",
       "type": "object"
+    },
+    "ExpiryBand": {
+      "enum": [
+        "expired",
+        "expiring_30d",
+        "expiring_60d",
+        "expiring_90d",
+        "valid"
+      ],
+      "type": "string"
     },
     "FieldError": {
       "properties": {
@@ -9958,6 +10097,807 @@
       "title": "ImmunizationScheduleEvaluationResponse",
       "type": "object"
     },
+    "InstrumentStatus": {
+      "enum": [
+        "operational",
+        "in_sterilization",
+        "maintenance",
+        "damaged",
+        "retired"
+      ],
+      "type": "string"
+    },
+    "InventoryAccess": {
+      "enum": [
+        "none",
+        "granted"
+      ],
+      "type": "string"
+    },
+    "InventoryBatchResponse": {
+      "properties": {
+        "accountId": {
+          "format": "uuid7",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "batchCode": {
+          "title": "Batchcode",
+          "type": "string"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Createdat"
+        },
+        "expiresAt": {
+          "format": "date",
+          "title": "Expiresat",
+          "type": "string"
+        },
+        "expiryBand": {
+          "$ref": "#/$defs/ExpiryBand"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "itemId": {
+          "format": "uuid7",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "qtyRemaining": {
+          "title": "Qtyremaining",
+          "type": "integer"
+        },
+        "quarantineReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quarantinereason"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "quarantined",
+            "depleted"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updatedat"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "itemId",
+        "batchCode",
+        "expiresAt",
+        "qtyRemaining",
+        "status",
+        "expiryBand",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "InventoryBatchResponse",
+      "type": "object"
+    },
+    "InventoryEntityStatus": {
+      "enum": [
+        "active",
+        "inactive"
+      ],
+      "type": "string"
+    },
+    "InventoryItemResponse": {
+      "properties": {
+        "accountId": {
+          "format": "uuid7",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "batches": {
+          "items": {
+            "$ref": "#/$defs/InventoryBatchResponse"
+          },
+          "title": "Batches",
+          "type": "array"
+        },
+        "category": {
+          "$ref": "#/$defs/ItemCategory"
+        },
+        "costCurrency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostCurrency"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "countingUnit": {
+          "$ref": "#/$defs/CountingUnit"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Createdat"
+        },
+        "currentQty": {
+          "title": "Currentqty",
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "instrumentStatus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstrumentStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "itemKind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "lastUnitCost": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lastunitcost"
+        },
+        "locationId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Locationid"
+        },
+        "maintenanceNotes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maintenancenotes"
+        },
+        "minStock": {
+          "title": "Minstock",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "nextMaintenanceDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Nextmaintenancedate"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "packSizeNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Packsizenote"
+        },
+        "parLevel": {
+          "title": "Parlevel",
+          "type": "integer"
+        },
+        "preferredSupplierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Preferredsupplierid"
+        },
+        "sku": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sku"
+        },
+        "status": {
+          "$ref": "#/$defs/InventoryEntityStatus"
+        },
+        "stockStatus": {
+          "$ref": "#/$defs/StockStatus"
+        },
+        "suggestedReorderQty": {
+          "title": "Suggestedreorderqty",
+          "type": "integer"
+        },
+        "templateItemCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Templateitemcode"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updatedat"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "name",
+        "sku",
+        "templateItemCode",
+        "itemKind",
+        "category",
+        "countingUnit",
+        "packSizeNote",
+        "locationId",
+        "preferredSupplierId",
+        "currentQty",
+        "minStock",
+        "parLevel",
+        "stockStatus",
+        "suggestedReorderQty",
+        "instrumentStatus",
+        "maintenanceNotes",
+        "nextMaintenanceDate",
+        "lastUnitCost",
+        "costCurrency",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "InventoryItemResponse",
+      "type": "object"
+    },
+    "InventoryLocationResponse": {
+      "properties": {
+        "accountId": {
+          "format": "uuid7",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Createdat"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/InventoryEntityStatus"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updatedat"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "name",
+        "description",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "InventoryLocationResponse",
+      "type": "object"
+    },
+    "InventoryMovementResponse": {
+      "properties": {
+        "accountId": {
+          "format": "uuid7",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "actorUserId": {
+          "format": "uuid7",
+          "title": "Actoruserid",
+          "type": "string"
+        },
+        "batchId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Batchid"
+        },
+        "costCurrency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostCurrency"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Createdat"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "itemId": {
+          "format": "uuid7",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "movementKind": {
+          "$ref": "#/$defs/MovementKind"
+        },
+        "occurredAt": {
+          "format": "date-time",
+          "title": "Occurredat",
+          "type": "string"
+        },
+        "qtyAfter": {
+          "title": "Qtyafter",
+          "type": "integer"
+        },
+        "qtyBefore": {
+          "title": "Qtybefore",
+          "type": "integer"
+        },
+        "qtyDelta": {
+          "title": "Qtydelta",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "restockOrderId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Restockorderid"
+        },
+        "unitCost": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unitcost"
+        }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "itemId",
+        "batchId",
+        "restockOrderId",
+        "movementKind",
+        "qtyDelta",
+        "qtyBefore",
+        "qtyAfter",
+        "unitCost",
+        "costCurrency",
+        "reason",
+        "actorUserId",
+        "occurredAt",
+        "createdAt"
+      ],
+      "title": "InventoryMovementResponse",
+      "type": "object"
+    },
+    "InventoryPermissions": {
+      "description": "Independent practice inventory permissions (D44); assistants start with none.",
+      "properties": {
+        "inventoryManage": {
+          "$ref": "#/$defs/InventoryAccess",
+          "default": "none"
+        },
+        "inventoryRead": {
+          "$ref": "#/$defs/InventoryAccess",
+          "default": "none"
+        },
+        "inventoryUse": {
+          "$ref": "#/$defs/InventoryAccess",
+          "default": "none"
+        }
+      },
+      "title": "InventoryPermissions",
+      "type": "object"
+    },
+    "InventoryProjectionState": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InventoryLocationResponse"
+        },
+        {
+          "$ref": "#/$defs/InventorySupplierResponse"
+        },
+        {
+          "$ref": "#/$defs/InventoryItemResponse"
+        },
+        {
+          "$ref": "#/$defs/InventoryBatchResponse"
+        },
+        {
+          "$ref": "#/$defs/InventoryMovementResponse"
+        },
+        {
+          "$ref": "#/$defs/RestockOrderResponse"
+        }
+      ]
+    },
+    "InventorySummaryResponse": {
+      "properties": {
+        "activeItemsCount": {
+          "minimum": 0.0,
+          "title": "Activeitemscount",
+          "type": "integer"
+        },
+        "expiredCount": {
+          "minimum": 0.0,
+          "title": "Expiredcount",
+          "type": "integer"
+        },
+        "expiring30DCount": {
+          "minimum": 0.0,
+          "title": "Expiring30Dcount",
+          "type": "integer"
+        },
+        "lowStockCount": {
+          "minimum": 0.0,
+          "title": "Lowstockcount",
+          "type": "integer"
+        },
+        "outOfStockCount": {
+          "minimum": 0.0,
+          "title": "Outofstockcount",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "outOfStockCount",
+        "lowStockCount",
+        "expiring30DCount",
+        "expiredCount",
+        "activeItemsCount"
+      ],
+      "title": "InventorySummaryResponse",
+      "type": "object"
+    },
+    "InventorySupplierResponse": {
+      "properties": {
+        "accountId": {
+          "format": "uuid7",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Createdat"
+        },
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Email"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "phone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Phone"
+        },
+        "phoneCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Phonecode"
+        },
+        "status": {
+          "$ref": "#/$defs/InventoryEntityStatus"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updatedat"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "name",
+        "phoneCode",
+        "phone",
+        "email",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "InventorySupplierResponse",
+      "type": "object"
+    },
+    "InventoryTemplateItem": {
+      "properties": {
+        "category": {
+          "$ref": "#/$defs/ItemCategory"
+        },
+        "countingUnit": {
+          "$ref": "#/$defs/CountingUnit"
+        },
+        "defaultLocationName": {
+          "title": "Defaultlocationname",
+          "type": "string"
+        },
+        "defaultMinStock": {
+          "minimum": 0.0,
+          "title": "Defaultminstock",
+          "type": "integer"
+        },
+        "defaultParLevel": {
+          "minimum": 0.0,
+          "title": "Defaultparlevel",
+          "type": "integer"
+        },
+        "itemKind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "packSizeNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Packsizenote"
+        },
+        "profile": {
+          "$ref": "#/$defs/TemplateProfile"
+        },
+        "templateItemCode": {
+          "title": "Templateitemcode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "templateItemCode",
+        "profile",
+        "name",
+        "itemKind",
+        "category",
+        "countingUnit",
+        "defaultMinStock",
+        "defaultParLevel",
+        "defaultLocationName"
+      ],
+      "title": "InventoryTemplateItem",
+      "type": "object"
+    },
     "InvitationAcceptRequest": {
       "additionalProperties": false,
       "properties": {
@@ -10103,6 +11043,26 @@
       ],
       "title": "InvitationResponse",
       "type": "object"
+    },
+    "ItemCategory": {
+      "enum": [
+        "ppe_biosafety",
+        "wound_care_injection",
+        "reusable_instruments",
+        "diagnostic_equipment",
+        "specialty_supplies",
+        "emergency_kit",
+        "waste_and_office"
+      ],
+      "type": "string"
+    },
+    "ItemKind": {
+      "enum": [
+        "consumable",
+        "expirable_consumable",
+        "reusable_instrument"
+      ],
+      "type": "string"
     },
     "JsonValue": {},
     "LastVisitResponse": {
@@ -10304,6 +11264,29 @@
         "membershipVersion"
       ],
       "title": "MemberClinicalPermissionsResponse",
+      "type": "object"
+    },
+    "MemberInventoryPermissionsResponse": {
+      "properties": {
+        "inventoryPermissions": {
+          "$ref": "#/$defs/InventoryPermissions"
+        },
+        "membershipVersion": {
+          "title": "Membershipversion",
+          "type": "integer"
+        },
+        "userId": {
+          "format": "uuid7",
+          "title": "Userid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "inventoryPermissions",
+        "membershipVersion"
+      ],
+      "title": "MemberInventoryPermissionsResponse",
       "type": "object"
     },
     "MemberResponse": {
@@ -11242,6 +12225,18 @@
       "title": "MonographTherapeuticGroup",
       "type": "object"
     },
+    "MovementKind": {
+      "enum": [
+        "purchase_in",
+        "usage_out",
+        "cycle_count_adjustment",
+        "waste_expired",
+        "waste_damaged",
+        "return_in",
+        "instrument_status_change"
+      ],
+      "type": "string"
+    },
     "OperationBatch": {
       "additionalProperties": false,
       "properties": {
@@ -11553,10 +12548,37 @@
           "$ref": "#/$defs/MemberClinicalDocumentPermissionsResponse"
         },
         {
+          "$ref": "#/$defs/MemberInventoryPermissionsResponse"
+        },
+        {
           "$ref": "#/$defs/ChargeResponse"
         },
         {
           "$ref": "#/$defs/ClinicalDocumentResponse"
+        },
+        {
+          "$ref": "#/$defs/InventoryLocationResponse"
+        },
+        {
+          "$ref": "#/$defs/InventorySupplierResponse"
+        },
+        {
+          "$ref": "#/$defs/InventoryItemResponse"
+        },
+        {
+          "$ref": "#/$defs/InventoryBatchResponse"
+        },
+        {
+          "$ref": "#/$defs/InventoryMovementResponse"
+        },
+        {
+          "$ref": "#/$defs/ApplyInventoryTemplateResult"
+        },
+        {
+          "$ref": "#/$defs/SubmitInventoryCycleCountResult"
+        },
+        {
+          "$ref": "#/$defs/RestockOrderResponse"
         },
         {
           "$ref": "#/$defs/BillingPaymentProjection"
@@ -13021,6 +14043,28 @@
       "title": "PaginatedResponse[DocumentGrantResponse]",
       "type": "object"
     },
+    "PaginatedResponse_ExpiringBatchResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ExpiringBatchResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[ExpiringBatchResponse]",
+      "type": "object"
+    },
     "PaginatedResponse_GrantResponse_": {
       "properties": {
         "items": {
@@ -13041,6 +14085,116 @@
         "total"
       ],
       "title": "PaginatedResponse[GrantResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_InventoryItemResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/InventoryItemResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[InventoryItemResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_InventoryLocationResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/InventoryLocationResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[InventoryLocationResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_InventoryMovementResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/InventoryMovementResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[InventoryMovementResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_InventorySupplierResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/InventorySupplierResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[InventorySupplierResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_InventoryTemplateItem_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/InventoryTemplateItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[InventoryTemplateItem]",
       "type": "object"
     },
     "PaginatedResponse_InvitationResponse_": {
@@ -13679,6 +14833,50 @@
         "total"
       ],
       "title": "PaginatedResponse[ProfessionalResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_RestockOrderResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/RestockOrderResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[RestockOrderResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_RestockSuggestionResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/RestockSuggestionResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[RestockSuggestionResponse]",
       "type": "object"
     },
     "PaginatedResponse_ReviewItem_": {
@@ -19912,6 +21110,305 @@
       "title": "ReportAttachmentResponse",
       "type": "object"
     },
+    "RestockOrderLineResponse": {
+      "properties": {
+        "batchCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Batchcode"
+        },
+        "costCurrency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostCurrency"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expiresat"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "itemId": {
+          "format": "uuid7",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "receivedQty": {
+          "title": "Receivedqty",
+          "type": "integer"
+        },
+        "requestedQty": {
+          "title": "Requestedqty",
+          "type": "integer"
+        },
+        "unitCost": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unitcost"
+        }
+      },
+      "required": [
+        "id",
+        "itemId",
+        "requestedQty",
+        "receivedQty",
+        "unitCost",
+        "costCurrency",
+        "batchCode",
+        "expiresAt"
+      ],
+      "title": "RestockOrderLineResponse",
+      "type": "object"
+    },
+    "RestockOrderResponse": {
+      "properties": {
+        "accountId": {
+          "format": "uuid7",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "createdAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Createdat"
+        },
+        "createdByUserId": {
+          "format": "uuid7",
+          "title": "Createdbyuserid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid7",
+          "title": "Id",
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/RestockOrderLineResponse"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "orderedAt": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "format": "date-time",
+              "type": "string"
+            }
+          ],
+          "title": "Orderedat"
+        },
+        "receivedAt": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "format": "date-time",
+              "type": "string"
+            }
+          ],
+          "title": "Receivedat"
+        },
+        "status": {
+          "$ref": "#/$defs/RestockOrderStatus"
+        },
+        "supplierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Supplierid"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updatedat"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "supplierId",
+        "status",
+        "notes",
+        "orderedAt",
+        "receivedAt",
+        "createdByUserId",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "RestockOrderResponse",
+      "type": "object"
+    },
+    "RestockOrderStatus": {
+      "enum": [
+        "draft",
+        "sent",
+        "received",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "RestockSuggestionResponse": {
+      "properties": {
+        "costCurrency": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostCurrency"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "countingUnit": {
+          "$ref": "#/$defs/CountingUnit"
+        },
+        "currentQty": {
+          "title": "Currentqty",
+          "type": "integer"
+        },
+        "itemId": {
+          "format": "uuid7",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "itemKind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "lastUnitCost": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lastunitcost"
+        },
+        "minStock": {
+          "title": "Minstock",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "packSizeNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Packsizenote"
+        },
+        "parLevel": {
+          "title": "Parlevel",
+          "type": "integer"
+        },
+        "preferredSupplierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Preferredsupplierid"
+        },
+        "suggestedQty": {
+          "title": "Suggestedqty",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "itemId",
+        "name",
+        "itemKind",
+        "countingUnit",
+        "packSizeNote",
+        "preferredSupplierId",
+        "currentQty",
+        "minStock",
+        "parLevel",
+        "suggestedQty",
+        "lastUnitCost",
+        "costCurrency"
+      ],
+      "title": "RestockSuggestionResponse",
+      "type": "object"
+    },
     "ReviewDetail": {
       "additionalProperties": false,
       "properties": {
@@ -21654,6 +23151,34 @@
       ],
       "type": "string"
     },
+    "StockStatus": {
+      "enum": [
+        "ok",
+        "low_stock",
+        "out_of_stock"
+      ],
+      "type": "string"
+    },
+    "SubmitInventoryCycleCountResult": {
+      "properties": {
+        "adjustedItems": {
+          "minimum": 0.0,
+          "title": "Adjusteditems",
+          "type": "integer"
+        },
+        "unchangedItems": {
+          "minimum": 0.0,
+          "title": "Unchangeditems",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "adjustedItems",
+        "unchangedItems"
+      ],
+      "title": "SubmitInventoryCycleCountResult",
+      "type": "object"
+    },
     "SubscriptionAdminProjection": {
       "additionalProperties": false,
       "description": "Owner-only administration view: seat limit and consumption (§18.2).",
@@ -21981,6 +23506,9 @@
               "$ref": "#/$defs/AppointmentHistoryProjection"
             },
             {
+              "$ref": "#/$defs/InventoryProjectionState"
+            },
+            {
               "type": "null"
             }
           ],
@@ -22038,6 +23566,9 @@
             },
             {
               "$ref": "#/$defs/AppointmentHistoryProjection"
+            },
+            {
+              "$ref": "#/$defs/InventoryProjectionState"
             }
           ],
           "title": "State"
@@ -22088,6 +23619,14 @@
       ],
       "title": "SyncWindow",
       "type": "object"
+    },
+    "TemplateProfile": {
+      "enum": [
+        "general",
+        "pediatrics",
+        "dentistry"
+      ],
+      "type": "string"
     },
     "TokenRotationRequest": {
       "additionalProperties": false,
@@ -22769,7 +24308,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "3ca6b829ce6452b00644bb2e5328808048b165c7",
-    "sourceSha256": "ef756b83f14f0018515b1741aef5817d56a31f195f31b1d08ca20ea16059da8d"
+    "sourceHead": "2495bdc00f6b1e36306971d0c2018a7bff54772f",
+    "sourceSha256": "e2afc2998f6a31c528c3716d701b52f3beafa9d5ec528cff26accda36c57a0cf"
   }
 }

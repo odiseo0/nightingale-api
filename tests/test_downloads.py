@@ -105,9 +105,9 @@ class DownloadSchemaTests(unittest.TestCase):
         audience_type = get_type_hints(AccountChange)["audience"]
         audiences = set(get_args(audience_type))
         administrative = {"members", "owner"}
-        # Closed non-section audiences (D27/D28 billing, D29 clinical_documents)
-        # are never derived from clinical sections.
-        closed = {"billing", "clinical_documents"}
+        # Closed non-section audiences (D27/D28 billing, D29 clinical_documents,
+        # D44 inventory) are never derived from clinical sections.
+        closed = {"billing", "clinical_documents", "inventory"}
         self.assertEqual(audiences, administrative | closed | set(CLINICAL_AUDIENCES))
         self.assertFalse(administrative & set(CLINICAL_AUDIENCES))
         self.assertEqual(set(CLINICAL_AUDIENCES.values()), set(get_args(get_type_hints(AccountChange)["audience"])[2:-1]) and {

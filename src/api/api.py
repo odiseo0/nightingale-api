@@ -59,6 +59,10 @@ from src.api.diagnostic_results.infrastructure.reports_api import (
 )
 from src.api.encounters.infrastructure.encounters_api import router as encounters_router
 from src.api.health import router as health_router
+from src.api.inventory.infrastructure.inventory_api import router as inventory_router
+from src.api.inventory.infrastructure.restock_api import (
+    router as inventory_restock_router,
+)
 from src.api.medications.infrastructure.medications_api import (
     router as medications_router,
 )
@@ -172,3 +176,5 @@ router.include_router(operator_reports_router)
 router.include_router(account_subscription_router)
 router.include_router(operator_metrics_router)
 router.include_router(platform_operators_router)
+router.include_router(inventory_router)
+router.include_router(inventory_restock_router)

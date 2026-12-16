@@ -206,6 +206,7 @@ async def read_changes(
                     clinical_documents=context.clinical_document_permissions.granted(
                         "clinical_documents_read"
                     ),
+                    inventory=context.inventory_permissions.granted("inventory_read"),
                 ):
                     continue
 

@@ -57,6 +57,14 @@
             "title": "Deviceid",
             "type": "string"
           },
+          "inventoryPermissions": {
+            "$ref": "#/components/schemas/InventoryPermissions",
+            "default": {
+              "inventoryManage": "none",
+              "inventoryRead": "none",
+              "inventoryUse": "none"
+            }
+          },
           "permissionEpoch": {
             "title": "Permissionepoch",
             "type": "integer"
@@ -488,6 +496,32 @@
           "correlationId"
         ],
         "title": "ApiError",
+        "type": "object"
+      },
+      "ApplyInventoryTemplateResult": {
+        "properties": {
+          "createdItems": {
+            "minimum": 0.0,
+            "title": "Createditems",
+            "type": "integer"
+          },
+          "createdLocations": {
+            "minimum": 0.0,
+            "title": "Createdlocations",
+            "type": "integer"
+          },
+          "skippedExistingItems": {
+            "minimum": 0.0,
+            "title": "Skippedexistingitems",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "createdItems",
+          "skippedExistingItems",
+          "createdLocations"
+        ],
+        "title": "ApplyInventoryTemplateResult",
         "type": "object"
       },
       "AppointmentBookingReasonResponse": {
@@ -1400,6 +1434,14 @@
         ],
         "title": "BalanceView",
         "type": "object"
+      },
+      "BatchStatus": {
+        "enum": [
+          "active",
+          "quarantined",
+          "depleted"
+        ],
+        "type": "string"
       },
       "BcvRateCreateRequest": {
         "additionalProperties": false,
@@ -5174,6 +5216,26 @@
           "diagnostic_order",
           "parent_guidance",
           "informed_consent"
+        ],
+        "type": "string"
+      },
+      "CostCurrency": {
+        "enum": [
+          "USD",
+          "VES"
+        ],
+        "type": "string"
+      },
+      "CountingUnit": {
+        "enum": [
+          "unit",
+          "box",
+          "pack",
+          "bottle",
+          "roll",
+          "set",
+          "kit",
+          "tray"
         ],
         "type": "string"
       },
@@ -9302,6 +9364,73 @@
         ],
         "type": "string"
       },
+      "ExpiringBatchResponse": {
+        "properties": {
+          "batchCode": {
+            "title": "Batchcode",
+            "type": "string"
+          },
+          "batchId": {
+            "format": "uuid7",
+            "title": "Batchid",
+            "type": "string"
+          },
+          "countingUnit": {
+            "title": "Countingunit",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "expiryBand": {
+            "$ref": "#/components/schemas/ExpiryBand"
+          },
+          "itemId": {
+            "format": "uuid7",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "itemName": {
+            "title": "Itemname",
+            "type": "string"
+          },
+          "locationId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationid"
+          },
+          "qtyRemaining": {
+            "title": "Qtyremaining",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BatchStatus"
+          }
+        },
+        "required": [
+          "batchId",
+          "itemId",
+          "itemName",
+          "countingUnit",
+          "locationId",
+          "batchCode",
+          "expiresAt",
+          "qtyRemaining",
+          "status",
+          "expiryBand"
+        ],
+        "title": "ExpiringBatchResponse",
+        "type": "object"
+      },
       "ExpiringSubscription": {
         "additionalProperties": false,
         "properties": {
@@ -9322,6 +9451,16 @@
         ],
         "title": "ExpiringSubscription",
         "type": "object"
+      },
+      "ExpiryBand": {
+        "enum": [
+          "expired",
+          "expiring_30d",
+          "expiring_60d",
+          "expiring_90d",
+          "valid"
+        ],
+        "type": "string"
       },
       "FieldError": {
         "properties": {
@@ -9959,6 +10098,807 @@
         "title": "ImmunizationScheduleEvaluationResponse",
         "type": "object"
       },
+      "InstrumentStatus": {
+        "enum": [
+          "operational",
+          "in_sterilization",
+          "maintenance",
+          "damaged",
+          "retired"
+        ],
+        "type": "string"
+      },
+      "InventoryAccess": {
+        "enum": [
+          "none",
+          "granted"
+        ],
+        "type": "string"
+      },
+      "InventoryBatchResponse": {
+        "properties": {
+          "accountId": {
+            "format": "uuid7",
+            "title": "Accountid",
+            "type": "string"
+          },
+          "batchCode": {
+            "title": "Batchcode",
+            "type": "string"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "expiresAt": {
+            "format": "date",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "expiryBand": {
+            "$ref": "#/components/schemas/ExpiryBand"
+          },
+          "id": {
+            "format": "uuid7",
+            "title": "Id",
+            "type": "string"
+          },
+          "itemId": {
+            "format": "uuid7",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "qtyRemaining": {
+            "title": "Qtyremaining",
+            "type": "integer"
+          },
+          "quarantineReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quarantinereason"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "quarantined",
+              "depleted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "itemId",
+          "batchCode",
+          "expiresAt",
+          "qtyRemaining",
+          "status",
+          "expiryBand",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "InventoryBatchResponse",
+        "type": "object"
+      },
+      "InventoryEntityStatus": {
+        "enum": [
+          "active",
+          "inactive"
+        ],
+        "type": "string"
+      },
+      "InventoryItemResponse": {
+        "properties": {
+          "accountId": {
+            "format": "uuid7",
+            "title": "Accountid",
+            "type": "string"
+          },
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryBatchResponse"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ItemCategory"
+          },
+          "costCurrency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostCurrency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countingUnit": {
+            "$ref": "#/components/schemas/CountingUnit"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "currentQty": {
+            "title": "Currentqty",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid7",
+            "title": "Id",
+            "type": "string"
+          },
+          "instrumentStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstrumentStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "itemKind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "lastUnitCost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastunitcost"
+          },
+          "locationId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationid"
+          },
+          "maintenanceNotes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maintenancenotes"
+          },
+          "minStock": {
+            "title": "Minstock",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nextMaintenanceDate": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextmaintenancedate"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "packSizeNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packsizenote"
+          },
+          "parLevel": {
+            "title": "Parlevel",
+            "type": "integer"
+          },
+          "preferredSupplierId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferredsupplierid"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InventoryEntityStatus"
+          },
+          "stockStatus": {
+            "$ref": "#/components/schemas/StockStatus"
+          },
+          "suggestedReorderQty": {
+            "title": "Suggestedreorderqty",
+            "type": "integer"
+          },
+          "templateItemCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Templateitemcode"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "name",
+          "sku",
+          "templateItemCode",
+          "itemKind",
+          "category",
+          "countingUnit",
+          "packSizeNote",
+          "locationId",
+          "preferredSupplierId",
+          "currentQty",
+          "minStock",
+          "parLevel",
+          "stockStatus",
+          "suggestedReorderQty",
+          "instrumentStatus",
+          "maintenanceNotes",
+          "nextMaintenanceDate",
+          "lastUnitCost",
+          "costCurrency",
+          "notes",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "InventoryItemResponse",
+        "type": "object"
+      },
+      "InventoryLocationResponse": {
+        "properties": {
+          "accountId": {
+            "format": "uuid7",
+            "title": "Accountid",
+            "type": "string"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "format": "uuid7",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InventoryEntityStatus"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "name",
+          "description",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "InventoryLocationResponse",
+        "type": "object"
+      },
+      "InventoryMovementResponse": {
+        "properties": {
+          "accountId": {
+            "format": "uuid7",
+            "title": "Accountid",
+            "type": "string"
+          },
+          "actorUserId": {
+            "format": "uuid7",
+            "title": "Actoruserid",
+            "type": "string"
+          },
+          "batchId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchid"
+          },
+          "costCurrency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostCurrency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "id": {
+            "format": "uuid7",
+            "title": "Id",
+            "type": "string"
+          },
+          "itemId": {
+            "format": "uuid7",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "movementKind": {
+            "$ref": "#/components/schemas/MovementKind"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "title": "Occurredat",
+            "type": "string"
+          },
+          "qtyAfter": {
+            "title": "Qtyafter",
+            "type": "integer"
+          },
+          "qtyBefore": {
+            "title": "Qtybefore",
+            "type": "integer"
+          },
+          "qtyDelta": {
+            "title": "Qtydelta",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "restockOrderId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restockorderid"
+          },
+          "unitCost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitcost"
+          }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "itemId",
+          "batchId",
+          "restockOrderId",
+          "movementKind",
+          "qtyDelta",
+          "qtyBefore",
+          "qtyAfter",
+          "unitCost",
+          "costCurrency",
+          "reason",
+          "actorUserId",
+          "occurredAt",
+          "createdAt"
+        ],
+        "title": "InventoryMovementResponse",
+        "type": "object"
+      },
+      "InventoryPermissions": {
+        "description": "Independent practice inventory permissions (D44); assistants start with none.",
+        "properties": {
+          "inventoryManage": {
+            "$ref": "#/components/schemas/InventoryAccess",
+            "default": "none"
+          },
+          "inventoryRead": {
+            "$ref": "#/components/schemas/InventoryAccess",
+            "default": "none"
+          },
+          "inventoryUse": {
+            "$ref": "#/components/schemas/InventoryAccess",
+            "default": "none"
+          }
+        },
+        "title": "InventoryPermissions",
+        "type": "object"
+      },
+      "InventoryProjectionState": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/InventoryLocationResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventorySupplierResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventoryItemResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventoryBatchResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventoryMovementResponse"
+          },
+          {
+            "$ref": "#/components/schemas/RestockOrderResponse"
+          }
+        ]
+      },
+      "InventorySummaryResponse": {
+        "properties": {
+          "activeItemsCount": {
+            "minimum": 0.0,
+            "title": "Activeitemscount",
+            "type": "integer"
+          },
+          "expiredCount": {
+            "minimum": 0.0,
+            "title": "Expiredcount",
+            "type": "integer"
+          },
+          "expiring30DCount": {
+            "minimum": 0.0,
+            "title": "Expiring30Dcount",
+            "type": "integer"
+          },
+          "lowStockCount": {
+            "minimum": 0.0,
+            "title": "Lowstockcount",
+            "type": "integer"
+          },
+          "outOfStockCount": {
+            "minimum": 0.0,
+            "title": "Outofstockcount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "outOfStockCount",
+          "lowStockCount",
+          "expiring30DCount",
+          "expiredCount",
+          "activeItemsCount"
+        ],
+        "title": "InventorySummaryResponse",
+        "type": "object"
+      },
+      "InventorySupplierResponse": {
+        "properties": {
+          "accountId": {
+            "format": "uuid7",
+            "title": "Accountid",
+            "type": "string"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "format": "uuid7",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "phoneCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phonecode"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InventoryEntityStatus"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "name",
+          "phoneCode",
+          "phone",
+          "email",
+          "notes",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "InventorySupplierResponse",
+        "type": "object"
+      },
+      "InventoryTemplateItem": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ItemCategory"
+          },
+          "countingUnit": {
+            "$ref": "#/components/schemas/CountingUnit"
+          },
+          "defaultLocationName": {
+            "title": "Defaultlocationname",
+            "type": "string"
+          },
+          "defaultMinStock": {
+            "minimum": 0.0,
+            "title": "Defaultminstock",
+            "type": "integer"
+          },
+          "defaultParLevel": {
+            "minimum": 0.0,
+            "title": "Defaultparlevel",
+            "type": "integer"
+          },
+          "itemKind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "packSizeNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packsizenote"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/TemplateProfile"
+          },
+          "templateItemCode": {
+            "title": "Templateitemcode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "templateItemCode",
+          "profile",
+          "name",
+          "itemKind",
+          "category",
+          "countingUnit",
+          "defaultMinStock",
+          "defaultParLevel",
+          "defaultLocationName"
+        ],
+        "title": "InventoryTemplateItem",
+        "type": "object"
+      },
       "InvitationAcceptRequest": {
         "additionalProperties": false,
         "properties": {
@@ -10104,6 +11044,26 @@
         ],
         "title": "InvitationResponse",
         "type": "object"
+      },
+      "ItemCategory": {
+        "enum": [
+          "ppe_biosafety",
+          "wound_care_injection",
+          "reusable_instruments",
+          "diagnostic_equipment",
+          "specialty_supplies",
+          "emergency_kit",
+          "waste_and_office"
+        ],
+        "type": "string"
+      },
+      "ItemKind": {
+        "enum": [
+          "consumable",
+          "expirable_consumable",
+          "reusable_instrument"
+        ],
+        "type": "string"
       },
       "JsonValue": {},
       "LastVisitResponse": {
@@ -10305,6 +11265,29 @@
           "membershipVersion"
         ],
         "title": "MemberClinicalPermissionsResponse",
+        "type": "object"
+      },
+      "MemberInventoryPermissionsResponse": {
+        "properties": {
+          "inventoryPermissions": {
+            "$ref": "#/components/schemas/InventoryPermissions"
+          },
+          "membershipVersion": {
+            "title": "Membershipversion",
+            "type": "integer"
+          },
+          "userId": {
+            "format": "uuid7",
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "inventoryPermissions",
+          "membershipVersion"
+        ],
+        "title": "MemberInventoryPermissionsResponse",
         "type": "object"
       },
       "MemberResponse": {
@@ -11243,6 +12226,18 @@
         "title": "MonographTherapeuticGroup",
         "type": "object"
       },
+      "MovementKind": {
+        "enum": [
+          "purchase_in",
+          "usage_out",
+          "cycle_count_adjustment",
+          "waste_expired",
+          "waste_damaged",
+          "return_in",
+          "instrument_status_change"
+        ],
+        "type": "string"
+      },
       "OperationBatch": {
         "additionalProperties": false,
         "properties": {
@@ -11554,10 +12549,37 @@
             "$ref": "#/components/schemas/MemberClinicalDocumentPermissionsResponse"
           },
           {
+            "$ref": "#/components/schemas/MemberInventoryPermissionsResponse"
+          },
+          {
             "$ref": "#/components/schemas/ChargeResponse"
           },
           {
             "$ref": "#/components/schemas/ClinicalDocumentResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventoryLocationResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventorySupplierResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventoryItemResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventoryBatchResponse"
+          },
+          {
+            "$ref": "#/components/schemas/InventoryMovementResponse"
+          },
+          {
+            "$ref": "#/components/schemas/ApplyInventoryTemplateResult"
+          },
+          {
+            "$ref": "#/components/schemas/SubmitInventoryCycleCountResult"
+          },
+          {
+            "$ref": "#/components/schemas/RestockOrderResponse"
           },
           {
             "$ref": "#/components/schemas/BillingPaymentProjection"
@@ -13022,6 +14044,28 @@
         "title": "PaginatedResponse[DocumentGrantResponse]",
         "type": "object"
       },
+      "PaginatedResponse_ExpiringBatchResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExpiringBatchResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[ExpiringBatchResponse]",
+        "type": "object"
+      },
       "PaginatedResponse_GrantResponse_": {
         "properties": {
           "items": {
@@ -13042,6 +14086,116 @@
           "total"
         ],
         "title": "PaginatedResponse[GrantResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_InventoryItemResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[InventoryItemResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_InventoryLocationResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryLocationResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[InventoryLocationResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_InventoryMovementResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryMovementResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[InventoryMovementResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_InventorySupplierResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventorySupplierResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[InventorySupplierResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_InventoryTemplateItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryTemplateItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[InventoryTemplateItem]",
         "type": "object"
       },
       "PaginatedResponse_InvitationResponse_": {
@@ -13680,6 +14834,50 @@
           "total"
         ],
         "title": "PaginatedResponse[ProfessionalResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_RestockOrderResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RestockOrderResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[RestockOrderResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_RestockSuggestionResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RestockSuggestionResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[RestockSuggestionResponse]",
         "type": "object"
       },
       "PaginatedResponse_ReviewItem_": {
@@ -19913,6 +21111,305 @@
         "title": "ReportAttachmentResponse",
         "type": "object"
       },
+      "RestockOrderLineResponse": {
+        "properties": {
+          "batchCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchcode"
+          },
+          "costCurrency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostCurrency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          },
+          "id": {
+            "format": "uuid7",
+            "title": "Id",
+            "type": "string"
+          },
+          "itemId": {
+            "format": "uuid7",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "receivedQty": {
+            "title": "Receivedqty",
+            "type": "integer"
+          },
+          "requestedQty": {
+            "title": "Requestedqty",
+            "type": "integer"
+          },
+          "unitCost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitcost"
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "requestedQty",
+          "receivedQty",
+          "unitCost",
+          "costCurrency",
+          "batchCode",
+          "expiresAt"
+        ],
+        "title": "RestockOrderLineResponse",
+        "type": "object"
+      },
+      "RestockOrderResponse": {
+        "properties": {
+          "accountId": {
+            "format": "uuid7",
+            "title": "Accountid",
+            "type": "string"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "createdByUserId": {
+            "format": "uuid7",
+            "title": "Createdbyuserid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid7",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RestockOrderLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "orderedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "format": "date-time",
+                "type": "string"
+              }
+            ],
+            "title": "Orderedat"
+          },
+          "receivedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "format": "date-time",
+                "type": "string"
+              }
+            ],
+            "title": "Receivedat"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RestockOrderStatus"
+          },
+          "supplierId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplierid"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "accountId",
+          "supplierId",
+          "status",
+          "notes",
+          "orderedAt",
+          "receivedAt",
+          "createdByUserId",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "RestockOrderResponse",
+        "type": "object"
+      },
+      "RestockOrderStatus": {
+        "enum": [
+          "draft",
+          "sent",
+          "received",
+          "cancelled"
+        ],
+        "type": "string"
+      },
+      "RestockSuggestionResponse": {
+        "properties": {
+          "costCurrency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostCurrency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countingUnit": {
+            "$ref": "#/components/schemas/CountingUnit"
+          },
+          "currentQty": {
+            "title": "Currentqty",
+            "type": "integer"
+          },
+          "itemId": {
+            "format": "uuid7",
+            "title": "Itemid",
+            "type": "string"
+          },
+          "itemKind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "lastUnitCost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastunitcost"
+          },
+          "minStock": {
+            "title": "Minstock",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "packSizeNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packsizenote"
+          },
+          "parLevel": {
+            "title": "Parlevel",
+            "type": "integer"
+          },
+          "preferredSupplierId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferredsupplierid"
+          },
+          "suggestedQty": {
+            "title": "Suggestedqty",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "itemId",
+          "name",
+          "itemKind",
+          "countingUnit",
+          "packSizeNote",
+          "preferredSupplierId",
+          "currentQty",
+          "minStock",
+          "parLevel",
+          "suggestedQty",
+          "lastUnitCost",
+          "costCurrency"
+        ],
+        "title": "RestockSuggestionResponse",
+        "type": "object"
+      },
       "ReviewDetail": {
         "additionalProperties": false,
         "properties": {
@@ -21655,6 +23152,34 @@
         ],
         "type": "string"
       },
+      "StockStatus": {
+        "enum": [
+          "ok",
+          "low_stock",
+          "out_of_stock"
+        ],
+        "type": "string"
+      },
+      "SubmitInventoryCycleCountResult": {
+        "properties": {
+          "adjustedItems": {
+            "minimum": 0.0,
+            "title": "Adjusteditems",
+            "type": "integer"
+          },
+          "unchangedItems": {
+            "minimum": 0.0,
+            "title": "Unchangeditems",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adjustedItems",
+          "unchangedItems"
+        ],
+        "title": "SubmitInventoryCycleCountResult",
+        "type": "object"
+      },
       "SubscriptionAdminProjection": {
         "additionalProperties": false,
         "description": "Owner-only administration view: seat limit and consumption (§18.2).",
@@ -21982,6 +23507,9 @@
                 "$ref": "#/components/schemas/AppointmentHistoryProjection"
               },
               {
+                "$ref": "#/components/schemas/InventoryProjectionState"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -22039,6 +23567,9 @@
               },
               {
                 "$ref": "#/components/schemas/AppointmentHistoryProjection"
+              },
+              {
+                "$ref": "#/components/schemas/InventoryProjectionState"
               }
             ],
             "title": "State"
@@ -22089,6 +23620,14 @@
         ],
         "title": "SyncWindow",
         "type": "object"
+      },
+      "TemplateProfile": {
+        "enum": [
+          "general",
+          "pediatrics",
+          "dentistry"
+        ],
+        "type": "string"
       },
       "TokenRotationRequest": {
         "additionalProperties": false,
@@ -27493,6 +29032,1460 @@
         ]
       }
     },
+    "/v1/accounts/{account_id}/inventory/batches/expiring": {
+      "get": {
+        "operationId": "listExpiringInventoryBatches",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "band",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "expired",
+                    "expiring_30d",
+                    "expiring_60d",
+                    "expiring_90d"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Band"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_ExpiringBatchResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Expiring Inventory Batches",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/items": {
+      "get": {
+        "operationId": "listInventoryItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 180,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ItemCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "itemKind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ItemKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Itemkind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "locationId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid7",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locationid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid7",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplierid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stockStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StockStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stockstatus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/InventoryEntityStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_InventoryItemResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Inventory Items",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/items/{item_id}": {
+      "get": {
+        "operationId": "getInventoryItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Inventory Item",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/items/{item_id}/movements": {
+      "get": {
+        "operationId": "listInventoryItemMovements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "movementKind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MovementKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Movementkind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_InventoryMovementResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Inventory Item Movements",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/locations": {
+      "get": {
+        "operationId": "listInventoryLocations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/InventoryEntityStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_InventoryLocationResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Inventory Locations",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/restock-orders": {
+      "get": {
+        "operationId": "listInventoryRestockOrders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RestockOrderStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid7",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplierid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_RestockOrderResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Inventory Restock Orders",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/restock-orders/{order_id}": {
+      "get": {
+        "operationId": "getInventoryRestockOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestockOrderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Inventory Restock Order",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/restock-suggestions": {
+      "get": {
+        "operationId": "listInventoryRestockSuggestions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid7",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplierid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_RestockSuggestionResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Inventory Restock Suggestions",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/summary": {
+      "get": {
+        "operationId": "getInventorySummary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventorySummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Inventory Summary Endpoint",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/suppliers": {
+      "get": {
+        "operationId": "listInventorySuppliers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/InventoryEntityStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_InventorySupplierResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Inventory Suppliers",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/inventory/templates": {
+      "get": {
+        "operationId": "listInventoryTemplates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TemplateProfile"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_InventoryTemplateItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Inventory Templates",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/v1/accounts/{account_id}/invitations": {
       "get": {
         "operationId": "listAccountInvitations",
@@ -27852,6 +30845,104 @@
           }
         ],
         "summary": "Read Member Clinical Permissions",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/members/{user_id}/inventory-permissions": {
+      "get": {
+        "operationId": "getMemberInventoryPermissions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberInventoryPermissionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Member Inventory Permissions",
         "tags": [
           "accounts"
         ]
@@ -46947,7 +50038,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "3ca6b829ce6452b00644bb2e5328808048b165c7",
-    "sourceSha256": "ef756b83f14f0018515b1741aef5817d56a31f195f31b1d08ca20ea16059da8d"
+    "sourceHead": "2495bdc00f6b1e36306971d0c2018a7bff54772f",
+    "sourceSha256": "e2afc2998f6a31c528c3716d701b52f3beafa9d5ec528cff26accda36c57a0cf"
   }
 }
