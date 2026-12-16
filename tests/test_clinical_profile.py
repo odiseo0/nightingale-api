@@ -94,7 +94,7 @@ class ClinicalProfileTests(unittest.TestCase):
         from unittest.mock import AsyncMock, patch
         from src.api.accounts.domain.accounts import AccountContext, ClinicalPermissions
         from src.api.authorization.domain.authorization import AuthenticatedActor
-        from src.core import Ok
+        from src.core import Err, Ok
 
         account_id = uuid7()
         patient_id = uuid7()
@@ -102,28 +102,66 @@ class ClinicalProfileTests(unittest.TestCase):
         now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
         ctx = AccountContext(
             actor=AuthenticatedActor(user_id=user_id, device_id=uuid7(), token_id=uuid7()),
-            account=SimpleNamespace(id=account_id, time_zone="America/Caracas", status="active"),
+            account=SimpleNamespace(
+                id=account_id,
+                time_zone="America/Caracas",
+                status="active",
+                enabled_specialty_modules=["pediatrics"],
+            ),
             device_status="active",
             owner=True,
             clinical_permissions=ClinicalPermissions(),
         )
         patient = SimpleNamespace(patient_id=patient_id, birth_date=date(2026, 8, 1), version=1)
         stored: dict[str, object] = {}
+        history_rows: list[object] = []
 
         async def fake_add(db, obj):
             if hasattr(obj, "sex_at_birth") and not hasattr(obj, "action"):
                 stored["profile"] = obj
 
+        async def fake_hist_add(db, obj):
+            history_rows.append(obj)
+
         async def run():
             with (
                 patch("src.api.clinical_records.application.clinical_cases.clinical_patient", AsyncMock(return_value=patient)),
+                patch("src.api.clinical_records.application.clinical_cases.lock_clinical_patient", AsyncMock(return_value=patient)),
                 patch("src.api.clinical_records.application.clinical_cases.clinical_server_time", AsyncMock(return_value=now)),
                 patch("src.api.clinical_records.application.clinical_cases.clinical_today", AsyncMock(return_value=date(2026, 12, 11))),
                 patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.get_by", AsyncMock(side_effect=lambda *a, **kw: stored.get("profile") or __import__("src.core.utils.utils", fromlist=["Empty"]).Empty)),
                 patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.add", AsyncMock(side_effect=fake_add)),
                 patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.flush", AsyncMock()),
-                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profile_histories.add", AsyncMock()),
+                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profile_histories.add", AsyncMock(side_effect=fake_hist_add)),
             ):
+                from src.api.authorization.domain.errors import AccessDenied
+
+                denied_ctx = AccountContext(
+                    actor=ctx.actor,
+                    account=SimpleNamespace(
+                        id=account_id,
+                        time_zone="America/Caracas",
+                        status="active",
+                        enabled_specialty_modules=[],
+                    ),
+                    device_status="active",
+                    owner=True,
+                    clinical_permissions=ClinicalPermissions(),
+                )
+                denied = await apply_clinical_operation(
+                    AsyncMock(),
+                    denied_ctx,
+                    "SetPatientPerinatalProfile",
+                    patient_id,
+                    0,
+                    SetPatientPerinatalProfilePayload.model_validate(
+                        {"gestationalAgeWeeks": 32, "gestationalAgeDays": 3}
+                    ),
+                    uuid7(),
+                )
+                self.assertIsInstance(denied, Err)
+                self.assertIsInstance(denied.error, AccessDenied)
+
                 res1 = await apply_clinical_operation(
                     AsyncMock(),
                     ctx,
@@ -156,6 +194,21 @@ class ClinicalProfileTests(unittest.TestCase):
                 self.assertEqual(res2.value.state.sex_at_birth, "female")
                 self.assertEqual(res2.value.state.gestational_age_weeks, 32)
                 self.assertEqual(res2.value.state.birth_weight_g, 1600)
+
+                res3 = await apply_clinical_operation(
+                    AsyncMock(),
+                    ctx,
+                    "SetPatientPerinatalProfile",
+                    patient_id,
+                    2,
+                    SetPatientPerinatalProfilePayload.model_validate(
+                        {"gestationalAgeWeeks": 33, "gestationalAgeDays": 0}
+                    ),
+                    uuid7(),
+                )
+                self.assertIsInstance(res3, Ok)
+                self.assertEqual(res3.value.state.source_type, "professional")
+                self.assertEqual(history_rows[-1].source_type, "professional")
 
         asyncio.run(run())
 

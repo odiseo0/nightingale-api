@@ -5,6 +5,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_dentistry_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.appointments.application.appointments_cases import encounter_appointment
@@ -35,6 +36,8 @@ from src.api.specialties.domain.dental_sessions import (
     RecordDentalSessionNotePayload,
     UpdateDentalLabOrderPayload,
     UpdateDentalSessionNotePayload,
+    is_valid_lab_order_transition,
+    lab_order_dates_valid,
 )
 from src.api.specialties.repository.dental_sessions_dao import (
     dao_dental_lab_order_histories,
@@ -176,6 +179,8 @@ async def apply_dental_session_operation(
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
     if context.clinical_permissions.specialty_templates != "read_write":
         return Err(AccessDenied())
+    if not has_dentistry_module(context):
+        return Err(AccessDenied())
 
     if action == "RecordDentalSessionNote":
         if not isinstance(payload, RecordDentalSessionNotePayload):
@@ -311,6 +316,8 @@ async def apply_dental_lab_order_operation(
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
     if context.clinical_permissions.specialty_templates != "read_write":
         return Err(AccessDenied())
+    if not has_dentistry_module(context):
+        return Err(AccessDenied())
 
     if action == "CreateDentalLabOrder":
         if not isinstance(payload, CreateDentalLabOrderPayload):
@@ -387,6 +394,22 @@ async def apply_dental_lab_order_operation(
             if not isinstance(payload, UpdateDentalLabOrderPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             changes = payload.model_dump(exclude_unset=True)
+            next_status = changes.get("order_status", row.order_status)
+            if not is_valid_lab_order_transition(row.order_status, next_status):
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+            next_sent = changes.get("sent_date", row.sent_date)
+            next_promised = changes.get("promised_date", row.promised_date)
+            next_received = changes.get("received_date", row.received_date)
+            if not lab_order_dates_valid(next_sent, next_promised, next_received):
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
+            if (
+                "appointment_id" in changes
+                and changes["appointment_id"] is not None
+                and not await encounter_appointment(
+                    db, context.account.id, row.patient_id, changes["appointment_id"]
+                )
+            ):
+                return Err(AccountObjectNotFound())
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
             for name, value in changes.items():

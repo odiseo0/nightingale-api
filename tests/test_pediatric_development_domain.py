@@ -58,3 +58,38 @@ class PediatricDevelopmentDomainTests(unittest.TestCase):
             UpdatePediatricScreeningPayload.model_validate({
                 "riskBand": None,
             })
+
+        # ASQ-3 max bound (300) and M-CHAT-R/F risk-band coherence
+        ok_asq3 = RecordPediatricScreeningPayload.model_validate({
+            "patientId": str(uuid7()),
+            "instrumentCode": "asq3",
+            "screenedAt": "2026-12-13T10:00:00Z",
+            "rawScore": Decimal("300"),
+            "riskBand": "pass",
+        })
+        self.assertEqual(ok_asq3.raw_score, Decimal("300"))
+        with self.assertRaises(ValidationError):
+            RecordPediatricScreeningPayload.model_validate({
+                "patientId": str(uuid7()),
+                "instrumentCode": "asq3",
+                "screenedAt": "2026-12-13T10:00:00Z",
+                "rawScore": Decimal("301"),
+                "riskBand": "pass",
+            })
+        with self.assertRaises(ValidationError):
+            RecordPediatricScreeningPayload.model_validate({
+                "patientId": str(uuid7()),
+                "instrumentCode": "mchat_rf",
+                "screenedAt": "2026-12-13T10:00:00Z",
+                "rawScore": Decimal("5"),
+                "riskBand": "low",
+            })
+        for inst, score in (("phq9a", Decimal("25")), ("epds", Decimal("28")), ("phq9a", None)):
+            with self.assertRaises(ValidationError):
+                RecordPediatricScreeningPayload.model_validate({
+                    "patientId": str(uuid7()),
+                    "instrumentCode": inst,
+                    "screenedAt": "2026-12-13T10:00:00Z",
+                    "rawScore": score,
+                    "riskBand": "not_applicable",
+                })

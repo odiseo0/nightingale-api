@@ -11,7 +11,6 @@ class NotificationSlot:
     pending: asyncio.Queue[None] = field(
         default_factory=lambda: asyncio.Queue(maxsize=1)
     )
-    overloaded: bool = False
 
 
 @dataclass(slots=True)
@@ -38,9 +37,7 @@ class NotificationListener:
 
     def wake(self, topic: str) -> None:
         for slot in self.slots.get(topic, ()):
-            if slot.pending.full():
-                slot.overloaded = True
-            else:
+            if not slot.pending.full():
                 slot.pending.put_nowait(None)
 
     async def start(self, uri: str) -> None:

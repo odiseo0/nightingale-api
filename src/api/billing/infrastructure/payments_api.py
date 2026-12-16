@@ -16,11 +16,15 @@ from src.api.billing.application.correction_cases import (
 from src.api.billing.application.direct_payment_cases import (
     ChargeNotIssuedError,
     DirectPaymentRequest,
+    IdempotencyConflictError,
     PaymentResponse,
     register_direct_payment,
 )
 from src.api.billing.application.receipt_cases import read_receipt
-from src.api.billing.application.review_cases import PaymentExceedsBalanceError
+from src.api.billing.application.review_cases import (
+    PaymentExceedsBalanceError,
+    VersionConflictError,
+)
 from src.api.billing.domain.payments import CurrencyMismatchError
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
@@ -70,6 +74,10 @@ async def register_direct_patient_payment(
             raise HTTPException(404)
         case Err(ChargeNotIssuedError()):
             raise HTTPException(409, detail="CHARGE_NOT_ISSUED")
+        case Err(VersionConflictError()):
+            raise HTTPException(409, detail="VERSION_CONFLICT")
+        case Err(IdempotencyConflictError()):
+            raise HTTPException(409, detail="IDEMPOTENCY_CONFLICT")
         case Err(PaymentExceedsBalanceError()):
             raise HTTPException(422, detail="PAYMENT_EXCEEDS_BALANCE")
         case Err(CurrencyMismatchError()):
@@ -114,6 +122,10 @@ async def annul_patient_payment(
             raise HTTPException(404)
         case Err(PaymentAlreadyAnnulledError()):
             raise HTTPException(409, detail="PAYMENT_ALREADY_ANNULLED")
+        case Err(VersionConflictError()):
+            raise HTTPException(409, detail="VERSION_CONFLICT")
+        case Err(IdempotencyConflictError()):
+            raise HTTPException(409, detail="IDEMPOTENCY_CONFLICT")
         case unexpected:
             assert_never(unexpected)
 

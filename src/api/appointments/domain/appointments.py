@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from src.api.accounts.domain.accounts import SpecialtyModule
 from src.api.schedule.domain.schedule import AbsoluteInterval
 from src.core.schema import AdministrativeResponse, BaseModel, PageQuery
 
@@ -156,3 +157,41 @@ class AppointmentHistoryQuery(PageQuery):
 
 class IncompatibleSchedule(Exception):
     """Revert the proposed schedule while retaining the outer operation receipt."""
+
+
+RecommendedClinicalModule = Literal[
+    "pediatric_dentistry",
+    "pediatrics",
+    "dentistry",
+    "general",
+]
+
+
+class AppointmentClinicalContextResponse(BaseModel):
+    appointment_id: UUID7
+    patient_id: UUID7
+    service_id: UUID7
+    service_name: str
+    enabled_specialty_modules: list[SpecialtyModule] = Field(default_factory=list)
+    recommended_module: RecommendedClinicalModule
+    is_pediatric_patient: bool | None = None
+
+    model_config = ConfigDict(extra="forbid", validate_default=True)
+
+
+def resolve_recommended_clinical_module(
+    enabled_modules: list[SpecialtyModule],
+    is_pediatric: bool | None,
+) -> RecommendedClinicalModule:
+    has_ped_dent = "pediatric_dentistry" in enabled_modules or (
+        "pediatrics" in enabled_modules and "dentistry" in enabled_modules
+    )
+    if has_ped_dent:
+        if is_pediatric is True:
+            return "pediatric_dentistry"
+        return "dentistry" if "dentistry" in enabled_modules else "pediatric_dentistry"
+    if "pediatrics" in enabled_modules and is_pediatric is not False:
+        return "pediatrics"
+    if "dentistry" in enabled_modules:
+        return "dentistry"
+    return "general"

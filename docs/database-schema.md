@@ -3370,3 +3370,33 @@ Dos pares de tablas tipadas (estado actual + historia inmutable append-only) baj
 ### 24.6 `change_log` y proyecciones `sync`
 
 - `change_log` y las proyecciones `sync` incorporan `dental_periodontal_chart`, `dental_session_note` y `dental_lab_order` bajo la audiencia clínica `clinical_specialty_templates` (`specialty_templates`), y amplían `dental_finding`, `dental_treatment`, `care_plan`, `diagnostic_report` y `clinical_document` de forma retrocompatible. No se crean permisos clínicos nuevos ni audiencias adicionales.
+
+---
+
+## 25. Odontopediatría y Sinergia Agenda $\leftrightarrow$ Clínica (Fase 4 · `4A–4C` · `D41`–`D43`)
+
+Modelo físico propuesto en `T01` de [P-20261214-01-pediatric-dentistry-synergy-api](../tasks/P-20261214-01-pediatric-dentistry-synergy-api/plan.md) en el esquema `nightingale` (sujeto a revisión en `C01` antes de crear migraciones Alembic).
+
+### 25.1 Protocolos preventivos odontopediátricos (`specialties` · migración `20261215_01_pediatric_dental_preventive.py` · `4B`)
+
+Un par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON libre ni sobrecarga de `specialty_templates`) bajo propietario `specialties` y permiso `specialty_templates`:
+
+- **`pediatric_dental_preventive_records`:**
+  - `id` (`uuid` PK UUIDv7), `account_id`, `patient_id` (FK compuesta a `account_patients`, `RESTRICT`), `encounter_id` (FK compuesta opcional a `clinical_encounters`, `RESTRICT`), `recorded_at` (`timestamptz` finito NOT NULL), `captured_at_local` (`timestamptz` finito opcional).
+  - Riesgo y flúor: `caries_risk_level` (`text NOT NULL`, `CHECK (caries_risk_level IN ('low', 'moderate', 'high'))`), `fluoride_varnish_applied` (`boolean NOT NULL DEFAULT false`), `fluoride_varnish_product` (`text` opcional, `CHECK (fluoride_varnish_product IS NULL OR (fluoride_varnish_applied AND btrim(fluoride_varnish_product) <> ''))`), `fluoride_next_due_date` (`text` opcional, fecha clínica parcial válida `ClinicalDate`).
+  - Sellantes y erupción: `sealant_teeth_fdi` (`smallint[] NOT NULL DEFAULT ARRAY[]::smallint[]`, `CHECK` FDI mixto válido `11..48` dígito `1..8` o `51..85` dígito `1..5` y sin duplicados), `eruption_stage` (`text NOT NULL`, `CHECK (eruption_stage IN ('pre_eruption', 'primary', 'mixed', 'permanent'))`), `erupting_teeth_fdi` (`smallint[] NOT NULL DEFAULT ARRAY[]::smallint[]`, `CHECK` FDI mixto válido y sin duplicados), `exfoliating_teeth_fdi` (`smallint[] NOT NULL DEFAULT ARRAY[]::smallint[]`, `CHECK` FDI temporal válido `51..85` dígito `1..5` y sin duplicados).
+  - Guías preventivas por edad: `hygiene_guidance_given` (`boolean NOT NULL DEFAULT false`), `diet_counseling_given` (`boolean NOT NULL DEFAULT false`), `age_guidance_band` (`text` opcional, `CHECK (age_guidance_band IS NULL OR age_guidance_band IN ('0_12m', '1_3y', '3_6y', '6_12y', '12_18y'))`), `notes` (`text` opcional no vacío `CHECK (notes IS NULL OR btrim(notes) <> '')`).
+  - Ciclo de vida y concurrencia: `record_status` (`text NOT NULL DEFAULT 'valid'`, `CHECK (record_status IN ('valid', 'entered-in-error'))`), `correction_reason` (`text` opcional no vacío; obligatorio si `record_status = 'entered-in-error'`), `created_by_user_id`, `updated_by_user_id` (FK compuesta a `account_memberships`), `created_at` (`timestamptz` finito NOT NULL), `updated_at` (`timestamptz` finito NOT NULL `>= created_at`), `version` (`integer NOT NULL DEFAULT 1`, `CHECK (version >= 1)`, FK diferida a historia).
+  - Restricciones `CHECK` con identificadores $\le 63$ caracteres en PostgreSQL (`ck_pd_prev_*`) y clave única `(account_id, id, version)` para la FK diferida con historia; índice de lectura `(account_id, patient_id, recorded_at DESC, id)`.
+- **`pediatric_dental_preventive_record_histories`:**
+  - Replica la instantánea completa de los campos de `pediatric_dental_preventive_records` junto con `id` (`uuid` PK UUIDv7), `record_id` (`uuid`), `action` (`text NOT NULL`, `CHECK (action IN ('created', 'updated', 'invalidated'))`), `actor_user_id` (`uuid`), `operation_id` (`uuid`, FK diferida a `operation_receipts`) y `changed_at` (`timestamptz` finito NOT NULL).
+  - `UNIQUE (account_id, record_id, version)` y protección mediante `guard_history` (`SELECT, INSERT` para `nightingale_runtime`, sin `UPDATE` ni `DELETE`).
+
+### 25.2 Sin nuevas tablas para `4A` (tope AAPD) ni `4C` (sinergia Agenda $\leftrightarrow$ Clínica)
+
+- **`4A` (`local_anesthetic_ceiling.py`):** evaluador puro de solo lectura que consume el último peso válido en `patient_measurements` (si el actor posee `measurements read`) y fecha de nacimiento en `patient_clinical_profiles` sin crear tablas ni persistir cálculos.
+- **`4C` (sinergia en lectura bajo demanda):** evaluadores puros sin tablas nuevas ni filas de intención automática sobre `patient_clinical_profiles`, `patient_immunizations`, `care_plans`, `dental_lab_orders`, `pediatric_dental_preventive_records`, `appointments` y `accounts`. Nunca escriben en `appointment_histories` ni amplían permisos o el Hub público (`D43`).
+
+### 25.3 `change_log` y proyecciones `sync`
+
+- `change_log` y las proyecciones `sync` añaden `pediatric_dental_preventive_record` bajo la audiencia clínica existente `clinical_specialty_templates` (`specialty_templates`), sin introducir nuevos permisos clínicos ni audiencias adicionales.

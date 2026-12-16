@@ -32,7 +32,7 @@ class AuthenticatedActor:
 class DeviceRegistrationRequest(BaseModel):
     device_name: str = Field(min_length=1)
     client_version: str = Field(min_length=1)
-    local_schema_version: int = Field(strict=True, gt=0)
+    local_schema_version: int = Field(strict=True, gt=0, le=2_147_483_647)
 
     model_config = ConfigDict(extra="forbid")
 

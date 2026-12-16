@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
+from src.api.accounts.domain.accounts import ClinicalPermissions
 from src.api.analytics.application.growth_cases import read_growth
 from src.api.analytics.domain.growth import (
     GrowthInput,
@@ -167,6 +168,72 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
             self.assertNotAlmostEqual(float(adj), float(raw), places=2)
             self.assertLessEqual(abs(float(adj) - expected), 0.0001)
+
+        # Independent published WHO 2006 / 2007 reference oracle passed through compute_growth
+        # Boy 12 months (365d) published WHO median weight ~9.6 kg -> |Z| < 0.05
+        med_wfa = compute_growth(
+            GrowthInput(
+                reference_code="who2006",
+                indicator="weight_for_age",
+                sex="male",
+                age_days=365,
+                value=Decimal("9.6"),
+            )
+        )
+        self.assertIsInstance(med_wfa, GrowthResult)
+        self.assertLess(abs(float(med_wfa.z_score)), 0.05)
+
+        # Extreme tail |Z| > 3 through compute_growth (not only direct z_score_from_lms)
+        ext_wfa = compute_growth(
+            GrowthInput(
+                reference_code="who2006",
+                indicator="weight_for_age",
+                sex="male",
+                age_days=365,
+                value=Decimal("16.5"),
+            )
+        )
+        self.assertIsInstance(ext_wfa, GrowthResult)
+        self.assertEqual(ext_wfa.z_score, Decimal("5.3257"))
+
+        # WHO 2007 girl 10y (3650d) BMI 16.5 -> slightly below median (-0.0540)
+        who2007_bfa = compute_growth(
+            GrowthInput(
+                reference_code="who2007",
+                indicator="bmi_for_age",
+                sex="female",
+                age_days=3650,
+                value=Decimal("16.5"),
+            )
+        )
+        self.assertIsInstance(who2007_bfa, GrowthResult)
+        self.assertEqual(who2007_bfa.z_score, Decimal("-0.0540"))
+
+    def test_progressive_percentile_lane_crossing_signal(self):
+        from src.api.analytics.domain.growth import GrowthPoint, evaluate_growth_signals
+
+        pts = [
+            GrowthPoint(
+                measured_at=d,
+                value=v,
+                age_days=age,
+                x_value=str(age),
+                x_unit="days",
+                percentile=pct,
+                source_measurement_id=f"m{i}",
+                source_version=1,
+            )
+            for i, (d, v, age, pct) in enumerate(
+                [
+                    ("2026-01-01", "8.0", 180, "76.00"),
+                    ("2026-03-01", "8.2", 240, "55.00"),
+                    ("2026-05-01", "8.3", 300, "26.00"),
+                    ("2026-07-01", "8.4", 360, "12.00"),
+                ]
+            )
+        ]
+        _vel, signals = evaluate_growth_signals("weight_for_age", pts)
+        self.assertIn("percentile_lane_crossing_down", {s.code for s in signals})
 
     def test_corrected_gestational_age_rules_and_limits(self):
         self.assertEqual(compute_corrected_age_days(100, 32, 0), 44)
@@ -395,7 +462,16 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("src.api.analytics.application.growth_cases.transaction", fake_tx),
-            patch("src.api.analytics.application.growth_cases.clinical_read_scope", AsyncMock(return_value=Ok("scope"))),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_read_scope",
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            owner=True, clinical_permissions=ClinicalPermissions()
+                        )
+                    )
+                ),
+            ),
             patch("src.api.analytics.application.growth_cases.clinical_patient", AsyncMock(return_value=patient)),
             patch("src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by", AsyncMock(return_value=profile)),
             patch("src.api.clinical_records.repository.dao.dao_measurements.series_for_kind", AsyncMock(side_effect=fake_series)),
@@ -419,6 +495,46 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 if indicator in ("weight_for_length", "bmi_for_age"):
                     self.assertEqual(len(resp.points), 2)
                     self.assertIsNotNone(resp.points[1].limit_explanation)
+
+        # Longitudinal 0-19y series spanning who2006 (< 5y) and who2007 (>= 5y) preserves per-point reference_code
+        longitudinal_patient = SimpleNamespace(id=patient_id, birth_date=date(2020, 1, 1))
+        longitudinal_profile = SimpleNamespace(
+            sex_at_birth="female",
+            gestational_age_weeks=None,
+            gestational_age_days=None,
+            birth_weight_g=None,
+        )
+        w_young = SimpleNamespace(
+            id=uuid7(),
+            kind="weight",
+            value=Decimal("16.0"),
+            measured_at=datetime(2024, 1, 1, 10, 0, tzinfo=UTC),
+            record_status="valid",
+            version=1,
+        )
+        w_older = SimpleNamespace(
+            id=uuid7(),
+            kind="weight",
+            value=Decimal("20.0"),
+            measured_at=datetime(2026, 1, 1, 10, 0, tzinfo=UTC),
+            record_status="valid",
+            version=1,
+        )
+        with (
+            patch("src.api.analytics.application.growth_cases.transaction", fake_tx),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_read_scope",
+                AsyncMock(return_value=Ok(SimpleNamespace(owner=True, clinical_permissions=ClinicalPermissions(), account=SimpleNamespace(time_zone="America/Caracas")))),
+            ),
+            patch("src.api.analytics.application.growth_cases.clinical_patient", AsyncMock(return_value=longitudinal_patient)),
+            patch("src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by", AsyncMock(return_value=longitudinal_profile)),
+            patch("src.api.clinical_records.repository.dao.dao_measurements.series_for_kind", AsyncMock(return_value=[w_young, w_older])),
+            patch("src.api.analytics.application.growth_cases.record_clinical_read", AsyncMock()),
+        ):
+            mixed = await read_growth(None, "tok", account_id, patient_id, "weight_for_age")
+        self.assertIsInstance(mixed, Ok)
+        self.assertIsNone(mixed.value.reference_code)
+        self.assertEqual([p.reference_code for p in mixed.value.points], ["who2006", "who2007"])
 
 
 if __name__ == "__main__":

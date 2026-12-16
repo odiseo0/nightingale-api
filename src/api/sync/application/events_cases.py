@@ -11,6 +11,7 @@ from anyio import fail_after
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.accounts.domain.policies import sync_scope_matches
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
+from src.api.subscriptions.application.access_cases import CommerciallySuspended
 from src.api.sync.application.download_cases import position_for_scope
 from src.api.sync.application.operations_cases import authorized_context
 from src.api.sync.domain.errors import SyncReadError
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
 type EventError = (
     InvalidCredential
     | AccessDenied
+    | CommerciallySuspended
     | AccountNotFound
     | AccountObjectNotFound
     | SyncReadError
@@ -56,7 +58,9 @@ async def open_events(
 
     try:
         async with transaction(db):
-            scope = await authorized_context(db, credential, account_id)
+            scope = await authorized_context(
+                db, credential, account_id, check_commercial=False, lock_head=True
+            )
 
             if isinstance(scope, Err):
                 return scope
@@ -100,7 +104,13 @@ async def event_status(
     position = connection.position
 
     async with transaction(db):
-        scope = await authorized_context(db, credential, position.account_id)
+        scope = await authorized_context(
+            db,
+            credential,
+            position.account_id,
+            check_commercial=False,
+            lock_head=False,
+        )
 
         if isinstance(scope, Err):
             return scope
@@ -158,7 +168,7 @@ async def stream_events(
     loop = asyncio.get_running_loop()
     heartbeat_at = loop.time()
 
-    while not slot.overloaded:
+    while True:
         try:
             with fail_after(3, shield=True):
                 async with session() as db:
@@ -173,9 +183,6 @@ async def stream_events(
             return
 
         status = checked.value
-
-        if slot.overloaded:
-            return
 
         if loop.time() >= heartbeat_at:
             yield StreamEvent(

@@ -313,7 +313,11 @@ async def _to_patient_view(
         else []
     )
     available_copies: list[CopyKind] = (
-        ["patient"] if doc.document_type == "prescription" else ["diagnostic_order"]
+        ["patient"]
+        if doc.document_type == "prescription"
+        else ["parent_guidance"]
+        if doc.document_type == "parent_guidance"
+        else ["diagnostic_order"]
     )
     return PatientClinicalDocumentView(
         id=doc.id,
@@ -325,6 +329,8 @@ async def _to_patient_view(
         professional_public_name=professional.public_name,
         clinical_reason=doc.clinical_reason,
         general_instructions=doc.general_instructions,
+        safety_netting_notes=getattr(doc, "safety_netting_notes", None),
+        anticipatory_guidance_notes=getattr(doc, "anticipatory_guidance_notes", None),
         prescription_items=[
             PrescriptionItemResponse.model_validate(item) for item in rx_items
         ],
@@ -373,7 +379,7 @@ async def download_patient_document_artifact(
     storage_save: StorageSave = report_storage.save,
     storage_fetch: StorageFetch = report_storage.fetch,
 ) -> Result[tuple[str, bytes], DocumentGrantNotUsable]:
-    if copy_kind not in ("patient", "diagnostic_order"):
+    if copy_kind not in ("patient", "diagnostic_order", "parent_guidance"):
         return Err(DocumentGrantNotUsable())
     grant = await usable_document_grant(db, secret, "download_pdf")
     if isinstance(grant, Err):
@@ -384,7 +390,11 @@ async def download_patient_document_artifact(
         return Err(DocumentGrantNotUsable())
 
     expected_copy: CopyKind = (
-        "patient" if target.document_type == "prescription" else "diagnostic_order"
+        "patient"
+        if target.document_type == "prescription"
+        else "parent_guidance"
+        if target.document_type == "parent_guidance"
+        else "diagnostic_order"
     )
     if copy_kind != expected_copy:
         return Err(DocumentGrantNotUsable())

@@ -4,7 +4,9 @@ from typing import Annotated, Literal, assert_never
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.billing.application.patient_cases import GrantNotUsable
@@ -18,7 +20,7 @@ from src.api.billing.application.report_cases import (
     read_own_report,
     submit_report,
 )
-from src.api.billing.domain.payments import PatientReportPage
+from src.api.billing.domain.payments import EVIDENCE_MAX_BYTES, PatientReportPage
 from src.core import Err, Ok
 from src.core.db import get_db
 from src.core.schema import ApiError
@@ -50,19 +52,25 @@ async def submit_patient_payment_report(
     note: Annotated[str | None, Form()] = None,
     previous_report_id: Annotated[UUID | None, Form(alias="previousReportId")] = None,
 ) -> PatientReportView:
-    data = PatientReportSubmit(
-        operation_id=operation_id,
-        charge_id=charge_id,
-        paid_on=paid_on,
-        amount=amount,
-        currency=currency,
-        method=method,
-        reference_last4=reference_last4,
-        note=note,
-        previous_report_id=previous_report_id,
-    )
+    try:
+        data = PatientReportSubmit(
+            operation_id=operation_id,
+            charge_id=charge_id,
+            paid_on=paid_on,
+            amount=amount,
+            currency=currency,
+            method=method,
+            reference_last4=reference_last4,
+            note=note,
+            previous_report_id=previous_report_id,
+        )
+    except ValidationError as exc:
+        raise RequestValidationError(exc.errors()) from exc
     result = await submit_report(
-        db, authorization.credentials if authorization else None, data, await capture.read()
+        db,
+        authorization.credentials if authorization else None,
+        data,
+        await capture.read(EVIDENCE_MAX_BYTES + 1),
     )
 
     match result:

@@ -106,7 +106,7 @@ async def read_operation(
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN, detail="SUBSCRIPTION_SUSPENDED"
             )
-        case Err(AccountNotFound() | OperationNotFound()):
+        case Err(AccountNotFound() | AccountObjectNotFound() | OperationNotFound()):
             raise HTTPException(status.HTTP_404_NOT_FOUND)
         case Err(ResultExpired()):
             raise HTTPException(status.HTTP_410_GONE)

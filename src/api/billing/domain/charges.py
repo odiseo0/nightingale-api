@@ -155,7 +155,16 @@ class CreatePatientChargePayload(ChargeModel):
     service_id: UUID | None = None
     description: Annotated[str, Field(min_length=1)] | None = None
     amount: (
-        Annotated[Decimal, Field(ge=0, decimal_places=2, allow_inf_nan=False)] | None
+        Annotated[
+            Decimal,
+            Field(
+                ge=0,
+                le=Decimal("9999999999.99"),
+                decimal_places=2,
+                allow_inf_nan=False,
+            ),
+        ]
+        | None
     ) = None
     currency: Currency | None = None
     adjust_reason: Annotated[str, Field(min_length=1)] | None = None
@@ -185,7 +194,16 @@ class CreatePatientChargePayload(ChargeModel):
 class UpdatePatientChargePayload(ChargeModel):
     description: Annotated[str, Field(min_length=1)] | None = None
     amount: (
-        Annotated[Decimal, Field(ge=0, decimal_places=2, allow_inf_nan=False)] | None
+        Annotated[
+            Decimal,
+            Field(
+                ge=0,
+                le=Decimal("9999999999.99"),
+                decimal_places=2,
+                allow_inf_nan=False,
+            ),
+        ]
+        | None
     ) = None
     currency: Currency | None = None
     adjust_reason: Annotated[str, Field(min_length=1)] | None = None

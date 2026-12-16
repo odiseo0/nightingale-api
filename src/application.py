@@ -1,3 +1,4 @@
+import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -7,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from src.api.api import router
 from src.api.errors import (
@@ -15,7 +17,7 @@ from src.api.errors import (
     http_error,
     validation_error,
 )
-from src.core.constants import MAX_BODY_BYTES
+from src.core.constants import MAX_BODY_BYTES, MAX_EVIDENCE_BODY_BYTES
 from src.core.db import DAOError
 from src.core.services.pg_notifications import notifications
 from src.settings.api_settings import api_settings
@@ -35,6 +37,33 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await notifications.stop()
 
 
+_SUBSCRIPTION_EVIDENCE_PATH = re.compile(
+    r"^/v1/accounts/[0-9a-fA-F-]+/subscription/reports/[0-9a-fA-F-]+/evidence$"
+)
+
+
+class PathAwareBodyLimitMiddleware:
+    def __init__(
+        self, app: ASGIApp, default_max_bytes: int, upload_max_bytes: int
+    ) -> None:
+        self._default = RequestBodyLimitMiddleware(app, max_body_size=default_max_bytes)
+        self._upload = RequestBodyLimitMiddleware(app, max_body_size=upload_max_bytes)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if (
+            scope["type"] == "http"
+            and scope.get("method") == "POST"
+            and (
+                path == "/v1/patient/billing/reports"
+                or _SUBSCRIPTION_EVIDENCE_PATH.match(path) is not None
+            )
+        ):
+            await self._upload(scope, receive, send)
+            return
+        await self._default(scope, receive, send)
+
+
 app = FastAPI(
     title="Nightingale API",
     version="0.1.0",
@@ -46,7 +75,11 @@ app = FastAPI(
 app.include_router(router)
 # Starlette 1.9 counts received bytes and enforces Content-Length before parsing.
 # https://www.starlette.dev/middleware/#requestbodylimitmiddleware
-app.add_middleware(RequestBodyLimitMiddleware, max_body_size=MAX_BODY_BYTES)
+app.add_middleware(
+    PathAwareBodyLimitMiddleware,
+    default_max_bytes=MAX_BODY_BYTES,
+    upload_max_bytes=MAX_EVIDENCE_BODY_BYTES,
+)
 app.middleware("http")(correlate_request)
 app.add_exception_handler(RequestValidationError, validation_error)
 app.add_exception_handler(SQLAlchemyError, database_error)

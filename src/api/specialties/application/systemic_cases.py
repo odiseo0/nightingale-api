@@ -20,6 +20,7 @@ from src.api.medications.application.medication_cases import (
     valid_declared_medications_for_patient,
 )
 from src.api.patients.application.patients_cases import (
+    clinical_date,
     clinical_patient,
     clinical_server_time,
 )
@@ -27,6 +28,7 @@ from src.api.specialties.domain.systemic_crosscheck import (
     DentalSystemicCrosscheckQuery,
     DentalSystemicCrosscheckResponse,
     evaluate_dental_systemic_crosscheck,
+    parse_clinical_date_end,
 )
 from src.core import Err, Ok
 from src.core.db import transaction
@@ -66,12 +68,21 @@ async def read_dental_systemic_crosscheck(
         else:
             missing_sections.append("allergies")
 
+        now = await clinical_server_time(db)
+        today = await clinical_date(db, context.account.time_zone, now)
+
         medication_texts: list[str] = []
+        historical_medication_texts: list[str] = []
         if clinical_level_allows(context, "declared_medications", "read"):
             meds = await valid_declared_medications_for_patient(
                 db, account_id, patient_id
             )
-            medication_texts = [item.medication_name for item in meds]
+            for item in meds:
+                end = parse_clinical_date_end(item.end_date) if item.end_date else None
+                if end is not None and end < today:
+                    historical_medication_texts.append(item.medication_name)
+                else:
+                    medication_texts.append(item.medication_name)
         else:
             missing_sections.append("declared_medications")
 
@@ -93,7 +104,6 @@ async def read_dental_systemic_crosscheck(
         else:
             missing_sections.append("antecedents")
 
-        now = await clinical_server_time(db)
         response: DentalSystemicCrosscheckResponse = (
             evaluate_dental_systemic_crosscheck(
                 patient_id=patient_id,
@@ -103,6 +113,7 @@ async def read_dental_systemic_crosscheck(
                 condition_texts=condition_texts,
                 antecedent_texts=antecedent_texts,
                 missing_read_sections=missing_sections,
+                historical_medication_texts=historical_medication_texts,
                 planned_procedure=query.planned_procedure,
                 planned_analgesic=query.planned_analgesic,
                 planned_duration_days=query.planned_duration_days,

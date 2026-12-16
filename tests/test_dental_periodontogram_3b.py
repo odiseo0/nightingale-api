@@ -57,9 +57,12 @@ def _six_sites(
     ]
 
 
-def _context(level: str = "read_write"):
+def _context(level: str = "read_write", modules: list[str] | None = None):
     return SimpleNamespace(
-        account=SimpleNamespace(id=uuid7()),
+        account=SimpleNamespace(
+            id=uuid7(),
+            enabled_specialty_modules=["dentistry"] if modules is None else modules,
+        ),
         actor=SimpleNamespace(user_id=uuid7()),
         clinical_permissions=SimpleNamespace(specialty_templates=level),
     )

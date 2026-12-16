@@ -5,6 +5,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_dentistry_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
@@ -227,6 +228,8 @@ async def apply_periodontal_operation(
     operation_id: UUID,
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
     if context.clinical_permissions.specialty_templates != "read_write":
+        return Err(AccessDenied())
+    if not has_dentistry_module(context):
         return Err(AccessDenied())
 
     if action == "RecordDentalPeriodontalChart":

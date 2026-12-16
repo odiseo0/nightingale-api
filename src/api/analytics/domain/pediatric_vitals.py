@@ -57,7 +57,7 @@ def _load_aap2017_bp_uncached(data_dir: Path) -> _Aap2017BpDataset:
         file_path = data_dir / name
         if not file_path.is_file():
             raise RuntimeError(f"Falta el archivo de referencia AAP 2017: {name}")
-        content = file_path.read_bytes()
+        content = file_path.read_bytes().replace(b"\r\n", b"\n")
         actual_sha = hashlib.sha256(content).hexdigest()
         if actual_sha != expected_sha:
             raise RuntimeError(
@@ -150,7 +150,7 @@ _VITAL_RANGES: tuple[tuple[int, int, str, tuple[int, int], tuple[int, int]], ...
     (365, 1094, "Lactante mayor / Preescolar temprano (1–2 a)", (98, 140), (22, 37)),
     (1095, 2189, "Preescolar (3–5 a)", (80, 120), (20, 28)),
     (2190, 4379, "Escolar (6–11 a)", (75, 118), (18, 25)),
-    (4380, 6574, "Adolescente (12–18 a)", (60, 100), (12, 20)),
+    (4380, 6939, "Adolescente (12–18 a)", (60, 100), (12, 20)),
 )
 
 
@@ -267,6 +267,15 @@ def evaluate_pediatric_bp(
             category="unavailable",
             message="Falta sexo biológico al nacer para consultar tablas AAP 2017.",
             limit_explanation="Falta sexo al nacer en el perfil clínico.",
+        )
+    if systolic_mmhg is None and diastolic_mmhg is None:
+        return PediatricBpEvaluation(
+            measured_at=measured_at,
+            systolic_mmhg=None,
+            diastolic_mmhg=None,
+            category="unavailable",
+            message="Sin valores de presión arterial registrados.",
+            limit_explanation="Faltan valores sistólico y diastólico.",
         )
 
     if age_years >= 13:

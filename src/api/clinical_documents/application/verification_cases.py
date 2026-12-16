@@ -41,7 +41,7 @@ async def verify_clinical_document_qr(
 
     token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
     doc = await dao_documents.by_qr_token_hash(db, token_hash)
-    if doc is None:
+    if doc is None or doc.document_type == "informed_consent":
         return Err(ClinicalDocumentNotFound())
 
     status = _qr_status(doc.status)

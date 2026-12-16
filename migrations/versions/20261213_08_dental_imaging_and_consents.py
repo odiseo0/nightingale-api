@@ -35,6 +35,8 @@ def _replace_check(table: str, column: str, constraint_name: str, check_sql: str
                   AND t.relname = '{table}'
                   AND c.contype = 'c'
                   AND pg_get_constraintdef(c.oid) LIKE '%{column}%'
+                  AND pg_get_constraintdef(c.oid) NOT LIKE '%clinical_reason%'
+                  AND pg_get_constraintdef(c.oid) NOT LIKE '%qr_token_hash%'
             LOOP
                 EXECUTE format('ALTER TABLE nightingale.{table} DROP CONSTRAINT %I', r.conname);
             END LOOP;

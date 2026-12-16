@@ -1,8 +1,8 @@
 # P-20261214-01-pediatric-dentistry-synergy-api: Odontopediatría y Sinergia Agenda $\leftrightarrow$ Clínica en Nightingale API (Fase 4)
 
-**Status:** Draft
+**Status:** Completed
 **Created:** 2026-12-14
-**Updated:** 2026-12-14
+**Updated:** 2026-12-15
 **Task list:** [todo.md](todo.md)
 
 ## Overview
@@ -50,24 +50,24 @@ T01 (D41–D43, database-schema.md y api-v1.md)
 ## Task List
 
 ### Phase 1: Normativa y Contratos (`4A–4C`)
-- [ ] T01: Formalizar decisiones `D41`–`D43` (tope ponderal AAPD, protocolos preventivos odontopediátricos tipados y frontera de sugerencias Clínica $\leftrightarrow$ Agenda) en `docs/decisions.md`, `docs/database-schema.md` y `docs/api-v1.md`
+- [x] T01: Formalizar decisiones `D41`–`D43` (tope ponderal AAPD, protocolos preventivos odontopediátricos tipados y frontera de sugerencias Clínica $\leftrightarrow$ Agenda) en `docs/decisions.md`, `docs/database-schema.md` y `docs/api-v1.md`
 
 ### C01: Revisión de decisiones `D41`–`D43`, esquema físico y contrato HTTP de Fase 4
-- [ ] Aprobación del usuario sobre `D41`–`D43`, migraciones previstas y contratos HTTP/batch/sync antes de escribir código
+- [x] Aprobación del usuario sobre `D41`–`D43`, migraciones previstas y contratos HTTP/batch/sync antes de escribir código *(Aceptado el 2026-12-15)*
 
 ### Phase 2: Odontopediatría (`4A` Tope AAPD y `4B` Protocolos Preventivos)
-- [ ] T02: Implementar `4A` (motor puro no bloqueante `local_anesthetic_ceiling.py` conforme a AAPD con techo absoluto, lectura de último peso en `measurements` y endpoint en `specialties`)
-- [ ] T03: Implementar `4B` (migración Alembic + módulo tipado de protocolos preventivos odontopediátricos en `specialties`: riesgo de caries, barniz de flúor, sellantes FDI y guía por edad + HTTP, batch y `sync`)
+- [x] T02: Implementar `4A` (motor puro no bloqueante `local_anesthetic_ceiling.py` conforme a AAPD con techo absoluto, lectura de último peso en `measurements` y endpoint en `specialties`)
+- [x] T03: Implementar `4B` (migración Alembic + módulo tipado de protocolos preventivos odontopediátricos en `specialties`: riesgo de caries, barniz de flúor, sellantes FDI y guía por edad + HTTP, batch y `sync`)
 
 ### C02: Revisión de `4A` (AAPD) y `4B` (Protocolos Preventivos)
-- [ ] Casos de oro AAPD, pruebas unitarias y revisión de contratos de `4A`–`4B` aprobadas por el usuario
+- [x] Casos de oro AAPD, pruebas unitarias y revisión de contratos de `4A`–`4B` aprobadas por el usuario *(Aceptado el 2026-12-15)*
 
 ### Phase 3: Sinergia Agenda $\leftrightarrow$ Clínica (`4C`) y Cierre
-- [ ] T04: Implementar `4C` (evaluador puro de sugerencias editables Clínica $\rightarrow$ Agenda y contexto Agenda $\rightarrow$ Clínica con aislamiento estricto de `appointment_histories`, búsqueda y Hub)
-- [ ] T05: Ejecutar Escenario 6 («Prueba del Consultorio»), verificación de las 4 capas, controles de estructura, PostgreSQL aislado y `export_contracts.py --check`
+- [x] T04: Implementar `4C` (evaluador puro de sugerencias editables Clínica $\rightarrow$ Agenda y contexto Agenda $\rightarrow$ Clínica con aislamiento estricto de `appointment_histories`, búsqueda y Hub)
+- [x] T05: Ejecutar Escenario 6 («Prueba del Consultorio»), verificación de las 4 capas, controles de estructura, PostgreSQL aislado y `export_contracts.py --check` *(PostgreSQL vivo pendiente como límite de entorno)*
 
 ### C03: Revisión final Fase 4 API y entrega oficial del contrato `api-v1`
-- [ ] Pruebas, aislamiento y contrato exportado verificados sin regresiones; aceptación final del usuario antes de Fase 4 escritorio
+- [x] Pruebas, aislamiento y contrato exportado verificados sin regresiones; aceptación final del usuario antes de Fase 4 escritorio *(Aceptado el 2026-12-15)*
 
 ## Risks and Mitigations
 
@@ -79,6 +79,6 @@ T01 (D41–D43, database-schema.md y api-v1.md)
 
 ## Open Questions
 
-- **`D41` (`4A` Tope ponderal AAPD):** ¿Incluimos lidocaína 2% ($4.4\text{ mg/kg}$, techo $300\text{ mg}$), articaína 4% ($7.0\text{ mg/kg}$, techo $500\text{ mg}$), mepivacaína 2%/3% ($4.4\text{ mg/kg}$, techo $300\text{ mg}$) y bupivacaína 0.5% ($1.3\text{ mg/kg}$, techo $90\text{ mg}$) en cartuchos estándar de $1.8\text{ ml}$?
-- **`D42` (`4B` Preventivos):** ¿Se alojan los protocolos preventivos odontopediátricos como sub-módulo tipado en `specialties` bajo el permiso `specialtyTemplates` para cuentas con `pediatric_dentistry` o `pediatrics`+`dentistry`?
-- **`D43` (`4C` Sinergia Agenda $\leftrightarrow$ Clínica):** ¿Las sugerencias de seguimiento se exponen como cálculo de lectura bajo demanda sin crear tabla ni filas de intención automática hasta que el usuario confirme en Agenda?
+- **`D41` (`4A` Tope ponderal AAPD) — Resuelto (2026-12-15):** incluidos los **5 fármacos AAPD** (6 formulaciones en cartuchos de $1.8\text{ ml}$): lidocaína 2% ($4.4\text{ mg/kg}$, techo $300\text{ mg}$), articaína 4% ($7.0\text{ mg/kg}$, techo $500\text{ mg}$), mepivacaína 2%/3% ($4.4\text{ mg/kg}$, techo $300\text{ mg}$), prilocaína 4% ($6.0\text{ mg/kg}$, techo $400\text{ mg}$) y bupivacaína 0.5% ($1.3\text{ mg/kg}$, techo $90\text{ mg}$).
+- **`D42` (`4B` Preventivos) — Resuelto (2026-12-15):** sub-módulo tipado dedicado en `specialties` (`pediatric_dental_preventive_records` + historia inmutable) bajo el permiso clínico `specialty_templates` (`clinical_specialty_templates` en `sync`) para cuentas con `pediatric_dentistry` o `pediatrics`+`dentistry`.
+- **`D43` (`4C` Sinergia Agenda $\leftrightarrow$ Clínica) — Resuelto (2026-12-15):** evaluadores de lectura bajo demanda sin tabla ni filas de intención automática hasta que un miembro autorizado confirme manualmente en Agenda.

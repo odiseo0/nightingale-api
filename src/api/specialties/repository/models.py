@@ -406,3 +406,63 @@ class DentalLabOrderHistory(Date, Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
+
+
+class PediatricDentalPreventiveRecord(Date, Base):
+    __tablename__: str = "pediatric_dental_preventive_records"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID]
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    recorded_at: Mapped[datetime]
+    captured_at_local: Mapped[datetime | None]
+    caries_risk_level: Mapped[str] = mapped_column(Text)
+    fluoride_varnish_applied: Mapped[bool] = mapped_column(server_default="false")
+    fluoride_varnish_product: Mapped[str | None] = mapped_column(Text)
+    fluoride_next_due_date: Mapped[str | None] = mapped_column(Text)
+    sealant_teeth_fdi: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))
+    eruption_stage: Mapped[str] = mapped_column(Text)
+    erupting_teeth_fdi: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))
+    exfoliating_teeth_fdi: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))
+    hygiene_guidance_given: Mapped[bool] = mapped_column(server_default="false")
+    diet_counseling_given: Mapped[bool] = mapped_column(server_default="false")
+    age_guidance_band: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text, server_default="valid")
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[UUID]
+    updated_by_user_id: Mapped[UUID]
+    version: Mapped[int] = mapped_column(server_default="1")
+
+
+class PediatricDentalPreventiveRecordHistory(Date, Base):
+    __tablename__: str = "pediatric_dental_preventive_record_histories"
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    recorded_at: Mapped[datetime]
+    captured_at_local: Mapped[datetime | None]
+    caries_risk_level: Mapped[str] = mapped_column(Text)
+    fluoride_varnish_applied: Mapped[bool]
+    fluoride_varnish_product: Mapped[str | None] = mapped_column(Text)
+    fluoride_next_due_date: Mapped[str | None] = mapped_column(Text)
+    sealant_teeth_fdi: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))
+    eruption_stage: Mapped[str] = mapped_column(Text)
+    erupting_teeth_fdi: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))
+    exfoliating_teeth_fdi: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))
+    hygiene_guidance_given: Mapped[bool]
+    diet_counseling_given: Mapped[bool]
+    age_guidance_band: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text)
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    created_by_user_id: Mapped[UUID]
+    updated_by_user_id: Mapped[UUID]
+    action: Mapped[str] = mapped_column(Text)
+    actor_user_id: Mapped[UUID]
+    operation_id: Mapped[UUID]
+    changed_at: Mapped[datetime]

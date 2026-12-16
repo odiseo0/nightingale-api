@@ -145,6 +145,8 @@ async def http_error(request: Request, error: HTTPException):
             "INVALID_STATE_TRANSITION",
             "SEAT_LIMIT_REACHED",
             "REPORT_NOT_PENDING",
+            "CHARGE_NOT_ISSUED",
+            "PAYMENT_ALREADY_ANNULLED",
             "SUBSCRIPTION_SUSPENDED",
             "IDEMPOTENCY_CONFLICT",
             "VERSION_CONFLICT",

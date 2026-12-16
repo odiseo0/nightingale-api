@@ -386,7 +386,6 @@ async def valid_allergies_for_patient(
     return [
         row
         for row in rows
-        if row.record_status == "valid"
-        and row.verification_status not in ("refuted", "entered-in-error")
+        if row.verification_status not in ("refuted", "entered-in-error")
         and row.clinical_status == "active"
     ]

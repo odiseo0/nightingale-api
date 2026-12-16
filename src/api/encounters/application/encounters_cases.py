@@ -417,3 +417,9 @@ async def read_last_visit(
         )
 
     return Ok(response)
+
+
+async def latest_valid_encounter_for_patient(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+):
+    return await dao_encounters.latest_valid(db, account_id, patient_id)

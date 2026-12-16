@@ -2,8 +2,10 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from src.api.accounts.domain.errors import AccountObjectNotFound
+from src.api.accounts.domain.policies import clinical_level_allows
 from src.api.analytics.domain.growth import (
     GrowthInput,
     GrowthPoint,
@@ -37,13 +39,23 @@ from src.api.clinical_records.application.clinical_cases import (
 from src.api.clinical_records.application.measurements_cases import (
     read_patient_measurement_series as dao_measurements_series,
 )
-from src.api.patients.application.patients_cases import clinical_patient
+from src.api.patients.application.patients_cases import (
+    clinical_patient,
+    clinical_today,
+)
 from src.core import Err, Ok
 from src.core.db import transaction
 from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+
+def _account_tz(time_zone: str | None) -> ZoneInfo:
+    try:
+        return ZoneInfo(time_zone or "America/Caracas")
+    except ZoneInfoNotFoundError:
+        return ZoneInfo("America/Caracas")
 
 
 def _select_lenhei_partner(candidates: list, effective_age_days: int):
@@ -73,7 +85,11 @@ async def read_growth(
         if patient is Empty:
             return Err(AccountObjectNotFound())
 
-        profile = await read_patient_clinical_profile_row(db, account_id, patient_id)
+        profile = (
+            await read_patient_clinical_profile_row(db, account_id, patient_id)
+            if clinical_level_allows(scope.value, "profile", "read")
+            else Empty
+        )
         sex: Sex | None = None
         ga_weeks: int | None = None
         ga_days: int | None = None
@@ -87,6 +103,7 @@ async def read_growth(
             ga_days = getattr(profile, "gestational_age_days", None)
             birth_weight_g = getattr(profile, "birth_weight_g", None)
 
+        tz = _account_tz(getattr(getattr(scope.value, "account", None), "time_zone", None))
         lenhei_by_date: dict[date, list] = {}
         if indicator == "weight_for_age":
             rows = await dao_measurements_series(
@@ -119,10 +136,12 @@ async def read_growth(
             for item in [*lengths, *heights]:
                 if item.record_status != "valid" or item.value is None:
                     continue
-                lenhei_by_date.setdefault(item.measured_at.date(), []).append(item)
+                lenhei_by_date.setdefault(
+                    item.measured_at.astimezone(tz).date(), []
+                ).append(item)
 
         points: list[GrowthPoint] = []
-        reference_code: ReferenceCode | None = None
+        seen_reference_codes: set[ReferenceCode] = set()
         reference_version: str | None = None
         reference_sha256: str | None = None
 
@@ -130,7 +149,7 @@ async def read_growth(
             if row.record_status != "valid" or row.value is None:
                 continue
 
-            measured_on = row.measured_at.date()
+            measured_on = row.measured_at.astimezone(tz).date()
             age_days = (
                 (measured_on - patient.birth_date).days
                 if patient.birth_date is not None
@@ -218,7 +237,7 @@ async def read_growth(
             result = compute_growth(growth_input)
 
             if isinstance(result, GrowthResult):
-                reference_code = result.reference_code
+                seen_reference_codes.add(result.reference_code)
                 reference_version = result.reference_version
                 reference_sha256 = result.reference_sha256
                 adj = (
@@ -237,6 +256,7 @@ async def read_growth(
                         z_score=str(result.z_score),
                         percentile=str(result.percentile),
                         length_height_adjustment_cm=str(adj) if adj is not None else None,
+                        reference_code=result.reference_code,
                         source_measurement_id=str(row.id),
                         source_version=row.version,
                     )
@@ -262,6 +282,11 @@ async def read_growth(
                     )
                 )
 
+        reference_code: ReferenceCode | None = (
+            next(iter(seen_reference_codes))
+            if len(seen_reference_codes) == 1
+            else None
+        )
         velocity_g_per_day, signals = evaluate_growth_signals(
             indicator, points, birth_weight_g=birth_weight_g
         )
@@ -312,12 +337,19 @@ async def read_pediatric_vitals(
         if patient is Empty:
             return Err(AccountObjectNotFound())
 
-        profile = await read_patient_clinical_profile_row(db, account_id, patient_id)
+        profile = (
+            await read_patient_clinical_profile_row(db, account_id, patient_id)
+            if clinical_level_allows(scope.value, "profile", "read")
+            else Empty
+        )
         sex: Sex | None = None
         if profile is not Empty and profile.sex_at_birth in ("male", "female"):
             sex = profile.sex_at_birth
 
-        today = date.today()
+        tz = _account_tz(getattr(getattr(scope.value, "account", None), "time_zone", None))
+        today = await clinical_today(
+            db, getattr(getattr(scope.value, "account", None), "time_zone", None) or "America/Caracas"
+        )
         birth_date = getattr(patient, "birth_date", None)
         age_days: int | None = (today - birth_date).days if birth_date is not None else None
         age_years: int | None = None
@@ -342,22 +374,27 @@ async def read_pediatric_vitals(
 
         heart_rate_eval = None
         if hr_row is not None and hr_row.value is not None and birth_date is not None:
-            hr_age_days = max((hr_row.measured_at.date() - birth_date).days, 0)
-            heart_rate_eval = evaluate_heart_rate(
-                hr_age_days, float(hr_row.value), hr_row.measured_at.date().isoformat()
-            )
+            hr_date = hr_row.measured_at.astimezone(tz).date()
+            hr_age_days = (hr_date - birth_date).days
+            if hr_age_days >= 0:
+                heart_rate_eval = evaluate_heart_rate(
+                    hr_age_days, float(hr_row.value), hr_date.isoformat()
+                )
 
         respiratory_rate_eval = None
         if rr_row is not None and rr_row.value is not None and birth_date is not None:
-            rr_age_days = max((rr_row.measured_at.date() - birth_date).days, 0)
-            respiratory_rate_eval = evaluate_respiratory_rate(
-                rr_age_days, float(rr_row.value), rr_row.measured_at.date().isoformat()
-            )
+            rr_date = rr_row.measured_at.astimezone(tz).date()
+            rr_age_days = (rr_date - birth_date).days
+            if rr_age_days >= 0:
+                respiratory_rate_eval = evaluate_respiratory_rate(
+                    rr_age_days, float(rr_row.value), rr_date.isoformat()
+                )
 
         bp_eval = None
         if bp_row is not None and (
             bp_row.systolic_value is not None or bp_row.diastolic_value is not None
         ):
+            bp_d = bp_row.measured_at.astimezone(tz).date()
             height_pct: float | None = None
             if birth_date is not None and sex is not None:
                 lengths = await dao_measurements_series(
@@ -366,11 +403,27 @@ async def read_pediatric_vitals(
                 heights = await dao_measurements_series(
                     db, account_id, patient_id, "height"
                 )
-                lenhei_row = _latest_valid([*lengths, *heights])
-                if lenhei_row is not None and lenhei_row.value is not None:
-                    lh_age_days = max(
-                        (lenhei_row.measured_at.date() - birth_date).days, 0
+                lenhei_candidates = [
+                    r
+                    for r in [*lengths, *heights]
+                    if r.record_status == "valid"
+                    and r.value is not None
+                    and r.measured_at.astimezone(tz).date() >= birth_date
+                    and abs((r.measured_at - bp_row.measured_at).total_seconds()) <= 365 * 86400
+                ]
+                lenhei_row = (
+                    min(
+                        lenhei_candidates,
+                        key=lambda r: (
+                            abs((r.measured_at - bp_row.measured_at).total_seconds()),
+                            -r.measured_at.timestamp(),
+                        ),
                     )
+                    if lenhei_candidates
+                    else None
+                )
+                if lenhei_row is not None and lenhei_row.value is not None:
+                    lh_age_days = (lenhei_row.measured_at.astimezone(tz).date() - birth_date).days
                     lh_res = compute_growth(
                         GrowthInput(
                             indicator="length_height_for_age",
@@ -385,10 +438,11 @@ async def read_pediatric_vitals(
 
             bp_age_years = age_years
             if birth_date is not None:
-                bp_d = bp_row.measured_at.date()
                 bp_age_years = bp_d.year - birth_date.year - (
                     (bp_d.month, bp_d.day) < (birth_date.month, birth_date.day)
                 )
+                if bp_age_years < 0:
+                    bp_age_years = None
 
             bp_eval = evaluate_pediatric_bp(
                 sex=sex,
@@ -404,7 +458,7 @@ async def read_pediatric_vitals(
                     if bp_row.diastolic_value is not None
                     else None
                 ),
-                measured_at=bp_row.measured_at.date().isoformat(),
+                measured_at=bp_d.isoformat(),
             )
 
         response = PediatricVitalsResponse(

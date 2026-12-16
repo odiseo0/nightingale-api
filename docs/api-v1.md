@@ -387,6 +387,11 @@ Confirmar ya confirmed bajo otra operationId devuelve INVALID_STATE_TRANSITION; 
 | InvalidateDentalLabOrder | orderId | correctionReason opcional. | especialidad read_write | Anulación terminal `entered-in-error`. |
 | CreateInformedConsentDraft | documentId nuevo | patientId, appointmentId?, encounterId?, procedureName, teethFdi?, specificRisks, alternativesDiscussed?, generalInstructions?. | clinical_documents draft | Borrador de consentimiento informado `CON` privado, nunca en Hub público (D40). |
 | UpdateInformedConsentDraft | documentId | Patch de appointmentId?, encounterId?, procedureName?, teethFdi?, specificRisks?, alternativesDiscussed?, generalInstructions?. | clinical_documents draft | Solo `draft`; preparable offline. |
+| CreateParentGuidanceDraft | documentId nuevo | patientId, appointmentId?, encounterId?, safetyNettingNotes?, anticipatoryGuidanceNotes?, generalInstructions?. | clinical_documents draft | Borrador de guía para padres `GUI` (D35); preparable offline. |
+| UpdateParentGuidanceDraft | documentId | Patch de appointmentId?, encounterId?, safetyNettingNotes?, anticipatoryGuidanceNotes?, generalInstructions?. | clinical_documents draft | Solo `draft`; conserva al menos signos de alarma o guías anticipatorias. |
+| RecordPediatricDentalPreventive | recordId nuevo | patientId, encounterId?, recordedAt, cariesRiskLevel, flúor, sellantes FDI, erupción y guías por edad. | especialidad read_write | Protocolo preventivo odontopediátrico tipado sin JSON libre (D42). |
+| UpdatePediatricDentalPreventive | recordId | Patch de riesgo, flúor, sellantes FDI, erupción, guías, notas y correctionReason. | especialidad read_write | Conserva historia inmutable por versión. |
+| InvalidatePediatricDentalPreventive | recordId | correctionReason opcional. | especialidad read_write | Anulación terminal `entered-in-error`. |
 
 ## 6. Resultados, idempotencia y errores
 
@@ -453,7 +458,7 @@ T31 implementa GET A/sync/events con query cursor obligatorio, validado igual qu
 
 changes_available entrega {accountId,cursor}. Ese cursor conserva la posición aplicada que dio el cliente, ventana y época; no salta al head que provocó el aviso. El id SSE contiene la posición observada solo como referencia. heartbeat entrega {serverTime}; access_revoked no contiene data y cierra el stream. El cliente conserva su cursor aplicado tras cada descarga y lo usa al volver a conectar.
 
-El límite de dos conexiones rige entre procesos mediante registros con plazo de 45 segundos renovados al revalidar. No mantiene sesiones SQL por cliente. El listener usa una conexión dedicada por proceso; confirma LISTEN y despierta a los streams tras cada recuperación para releer el journal. Cada stream admite un aviso pendiente; al excederlo termina. Un envío de red que tarda más de tres segundos provoca desconexión. La preparación devuelve 503 mientras falta el listener; las rutas de datos siguen disponibles.
+El límite de dos conexiones rige entre procesos mediante registros con plazo de 45 segundos renovados al revalidar. No mantiene sesiones SQL por cliente. El listener usa una conexión dedicada por proceso; confirma LISTEN y despierta a los streams tras cada recuperación para releer el journal. Cada stream agrupa avisos pendientes en un único hint por cuenta; un envío de red que tarda más de tres segundos provoca desconexión. La preparación devuelve 503 mientras falta el listener; las rutas de datos siguen disponibles.
 
 GET A/sync/events usa EventSourceResponse/ServerSentEvent de FastAPI instalado; no nueva biblioteca SSE. Emite changes_available con cursor de referencia para solicitar datos, access_revoked sin datos y heartbeat con tiempo del servidor. Heartbeat cada 15 s y revisión de posición/acceso. Reconexión sugerida 3 s; Last-Event-ID no prueba aplicación ni permite saltar descarga.
 
@@ -1178,8 +1183,65 @@ Diseño HTTP, batch y de sincronización propuesto en `T01` de [P-20261213-02-de
 - **Imagenología tipada (`diagnostic_results`):** `CreateDiagnosticReport`, `UpdateDiagnosticReport` y `DiagnosticReportResponse` añaden `imagingModality` (`"periapical" | "bitewing" | "panoramic" | "cbct" | "intraoral_photo" | "extraoral_photo"`) y `teethFdi: list[ToothFdi]`; `GET /diagnostic-reports` añade filtros `imagingModality` y `toothFdi`, conservando adjuntos S3 privados.
 - **Consentimientos informados `CON` (`clinical_documents`):**
   - Acciones batch `CreateInformedConsentDraft` y `UpdateInformedConsentDraft` (`clinicalDocumentsDraft`), además de `EmitClinicalDocument`, `SupersedeClinicalDocument` y `VoidClinicalDocument` (solo propietario profesional).
-  - Numeración `CON-YYYY-000001`, copia PDF privada `informed_consent` para firma manuscrita. Exclusión estricta de `patient_document_grants` y de `/v1/patient/documents` (`422` si se intenta otorgar acceso público).
+  - Numeración `CON-YYYY-000001`, copia PDF privada `informed_consent` para firma manuscrita. Exclusión estricta de `patient_document_grants` y de `/v1/patient/documents` (`409 INFORMED_CONSENT_HUB_FORBIDDEN` si se intenta otorgar acceso público).
 - **Cruce sistémico dental no bloqueante (`specialties`):**
   - `GET /v1/accounts/{account_id}/patients/{patient_id}/dental/systemic-crosscheck` (`evaluateDentalSystemicCrosscheck`, requiere `specialty_templates read`).
   - Query opcionales: `plannedProcedure`, `plannedAnalgesic`, `plannedDurationDays`.
   - Respuesta `DentalSystemicCrosscheckResponse` con `patientId`, `evaluatedAt`, `missingReadSections` (secciones de alergias/medicación/condiciones/antecedentes no legibles por el actor) y `alerts` (códigos cerrados: `anticoagulant_bleeding_risk`, `bisphosphonate_onj_risk`, `penicillin_allergy`, `latex_allergy`, `anesthetic_allergy`, `pregnancy_precaution`, `hypertension_vasoconstrictor_precaution`, `diabetes_healing_infection_precaution`, `ketorolac_duration_ceiling`). Nunca emite diagnósticos ni bloquea la atención, y jamás se expone en Hub público ni búsqueda administrativa.
+
+---
+
+## 20. Odontopediatría y Sinergia Agenda $\leftrightarrow$ Clínica (Fase 4 · `4A–4C` · `D41`–`D43`)
+
+Diseño HTTP, batch y de sincronización propuesto en `T01` de [P-20261214-01-pediatric-dentistry-synergy-api](../tasks/P-20261214-01-pediatric-dentistry-synergy-api/plan.md) (sujeto a revisión en `C01`; conserva `contractVersion=1` y no modifica `contracts/api-v1/` hasta la exportación oficial de `T05`).
+
+| Método | Ruta | Operación | Permiso |
+|---|---|---|---|
+| GET | `A/patients/{patient_id}/dental/anesthetic-ceiling` | `evaluateDentalAnestheticCeiling` | especialidad read |
+| GET | `A/patients/{patient_id}/pediatric-dental-preventive` | `listPatientPediatricDentalPreventive` | especialidad read |
+| GET | `A/patients/{patient_id}/pediatric-dental-preventive/{record_id}` | `getPatientPediatricDentalPreventive` | especialidad read |
+| GET | `A/patients/{patient_id}/pediatric-dental-preventive/{record_id}/history` | `listPatientPediatricDentalPreventiveHistory` | especialidad read |
+| GET | `A/patients/{patient_id}/clinical-follow-up-suggestions` | `listPatientClinicalFollowUpSuggestions` | al menos una sección clínica read |
+| GET | `A/appointments/{appointment_id}/clinical-context` | `getAppointmentClinicalContext` | citas read |
+
+### 20.1 Tope ponderal AAPD de anestésicos locales (`4A` · `D41`)
+
+- **`GET /v1/accounts/{account_id}/patients/{patient_id}/dental/anesthetic-ceiling` (`evaluateDentalAnestheticCeiling`, `specialty_templates read`):**
+  - Query opcionales: `weightKgOverride` (`Decimal > 0` y `<= 300`, opcional) y `cartridgeVolumeMl` (`Decimal`, por defecto `1.8`, rango `0.5..5.0`).
+  - Lee el último peso válido (`measurementKind = "weight"`) en `clinical_records/measurements` si el actor posee `measurements read`; en caso contrario registra `"measurements"` en `missingReadSections`. Si tampoco se provee `weightKgOverride`, responde con `weightSource = "missing"` y advertencia explícita sin inventar valores ni bloquear la atención.
+  - Respuesta `DentalAnestheticCeilingResponse`: `patientId`, `evaluatedAt`, `referenceCode` (`"AAPD-LA-CEILING"`), `referenceVersion`, `cartridgeVolumeMl`, `weightKgUsed`, `weightMeasuredAt`, `weightSource` (`"measured" | "override" | "missing"`), `patientAgeYears`, `missingReadSections`, `warnings` y `agents: list[DentalAnestheticAgentCeiling]` (`agentCode`, `displayName`, `concentrationPercent`, `mgPerMl`, `mgPerCartridge`, `maxMgPerKg`, `absoluteMaxMg`, `weightBasedMaxMg`, `effectiveMaxMg`, `maxCartridgesExact`, `maxCartridgesSafeFloor`, `agePrecaution`).
+  - Formulaciones cerradas (`D41`, cartucho estándar `1.8 ml`):
+
+| `agentCode` | Fármaco y concentración | `mg/ml` | `mg/cartucho` (`1.8 ml`) | `mg/kg` | Techo absoluto | Precaución etaria |
+|---|---|---:|---:|---:|---:|---|
+| `lidocaine_2` | Lidocaína 2% | 20 | 36 | 4.4 | 300 mg | — |
+| `articaine_4` | Articaína 4% | 40 | 72 | 7.0 | 500 mg | Precaución `< 4` años |
+| `mepivacaine_2` | Mepivacaína 2% | 20 | 36 | 4.4 | 300 mg | — |
+| `mepivacaine_3` | Mepivacaína 3% | 30 | 54 | 4.4 | 300 mg | — |
+| `prilocaine_4` | Prilocaína 4% | 40 | 72 | 6.0 | 400 mg | — |
+| `bupivacaine_0_5` | Bupivacaína 0.5% | 5 | 9 | 1.3 | 90 mg | Precaución `< 12` años |
+
+  - Estrictamente informativo, no bloqueante y sin acoplamiento con `vademecum`.
+
+### 20.2 Protocolos preventivos odontopediátricos tipados (`4B` · `D42`)
+
+- **Rutas GET (`specialty_templates read`, paginadas con `page` desde 1 y `shows` hasta 500):**
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/pediatric-dental-preventive` (`listPatientPediatricDentalPreventive`).
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/pediatric-dental-preventive/{record_id}` (`getPatientPediatricDentalPreventive`).
+  - `GET /v1/accounts/{account_id}/patients/{patient_id}/pediatric-dental-preventive/{record_id}/history` (`listPatientPediatricDentalPreventiveHistory`).
+- **Acciones batch (`specialty_templates read_write`):**
+  - `RecordPediatricDentalPreventive`, `UpdatePediatricDentalPreventive`, `InvalidatePediatricDentalPreventive`.
+- **Modelos públicos camelCase (`extra="forbid"`):**
+  - `PediatricDentalPreventiveFields` y `PediatricDentalPreventiveResponse`: `recordId`, `patientId`, `encounterId`, `recordedAt`, `capturedAtLocal`, `cariesRiskLevel` (`"low" | "moderate" | "high"`), `fluorideVarnishApplied`, `fluorideVarnishProduct`, `fluorideNextDueDate`, `sealantTeethFdi`, `eruptionStage` (`"pre_eruption" | "primary" | "mixed" | "permanent"`), `eruptingTeethFdi`, `exfoliatingTeethFdi`, `hygieneGuidanceGiven`, `dietCounselingGiven`, `ageGuidanceBand` (`"0_12m" | "1_3y" | "3_6y" | "6_12y" | "12_18y" | null`), `notes`, `recordStatus`, `correctionReason`, `createdAt`, `updatedAt`, `version`.
+  - `PediatricDentalPreventiveHistoryItem`: instantánea completa por versión con `action` (`"created" | "updated" | "invalidated"`), `actorUserId`, `operationId` y `changedAt`.
+- **Proyección `sync` y aislamiento:** entidad `pediatric_dental_preventive_record` bajo audiencia `clinical_specialty_templates`. Prohibido cualquier campo financiero/billing o exposición en búsqueda administrativa y Hub público.
+
+### 20.3 Sinergia no invasiva Agenda $\leftrightarrow$ Clínica (`4C` · `D43`)
+
+- **`GET /v1/accounts/{account_id}/patients/{patient_id}/clinical-follow-up-suggestions` (`listPatientClinicalFollowUpSuggestions`):**
+  - Requiere que el actor sea miembro activo con al menos una sección clínica legible; cada fuente evalúa su propio permiso clínico (`encounters`, `immunizations`, `care_plans`, `specialty_templates`) e informa secciones omitidas en `missingReadSections`.
+  - Respuesta `ClinicalFollowUpSuggestionsResponse`: `patientId`, `evaluatedAt`, `missingReadSections` y `suggestions: list[ClinicalFollowUpSuggestion]` con `suggestionKey`, `sourceKind` (`"pediatric_control" | "immunization_next_dose" | "dental_lab_order" | "dental_provisional" | "fluoride_varnish"`), `sourceEntityId`, `suggestedDate`, `urgency` (`"overdue" | "upcoming" | "routine"`), `neutralBookingLabel` (conjunto cerrado administrativo neutro: `"Control pediátrico sugerido"`, `"Refuerzo de vacunación"`, `"Prueba o cementado dental"`, `"Control de provisional dental"`, `"Control preventivo odontopediátrico"`), `suggestedDurationMinutes` y `clinicalRationale` (solo para la vista clínica del personal autenticado).
+  - Jamás crea citas automáticamente ni copia `clinicalRationale`, diagnósticos, vacunas o notas clínicas hacia `appointment_histories`, recordatorios o Patient Hub público.
+- **`GET /v1/accounts/{account_id}/appointments/{appointment_id}/clinical-context` (`getAppointmentClinicalContext`, `appointments read`):**
+  - Respuesta `AppointmentClinicalContextResponse`: `appointmentId`, `patientId`, `serviceId`, `serviceName`, `enabledSpecialtyModules`, `recommendedModule` (`"pediatric_dentistry" | "pediatrics" | "dentistry" | "general"`), `isPediatricPatient` (`bool | null`, derivado únicamente de nacimiento/edad administrativa sin revelar historia clínica).
+  - Orienta la vista inicial del módulo en el escritorio sin ocultar el historial clínico permitido ni exponer datos clínicos en rutas administrativas o del Hub público.

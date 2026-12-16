@@ -3,6 +3,7 @@ from typing import Literal, Self
 
 from pydantic import UUID7, AwareDatetime, ConfigDict, Field, model_validator
 
+from src.core.constants import MAX_OPERATION_BYTES
 from src.core.schema import BaseModel, PageQuery
 
 ResultKind = Literal["numeric", "text"]
@@ -111,12 +112,23 @@ class ReportAttachmentResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_default=True)
 
 
+AttachmentContentType = Literal[
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/tiff",
+    "application/dicom",
+    "text/plain",
+]
+
+
 class UploadReportAttachmentPayload(BaseModel):
     patient_id: UUID7
     report_id: UUID7 | None = None
     file_name: str = Field(min_length=1)
-    content_type: str = Field(min_length=1)
-    byte_size: int = Field(ge=1)
+    content_type: AttachmentContentType
+    byte_size: int = Field(ge=1, le=MAX_OPERATION_BYTES)
     sha256: str = Field(min_length=64, max_length=64)
     content_base64: str = Field(min_length=1)
 

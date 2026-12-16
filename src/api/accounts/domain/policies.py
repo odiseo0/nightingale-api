@@ -118,6 +118,12 @@ def operation_policies() -> dict[str, OperationPolicy]:
             "clinical_record",
         ),
         (
+            "RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment InvalidatePediatricDevelopmentAssessment RecordPediatricScreening UpdatePediatricScreening InvalidatePediatricScreening",
+            False,
+            "encounters",
+            "clinical_record",
+        ),
+        (
             "CreatePatientAntecedent UpdatePatientAntecedent InvalidatePatientAntecedent",
             False,
             "antecedents",
@@ -148,7 +154,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
             "clinical_record",
         ),
         (
-            "RecordDentalFinding UpdateDentalFinding ResolveDentalFinding InvalidateDentalFinding AddDentalTreatment UpdateDentalTreatment InvalidateDentalTreatment RecordDentalPeriodontalChart UpdateDentalPeriodontalChart InvalidateDentalPeriodontalChart RecordDentalSessionNote UpdateDentalSessionNote InvalidateDentalSessionNote CreateDentalLabOrder UpdateDentalLabOrder InvalidateDentalLabOrder",
+            "RecordDentalFinding UpdateDentalFinding ResolveDentalFinding InvalidateDentalFinding AddDentalTreatment UpdateDentalTreatment InvalidateDentalTreatment RecordDentalPeriodontalChart UpdateDentalPeriodontalChart InvalidateDentalPeriodontalChart RecordDentalSessionNote UpdateDentalSessionNote InvalidateDentalSessionNote CreateDentalLabOrder UpdateDentalLabOrder InvalidateDentalLabOrder RecordPediatricDentalPreventive UpdatePediatricDentalPreventive InvalidatePediatricDentalPreventive",
             False,
             "specialty_templates",
             "clinical_record",
@@ -178,7 +184,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
         ),
         ("SetMemberBillingPermissions", True, None, "membership"),
         (
-            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft UpdateInformedConsentDraft",
+            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft",
             False,
             None,
             "clinical_document",
@@ -411,6 +417,9 @@ def projection_audiences() -> dict[str, tuple[str, ...]]:
         ("dental_periodontal_chart", "RecordDentalPeriodontalChart"),
         ("dental_session_note", "RecordDentalSessionNote"),
         ("dental_lab_order", "CreateDentalLabOrder"),
+        ("pediatric_dental_preventive_record", "RecordPediatricDentalPreventive"),
+        ("pediatric_development_assessment", "RecordPediatricDevelopmentAssessment"),
+        ("pediatric_screening", "RecordPediatricScreening"),
     ):
         rules[entity] = tuple(
             "clinical_" + section for section in policies[action].sections

@@ -166,7 +166,6 @@ async def _record_change(
             "result_expires_at": now + timedelta(days=90),
             "purged_at": None,
         },
-        commit=False,
     )
     await record_operation(
         db,

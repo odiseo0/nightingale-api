@@ -10,6 +10,7 @@ from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFoun
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
 from src.api.diagnostic_results.application.report_cases import (
+    AttachmentStorageUnavailableError,
     read_attachment,
     read_report_history,
     read_report_results,
@@ -194,6 +195,8 @@ async def get_attachment(
             raise HTTPException(403)
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
+        case Err(AttachmentStorageUnavailableError()):
+            raise HTTPException(503, detail="DEPENDENCY_UNAVAILABLE")
         case unexpected:
             assert_never(unexpected)
     return state
@@ -228,6 +231,8 @@ async def download_attachment(
             raise HTTPException(403)
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
+        case Err(AttachmentStorageUnavailableError()):
+            raise HTTPException(503, detail="DEPENDENCY_UNAVAILABLE")
         case unexpected:
             assert_never(unexpected)
     return Response(

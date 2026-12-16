@@ -10,6 +10,10 @@ class StorageError(Exception):
     """Attachment bytes could not be stored or retrieved."""
 
 
+class StorageNotFoundError(StorageError):
+    """Attachment bytes or storage location are missing."""
+
+
 def _s3_enabled() -> bool:
     return bool(
         storage_settings.STORAGE_BUCKET
@@ -43,22 +47,28 @@ def _local_path(account_id: UUID, attachment_id: UUID) -> Path:
 
 async def save(account_id: UUID, attachment_id: UUID, content: bytes) -> str:
     if _s3_enabled():
-        client, http_client = _import_s3()
         key = f"{account_id}/{attachment_id}"
+        http_client = None
 
         try:
+            client, http_client = _import_s3()
             await client.upload(key, content)
             return f"s3://{storage_settings.STORAGE_BUCKET}/{key}"
+        except Exception as error:
+            raise StorageError("could not store attachment") from error
         finally:
-            await http_client.aclose()
+            if http_client is not None:
+                await http_client.aclose()
 
     target = _local_path(account_id, attachment_id)
-    target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".tmp")
 
     try:
+        target.parent.mkdir(parents=True, exist_ok=True)
         temporary.write_bytes(content)
         temporary.replace(target)
+    except OSError as error:
+        raise StorageError("could not store attachment") from error
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -70,14 +80,18 @@ async def fetch(storage_key: str) -> bytes:
         bucket, separator, key = storage_key.removeprefix("s3://").partition("/")
 
         if not bucket or not separator or not key:
-            raise StorageError("invalid storage key")
+            raise StorageNotFoundError("invalid storage key")
 
-        client, http_client = _import_s3(bucket)
+        http_client = None
 
         try:
+            client, http_client = _import_s3(bucket)
             return await client.download(key)
+        except Exception as error:
+            raise StorageError("could not fetch attachment") from error
         finally:
-            await http_client.aclose()
+            if http_client is not None:
+                await http_client.aclose()
 
     target = Path(storage_key)
 
@@ -85,9 +99,12 @@ async def fetch(storage_key: str) -> bytes:
         target = Path(storage_settings.STORAGE_ROOT) / f"{storage_key}.bin"
 
     if not target.is_file():
-        raise StorageError("attachment bytes missing")
+        raise StorageNotFoundError("attachment bytes missing")
 
-    return target.read_bytes()
+    try:
+        return target.read_bytes()
+    except OSError as error:
+        raise StorageError("could not fetch attachment") from error
 
 
 def decode_and_verify(content_base64: str, expected_sha256: str) -> bytes:

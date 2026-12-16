@@ -428,6 +428,37 @@ La planificación usa las reglas de `planning-task-breakdown`; datasets, bibliot
 - **Consentimientos informados `CON` privados (`clinical_documents`):** amplía `document_type` y `copy_kind` con `'informed_consent'`, prefijo secuencial **`CON-YYYY-000001`** por cuenta y año civil (`D29`), y campos tipados opcionales (`procedure_name`, `teeth_fdi`, `specific_risks`, `alternatives_discussed`, obligatorios en `informed_consent`) con PDF Carta privado para firma manuscrita bajo `clinicalDocumentsRead`/`clinicalDocumentsDraft` (solo el propietario profesional emite, sustituye o anula). **Exclusión total del Hub público:** no admite concesiones `patient_document_grants` ni exposición en `/v1/patient/documents` o WhatsApp.
 - **Cruce sistémico dental no bloqueante (`specialties`):** motor puro de lectura (`GET A/patients/{patient_id}/dental/systemic-crosscheck`) que evalúa alergias (penicilina, látex, anestésicos), medicación declarada (anticoagulantes, bifosfonatos), condiciones/antecedentes (embarazo, HTA, diabetes) y tope de ketorolaco (`3–5 días`). Emite señales informativas sin diagnóstico automático ni bloqueo del criterio profesional, e informa `missingReadSections` si el actor carece de permiso de lectura en alguna sección fuente.
 
+### D41 · Composición Odontopediatría y tope ponderal AAPD de anestésicos locales (Fase 4, T01 · `4A`)
+
+**Decidido por el usuario el 2026-12-15** para `C01` de [P-20261214-01-pediatric-dentistry-synergy-api](../tasks/P-20261214-01-pediatric-dentistry-synergy-api/plan.md).
+
+- **Catálogo AAPD cerrado (5 fármacos / 6 formulaciones en cartuchos estándar de `1.8 ml`):**
+  1. `lidocaine_2` — Lidocaína 2% (`20 mg/ml`, `36 mg/cartucho`): `4.4 mg/kg`, techo absoluto `300 mg`.
+  2. `articaine_4` — Articaína 4% (`40 mg/ml`, `72 mg/cartucho`): `7.0 mg/kg`, techo absoluto `500 mg` (precaución etaria informativa en `< 4` años).
+  3. `mepivacaine_2` — Mepivacaína 2% (`20 mg/ml`, `36 mg/cartucho`): `4.4 mg/kg`, techo absoluto `300 mg`.
+  4. `mepivacaine_3` — Mepivacaína 3% (`30 mg/ml`, `54 mg/cartucho`): `4.4 mg/kg`, techo absoluto `300 mg`.
+  5. `prilocaine_4` — Prilocaína 4% (`40 mg/ml`, `72 mg/cartucho`): `6.0 mg/kg`, techo absoluto `400 mg`.
+  6. `bupivacaine_0_5` — Bupivacaína 0.5% (`5 mg/ml`, `9 mg/cartucho`): `1.3 mg/kg`, techo absoluto `90 mg` (precaución etaria informativa en `< 12` años).
+- **Evaluador puro no bloqueante en `specialties` (`local_anesthetic_ceiling.py`):** solo lectura sobre el último peso válido en `clinical_records/measurements` cuando el actor tiene `measurements read`; admite `weightKgOverride` y `cartridgeVolumeMl` (`1.8` por defecto) sin persistir valores. Si falta el permiso `measurements`, registra `"measurements"` en `missingReadSections`; si no hay peso válido ni `weightKgOverride`, devuelve `weightSource = "missing"` con advertencias explícitas sin inventar peso ni bloquear la atención (`SC-O03`/`O11`).
+- **Aislamiento de `vademecum`:** cero importación o acoplamiento con `vademecum` (`D33`).
+
+### D42 · Protocolos preventivos odontopediátricos tipados en `specialties` (Fase 4, T01 · `4B`)
+
+**Decidido por el usuario el 2026-12-15** para `C01` de [P-20261214-01-pediatric-dentistry-synergy-api](../tasks/P-20261214-01-pediatric-dentistry-synergy-api/plan.md).
+
+- **Esquema tipado dedicado en `specialties`:** `pediatric_dental_preventive_records` y su historia inmutable `pediatric_dental_preventive_record_histories` usan DAO con `commit=False` y esquemas Pydantic con `extra="forbid"`, sin JSON libre ni sobrecarga de `specialty_templates` (`SC-O05`/`O13`).
+- **Autorización y proyección bajo los 12 permisos publicados:** protegidos y proyectados en `sync` (`pediatric_dental_preventive_record`) bajo el permiso clínico **`specialty_templates`** (`none`/`read`/`read_write`, audiencia `clinical_specialty_templates`).
+- **Activación modular y preservación histórica (`D31`):** captura activa habilitada para cuentas con `'pediatric_dentistry'` o la composición `'pediatrics'` + `'dentistry'`; al desactivar el módulo se conserva la lectura histórica bajo permisos vigentes.
+- **Validación FDI y fronteras:** `sealant_teeth_fdi` y `erupting_teeth_fdi` aceptan dentición mixta válida (`11..48` dígito `1..8` y `51..85` dígito `1..5`, sin duplicados); `exfoliating_teeth_fdi` se restringe a dentición temporal (`51..85` dígito `1..5`). Aislamiento estricto frente a `billing`, búsqueda administrativa y Patient Hub público.
+
+### D43 · Sinergia no invasiva Agenda ↔ Clínica en solo lectura (Fase 4, T01 · `4C`)
+
+**Decidido por el usuario el 2026-12-15** para `C01` de [P-20261214-01-pediatric-dentistry-synergy-api](../tasks/P-20261214-01-pediatric-dentistry-synergy-api/plan.md).
+
+- **Cero tablas nuevas y cero reservas automáticas:** ambos flujos operan como evaluadores de lectura bajo demanda sin crear tablas, citas ni filas de intención automática hasta que un miembro autorizado confirme manualmente en Agenda.
+- **Clínica → Agenda (`listPatientClinicalFollowUpSuggestions`):** agrega señales de seguimiento desde fuentes permitidas (controles pediátricos, próximas dosis vacunales, órdenes de laboratorio dental con fecha prometida, provisionales de `care_plans` vencidos/por vencer y refuerzos preventivos de flúor) respetando permisos por sección (`missingReadSections`) y emitiendo únicamente etiquetas administrativas neutras cerradas (`neutralBookingLabel`), sin filtrar diagnósticos, vacunas o notas clínicas hacia `appointment_histories`, recordatorios o Patient Hub público (`A02`/`O02`/`O03`).
+- **Agenda → Clínica (`getAppointmentClinicalContext`):** devuelve contexto de apertura de la cita (`serviceId`, `serviceName`, `enabledSpecialtyModules`, `recommendedModule`, `isPediatricPatient`) para sugerir la pestaña inicial del módulo activo sin ocultar el resto del historial clínico permitido ni copiar contenido clínico a `appointment_histories` o Hub.
+
 ## Propuestas
 
 | ID | Propuesta, motivo y alternativa | Consecuencia / revisión |

@@ -6,6 +6,8 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_dentistry_module,
+    has_pediatrics_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
@@ -189,10 +191,20 @@ async def apply_specialty_operation(
     return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
 
 
+def _specialty_module_enabled(context: AccountContext, specialty: str) -> bool:
+    if specialty == "dentistry":
+        return has_dentistry_module(context)
+    if specialty == "pediatrics":
+        return has_pediatrics_module(context)
+    return True
+
+
 async def _apply_template(db, context, action, entity_key, expected_version, payload, operation_id):
     if action == "CreateSpecialtyTemplate":
         if not isinstance(payload, CreateSpecialtyTemplatePayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
+        if not _specialty_module_enabled(context, payload.specialty):
+            return Err(AccessDenied())
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
         if await dao_templates.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
@@ -221,6 +233,8 @@ async def _apply_template(db, context, action, entity_key, expected_version, pay
         row = await dao_templates.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
         if row is Empty:
             return Err(AccountObjectNotFound())
+        if not _specialty_module_enabled(context, row.specialty):
+            return Err(AccessDenied())
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
 
@@ -309,6 +323,8 @@ async def _apply_record(db, context, action, entity_key, expected_version, paylo
         template = await dao_templates.get_by(db, where={"account_id": context.account.id, "id": payload.template_id}, execution_options={"populate_existing": True})
         if template is Empty or template.template_status != "active":
             return Err(AccountObjectNotFound())
+        if not _specialty_module_enabled(context, template.specialty):
+            return Err(AccessDenied())
 
         invalid = await _validate_record_values(
             db, context, payload.template_id, template.version, payload.values
@@ -342,6 +358,9 @@ async def _apply_record(db, context, action, entity_key, expected_version, paylo
         row = await dao_specialty_records.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
         if row is Empty:
             return Err(AccountObjectNotFound())
+        template = await dao_templates.get_by(db, where={"account_id": context.account.id, "id": row.template_id}, execution_options={"populate_existing": True})
+        if template is not Empty and not _specialty_module_enabled(context, template.specialty):
+            return Err(AccessDenied())
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
         if row.record_status != "valid":

@@ -103,7 +103,10 @@ from src.api.services.application.services_cases import (
 from src.api.services.domain.offers import ServiceOfferResponse
 from src.api.specialties.application.odontogram_cases import apply_dental_operation
 from src.api.specialties.application.template_cases import apply_specialty_operation
-from src.api.subscriptions.application.access_cases import ensure_commercially_available
+from src.api.subscriptions.application.access_cases import (
+    CommerciallySuspended,
+    ensure_commercially_available,
+)
 from src.api.sync.domain.errors import OperationNotFound, ResultExpired
 from src.api.sync.domain.operations import (
     ALLERGY_SCHEMAS,
@@ -188,9 +191,15 @@ async def authorized_context(
     entity_key=None,
     own_service: bool = False,
     blocks: bool = False,
+    check_commercial: bool = True,
+    lock_head: bool = True,
 ) -> Result[
     tuple[AccountContext, AccountSyncHead],
-    InvalidCredential | AccountNotFound | AccountObjectNotFound | AccessDenied,
+    InvalidCredential
+    | AccountNotFound
+    | AccountObjectNotFound
+    | AccessDenied
+    | CommerciallySuspended,
 ]:
     identity = await authenticate(db, credential, related_device_id=related_device_id)
 
@@ -224,7 +233,11 @@ async def authorized_context(
         for target in await block_projection_accounts(db, actor, account_id):
             await dao_heads.lock_account(db, target)
 
-    head = await dao_heads.lock_account(db, account_id)
+    head = (
+        await dao_heads.lock_account(db, account_id)
+        if lock_head
+        else await dao_heads.get_for_account(db, account_id)
+    )
 
     if head is Empty:
         return Err(AccountNotFound(account_id))
@@ -250,10 +263,11 @@ async def authorized_context(
 
     # Commercial gate after personal authorization (D24): suspension blocks new
     # operational writes without touching roles, tokens or clinical permissions.
-    commercially = await ensure_commercially_available(db, account_id)
+    if check_commercial:
+        commercially = await ensure_commercially_available(db, account_id)
 
-    if isinstance(commercially, Err):
-        return Err(commercially.error)
+        if isinstance(commercially, Err):
+            return Err(commercially.error)
 
     if own_service:
         permission = await service_permission(db, context)
@@ -329,6 +343,7 @@ async def accept_operation(
     | AccountObjectNotFound
     | AccountRuleError
     | AccessDenied
+    | CommerciallySuspended
     | ResultExpired,
 ]:
     canonical = operation.model_dump(mode="json", by_alias=True)
@@ -498,6 +513,8 @@ async def accept_operation(
             "RevokeInvitation": "invitation",
             "SetMembershipStatus": "membership",
             "SetMemberClinicalPermissions": "membership",
+            "SetMemberBillingPermissions": "membership",
+            "SetMemberClinicalDocumentPermissions": "membership",
             "UpdateAccountDetails": "account",
             "UpdateAccountPolicy": "account",
             "UpdateAccountSpecialtyModules": "account",
@@ -572,6 +589,24 @@ async def accept_operation(
             "UpdatePatientDeclaredMedication": "declared_medication",
             "ReviewPatientDeclaredMedication": "declared_medication",
             "InvalidatePatientDeclaredMedication": "declared_medication",
+            "RecordPediatricDevelopmentAssessment": "pediatric_development_assessment",
+            "UpdatePediatricDevelopmentAssessment": "pediatric_development_assessment",
+            "InvalidatePediatricDevelopmentAssessment": "pediatric_development_assessment",
+            "RecordPediatricScreening": "pediatric_screening",
+            "UpdatePediatricScreening": "pediatric_screening",
+            "InvalidatePediatricScreening": "pediatric_screening",
+            "RecordDentalPeriodontalChart": "dental_periodontal_chart",
+            "UpdateDentalPeriodontalChart": "dental_periodontal_chart",
+            "InvalidateDentalPeriodontalChart": "dental_periodontal_chart",
+            "RecordDentalSessionNote": "dental_session_note",
+            "UpdateDentalSessionNote": "dental_session_note",
+            "InvalidateDentalSessionNote": "dental_session_note",
+            "CreateDentalLabOrder": "dental_lab_order",
+            "UpdateDentalLabOrder": "dental_lab_order",
+            "InvalidateDentalLabOrder": "dental_lab_order",
+            "RecordPediatricDentalPreventive": "pediatric_dental_preventive_record",
+            "UpdatePediatricDentalPreventive": "pediatric_dental_preventive_record",
+            "InvalidatePediatricDentalPreventive": "pediatric_dental_preventive_record",
         }.get(operation.action, "invitation" if internal_invitation else "unknown")
         changes = []
         permission_changed = policy is not None and policy.changes_scope
@@ -638,6 +673,7 @@ async def accept_operation(
                     "RevokeInvitation",
                     "SetMembershipStatus",
                     "SetMemberClinicalPermissions",
+                    "SetMemberBillingPermissions",
                     "SetMemberClinicalDocumentPermissions",
                     "UpdateAccountDetails",
                     "UpdateAccountPolicy",
@@ -666,6 +702,11 @@ async def accept_operation(
                     or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
                     or operation.action in PEDIATRIC_SCREENING_SCHEMAS
                     or operation.action in ANTECEDENT_SCHEMAS
+                    or operation.action in MEDICATION_SCHEMAS
+                    or operation.action in CARE_PLAN_SCHEMAS
+                    or operation.action in DIAGNOSTIC_SCHEMAS
+                    or operation.action in SPECIALTY_SCHEMAS
+                    or operation.action in DENTAL_SCHEMAS
                     or operation.action in CLINICAL_DOCUMENT_SCHEMAS
                     or operation.action in ("SetPatientSexAtBirth", "SetPatientPerinatalProfile")
                 ) and not isinstance(operation.entity_key, UUID):
@@ -983,6 +1024,7 @@ async def accept_operation(
                             "RevokeInvitation",
                             "SetMembershipStatus",
                             "SetMemberClinicalPermissions",
+                            "SetMemberBillingPermissions",
                             "SetMemberClinicalDocumentPermissions",
                         )
                         or internal_invitation
@@ -1192,6 +1234,7 @@ async def accept_invitation(
     | AccountObjectNotFound
     | AccountRuleError
     | AccessDenied
+    | CommerciallySuspended
     | ResultExpired,
 ]:
     envelope = OperationEnvelope(
@@ -1238,10 +1281,25 @@ async def submit_batch(
     correlation_id: UUID,
 ) -> Result[
     OperationBatchResult,
-    InvalidCredential | AccountNotFound | AccessDenied | ResultExpired,
+    InvalidCredential
+    | AccountNotFound
+    | AccountObjectNotFound
+    | AccessDenied
+    | CommerciallySuspended
+    | ResultExpired,
 ]:
-    results = []
-    temporary = set()
+    results: list[OperationResult] = []
+    temporary: set[UUID] = set()
+    per_op_codes: dict[type[Exception], str] = {
+        AccessDenied: "PERMISSION_DENIED",
+        AccountObjectNotFound: "NOT_FOUND",
+        ResultExpired: "RESULT_EXPIRED",
+    }
+    batch_codes: dict[type[Exception], str] = {
+        InvalidCredential: "AUTHENTICATION_REQUIRED",
+        AccountNotFound: "NOT_FOUND",
+        CommerciallySuspended: "SUBSCRIPTION_SUSPENDED",
+    }
 
     for operation in batch.operations:
         try:
@@ -1254,10 +1312,25 @@ async def submit_batch(
                         credential,
                         account_id,
                         operation.action == "RegisterAccountDevice",
+                        lock_head=False,
                     )
 
                     if isinstance(scope, Err):
-                        return scope
+                        if not results:
+                            return scope
+                        code = batch_codes.get(
+                            type(scope.error),
+                            per_op_codes.get(type(scope.error), "PERMISSION_DENIED"),
+                        )
+                        results.append(
+                            operation_result(
+                                operation.operation_id,
+                                correlation_id,
+                                "rejected",
+                                code,
+                            )
+                        )
+                        continue
 
                 result = Ok(
                     operation_result(
@@ -1292,13 +1365,35 @@ async def submit_batch(
                     operation_result(
                         operation.operation_id,
                         correlation_id,
-                        "rejected",
+                        "conflict"
+                        if code in ("VERSION_CONFLICT", "SLOT_UNAVAILABLE")
+                        else "rejected",
                         code,
                         version=version,
                     )
                 )
-            case Err(error):
-                return Err(error)
+            case Err(AccessDenied() | AccountObjectNotFound() | ResultExpired()) as err:
+                if len(batch.operations) == 1:
+                    return err
+                results.append(
+                    operation_result(
+                        operation.operation_id,
+                        correlation_id,
+                        "rejected",
+                        per_op_codes[type(err.error)],
+                    )
+                )
+            case Err(InvalidCredential() | AccountNotFound() | CommerciallySuspended()) as err:
+                if not results:
+                    return err
+                results.append(
+                    operation_result(
+                        operation.operation_id,
+                        correlation_id,
+                        "rejected",
+                        batch_codes[type(err.error)],
+                    )
+                )
 
     return Ok(OperationBatchResult(results=results, correlation_id=correlation_id))
 
@@ -1312,13 +1407,20 @@ async def get_operation(
     OperationResult,
     InvalidCredential
     | AccountNotFound
+    | AccountObjectNotFound
     | AccessDenied
+    | CommerciallySuspended
     | OperationNotFound
     | ResultExpired,
 ]:
     async with transaction(db):
         scope = await authorized_context(
-            db, credential, account_id, allow_inactive=True
+            db,
+            credential,
+            account_id,
+            allow_inactive=True,
+            check_commercial=False,
+            lock_head=False,
         )
 
         match scope:
@@ -1334,15 +1436,15 @@ async def get_operation(
             return Err(OperationNotFound())
 
         action, clinical_section = result_scope
+        policy = operation_policies().get(action)
 
-        if action == "SetMemberClinicalPermissions" and not context.owner:
+        if policy is not None and policy.owner_only and not context.owner:
             return Err(AccessDenied())
 
         if context.account.status != "active" and action != "SetAccountStatus":
             return Err(AccessDenied())
 
         # Old clinical receipts need explicit scope before result lookup.
-        policy = operation_policies().get(action)
         if policy is not None and policy.sections and clinical_section is None:
             return Err(AccessDenied())
 

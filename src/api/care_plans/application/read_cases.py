@@ -69,18 +69,12 @@ async def read_care_plans(
         if plan_id is None:
             if not isinstance(query, CarePlanQuery):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
-            rows, total = await dao_care_plans.page(db, account_id, patient_id, query)
-            if query.only_overdue_provisionals:
-                items = [
-                    plan_response(row, today=today)
-                    for row in rows
-                    if plan_response(row, today=today).is_provisional_overdue
-                ]
-                response = clinical_page(items, len(items), lambda item: item)
-            else:
-                response = clinical_page(
-                    rows, total, lambda row: plan_response(row, today=today)
-                )
+            rows, total = await dao_care_plans.page(
+                db, account_id, patient_id, query, today=today
+            )
+            response = clinical_page(
+                rows, total, lambda row: plan_response(row, today=today)
+            )
             action = "ReadPatientCarePlans"
         else:
             row = await dao_care_plans.get_by(db, where={"account_id": account_id, "id": plan_id}, execution_options={"populate_existing": True})

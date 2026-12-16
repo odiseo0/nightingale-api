@@ -84,7 +84,13 @@ def build_informed_consent_layout(
             ),
         )
     )
-    qr_payload = None if document.status == "draft" else verification_url
+    # D40: Private informed consents never render a public verification QR.
+    qr_payload = None
+    no_qr_subtitle = (
+        "(Borrador no emitido)"
+        if document.status == "draft"
+        else "(Documento privado — sin QR público)"
+    )
     return RenderedDocumentLayout(
         title="CONSENTIMIENTO INFORMADO ODONTOLÓGICO",
         subtitle="Documento clínico privado — No apto para exposición pública",
@@ -99,7 +105,7 @@ def build_informed_consent_layout(
         qr_caption="Verificar autenticidad (QR)",
         signature_heading="Firma y sello manuscritos del profesional",
         no_qr_title="Sin código QR",
-        no_qr_subtitle="(Borrador no emitido)",
+        no_qr_subtitle=no_qr_subtitle,
         template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
     )

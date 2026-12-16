@@ -29,7 +29,7 @@ def _exact_amount(value: Decimal, max_places: int) -> Decimal:
 
 class Money(MoneyModel):
     # Zero is a valid free price; null (absence of a price) is modelled by None (D25).
-    amount: Annotated[Decimal, Field(ge=0)]
+    amount: Annotated[Decimal, Field(ge=0, le=Decimal("9999999999.99"))]
     currency: Currency
 
     @field_validator("amount")
@@ -40,7 +40,7 @@ class Money(MoneyModel):
 
 class BcvRate(MoneyModel):
     # Billing keeps its own rate configuration and history, separate from subscriptions (D25).
-    rate_ves_per_usd: Annotated[Decimal, Field(gt=0)]
+    rate_ves_per_usd: Annotated[Decimal, Field(gt=0, le=Decimal("999999999999.999999"))]
     rate_date: date
     source: Annotated[str, Field(min_length=1)]
 

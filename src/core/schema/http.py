@@ -41,7 +41,7 @@ class PaginatedResponse[T](BaseModel):
 
 
 class PageQuery(BaseModel):
-    page: int = Field(default=1, ge=1)
+    page: int = Field(default=1, ge=1, le=100_000)
     shows: int = Field(default=100, ge=1, le=MAX_PAGE_SIZE)
 
     model_config = ConfigDict(extra="forbid")

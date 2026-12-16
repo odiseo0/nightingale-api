@@ -8,16 +8,20 @@ from uuid import uuid7
 from pydantic import ValidationError
 
 from src.api.accounts.domain.errors import AccountRuleError
+from src.api.authorization.domain.errors import AccessDenied
 from src.api.care_plans.application.plan_cases import (
     apply_care_plan_operation,
     plan_response,
 )
+from src.api.care_plans.application.read_cases import read_care_plans
 from src.api.care_plans.domain.plans import (
+    CarePlanQuery,
     CarePlanResponse,
     CreatePatientCarePlanPayload,
     UpdatePatientCarePlanPayload,
     is_provisional_overdue,
 )
+from src.api.care_plans.repository.dao import CarePlanDAO
 from src.api.care_plans.repository.models import CarePlan
 from src.core import Err, Ok
 from src.core.utils.utils import Empty
@@ -25,9 +29,13 @@ from src.core.utils.utils import Empty
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _context():
+def _context(modules: list[str] | None = None):
     return SimpleNamespace(
-        account=SimpleNamespace(id=uuid7(), time_zone="America/Caracas"),
+        account=SimpleNamespace(
+            id=uuid7(),
+            time_zone="America/Caracas",
+            enabled_specialty_modules=["dentistry"] if modules is None else modules,
+        ),
         actor=SimpleNamespace(user_id=uuid7()),
         clinical_permissions=SimpleNamespace(care_plans="read_write"),
     )
@@ -151,6 +159,8 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
             captured_at_local=None,
             record_status="valid",
             correction_reason=None,
+            created_by_user_id=uuid7(),
+            updated_by_user_id=uuid7(),
             date_added=now,
             date_updated=now,
             version=1,
@@ -158,6 +168,279 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
         res = plan_response(row, today=date(2026, 12, 14))
         self.assertTrue(res.is_provisional_overdue)
         self.assertEqual(res.treatment_phase, "3_restorative_endodontic")
+
+    async def test_update_plan_abc_partial_lock_order_cross_dates_and_module_gate(self):
+        patient_id = uuid7()
+        plan_id = uuid7()
+        group_id = uuid7()
+        now = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+
+        # Disabled dentistry rejects dental care plan fields, allows general care plan
+        denied = await apply_care_plan_operation(
+            SimpleNamespace(),
+            _context(modules=[]),
+            "CreatePatientCarePlan",
+            uuid7(),
+            0,
+            CreatePatientCarePlanPayload(
+                patient_id=patient_id,
+                title="Plan A dental",
+                treatment_phase="1_urgency",
+            ),
+            uuid7(),
+        )
+        self.assertIsInstance(denied, Err)
+        self.assertIsInstance(denied.error, AccessDenied)
+
+        # General care plan succeeds without dentistry enabled
+        with (
+            patch(
+                "src.api.care_plans.application.plan_cases.dao_care_plans.get_by",
+                AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.clinical_date",
+                AsyncMock(return_value=now.date()),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.dao_care_plans.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.dao_care_plan_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_records.application.timeline_cases.project_stage3_entry",
+                AsyncMock(),
+            ),
+        ):
+            general_ok = await apply_care_plan_operation(
+                SimpleNamespace(),
+                _context(modules=[]),
+                "CreatePatientCarePlan",
+                uuid7(),
+                0,
+                CreatePatientCarePlanPayload(
+                    patient_id=patient_id,
+                    title="Plan clínico general",
+                ),
+                uuid7(),
+            )
+            self.assertIsInstance(general_ok, Ok)
+
+        existing = SimpleNamespace(
+            id=plan_id,
+            account_id=uuid7(),
+            patient_id=patient_id,
+            encounter_id=None,
+            condition_id=None,
+            title="Plan B: Corona",
+            purpose="Rehabilitación",
+            start_date="2026-12-10",
+            expected_end_date="2026-12-20",
+            treatment_phase="4_rehabilitation_prosthetic_orthodontic",
+            clinical_lifecycle_status="proposed",
+            alternative_group_id=group_id,
+            alternative_label="plan_b",
+            is_selected_alternative=False,
+            provisional_due_date=None,
+            plan_status="active",
+            status_reason=None,
+            captured_at_local=None,
+            record_status="valid",
+            correction_reason=None,
+            created_by_user_id=uuid7(),
+            updated_by_user_id=uuid7(),
+            date_added=now,
+            date_updated=now,
+            version=1,
+        )
+        call_order: list[str] = []
+
+        async def _get_by(_db, **_kwargs):
+            call_order.append("for_update" if _kwargs.get("for_update") else "probe")
+            return existing
+
+        async def _lock_pat(_db, _acc, _pat):
+            call_order.append("lock_patient")
+            return SimpleNamespace(id=patient_id)
+
+        with (
+            patch(
+                "src.api.care_plans.application.plan_cases.dao_care_plans.get_by",
+                side_effect=_get_by,
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.lock_clinical_patient",
+                side_effect=_lock_pat,
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.dao_care_plans.has_alternative_label_conflict",
+                AsyncMock(return_value=False),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.dao_care_plans.has_selected_alternative_conflict",
+                AsyncMock(return_value=False),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.dao_care_plans.flush",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.dao_care_plan_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.care_plans.application.plan_cases.clinical_date",
+                AsyncMock(return_value=now.date()),
+            ),
+            patch(
+                "src.api.clinical_records.application.timeline_cases.project_stage3_entry",
+                AsyncMock(),
+            ),
+        ):
+            # Partial cross-date error (expected_end_date < existing start_date)
+            bad_dates = await apply_care_plan_operation(
+                SimpleNamespace(),
+                _context(),
+                "UpdatePatientCarePlan",
+                plan_id,
+                1,
+                UpdatePatientCarePlanPayload.model_validate({"expectedEndDate": "2026-12-01"}),
+                uuid7(),
+            )
+            self.assertIsInstance(bad_dates, Err)
+            self.assertEqual(bad_dates.error.code, "VALIDATION_ERROR")
+
+            call_order.clear()
+            approved = await apply_care_plan_operation(
+                SimpleNamespace(),
+                _context(),
+                "UpdatePatientCarePlan",
+                plan_id,
+                1,
+                UpdatePatientCarePlanPayload.model_validate(
+                    {"clinicalLifecycleStatus": "approved", "isSelectedAlternative": True}
+                ),
+                uuid7(),
+            )
+            self.assertIsInstance(approved, Ok)
+            self.assertTrue(approved.value.state.is_selected_alternative)
+            self.assertEqual(call_order, ["probe", "lock_patient", "for_update"])
+
+    async def test_overdue_provisionals_pagination_and_read_care_plans(self):
+        from contextlib import asynccontextmanager
+
+        dao = CarePlanDAO(CarePlan)
+        now = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+
+        def _row(idx: int, due: str | None, lifecycle: str = "in_progress_provisional"):
+            return SimpleNamespace(
+                id=uuid7(),
+                account_id=uuid7(),
+                patient_id=uuid7(),
+                encounter_id=None,
+                condition_id=None,
+                title=f"Plan {idx}",
+                purpose=None,
+                start_date=None,
+                expected_end_date=None,
+                treatment_phase="3_restorative_endodontic",
+                clinical_lifecycle_status=lifecycle,
+                alternative_group_id=None,
+                alternative_label=None,
+                is_selected_alternative=None,
+                provisional_due_date=due,
+                plan_status="active",
+                status_reason=None,
+                captured_at_local=None,
+                record_status="valid",
+                correction_reason=None,
+                date_added=now,
+                date_updated=now,
+                version=1,
+            )
+
+        all_rows = [
+            _row(1, "2026-12-20"),  # NOT overdue
+            _row(2, "2026-12-01"),  # overdue #1
+            _row(3, "2026-12-05"),  # overdue #2
+            _row(4, "2026-12-25"),  # NOT overdue
+            _row(5, "2026-12-10"),  # overdue #3
+        ]
+
+        class _FakeScalars:
+            def __init__(self, items):
+                self._items = items
+
+            def __iter__(self):
+                return iter(self._items)
+
+            def all(self):
+                return self._items
+
+        fake_db = SimpleNamespace(scalars=AsyncMock(return_value=_FakeScalars(all_rows)))
+        page2_rows, page2_total = await dao.page(
+            fake_db,
+            uuid7(),
+            uuid7(),
+            CarePlanQuery(page=2, shows=2, only_overdue_provisionals=True),
+            today=date(2026, 12, 14),
+        )
+        self.assertEqual(page2_total, 3)
+        self.assertEqual([r.title for r in page2_rows], ["Plan 5"])
+
+        @asynccontextmanager
+        async def _noop_tx(_db):
+            yield
+
+        ctx = _context()
+        with (
+            patch("src.api.care_plans.application.read_cases.transaction", _noop_tx),
+            patch(
+                "src.api.care_plans.application.read_cases.clinical_read_scope",
+                AsyncMock(return_value=Ok(ctx)),
+            ),
+            patch(
+                "src.api.care_plans.application.read_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=uuid7())),
+            ),
+            patch(
+                "src.api.care_plans.application.read_cases.clinical_date",
+                AsyncMock(return_value=date(2026, 12, 14)),
+            ),
+            patch(
+                "src.api.care_plans.application.read_cases.dao_care_plans.page",
+                AsyncMock(return_value=([all_rows[4]], 3)),
+            ),
+            patch(
+                "src.api.care_plans.application.read_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            res = await read_care_plans(
+                SimpleNamespace(),
+                "tok",
+                ctx.account.id,
+                uuid7(),
+                CarePlanQuery(page=2, shows=2, only_overdue_provisionals=True),
+            )
+            self.assertIsInstance(res, Ok)
+            self.assertEqual(res.value.total, 3)
+            self.assertEqual(len(res.value.items), 1)
 
 
 class DentalCarePlans3CMigrationTests(unittest.TestCase):

@@ -20,7 +20,7 @@ class VerifiedPayment(ReviewModel):
     """What the operator settles at review; never overwrites the declaration (§12.5)."""
 
     paid_on: date
-    amount: Annotated[Decimal, Field(gt=0)]
+    amount: Annotated[Decimal, Field(gt=0, le=Decimal("9999999999.99"))]
     currency: Literal["VES", "USD"]
 
     @model_validator(mode="after")
@@ -90,7 +90,7 @@ class ApprovalRequest(ReviewModel):
     operation_id: UUID
     expected_version: Annotated[int, Field(ge=1)]
     verified_paid_on: date
-    verified_amount: Annotated[Decimal, Field(gt=0)]
+    verified_amount: Annotated[Decimal, Field(gt=0, le=Decimal("9999999999.99"))]
     verified_currency: Literal["VES", "USD"]
     bcv_rate_id: UUID | None = None
 

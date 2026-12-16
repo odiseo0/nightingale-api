@@ -453,6 +453,18 @@ class PatientPaymentEvidenceDAO(DAO[PatientPaymentEvidence, BaseModel, BaseModel
 
 
 class BillingReviewDAO(DAO[BillingReview, BaseModel, BaseModel]):
+    async def by_id_in_account(
+        self, db: AsyncSession, review_id: UUID, account_id: UUID
+    ) -> BillingReview | EmptyType:
+        row = await db.scalar(
+            select(BillingReview).where(
+                BillingReview.id == review_id,
+                BillingReview.account_id == account_id,
+            )
+        )
+
+        return Empty if row is None else row
+
     async def by_report(
         self, db: AsyncSession, report_id: UUID
     ) -> BillingReview | EmptyType:
@@ -471,10 +483,12 @@ class PatientPaymentDAO(DAO[PatientPayment, BaseModel, BaseModel]):
         self, db: AsyncSession, payment_id: UUID, account_id: UUID
     ) -> PatientPayment | EmptyType:
         row = await db.scalar(
-            select(PatientPayment).where(
+            select(PatientPayment)
+            .where(
                 PatientPayment.id == payment_id,
                 PatientPayment.account_id == account_id,
             )
+            .execution_options(populate_existing=True)
         )
 
         return Empty if row is None else row
@@ -534,6 +548,17 @@ class PatientPaymentDAO(DAO[PatientPayment, BaseModel, BaseModel]):
             .where(PatientPayment.account_id == account_id)
             .order_by(PatientPayment.created_at, PatientPayment.id)
             .limit(limit)
+        )
+
+        return list(rows)
+
+    async def all_for_account(
+        self, db: AsyncSession, account_id: UUID
+    ) -> list[PatientPayment]:
+        rows = await db.scalars(
+            select(PatientPayment)
+            .where(PatientPayment.account_id == account_id)
+            .order_by(PatientPayment.created_at, PatientPayment.id)
         )
 
         return list(rows)

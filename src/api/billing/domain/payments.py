@@ -32,7 +32,7 @@ class DeclaredPayment(PaymentModel):
     """What the patient states; immutable after submission (§10.4, D26)."""
 
     paid_on: date
-    amount: Annotated[Decimal, Field(gt=0)]
+    amount: Annotated[Decimal, Field(gt=0, le=Decimal("9999999999.99"))]
     currency: Currency
     method: Annotated[str, Field(min_length=1)]
     # Optional and always partial; never full bank numbers (D26).
@@ -103,7 +103,7 @@ class VerifiedPayment(PaymentModel):
     """What the reviewer verified; never overwrites the declaration (§12.2)."""
 
     paid_on: date
-    amount: Annotated[Decimal, Field(gt=0)]
+    amount: Annotated[Decimal, Field(gt=0, le=Decimal("9999999999.99"))]
     currency: Currency
     method: Annotated[str, Field(min_length=1)]
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
@@ -164,7 +164,7 @@ class PatientPayment(PaymentModel):
     patient_id: UUID
     origin: PaymentOrigin
     origin_report_id: UUID | None = None
-    amount: Annotated[Decimal, Field(gt=0)]
+    amount: Annotated[Decimal, Field(gt=0, le=Decimal("9999999999.99"))]
     currency: Currency
     conversion: Conversion | None = None
     paid_on: date
@@ -336,7 +336,13 @@ class BillingRateCreateRequest(PaymentModel):
     operation_id: UUID
     rate_date: date
     rate_ves_per_usd: Annotated[
-        Decimal, Field(gt=0, decimal_places=6, allow_inf_nan=False)
+        Decimal,
+        Field(
+            gt=0,
+            le=Decimal("999999999999.999999"),
+            decimal_places=6,
+            allow_inf_nan=False,
+        ),
     ]
     source: Annotated[str, Field(min_length=1)]
 

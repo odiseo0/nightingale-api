@@ -21,9 +21,12 @@ from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.projection_cases import snapshot_billing
+from src.api.billing.domain.charges import ChargeResponse
+from src.api.billing.domain.payments import BillingPaymentProjection
 from src.api.clinical_documents.application.projection_cases import (
     snapshot_clinical_documents,
 )
+from src.api.clinical_documents.domain.documents import ClinicalDocumentResponse
 from src.api.care_plans.application.snapshot_cases import snapshot_care_plans
 from src.api.care_plans.domain.goals import (
     CarePlanActionResponse,
@@ -42,6 +45,10 @@ from src.api.clinical_records.domain.conditions import (
 from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
 from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
 from src.api.clinical_records.domain.notes import PatientNoteResponse
+from src.api.clinical_records.domain.pediatric_development import (
+    PediatricDevelopmentAssessmentResponse,
+    PediatricScreeningResponse,
+)
 from src.api.diagnostic_results.application.snapshot_cases import (
     snapshot_diagnostic_reports,
 )
@@ -62,11 +69,20 @@ from src.api.services.application.snapshot_cases import snapshot_services
 from src.api.specialties.application.snapshot_cases import (
     snapshot_specialty_templates,
 )
+from src.api.specialties.domain.dental_sessions import (
+    DentalLabOrderResponse,
+    DentalSessionNoteResponse,
+)
 from src.api.specialties.domain.odontogram import (
     DentalFindingResponse,
     DentalTreatmentResponse,
 )
+from src.api.specialties.domain.pediatric_preventive import (
+    PediatricDentalPreventiveResponse,
+)
+from src.api.specialties.domain.periodontogram import DentalPeriodontalChartResponse
 from src.api.specialties.domain.records import SpecialtyRecordResponse
+from src.api.subscriptions.application.access_cases import CommerciallySuspended
 from src.api.subscriptions.application.projection_cases import snapshot_subscription
 from src.api.sync.application.operations_cases import authorized_context
 from src.api.sync.domain.downloads import (
@@ -93,6 +109,7 @@ if TYPE_CHECKING:
 type SnapshotError = (
     InvalidCredential
     | AccessDenied
+    | CommerciallySuspended
     | AccountNotFound
     | AccountObjectNotFound
     | SyncReadError
@@ -150,7 +167,9 @@ async def create_snapshot(
     request: SnapshotRequest,
 ) -> Result[SnapshotResponse, SnapshotError]:
     async with transaction(db, isolation_level="REPEATABLE READ"):
-        scope = await authorized_context(db, credential, account_id)
+        scope = await authorized_context(
+            db, credential, account_id, check_commercial=False, lock_head=False
+        )
 
         if isinstance(scope, Err):
             return scope
@@ -218,33 +237,54 @@ async def create_snapshot(
             for state in [*states, *histories]
             if state.responsible_contact_id is not None
         }
-        required_patients = {state.patient_id for state in states} | {
-            item.state.patient_id
-            for item in clinical_items
-            if isinstance(
-                item.state,
-                ClinicalProfileResponse
-                | PatientConditionResponse
-                | ClinicalSectionReviewResponse
-                | PatientAllergyIntoleranceResponse
-                | PatientEncounterResponse
-                | PatientNoteResponse
-                | PatientMeasurementResponse
-                | PatientImmunizationResponse
-                | PatientAntecedentResponse
-                | DeclaredMedicationResponse
-                | CarePlanResponse
-                | CarePlanGoalResponse
-                | CarePlanActionResponse
-                | CarePlanReviewResponse
-                | DiagnosticReportResponse
-                | DiagnosticReportResultResponse
-                | ReportAttachmentResponse
-                | SpecialtyRecordResponse
-                | DentalFindingResponse
-                | DentalTreatmentResponse,
-            )
-        }
+        billing_items = await snapshot_billing(db, context)
+        clinical_doc_items = await snapshot_clinical_documents(db, context)
+        required_patients = (
+            {state.patient_id for state in states}
+            | {
+                item.state.patient_id
+                for item in clinical_items
+                if isinstance(
+                    item.state,
+                    ClinicalProfileResponse
+                    | PatientConditionResponse
+                    | ClinicalSectionReviewResponse
+                    | PatientAllergyIntoleranceResponse
+                    | PatientEncounterResponse
+                    | PatientNoteResponse
+                    | PatientMeasurementResponse
+                    | PatientImmunizationResponse
+                    | PatientAntecedentResponse
+                    | DeclaredMedicationResponse
+                    | CarePlanResponse
+                    | CarePlanGoalResponse
+                    | CarePlanActionResponse
+                    | CarePlanReviewResponse
+                    | DiagnosticReportResponse
+                    | DiagnosticReportResultResponse
+                    | ReportAttachmentResponse
+                    | SpecialtyRecordResponse
+                    | DentalFindingResponse
+                    | DentalTreatmentResponse
+                    | DentalPeriodontalChartResponse
+                    | DentalSessionNoteResponse
+                    | DentalLabOrderResponse
+                    | PediatricDentalPreventiveResponse
+                    | PediatricDevelopmentAssessmentResponse
+                    | PediatricScreeningResponse,
+                )
+            }
+            | {
+                item.state.patient_id
+                for item in billing_items
+                if isinstance(item.state, ChargeResponse | BillingPaymentProjection)
+            }
+            | {
+                item.state.patient_id
+                for item in clinical_doc_items
+                if isinstance(item.state, ClinicalDocumentResponse)
+            }
+        )
         items.extend(
             await snapshot_patients(db, context, required_patients, required_contacts)
         )
@@ -257,8 +297,8 @@ async def create_snapshot(
             )
         )
         items.extend(await snapshot_schedule(db, context, window))
-        items.extend(await snapshot_billing(db, context))
-        items.extend(await snapshot_clinical_documents(db, context))
+        items.extend(billing_items)
+        items.extend(clinical_doc_items)
         items.extend(appointments)
         items.extend(clinical_items)
         items = [
@@ -355,7 +395,9 @@ async def snapshot_context(
     release: bool = False,
 ) -> Result[tuple[AccountContext, SyncSnapshot], SnapshotError]:
     """The caller owns authorization locks and the short read/release transaction."""
-    scope = await authorized_context(db, credential, account_id)
+    scope = await authorized_context(
+        db, credential, account_id, check_commercial=False, lock_head=False
+    )
 
     if isinstance(scope, Err):
         return scope

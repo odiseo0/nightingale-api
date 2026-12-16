@@ -40,7 +40,7 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
             tasks.cancel_scope.cancel()
         self.assertTrue(cleaned.is_set())
 
-    async def test_pending_hint_is_bounded_and_overflow_marks_the_consumer(self):
+    async def test_pending_hint_coalesces_bursts_without_dropping_stream(self):
         listener = NotificationListener()
         slot = listener.subscribe("fixture-account")
         listener.wake("other-account")
@@ -48,7 +48,6 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         listener.wake("fixture-account")
         self.assertEqual(slot.pending.qsize(), 1)
         listener.wake("fixture-account")
-        self.assertTrue(slot.overloaded)
         self.assertEqual(slot.pending.qsize(), 1)
         listener.unsubscribe("fixture-account", slot)
         self.assertEqual(listener.slots, {})

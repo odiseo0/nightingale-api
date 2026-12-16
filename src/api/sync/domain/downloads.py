@@ -53,6 +53,9 @@ from src.api.specialties.domain.odontogram import (
     DentalFindingResponse,
     DentalTreatmentResponse,
 )
+from src.api.specialties.domain.pediatric_preventive import (
+    PediatricDentalPreventiveResponse,
+)
 from src.api.specialties.domain.periodontogram import (
     DentalPeriodontalChartResponse,
 )
@@ -117,6 +120,7 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "dental_periodontal_chart": DentalPeriodontalChartResponse,
     "dental_session_note": DentalSessionNoteResponse,
     "dental_lab_order": DentalLabOrderResponse,
+    "pediatric_dental_preventive_record": PediatricDentalPreventiveResponse,
     "clinical_document": ClinicalDocumentResponse,
 }
 

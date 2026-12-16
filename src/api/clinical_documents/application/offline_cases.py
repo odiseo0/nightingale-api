@@ -13,11 +13,13 @@ from src.api.authorization.domain.errors import AccessDenied
 from src.api.clinical_documents.application.document_cases import (
     create_diagnostic_order_draft,
     create_informed_consent_draft,
+    create_parent_guidance_draft,
     create_prescription_draft,
     emit_clinical_document,
     get_document,
     update_diagnostic_order_draft,
     update_informed_consent_draft,
+    update_parent_guidance_draft,
     update_prescription_draft,
 )
 from src.api.clinical_documents.application.history_cases import (
@@ -28,11 +30,13 @@ from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
+    CreateParentGuidanceDraftPayload,
     CreatePrescriptionDraftPayload,
     EmitClinicalDocumentPayload,
     SupersedeClinicalDocumentPayload,
     UpdateDiagnosticOrderDraftPayload,
     UpdateInformedConsentDraftPayload,
+    UpdateParentGuidanceDraftPayload,
     UpdatePrescriptionDraftPayload,
     VoidClinicalDocumentPayload,
 )
@@ -143,6 +147,22 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_informed_consent_draft(
+            db, context, entity_key, expected_version, payload, operation_id=operation_id
+        )
+    elif action == "CreateParentGuidanceDraft":
+        if expected_version != 0 or not isinstance(
+            payload, CreateParentGuidanceDraftPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await create_parent_guidance_draft(
+            db, context, payload, document_id=entity_key, operation_id=operation_id
+        )
+    elif action == "UpdateParentGuidanceDraft":
+        if expected_version < 1 or not isinstance(
+            payload, UpdateParentGuidanceDraftPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await update_parent_guidance_draft(
             db, context, entity_key, expected_version, payload, operation_id=operation_id
         )
     elif action == "EmitClinicalDocument":

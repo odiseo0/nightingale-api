@@ -41,6 +41,7 @@ from src.api.encounters.application.encounters_cases import valid_encounter_for_
 from src.api.patients.application.patients_cases import (
     clinical_patient,
     clinical_server_time,
+    clinical_today,
     lock_clinical_patient,
 )
 from src.core import Err, Ok, Result
@@ -394,10 +395,12 @@ async def read_immunization_schedule_evaluation(
             )
             for row in rows
         ]
+        tz_name = getattr(getattr(scope.value, "account", None), "time_zone", None) or "America/Caracas"
+        evaluated_on = await clinical_today(db, tz_name)
         response = evaluate_immunization_schedule(
             patient_id=str(patient_id),
             birth_date=getattr(patient, "birth_date", None),
-            evaluated_on=date.today(),
+            evaluated_on=evaluated_on,
             records=records,
         )
         await record_clinical_read(
@@ -409,3 +412,23 @@ async def read_immunization_schedule_evaluation(
         )
 
     return Ok(response)
+
+
+async def valid_immunizations_for_patient(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+) -> list[ImmunizationRecordInput]:
+    rows, _ = await dao_immunizations.page(
+        db, account_id, patient_id, ImmunizationQuery(page=1, shows=500)
+    )
+    return [
+        ImmunizationRecordInput(
+            immunization_id=str(row.id),
+            vaccine_name=row.vaccine_name,
+            cvx_code=getattr(row, "cvx_code", None),
+            occurrence_date=row.occurrence_date,
+            record_status=row.record_status,
+            adverse_event_note=getattr(row, "adverse_event_note", None),
+            contraindication_note=getattr(row, "contraindication_note", None),
+        )
+        for row in rows
+    ]

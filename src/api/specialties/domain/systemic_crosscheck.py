@@ -1,4 +1,7 @@
+import calendar
+import re
 import unicodedata
+from datetime import date
 from typing import Literal
 
 from pydantic import UUID7, AwareDatetime, ConfigDict, Field
@@ -63,51 +66,130 @@ _ANTICOAGULANT_TERMS = (
     "dabigatran",
     "edoxaban",
     "heparina",
+    "heparin",
     "enoxaparina",
+    "enoxaparin",
     "clopidogrel",
     "aspirina",
+    "aspirin",
     "acido acetilsalicilico",
+    "acetylsalicylic acid",
     "anticoagulante",
+    "anticoagulant",
 )
 _BISPHOSPHONATE_TERMS = (
     "alendronato",
+    "alendronate",
     "risedronato",
+    "risedronate",
     "ibandronato",
+    "ibandronate",
     "zoledronato",
+    "zoledronate",
     "acido zoledronico",
+    "zoledronic acid",
     "pamidronato",
+    "pamidronate",
     "bifosfonato",
+    "bisphosphonate",
     "denosumab",
 )
 _PENICILLIN_TERMS = (
     "penicilina",
+    "penicillin",
     "amoxicilina",
+    "amoxicillin",
     "ampicilina",
+    "ampicillin",
     "betalactamico",
+    "beta-lactam",
+    "betalactam",
 )
-_LATEX_TERMS = ("latex", "guante")
+_LATEX_TERMS = ("latex",)
+_LATEX_NEGATIONS = (
+    "sin latex",
+    "libre de latex",
+    "latex free",
+    "latex-free",
+    "no latex",
+    "niega alergia al latex",
+    "niega latex",
+    "negativo a latex",
+    "denies latex",
+    "no latex allergy",
+)
 _ANESTHETIC_TERMS = (
     "lidocaina",
+    "lidocaine",
     "articaina",
+    "articaine",
     "mepivacaina",
+    "mepivacaine",
     "bupivacaina",
+    "bupivacaine",
     "prilocaina",
+    "prilocaine",
     "anestesico",
+    "anesthetic",
+    "anaesthetic",
     "anestesia",
 )
-_PREGNANCY_TERMS = ("embarazo", "gestacion", "gestante", "prenatal")
-_HTN_TERMS = ("hipertension", "hta", "presion arterial alta")
+_PREGNANCY_TERMS = ("embarazo", "gestacion", "gestante", "prenatal", "pregnancy", "pregnant")
+_HTN_TERMS = ("hipertension", "hypertension", "hta", "presion arterial alta", "high blood pressure")
 _DIABETES_TERMS = ("diabetes", "dm1", "dm2", "hiperglucemia")
+_INVASIVE_PROCEDURE_TERMS = (
+    "exodoncia",
+    "extraccion",
+    "extraction",
+    "cirugia",
+    "surgery",
+    "surgical",
+    "implante",
+    "implant",
+    "curetaje",
+    "periodontal",
+    "biopsia",
+    "biopsy",
+)
 
 
-def _matching_terms(texts: list[str], keywords: tuple[str, ...]) -> list[str]:
+def parse_clinical_date_end(value: str) -> date | None:
+    parts = value.split("-")
+    try:
+        nums = [int(p) for p in parts]
+        if len(nums) == 1:
+            return date(nums[0], 12, 31)
+        if len(nums) == 2:
+            last_day = calendar.monthrange(nums[0], nums[1])[1]
+            return date(nums[0], nums[1], last_day)
+        if len(nums) == 3:
+            return date(nums[0], nums[1], nums[2])
+    except ValueError:
+        return None
+    return None
+
+
+def _term_matches(norm: str, kw: str) -> bool:
+    if len(kw) <= 4:
+        return re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", norm) is not None
+    return re.search(rf"(?<!\w){re.escape(kw)}", norm) is not None
+
+
+def _matching_terms(
+    texts: list[str],
+    keywords: tuple[str, ...],
+    *,
+    exclude_phrases: tuple[str, ...] = (),
+) -> list[str]:
     matches: list[str] = []
     for raw in texts:
         norm = _normalize(raw)
         if not norm:
             continue
+        if exclude_phrases and any(neg in norm for neg in exclude_phrases):
+            continue
         for kw in keywords:
-            if kw in norm and raw not in matches:
+            if _term_matches(norm, kw) and raw not in matches:
                 matches.append(raw)
                 break
     return matches
@@ -122,6 +204,7 @@ def evaluate_dental_systemic_crosscheck(
     condition_texts: list[str],
     antecedent_texts: list[str],
     missing_read_sections: list[str],
+    historical_medication_texts: list[str] | None = None,
     planned_procedure: str | None = None,
     planned_analgesic: str | None = None,
     planned_duration_days: int | None = None,
@@ -129,6 +212,10 @@ def evaluate_dental_systemic_crosscheck(
     """Pure, non-blocking dental systemic cross-check (SC-O03 / D40)."""
     alerts: list[DentalSystemicAlert] = []
     clinical_context = [*condition_texts, *antecedent_texts]
+    proc_norm = _normalize(planned_procedure)
+    invasive_note = ""
+    if planned_procedure and any(_term_matches(proc_norm, kw) for kw in _INVASIVE_PROCEDURE_TERMS):
+        invasive_note = f" (procedimiento previsto: {planned_procedure.strip()})"
 
     if matched := _matching_terms(medication_texts, _ANTICOAGULANT_TERMS):
         alerts.append(
@@ -136,17 +223,24 @@ def evaluate_dental_systemic_crosscheck(
                 code="anticoagulant_bleeding_risk",
                 source_section="declared_medications",
                 matched_terms=matched,
-                message="Antecedente de anticoagulación/antiagregación: evaluar riesgo hemorrágico y hemostasia local.",
+                message=(
+                    "Antecedente de anticoagulación/antiagregación: evaluar riesgo hemorrágico y hemostasia local"
+                    f"{invasive_note}."
+                ),
             )
         )
 
-    if matched := _matching_terms(medication_texts, _BISPHOSPHONATE_TERMS):
+    bisphosphonate_texts = [*medication_texts, *(historical_medication_texts or [])]
+    if matched := _matching_terms(bisphosphonate_texts, _BISPHOSPHONATE_TERMS):
         alerts.append(
             DentalSystemicAlert(
                 code="bisphosphonate_onj_risk",
                 source_section="declared_medications",
                 matched_terms=matched,
-                message="Exposición a bifosfonatos/antirresortivos: riesgo de osteonecrosis maxilar en procedimientos invasivos.",
+                message=(
+                    "Exposición a bifosfonatos/antirresortivos: riesgo de osteonecrosis maxilar en procedimientos invasivos"
+                    f"{invasive_note}."
+                ),
             )
         )
 
@@ -160,7 +254,7 @@ def evaluate_dental_systemic_crosscheck(
             )
         )
 
-    if matched := _matching_terms(allergy_texts, _LATEX_TERMS):
+    if matched := _matching_terms(allergy_texts, _LATEX_TERMS, exclude_phrases=_LATEX_NEGATIONS):
         alerts.append(
             DentalSystemicAlert(
                 code="latex_allergy",
@@ -191,7 +285,10 @@ def evaluate_dental_systemic_crosscheck(
                 code="pregnancy_precaution",
                 source_section=section,
                 matched_terms=matched,
-                message="Embarazo registrado: ajustar fármacos, radioprotección y momento de procedimientos electivos.",
+                message=(
+                    "Embarazo registrado: ajustar fármacos, radioprotección y momento de procedimientos electivos"
+                    f"{invasive_note}."
+                ),
             )
         )
 

@@ -40,7 +40,7 @@ class AuthorizationPolicyTests(unittest.TestCase):
 
     def test_owner_only_rules_match_administrative_matrix(self):
         expected = set("""CreateInvitation RevokeInvitation SetMembershipStatus SetMemberClinicalPermissions
-            UpdateAccountDetails UpdateAccountPolicy SetAccountStatus RevokeAccountDevice RestoreAccountDevice
+            UpdateAccountDetails UpdateAccountPolicy UpdateAccountSpecialtyModules SetAccountStatus RevokeAccountDevice RestoreAccountDevice
             UpdateProfessionalProfile CreateService UpdateService SetServiceStatus SetServicePrice OfferService
             UpdateServiceOffer SetServiceOfferStatus SetServiceOfferPrice RemoveServiceOfferPrice
             SetMemberBillingPermissions SetMemberClinicalDocumentPermissions

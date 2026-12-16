@@ -55,6 +55,42 @@ def _unique_surfaces(value: list[Surface] | None) -> list[Surface] | None:
     return value
 
 
+def _clinical_date_bounds(value: str | None) -> tuple[str, str] | None:
+    if value is None:
+        return None
+    if len(value) == 4:
+        return f"{value}-01-01", f"{value}-12-31"
+    if len(value) == 7:
+        return f"{value}-01", f"{value}-31"
+    return value, value
+
+
+def lab_order_dates_valid(
+    sent_date: str | None,
+    promised_date: str | None,
+    received_date: str | None,
+) -> bool:
+    sent_bounds = _clinical_date_bounds(sent_date)
+    if sent_bounds is None:
+        return True
+    sent_start = sent_bounds[0]
+    promised_bounds = _clinical_date_bounds(promised_date)
+    if promised_bounds is not None and promised_bounds[1] < sent_start:
+        return False
+    received_bounds = _clinical_date_bounds(received_date)
+    if received_bounds is not None and received_bounds[1] < sent_start:
+        return False
+    return True
+
+
+def is_valid_lab_order_transition(current_status: str, next_status: str) -> bool:
+    if current_status == next_status:
+        return True
+    if current_status in ("cemented", "cancelled"):
+        return False
+    return True
+
+
 class DentalSessionNoteFields(BaseModel):
     session_at: AwareDatetime
     branch: DentalBranch
@@ -225,6 +261,16 @@ class DentalLabOrderFields(BaseModel):
     def check_teeth(cls, value: list[ToothFdi]) -> list[ToothFdi]:
         return _unique_fdi_list(value)
 
+    @model_validator(mode="after")
+    def check_dates(self) -> Self:
+        if not lab_order_dates_valid(
+            self.sent_date, self.promised_date, self.received_date
+        ):
+            raise ValueError(
+                "Las fechas prometida o de recepción no pueden preceder a la fecha de envío"
+            )
+        return self
+
 
 class CreateDentalLabOrderPayload(DentalLabOrderFields):
     patient_id: UUID7
@@ -234,6 +280,7 @@ class CreateDentalLabOrderPayload(DentalLabOrderFields):
 
 
 class UpdateDentalLabOrderPayload(BaseModel):
+    appointment_id: UUID7 | None = None
     laboratory_name: str | None = Field(default=None, min_length=1)
     work_type: str | None = Field(default=None, min_length=1)
     teeth_fdi: list[ToothFdi] | None = None
@@ -270,6 +317,12 @@ class UpdateDentalLabOrderPayload(BaseModel):
         ):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
+        if not lab_order_dates_valid(
+            self.sent_date, self.promised_date, self.received_date
+        ):
+            raise ValueError(
+                "Las fechas prometida o de recepción no pueden preceder a la fecha de envío"
+            )
         return self
 
 

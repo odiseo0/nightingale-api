@@ -160,7 +160,11 @@ class UpdatePrescriptionDraftPayload(BaseModel):
             raise ValueError("La lista de medicamentos no puede ser nula")
         return validate_prescription_items(value)
 
-    @field_validator("general_instructions")
+    @field_validator(
+        "general_instructions",
+        "safety_netting_notes",
+        "anticipatory_guidance_notes",
+    )
     @classmethod
     def check_instructions(cls, value: str | None) -> str | None:
         return _nonblank_optional(value)
@@ -322,6 +326,62 @@ class UpdateInformedConsentDraftPayload(BaseModel):
         return self
 
 
+class CreateParentGuidanceDraftPayload(BaseModel):
+    patient_id: UUID7
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    safety_netting_notes: str | None = Field(default=None, max_length=2000)
+    anticipatory_guidance_notes: str | None = Field(default=None, max_length=2000)
+    general_instructions: str | None = Field(default=None, max_length=1000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator(
+        "safety_netting_notes",
+        "anticipatory_guidance_notes",
+        "general_instructions",
+    )
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def require_guidance_content(self) -> "CreateParentGuidanceDraftPayload":
+        if not (
+            self.safety_netting_notes is not None
+            or self.anticipatory_guidance_notes is not None
+        ):
+            raise ValueError(
+                "La guía para padres requiere signos de alarma o guías anticipatorias"
+            )
+        return self
+
+
+class UpdateParentGuidanceDraftPayload(BaseModel):
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    safety_netting_notes: str | None = Field(default=None, max_length=2000)
+    anticipatory_guidance_notes: str | None = Field(default=None, max_length=2000)
+    general_instructions: str | None = Field(default=None, max_length=1000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator(
+        "safety_netting_notes",
+        "anticipatory_guidance_notes",
+        "general_instructions",
+    )
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def require_changes(self) -> "UpdateParentGuidanceDraftPayload":
+        if not self.model_fields_set:
+            raise ValueError("La actualización requiere al menos un campo")
+        return self
+
+
 class EmitClinicalDocumentPayload(BaseModel):
     selected_patient_identifier_id: UUID7 | None = None
 
@@ -463,6 +523,8 @@ class PatientClinicalDocumentView(BaseModel):
     professional_public_name: str
     clinical_reason: str | None = None
     general_instructions: str | None = None
+    safety_netting_notes: str | None = None
+    anticipatory_guidance_notes: str | None = None
     prescription_items: list[PrescriptionItemResponse] = Field(default_factory=list)
     diagnostic_order_items: list[DiagnosticOrderItemResponse] = Field(
         default_factory=list

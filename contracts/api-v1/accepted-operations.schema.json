@@ -2001,6 +2001,86 @@
       "title": "CreateInvitationPayload",
       "type": "object"
     },
+    "CreateParentGuidanceDraftPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "anticipatoryGuidanceNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anticipatoryguidancenotes"
+        },
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generalinstructions"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "safetyNettingNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Safetynettingnotes"
+        }
+      },
+      "required": [
+        "patientId"
+      ],
+      "title": "CreateParentGuidanceDraftPayload",
+      "type": "object"
+    },
     "CreatePatientAllergyIntolerancePayload": {
       "additionalProperties": false,
       "properties": {
@@ -2370,6 +2450,7 @@
         "amount": {
           "anyOf": [
             {
+              "maximum": 9999999999.99,
               "minimum": 0.0,
               "type": "number"
             },
@@ -3681,6 +3762,26 @@
       "title": "InvalidatePatientNotePayload",
       "type": "object"
     },
+    "InvalidatePediatricDentalPreventivePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "correctionReason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        }
+      },
+      "title": "InvalidatePediatricDentalPreventivePayload",
+      "type": "object"
+    },
     "InvalidatePediatricDevelopmentAssessmentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -3863,6 +3964,7 @@
           "title": "Entitykey"
         },
         "expectedVersion": {
+          "maximum": 2147483647,
           "minimum": 0,
           "title": "Expectedversion",
           "type": "integer"
@@ -5356,6 +5458,166 @@
       "title": "RecordPatientMeasurementPayload",
       "type": "object"
     },
+    "RecordPediatricDentalPreventivePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "ageGuidanceBand": {
+          "anyOf": [
+            {
+              "enum": [
+                "0_12m",
+                "1_3y",
+                "3_6y",
+                "6_12y",
+                "12_18y"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ageguidanceband"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capturedatlocal"
+        },
+        "cariesRiskLevel": {
+          "enum": [
+            "low",
+            "moderate",
+            "high"
+          ],
+          "title": "Cariesrisklevel",
+          "type": "string"
+        },
+        "dietCounselingGiven": {
+          "default": false,
+          "title": "Dietcounselinggiven",
+          "type": "boolean"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "eruptingTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Eruptingteethfdi",
+          "type": "array"
+        },
+        "eruptionStage": {
+          "enum": [
+            "pre_eruption",
+            "primary",
+            "mixed",
+            "permanent"
+          ],
+          "title": "Eruptionstage",
+          "type": "string"
+        },
+        "exfoliatingTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Exfoliatingteethfdi",
+          "type": "array"
+        },
+        "fluorideNextDueDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fluorideVarnishApplied": {
+          "default": false,
+          "title": "Fluoridevarnishapplied",
+          "type": "boolean"
+        },
+        "fluorideVarnishProduct": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fluoridevarnishproduct"
+        },
+        "hygieneGuidanceGiven": {
+          "default": false,
+          "title": "Hygieneguidancegiven",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "recordedAt": {
+          "format": "date-time",
+          "title": "Recordedat",
+          "type": "string"
+        },
+        "sealantTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Sealantteethfdi",
+          "type": "array"
+        }
+      },
+      "required": [
+        "recordedAt",
+        "cariesRiskLevel",
+        "eruptionStage",
+        "patientId"
+      ],
+      "title": "RecordPediatricDentalPreventivePayload",
+      "type": "object"
+    },
     "RecordPediatricDevelopmentAssessmentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -5501,6 +5763,7 @@
         "rawScore": {
           "anyOf": [
             {
+              "maximum": 9999.99,
               "minimum": 0.0,
               "type": "number"
             },
@@ -6728,6 +6991,19 @@
     "UpdateDentalLabOrderPayload": {
       "additionalProperties": false,
       "properties": {
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
         "biteRegistrationNote": {
           "anyOf": [
             {
@@ -8030,6 +8306,78 @@
       "title": "UpdateInformedConsentDraftPayload",
       "type": "object"
     },
+    "UpdateParentGuidanceDraftPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "anticipatoryGuidanceNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anticipatoryguidancenotes"
+        },
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Appointmentid"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encounterid"
+        },
+        "generalInstructions": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Generalinstructions"
+        },
+        "safetyNettingNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Safetynettingnotes"
+        }
+      },
+      "title": "UpdateParentGuidanceDraftPayload",
+      "type": "object"
+    },
     "UpdatePatientAllergyIntolerancePayload": {
       "additionalProperties": false,
       "properties": {
@@ -8456,6 +8804,7 @@
         "amount": {
           "anyOf": [
             {
+              "maximum": 9999999999.99,
               "minimum": 0.0,
               "type": "number"
             },
@@ -9155,6 +9504,224 @@
       "title": "UpdatePatientNotePayload",
       "type": "object"
     },
+    "UpdatePediatricDentalPreventivePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "ageGuidanceBand": {
+          "anyOf": [
+            {
+              "enum": [
+                "0_12m",
+                "1_3y",
+                "3_6y",
+                "6_12y",
+                "12_18y"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ageguidanceband"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capturedatlocal"
+        },
+        "cariesRiskLevel": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "moderate",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cariesrisklevel"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correctionreason"
+        },
+        "dietCounselingGiven": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dietcounselinggiven"
+        },
+        "eruptingTeethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eruptingteethfdi"
+        },
+        "eruptionStage": {
+          "anyOf": [
+            {
+              "enum": [
+                "pre_eruption",
+                "primary",
+                "mixed",
+                "permanent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eruptionstage"
+        },
+        "exfoliatingTeethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exfoliatingteethfdi"
+        },
+        "fluorideNextDueDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fluorideVarnishApplied": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fluoridevarnishapplied"
+        },
+        "fluorideVarnishProduct": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fluoridevarnishproduct"
+        },
+        "hygieneGuidanceGiven": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hygieneguidancegiven"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "recordedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recordedat"
+        },
+        "sealantTeethFdi": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sealantteethfdi"
+        }
+      },
+      "title": "UpdatePediatricDentalPreventivePayload",
+      "type": "object"
+    },
     "UpdatePediatricDevelopmentAssessmentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -9346,6 +9913,7 @@
         "rawScore": {
           "anyOf": [
             {
+              "maximum": 9999.99,
               "minimum": 0.0,
               "type": "number"
             },
@@ -9602,6 +10170,7 @@
       "additionalProperties": false,
       "properties": {
         "byteSize": {
+          "maximum": 65536,
           "minimum": 1,
           "title": "Bytesize",
           "type": "integer"
@@ -9612,7 +10181,15 @@
           "type": "string"
         },
         "contentType": {
-          "minLength": 1,
+          "enum": [
+            "application/pdf",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/tiff",
+            "application/dicom",
+            "text/plain"
+          ],
           "title": "Contenttype",
           "type": "string"
         },
@@ -9989,6 +10566,21 @@
             },
             "payload": {
               "$ref": "#/$defs/CreateInvitationPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CreateParentGuidanceDraft"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateParentGuidanceDraftPayload"
             }
           },
           "required": [
@@ -10525,6 +11117,21 @@
         {
           "properties": {
             "action": {
+              "const": "InvalidatePediatricDentalPreventive"
+            },
+            "payload": {
+              "$ref": "#/$defs/InvalidatePediatricDentalPreventivePayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "InvalidatePediatricDevelopmentAssessment"
             },
             "payload": {
@@ -10694,6 +11301,21 @@
             },
             "payload": {
               "$ref": "#/$defs/RecordPatientMeasurementPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "RecordPediatricDentalPreventive"
+            },
+            "payload": {
+              "$ref": "#/$defs/RecordPediatricDentalPreventivePayload"
             }
           },
           "required": [
@@ -11414,6 +12036,21 @@
         {
           "properties": {
             "action": {
+              "const": "UpdateParentGuidanceDraft"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdateParentGuidanceDraftPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "UpdatePatientAllergyIntolerance"
             },
             "payload": {
@@ -11568,6 +12205,21 @@
             },
             "payload": {
               "$ref": "#/$defs/PatientPatch"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "UpdatePediatricDentalPreventive"
+            },
+            "payload": {
+              "$ref": "#/$defs/UpdatePediatricDentalPreventivePayload"
             }
           },
           "required": [
@@ -11787,7 +12439,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "092ab28d0e62b2215592701f224a8357a6472f2c",
-    "sourceSha256": "588d70f2d531d2e29c7928e2a0d4a4fa8687015ec4eed1a5dbc1e13c8b7ec311"
+    "sourceHead": "3ca6b829ce6452b00644bb2e5328808048b165c7",
+    "sourceSha256": "ef756b83f14f0018515b1741aef5817d56a31f195f31b1d08ca20ea16059da8d"
   }
 }

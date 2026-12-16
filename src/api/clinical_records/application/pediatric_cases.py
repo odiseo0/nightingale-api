@@ -5,6 +5,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_pediatrics_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
@@ -26,6 +27,8 @@ from src.api.clinical_records.domain.pediatric_development import (
     RecordPediatricScreeningPayload,
     UpdatePediatricDevelopmentAssessmentPayload,
     UpdatePediatricScreeningPayload,
+    screening_risk_band_valid,
+    screening_score_valid,
 )
 from src.api.clinical_records.repository.models import (
     PediatricDevelopmentAssessment,
@@ -41,6 +44,7 @@ from src.api.clinical_records.repository.pediatric_dao import (
 )
 from src.api.encounters.application.encounters_cases import valid_encounter_for_record
 from src.api.patients.application.patients_cases import (
+    clinical_patient,
     clinical_server_time,
     lock_clinical_patient,
 )
@@ -58,7 +62,7 @@ def development_response(
 ) -> PediatricDevelopmentAssessmentResponse:
     red_flag_signal = (
         "Alerta informativa: se registró pérdida o regresión de hitos previamente adquiridos."
-        if row.regression_detected
+        if row.regression_detected and row.record_status == "valid"
         else None
     )
     return PediatricDevelopmentAssessmentResponse(
@@ -161,6 +165,8 @@ async def apply_pediatric_development_operation(
     operation_id: UUID,
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
     if context.clinical_permissions.encounters != "read_write":
+        return Err(AccessDenied())
+    if not has_pediatrics_module(context):
         return Err(AccessDenied())
 
     if action == "RecordPediatricDevelopmentAssessment":
@@ -296,6 +302,8 @@ async def apply_pediatric_screening_operation(
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
     if context.clinical_permissions.encounters != "read_write":
         return Err(AccessDenied())
+    if not has_pediatrics_module(context):
+        return Err(AccessDenied())
 
     if action == "RecordPediatricScreening":
         if not isinstance(payload, RecordPediatricScreeningPayload):
@@ -362,6 +370,13 @@ async def apply_pediatric_screening_operation(
             if not isinstance(payload, UpdatePediatricScreeningPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             changes = payload.model_dump(exclude_unset=True)
+            next_instrument = changes.get("instrument_code", row.instrument_code)
+            next_score = changes.get("raw_score", row.raw_score)
+            next_band = changes.get("risk_band", row.risk_band)
+            if not screening_score_valid(next_instrument, next_score) or not screening_risk_band_valid(
+                next_instrument, next_score, next_band
+            ):
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
             for name, value in changes.items():
@@ -427,6 +442,8 @@ async def read_pediatric_development(
         scope = await clinical_read_scope(db, credential, account_id, "encounters")
         if isinstance(scope, Err):
             return scope
+        if await clinical_patient(db, account_id, patient_id) is Empty:
+            return Err(AccountObjectNotFound())
         rows, total = await dao_pediatric_development.page(
             db, account_id, patient_id, query
         )
@@ -490,6 +507,8 @@ async def read_pediatric_screenings(
         scope = await clinical_read_scope(db, credential, account_id, "encounters")
         if isinstance(scope, Err):
             return scope
+        if await clinical_patient(db, account_id, patient_id) is Empty:
+            return Err(AccountObjectNotFound())
         rows, total = await dao_pediatric_screenings.page(
             db, account_id, patient_id, query
         )

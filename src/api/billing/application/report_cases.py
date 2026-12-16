@@ -46,7 +46,15 @@ class PatientReportSubmit(ReportModel):
     operation_id: UUID
     charge_id: UUID
     paid_on: date
-    amount: Annotated[Decimal, Field(gt=0, decimal_places=2, allow_inf_nan=False)]
+    amount: Annotated[
+        Decimal,
+        Field(
+            gt=0,
+            le=Decimal("9999999999.99"),
+            decimal_places=2,
+            allow_inf_nan=False,
+        ),
+    ]
     currency: Literal["USD", "VES"]
     method: Annotated[str, Field(min_length=1)]
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None

@@ -19,6 +19,7 @@ from src.api.appointments.domain.appointments import AppointmentResponse
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
+from src.api.subscriptions.application.access_cases import CommerciallySuspended
 from src.api.schedule.domain.schedule import (
     ScheduleBlockResponse,
     ScheduleExceptionResponse,
@@ -157,12 +158,15 @@ async def read_changes(
     ChangePage,
     InvalidCredential
     | AccessDenied
+    | CommerciallySuspended
     | AccountNotFound
     | AccountObjectNotFound
     | SyncReadError,
 ]:
     async with transaction(db):
-        scope = await authorized_context(db, credential, account_id)
+        scope = await authorized_context(
+            db, credential, account_id, check_commercial=False, lock_head=False
+        )
 
         if isinstance(scope, Err):
             return scope

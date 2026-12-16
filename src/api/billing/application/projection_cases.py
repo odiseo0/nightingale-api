@@ -20,10 +20,17 @@ async def snapshot_billing(db: AsyncSession, context: AccountContext) -> list[Sy
 
     account_id = context.account.id
     items: list[SyncItem] = []
-    charges, _ = await dao_charges.page_list(db, account_id, 1, 500)
+    charges = []
+    page = 1
+    while True:
+        batch, total = await dao_charges.page_list(db, account_id, page, 500)
+        charges.extend(batch)
+        if not batch or len(charges) >= total:
+            break
+        page += 1
     payments_by_charge: dict = {}
 
-    rows = await dao_payments.page_account(db, account_id)
+    rows = await dao_payments.all_for_account(db, account_id)
     for row in rows:
         payments_by_charge.setdefault(row.charge_id, []).append(row)
         items.append(

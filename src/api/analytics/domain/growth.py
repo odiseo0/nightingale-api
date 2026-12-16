@@ -87,6 +87,7 @@ class GrowthPoint(BaseModel):
     percentile: str | None = None
     length_height_adjustment_cm: str | None = None
     limit_explanation: str | None = None
+    reference_code: ReferenceCode | None = None
     source_measurement_id: str
     source_version: int
 
@@ -433,7 +434,7 @@ def evaluate_growth_signals(
         bw_kg = Decimal(birth_weight_g) / Decimal("1000")
         for pt in points:
             w_kg = Decimal(pt.value)
-            if 1 <= pt.age_days <= 10:
+            if 1 <= pt.age_days <= 13:
                 loss_pct = ((bw_kg - w_kg) / bw_kg) * Decimal("100")
                 if loss_pct > Decimal("10"):
                     signals.append(
@@ -443,35 +444,55 @@ def evaluate_growth_signals(
                             measured_at=pt.measured_at,
                         )
                     )
-            elif 14 <= pt.age_days <= 21 and w_kg < bw_kg:
+            elif 14 <= pt.age_days <= 30 and w_kg < bw_kg:
                 signals.append(
                     GrowthSignal(
                         code="neonatal_weight_recovery_delayed",
-                        message="Peso aún por debajo del peso al nacer entre los días 14 y 21.",
+                        message="Peso aún por debajo del peso al nacer desde el día 14.",
                         measured_at=pt.measured_at,
                     )
                 )
 
     valid_pct_points = [pt for pt in points if pt.percentile is not None]
-    for prev_pt, curr_pt in zip(valid_pct_points, valid_pct_points[1:]):
-        prev_lane = _percentile_lane_index(Decimal(prev_pt.percentile))  # type: ignore[arg-type]
-        curr_lane = _percentile_lane_index(Decimal(curr_pt.percentile))  # type: ignore[arg-type]
-        diff = curr_lane - prev_lane
-        if diff <= -2:
-            signals.append(
-                GrowthSignal(
-                    code="percentile_lane_crossing_down",
-                    message=f"Cruce descendente de {abs(diff)} carriles de percentil ({prev_pt.percentile} -> {curr_pt.percentile}).",
-                    measured_at=curr_pt.measured_at,
+    if valid_pct_points:
+        peak_pt = valid_pct_points[0]
+        peak_lane = _percentile_lane_index(Decimal(peak_pt.percentile))  # type: ignore[arg-type]
+        trough_pt = valid_pct_points[0]
+        trough_lane = peak_lane
+        for curr_pt in valid_pct_points[1:]:
+            curr_lane = _percentile_lane_index(Decimal(curr_pt.percentile))  # type: ignore[arg-type]
+            drop = curr_lane - peak_lane
+            rise = curr_lane - trough_lane
+            if drop <= -2:
+                signals.append(
+                    GrowthSignal(
+                        code="percentile_lane_crossing_down",
+                        message=f"Cruce descendente de {abs(drop)} carriles de percentil ({peak_pt.percentile} -> {curr_pt.percentile}).",
+                        measured_at=curr_pt.measured_at,
+                    )
                 )
-            )
-        elif diff >= 2:
-            signals.append(
-                GrowthSignal(
-                    code="percentile_lane_crossing_up",
-                    message=f"Cruce ascendente de {diff} carriles de percentil ({prev_pt.percentile} -> {curr_pt.percentile}).",
-                    measured_at=curr_pt.measured_at,
+                peak_pt = curr_pt
+                peak_lane = curr_lane
+                trough_pt = curr_pt
+                trough_lane = curr_lane
+            elif rise >= 2:
+                signals.append(
+                    GrowthSignal(
+                        code="percentile_lane_crossing_up",
+                        message=f"Cruce ascendente de {rise} carriles de percentil ({trough_pt.percentile} -> {curr_pt.percentile}).",
+                        measured_at=curr_pt.measured_at,
+                    )
                 )
-            )
+                peak_pt = curr_pt
+                peak_lane = curr_lane
+                trough_pt = curr_pt
+                trough_lane = curr_lane
+            else:
+                if curr_lane > peak_lane:
+                    peak_pt = curr_pt
+                    peak_lane = curr_lane
+                if curr_lane < trough_lane:
+                    trough_pt = curr_pt
+                    trough_lane = curr_lane
 
     return velocity_g_per_day, signals

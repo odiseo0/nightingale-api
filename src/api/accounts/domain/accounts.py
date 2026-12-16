@@ -477,3 +477,24 @@ class AccountContext:
     clinical_document_permissions: ClinicalDocumentPermissions = dataclass_field(
         default_factory=ClinicalDocumentPermissions
     )
+
+
+def enabled_specialty_modules(context: AccountContext) -> set[str]:
+    """Return the normalized set of enabled specialty modules on the account context."""
+    return set(getattr(context.account, "enabled_specialty_modules", ()) or ())
+
+
+def has_dentistry_module(context: AccountContext) -> bool:
+    """Return whether dentistry or standalone pediatric dentistry is active."""
+    return bool(enabled_specialty_modules(context) & {"dentistry", "pediatric_dentistry"})
+
+
+def has_pediatrics_module(context: AccountContext) -> bool:
+    """Return whether pediatrics or standalone pediatric dentistry is active."""
+    return bool(enabled_specialty_modules(context) & {"pediatrics", "pediatric_dentistry"})
+
+
+def has_pediatric_dentistry_module(context: AccountContext) -> bool:
+    """Return whether pediatric dentistry is active standalone or via pediatrics + dentistry (D42)."""
+    modules = enabled_specialty_modules(context)
+    return "pediatric_dentistry" in modules or {"pediatrics", "dentistry"}.issubset(modules)

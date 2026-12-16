@@ -5,6 +5,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_dentistry_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
@@ -25,6 +26,10 @@ from src.api.specialties.application.dental_sessions_cases import (
     SESSION_ACTIONS,
     apply_dental_lab_order_operation,
     apply_dental_session_operation,
+)
+from src.api.specialties.application.pediatric_preventive_cases import (
+    PREVENTIVE_ACTIONS,
+    apply_pediatric_preventive_operation,
 )
 from src.api.specialties.application.periodontogram_cases import (
     PERIODONTAL_ACTIONS,
@@ -129,9 +134,13 @@ async def apply_dental_operation(
         return Err(AccessDenied())
 
     if action in FINDING_ACTIONS:
+        if not has_dentistry_module(context):
+            return Err(AccessDenied())
         return await _apply_finding(db, context, action, entity_key, expected_version, payload, operation_id)
 
     if action in TREATMENT_ACTIONS:
+        if not has_dentistry_module(context):
+            return Err(AccessDenied())
         return await _apply_treatment(db, context, action, entity_key, expected_version, payload, operation_id)
 
     if action in PERIODONTAL_ACTIONS:
@@ -146,6 +155,11 @@ async def apply_dental_operation(
 
     if action in LAB_ORDER_ACTIONS:
         return await apply_dental_lab_order_operation(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
+
+    if action in PREVENTIVE_ACTIONS:
+        return await apply_pediatric_preventive_operation(
             db, context, action, entity_key, expected_version, payload, operation_id
         )
 
@@ -190,7 +204,21 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
         await dao_dental_findings.add(db, row)
         event = "created"
     else:
-        row = await dao_dental_findings.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        probe = await dao_dental_findings.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
+        if probe is Empty:
+            return Err(AccountObjectNotFound())
+        if action == "UpdateDentalFinding":
+            await lock_clinical_patient(db, context.account.id, probe.patient_id)
+        row = await dao_dental_findings.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
         if row is Empty:
             return Err(AccountObjectNotFound())
         if row.version != expected_version:
@@ -216,6 +244,8 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
             if row.finding_status == "resolved":
                 return Err(AccountRuleError("NO_CHANGES", row.version))
             row.finding_status = "resolved"
+            if payload.correction_reason is not None:
+                row.correction_reason = payload.correction_reason
             event = "updated"
         elif action == "UpdateDentalFinding":
             if not isinstance(payload, UpdateDentalFindingPayload):
@@ -227,8 +257,16 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
             candidate_tooth = changes.get("tooth_fdi", row.tooth_fdi)
             candidate_surface = changes.get("surface", row.surface)
             candidate_kind = changes.get("finding_kind", row.finding_kind)
-            if (candidate_layer, candidate_tooth, candidate_surface, candidate_kind) != (
-                row.layer, row.tooth_fdi, row.surface, row.finding_kind,
+            if row.finding_status == "active" and (
+                candidate_layer,
+                candidate_tooth,
+                candidate_surface,
+                candidate_kind,
+            ) != (
+                row.layer,
+                row.tooth_fdi,
+                row.surface,
+                row.finding_kind,
             ):
                 duplicate = await _active_duplicate_values(
                     db, context, row.patient_id, candidate_tooth, candidate_surface,
@@ -347,6 +385,10 @@ async def _apply_treatment(db, context, action, entity_key, expected_version, pa
             if not isinstance(payload, UpdateDentalTreatmentPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             changes = payload.model_dump(exclude_unset=True)
+            next_status = changes.get("treatment_status", row.treatment_status)
+            next_performed_date = changes.get("performed_date", row.performed_date)
+            if next_status == "performed" and next_performed_date is None:
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
             for name, value in changes.items():

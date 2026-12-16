@@ -82,14 +82,6 @@ class CarePlanFields(BaseModel):
                 raise ValueError("El fin previsto no puede preceder al inicio")
 
         if (
-            self.alternative_label is not None
-            or self.is_selected_alternative is not None
-        ) and self.alternative_group_id is None:
-            raise ValueError(
-                "Las alternativas Plan A/B/C requieren alternativeGroupId"
-            )
-
-        if (
             self.provisional_due_date is not None
             and self.clinical_lifecycle_status is not None
             and self.clinical_lifecycle_status != "in_progress_provisional"
@@ -105,6 +97,17 @@ class CreatePatientCarePlanPayload(CarePlanFields):
     patient_id: UUID7
     encounter_id: UUID7 | None = None
     condition_id: UUID7 | None = None
+
+    @model_validator(mode="after")
+    def require_alternative_group(self) -> Self:
+        if (
+            self.alternative_label is not None
+            or self.is_selected_alternative is not None
+        ) and self.alternative_group_id is None:
+            raise ValueError(
+                "Las alternativas Plan A/B/C requieren alternativeGroupId"
+            )
+        return self
 
 
 class UpdatePatientCarePlanPayload(CarePlanFields):
@@ -124,6 +127,18 @@ class UpdatePatientCarePlanPayload(CarePlanFields):
         for name in ("title", "plan_status"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
+
+        if (
+            "alternative_group_id" in self.model_fields_set
+            and self.alternative_group_id is None
+            and (
+                self.alternative_label is not None
+                or self.is_selected_alternative is not None
+            )
+        ):
+            raise ValueError(
+                "Las alternativas Plan A/B/C requieren alternativeGroupId"
+            )
 
         if (
             self.plan_status is not None

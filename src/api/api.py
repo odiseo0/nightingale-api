@@ -72,6 +72,9 @@ from src.api.specialties.infrastructure.dental_sessions_api import (
 from src.api.specialties.infrastructure.odontogram_api import (
     router as odontogram_router,
 )
+from src.api.specialties.infrastructure.pediatric_dentistry_api import (
+    router as pediatric_dentistry_router,
+)
 from src.api.specialties.infrastructure.periodontogram_api import (
     router as periodontogram_router,
 )
@@ -157,6 +160,7 @@ router.include_router(specialties_router)
 router.include_router(odontogram_router)
 router.include_router(periodontogram_router)
 router.include_router(dental_sessions_router)
+router.include_router(pediatric_dentistry_router)
 router.include_router(analytics_router)
 router.include_router(vademecum_products_router)
 router.include_router(vademecum_monographs_router)

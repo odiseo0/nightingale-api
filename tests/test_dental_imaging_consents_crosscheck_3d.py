@@ -177,19 +177,6 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
             status="issued",
             version=2,
         )
-        with (
-            patch(
-                "src.api.clinical_documents.application.patient_cases.dao_grants.get",
-                AsyncMock(return_value=SimpleNamespace(__bool__=lambda s: False)),
-            ),
-            patch(
-                "src.api.clinical_documents.application.patient_cases.dao_documents.get_for_account",
-                AsyncMock(return_value=consent_doc),
-            ),
-        ):
-            # Empty sentinel check
-            pass
-
         from src.core.utils.utils import Empty
 
         with (
@@ -213,6 +200,360 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertIsInstance(res, Err)
         self.assertEqual(res.error.code, "INFORMED_CONSENT_HUB_FORBIDDEN")
+
+    def test_systemic_crosscheck_english_negation_and_ended_anticoagulants(self):
+        from datetime import UTC, datetime
+        from src.api.specialties.domain.systemic_crosscheck import (
+            evaluate_dental_systemic_crosscheck,
+        )
+
+        res = evaluate_dental_systemic_crosscheck(
+            patient_id=uuid7(),
+            evaluated_at=datetime(2026, 12, 15, 14, 0, tzinfo=UTC),
+            allergy_texts=[
+                "Niega alergia al látex",
+                "Severe allergy to Penicillin",
+            ],
+            medication_texts=["Warfarin 5mg"],
+            historical_medication_texts=["Alendronato 70mg semanal (suspendido 2024)"],
+            condition_texts=["Diabetes Mellitus"],
+            antecedent_texts=[],
+            missing_read_sections=[],
+        )
+        codes = {a.code for a in res.alerts}
+        self.assertNotIn("latex_allergy", codes)
+        self.assertIn("penicillin_allergy", codes)
+        self.assertIn("anticoagulant_bleeding_risk", codes)
+        self.assertIn("bisphosphonate_onj_risk", codes)
+        self.assertIn("diabetes_healing_infection_precaution", codes)
+
+    async def test_informed_consent_qr_verification_rejected(self):
+        from contextlib import asynccontextmanager
+        from src.api.clinical_documents.application.verification_cases import (
+            verify_clinical_document_qr,
+        )
+        from src.api.clinical_documents.domain.errors import ClinicalDocumentNotFound
+
+        consent_doc = SimpleNamespace(
+            id=uuid7(),
+            account_id=uuid7(),
+            patient_id=uuid7(),
+            document_type="informed_consent",
+            status="issued",
+            version=2,
+            issued_date=None,
+            issued_at=None,
+            document_number="CI-0001",
+            snapshot_payload={},
+            items=[],
+            artifacts=[],
+        )
+
+        @asynccontextmanager
+        async def fake_tx(_db):
+            yield
+
+        with (
+            patch(
+                "src.api.clinical_documents.application.verification_cases.transaction",
+                fake_tx,
+            ),
+            patch(
+                "src.api.clinical_documents.application.verification_cases.dao_documents.by_qr_token_hash",
+                AsyncMock(return_value=consent_doc),
+            ),
+        ):
+            res = await verify_clinical_document_qr(SimpleNamespace(), "tok")
+        self.assertIsInstance(res, Err)
+        self.assertIsInstance(res.error, ClinicalDocumentNotFound)
+
+    async def test_read_dental_systemic_crosscheck_uses_real_allergy_and_condition_models(self):
+        from contextlib import asynccontextmanager
+        from datetime import UTC, date, datetime
+        from src.api.clinical_records.repository.allergies import PatientAllergyIntolerance
+        from src.api.clinical_records.repository.conditions import PatientCondition
+        from src.api.specialties.application.systemic_cases import (
+            read_dental_systemic_crosscheck,
+        )
+        from src.api.specialties.domain.systemic_crosscheck import (
+            DentalSystemicCrosscheckQuery,
+        )
+
+        account_id = uuid7()
+        patient_id = uuid7()
+        now = datetime(2026, 12, 15, 14, 0, tzinfo=UTC)
+        allergy_row = PatientAllergyIntolerance(
+            id=uuid7(),
+            account_id=account_id,
+            patient_id=patient_id,
+            substance="Amoxicilina",
+            reaction_description="Urticaria",
+            clinical_status="active",
+            verification_status="confirmed",
+            created_by_user_id=uuid7(),
+            updated_by_user_id=uuid7(),
+            date_added=now,
+            date_updated=now,
+            version=1,
+        )
+        condition_row = PatientCondition(
+            id=uuid7(),
+            account_id=account_id,
+            patient_id=patient_id,
+            name="Hipertensión arterial",
+            clinical_status="active",
+            verification_status="confirmed",
+            created_by_user_id=uuid7(),
+            updated_by_user_id=uuid7(),
+            date_added=now,
+            date_updated=now,
+            version=1,
+        )
+        self.assertFalse(hasattr(allergy_row, "record_status"))
+        self.assertFalse(hasattr(condition_row, "record_status"))
+
+        from src.api.accounts.domain.accounts import ClinicalPermissions
+
+        ctx = SimpleNamespace(
+            owner=True,
+            account=SimpleNamespace(id=account_id, time_zone="America/Caracas"),
+            actor=SimpleNamespace(user_id=uuid7()),
+            clinical_permissions=ClinicalPermissions(
+                specialty_templates="read",
+                allergies="read",
+                declared_medications="read",
+                conditions="read",
+                antecedents="read",
+            ),
+        )
+
+        from src.core import Ok
+
+        @asynccontextmanager
+        async def fake_tx(_db):
+            yield
+
+        with (
+            patch("src.api.specialties.application.systemic_cases.transaction", fake_tx),
+            patch(
+                "src.api.specialties.application.systemic_cases.clinical_read_scope",
+                AsyncMock(return_value=Ok(ctx)),
+            ),
+            patch(
+                "src.api.specialties.application.systemic_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.specialties.application.systemic_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.specialties.application.systemic_cases.clinical_date",
+                AsyncMock(return_value=date(2026, 12, 15)),
+            ),
+            patch(
+                "src.api.clinical_records.application.allergies_cases.dao_allergies.page",
+                AsyncMock(return_value=([allergy_row], 1)),
+            ),
+            patch(
+                "src.api.clinical_records.application.conditions_cases.dao_conditions.page",
+                AsyncMock(return_value=([condition_row], 1)),
+            ),
+            patch(
+                "src.api.specialties.application.systemic_cases.valid_declared_medications_for_patient",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.api.specialties.application.systemic_cases.valid_antecedents_for_patient",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.api.specialties.application.systemic_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            res = await read_dental_systemic_crosscheck(
+                SimpleNamespace(),
+                "tok",
+                account_id,
+                patient_id,
+                DentalSystemicCrosscheckQuery(),
+            )
+        self.assertIsInstance(res, Ok)
+        codes = {a.code for a in res.value.alerts}
+        self.assertIn("penicillin_allergy", codes)
+        self.assertIn("hypertension_vasoconstrictor_precaution", codes)
+
+    async def test_emit_informed_consent_has_no_qr_and_private_footer(self):
+        from datetime import UTC, date, datetime
+        from src.api.authorization.domain.errors import AccessDenied
+        from src.api.clinical_documents.application.consent_templates import (
+            build_informed_consent_layout,
+        )
+        from src.api.clinical_documents.application.document_cases import (
+            create_informed_consent_draft,
+            emit_clinical_document,
+        )
+        from src.api.clinical_documents.domain.documents import (
+            AccountHeaderSnapshot,
+            CreateInformedConsentDraftPayload,
+            EmitClinicalDocumentPayload,
+            PatientSnapshot,
+            ProfessionalSnapshot,
+        )
+        from src.core import Ok
+
+        patient_id = uuid7()
+        doc_id = uuid7()
+        now = datetime(2026, 12, 15, 14, 0, tzinfo=UTC)
+
+        denied_ctx = SimpleNamespace(
+            owner=True,
+            account=SimpleNamespace(id=uuid7(), enabled_specialty_modules=[]),
+            actor=SimpleNamespace(user_id=uuid7(), device_id=uuid7()),
+            clinical_document_permissions=SimpleNamespace(granted=lambda _k: True),
+        )
+        denied = await create_informed_consent_draft(
+            SimpleNamespace(),
+            denied_ctx,
+            CreateInformedConsentDraftPayload(
+                patient_id=patient_id,
+                procedure_name="Exodoncia",
+                specific_risks="Edema y sangrado",
+            ),
+            document_id=doc_id,
+        )
+        self.assertIsInstance(denied, Err)
+        self.assertIsInstance(denied.error, AccessDenied)
+
+        ctx = SimpleNamespace(
+            owner=True,
+            account=SimpleNamespace(
+                id=uuid7(),
+                display_name="Clínica Dental",
+                time_zone="America/Caracas",
+                location_name="Consultorio",
+                location_address="Av. 1",
+                location_city="Caracas",
+                location_state="DC",
+                location_country="VE",
+                enabled_specialty_modules=["dentistry"],
+            ),
+            actor=SimpleNamespace(user_id=uuid7(), device_id=uuid7()),
+            clinical_document_permissions=SimpleNamespace(granted=lambda _k: True),
+        )
+        stored: dict[str, object] = {}
+
+        async def _add_doc(_db, row):
+            stored["doc"] = row
+
+        async def _get_doc(_db, _acc, _id):
+            return stored.get("doc")
+
+        with (
+            patch(
+                "src.api.clinical_documents.application.document_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_date",
+                AsyncMock(return_value=date(2026, 12, 15)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account",
+                AsyncMock(return_value=None),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account_update",
+                side_effect=_get_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.add",
+                side_effect=_add_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.flush",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.own_professional",
+                AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7()))),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.account_professional",
+                AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7(), public_name="Dr. Pérez", user_id=ctx.actor.user_id, registration_number=None, specialty=None))),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.build_patient_snapshot",
+                AsyncMock(return_value=Ok(PatientSnapshot(patient_id=patient_id, full_name="Paciente Uno"))),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_sequences.next_value",
+                AsyncMock(return_value=1),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_artifacts.add_many",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.project_stage3_entry",
+                AsyncMock(),
+            ),
+        ):
+            created = await create_informed_consent_draft(
+                SimpleNamespace(),
+                ctx,
+                CreateInformedConsentDraftPayload(
+                    patient_id=patient_id,
+                    procedure_name="Exodoncia simple",
+                    specific_risks="Sangrado leve",
+                ),
+                document_id=doc_id,
+            )
+            self.assertIsInstance(created, Ok)
+
+            emitted = await emit_clinical_document(
+                SimpleNamespace(),
+                ctx,
+                doc_id,
+                1,
+                EmitClinicalDocumentPayload(),
+            )
+            self.assertIsInstance(emitted, Ok)
+            self.assertIsNone(stored["doc"].qr_token_hash)
+            layout = build_informed_consent_layout(
+                emitted.value,
+                verification_url="https://example.test/should-never-embed",
+                preview_header=AccountHeaderSnapshot(
+                    account_id=ctx.account.id,
+                    display_name="Clínica Dental",
+                    location_name="Consultorio",
+                    location_address="Av. 1",
+                    location_city="Caracas",
+                    location_state="DC",
+                    location_country="VE",
+                ),
+                preview_professional=ProfessionalSnapshot(
+                    professional_id=uuid7(),
+                    user_id=ctx.actor.user_id,
+                    public_name="Dr. Pérez",
+                ),
+                preview_patient=PatientSnapshot(patient_id=patient_id, full_name="Paciente Uno"),
+            )
+            self.assertIsNone(layout.qr_payload)
+            self.assertEqual(layout.no_qr_subtitle, "(Documento privado — sin QR público)")
 
 
 if __name__ == "__main__":

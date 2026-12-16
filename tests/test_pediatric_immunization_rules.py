@@ -204,6 +204,10 @@ class ImmunizationScheduleUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=patient),
             ),
             patch(
+                "src.api.clinical_records.application.immunizations_cases.clinical_today",
+                AsyncMock(return_value=date(2026, 4, 2)),
+            ),
+            patch(
                 "src.api.clinical_records.application.immunizations_cases.dao_immunizations.page",
                 AsyncMock(return_value=(rows, 1)),
             ),
@@ -218,3 +222,102 @@ class ImmunizationScheduleUseCaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(ok, Ok)
             bcg = next(s for s in ok.value.series if s.antigen == "bcg")
             self.assertEqual(bcg.status, "complete")
+
+    def test_invalid_dose_excluded_rotateq_3_doses_cvx_norm_and_contraindicated(self):
+        birth = date(2025, 1, 1)
+        res = evaluate_immunization_schedule(
+            patient_id="p-edge",
+            birth_date=birth,
+            evaluated_on=date(2026, 3, 1),
+            records=[
+                ImmunizationRecordInput(
+                    immunization_id="r-early",
+                    vaccine_name="Pentavalente",
+                    cvx_code="20",
+                    occurrence_date="2025-01-15",  # < 42d min_age -> invalid
+                    record_status="valid",
+                ),
+                ImmunizationRecordInput(
+                    immunization_id="r-mmr",
+                    vaccine_name="SRP",
+                    cvx_code="3",  # stripped leading zero -> matches 03
+                    occurrence_date="2026-01-10",
+                    record_status="valid",
+                    contraindication_note="Inmunodeficiencia severa para dosis futuras",
+                ),
+                ImmunizationRecordInput(
+                    immunization_id="r-rv",
+                    vaccine_name="RotaTeq",
+                    cvx_code="116",
+                    occurrence_date="2025-03-05",
+                    record_status="valid",
+                ),
+            ],
+        )
+        by_ag = {s.antigen: s for s in res.series}
+        self.assertEqual(by_ag["dtap_hib_polio"].valid_doses_recorded, 0)
+        self.assertEqual(by_ag["mmr"].valid_doses_recorded, 1)
+        self.assertEqual(by_ag["mmr"].status, "contraindicated")
+        self.assertIsNone(by_ag["mmr"].next_due_dose_number)
+        self.assertEqual(by_ag["rotavirus"].target_doses, 3)
+        self.assertEqual(by_ag["rotavirus"].status, "aged_out")
+        self.assertIsNone(by_ag["rotavirus"].next_due_dose_number)
+
+    def test_rotavirus_aged_out_between_105_and_244_days_and_unpadded_cvx_08(self):
+        birth = date(2026, 1, 1)
+        # Evaluado a los 150 días (entre 105 y 244 días), tras 1ra dosis inválida al día 106
+        res = evaluate_immunization_schedule(
+            patient_id="p-rv-150",
+            birth_date=birth,
+            evaluated_on=date(2026, 5, 31),
+            records=[
+                ImmunizationRecordInput(
+                    immunization_id="rv-late-1",
+                    vaccine_name="Rotavirus",
+                    cvx_code="119",
+                    occurrence_date="2026-04-17",  # día 106 >= 105d -> inválida
+                    record_status="valid",
+                ),
+                ImmunizationRecordInput(
+                    immunization_id="hepb-8",
+                    vaccine_name="HepB",
+                    cvx_code="8",  # normaliza a "08"
+                    occurrence_date="2026-01-01",
+                    record_status="valid",
+                ),
+            ],
+        )
+        by_ag = {s.antigen: s for s in res.series}
+        self.assertEqual(by_ag["rotavirus"].valid_doses_recorded, 0)
+        self.assertEqual(by_ag["rotavirus"].status, "aged_out")
+        self.assertIsNone(by_ag["rotavirus"].next_due_dose_number)
+        self.assertEqual(by_ag["hepb"].valid_doses_recorded, 1)
+
+    def test_rotateq_by_name_and_partial_first_dose_rotavirus_second_dose(self):
+        birth = date(2026, 1, 1)
+        res = evaluate_immunization_schedule(
+            patient_id="p-rv-partial",
+            birth_date=birth,
+            evaluated_on=date(2026, 5, 10),
+            records=[
+                ImmunizationRecordInput(
+                    immunization_id="rv-partial-1",
+                    vaccine_name="RotaTeq",
+                    cvx_code=None,
+                    occurrence_date="2026-03",
+                    record_status="valid",
+                ),
+                ImmunizationRecordInput(
+                    immunization_id="rv-exact-2",
+                    vaccine_name="RotaTeq",
+                    cvx_code=None,
+                    occurrence_date="2026-05-01",  # 120d: válida como 2da dosis
+                    record_status="valid",
+                ),
+            ],
+        )
+        rv = next(s for s in res.series if s.antigen == "rotavirus")
+        self.assertEqual(rv.target_doses, 3)
+        self.assertEqual(rv.valid_doses_recorded, 2)
+        self.assertEqual(rv.next_due_dose_number, 3)
+        self.assertFalse(any(sig.code == "rotavirus_window_exceeded" for sig in res.signals))

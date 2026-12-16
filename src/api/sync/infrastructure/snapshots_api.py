@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
+from src.api.subscriptions.application.access_cases import CommerciallySuspended
 from src.api.errors import no_query_parameters
 from src.api.sync.application.snapshot_cases import (
     create_snapshot,
@@ -57,6 +58,8 @@ async def capture_snapshot(
             return response
         case Err(SyncReadError(code)):
             raise HTTPException(sync_statuses.get(code, 410), detail=code)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(error):
             raise HTTPException(error_statuses[type(error)])
         case unexpected:
@@ -87,6 +90,8 @@ async def read_snapshot(
             return response
         case Err(SyncReadError(code)):
             raise HTTPException(sync_statuses.get(code, 410), detail=code)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(error):
             raise HTTPException(error_statuses[type(error)])
         case unexpected:
@@ -118,6 +123,8 @@ async def read_snapshot_items(
             return response
         case Err(SyncReadError(code)):
             raise HTTPException(sync_statuses.get(code, 410), detail=code)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(error):
             raise HTTPException(error_statuses[type(error)])
         case unexpected:
@@ -148,6 +155,8 @@ async def delete_snapshot(
             return Response(status_code=204)
         case Err(SyncReadError(code)):
             raise HTTPException(sync_statuses.get(code, 410), detail=code)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(error):
             raise HTTPException(error_statuses[type(error)])
         case unexpected:

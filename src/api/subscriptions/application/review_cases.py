@@ -272,7 +272,7 @@ async def approve_report(
 
         if existing is not Empty:
             # A lost response recovers the same approval; another decision conflicts.
-            if existing.id == payload.operation_id:
+            if existing.id == payload.operation_id and existing.decision == "approved":
                 return Ok(
                     await _approval_result(db, report_id, existing, duplicate=True)
                 )

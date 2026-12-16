@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
+from src.api.accounts.domain.accounts import ClinicalPermissions
 from src.api.analytics.application.growth_cases import read_pediatric_vitals
 from src.api.analytics.domain.growth import GrowthPoint, evaluate_growth_signals
 from src.api.analytics.domain.pediatric_vitals import (
@@ -117,7 +118,13 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
     async def test_read_pediatric_vitals_evaluates_latest_records(self):
         account_id = uuid7()
         patient_id = uuid7()
-        scope = SimpleNamespace(account_id=account_id, user_id=uuid7(), device_id=uuid7())
+        scope = SimpleNamespace(
+            account_id=account_id,
+            user_id=uuid7(),
+            device_id=uuid7(),
+            owner=True,
+            clinical_permissions=ClinicalPermissions(),
+        )
         patient = SimpleNamespace(id=patient_id, birth_date=date(2020, 6, 1))
         profile = SimpleNamespace(sex_at_birth="female")
         measured_at = datetime(2026, 6, 10, 10, 0, tzinfo=UTC)
@@ -163,6 +170,10 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=patient),
             ),
             patch(
+                "src.api.analytics.application.growth_cases.clinical_today",
+                AsyncMock(return_value=date(2026, 4, 2)),
+            ),
+            patch(
                 "src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by",
                 AsyncMock(return_value=profile),
             ),
@@ -183,5 +194,30 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         resp = result.value
         self.assertEqual(resp.heart_rate.status, "within_reference")
         self.assertEqual(resp.respiratory_rate.status, "within_reference")
-        self.assertIn(resp.blood_pressure.category, ("elevated", "stage_1_range"))
+        self.assertEqual(resp.blood_pressure.category, "stage_1_range")
         self.assertEqual(resp.reference_version, AAP2017_BP_VERSION)
+
+    async def test_18yo_hr_rr_and_unavailable_bp(self):
+        from src.api.analytics.domain.pediatric_vitals import (
+            evaluate_heart_rate,
+            evaluate_pediatric_bp,
+            evaluate_respiratory_rate,
+        )
+
+        # 18-year-old (6575 days): HR/RR evaluated; BP out of 3-17y AAP 2017 range
+        hr_18 = evaluate_heart_rate(6575, 72.0, "2026-06-10")
+        rr_18 = evaluate_respiratory_rate(6575, 16.0, "2026-06-10")
+        self.assertIsNotNone(hr_18)
+        self.assertIsNotNone(rr_18)
+        self.assertEqual(hr_18.status, "within_reference")
+        self.assertEqual(rr_18.status, "within_reference")
+
+        bp_empty = evaluate_pediatric_bp(
+            age_years=6,
+            sex="female",
+            height_percentile=50.0,
+            systolic_mmhg=None,
+            diastolic_mmhg=None,
+            measured_at="2026-06-10",
+        )
+        self.assertEqual(bp_empty.category, "unavailable")

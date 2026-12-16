@@ -528,6 +528,67 @@
       "title": "AppointmentBookingReasonResponse",
       "type": "object"
     },
+    "AppointmentClinicalContextResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "appointmentId": {
+          "format": "uuid7",
+          "title": "Appointmentid",
+          "type": "string"
+        },
+        "enabledSpecialtyModules": {
+          "items": {
+            "$ref": "#/$defs/SpecialtyModule"
+          },
+          "title": "Enabledspecialtymodules",
+          "type": "array"
+        },
+        "isPediatricPatient": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ispediatricpatient"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "recommendedModule": {
+          "enum": [
+            "pediatric_dentistry",
+            "pediatrics",
+            "dentistry",
+            "general"
+          ],
+          "title": "Recommendedmodule",
+          "type": "string"
+        },
+        "serviceId": {
+          "format": "uuid7",
+          "title": "Serviceid",
+          "type": "string"
+        },
+        "serviceName": {
+          "title": "Servicename",
+          "type": "string"
+        }
+      },
+      "required": [
+        "appointmentId",
+        "patientId",
+        "serviceId",
+        "serviceName",
+        "recommendedModule"
+      ],
+      "title": "AppointmentClinicalContextResponse",
+      "type": "object"
+    },
     "AppointmentHistoryProjection": {
       "additionalProperties": false,
       "properties": {
@@ -969,6 +1030,7 @@
           "anyOf": [
             {
               "exclusiveMinimum": 0.0,
+              "maximum": 9999999999.99,
               "type": "number"
             },
             {
@@ -1449,12 +1511,14 @@
       "additionalProperties": false,
       "properties": {
         "expectedVersion": {
+          "minimum": 1.0,
           "title": "Expectedversion",
           "type": "integer"
         },
         "internalNote": {
           "anyOf": [
             {
+              "minLength": 1,
               "type": "string"
             },
             {
@@ -1464,17 +1528,19 @@
           "title": "Internalnote"
         },
         "method": {
+          "minLength": 1,
           "title": "Method",
           "type": "string"
         },
         "operationId": {
-          "format": "uuid",
+          "format": "uuid7",
           "title": "Operationid",
           "type": "string"
         },
         "referenceLast4": {
           "anyOf": [
             {
+              "pattern": "^[0-9]{4}$",
               "type": "string"
             },
             {
@@ -1486,6 +1552,8 @@
         "verifiedAmount": {
           "anyOf": [
             {
+              "exclusiveMinimum": 0.0,
+              "maximum": 9999999999.99,
               "type": "number"
             },
             {
@@ -1495,6 +1563,10 @@
           "title": "Verifiedamount"
         },
         "verifiedCurrency": {
+          "enum": [
+            "USD",
+            "VES"
+          ],
           "title": "Verifiedcurrency",
           "type": "string"
         },
@@ -1703,6 +1775,7 @@
           "anyOf": [
             {
               "exclusiveMinimum": 0.0,
+              "maximum": 1000000000000.0,
               "type": "number"
             },
             {
@@ -1766,12 +1839,14 @@
       "additionalProperties": false,
       "properties": {
         "expectedVersion": {
+          "minimum": 1.0,
           "title": "Expectedversion",
           "type": "integer"
         },
         "internalNote": {
           "anyOf": [
             {
+              "minLength": 1,
               "type": "string"
             },
             {
@@ -1781,11 +1856,12 @@
           "title": "Internalnote"
         },
         "operationId": {
-          "format": "uuid",
+          "format": "uuid7",
           "title": "Operationid",
           "type": "string"
         },
         "reason": {
+          "minLength": 1,
           "title": "Reason",
           "type": "string"
         }
@@ -4245,6 +4321,125 @@
       ],
       "type": "string"
     },
+    "ClinicalFollowUpSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "clinicalRationale": {
+          "title": "Clinicalrationale",
+          "type": "string"
+        },
+        "neutralBookingLabel": {
+          "enum": [
+            "Control pediátrico sugerido",
+            "Refuerzo de vacunación",
+            "Prueba o cementado dental",
+            "Control de provisional dental",
+            "Control preventivo odontopediátrico"
+          ],
+          "title": "Neutralbookinglabel",
+          "type": "string"
+        },
+        "sourceEntityId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sourceentityid"
+        },
+        "sourceKind": {
+          "enum": [
+            "pediatric_control",
+            "immunization_next_dose",
+            "dental_lab_order",
+            "dental_provisional",
+            "fluoride_varnish"
+          ],
+          "title": "Sourcekind",
+          "type": "string"
+        },
+        "suggestedDate": {
+          "format": "date",
+          "title": "Suggesteddate",
+          "type": "string"
+        },
+        "suggestedDurationMinutes": {
+          "anyOf": [
+            {
+              "maximum": 240.0,
+              "minimum": 5.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Suggesteddurationminutes"
+        },
+        "suggestionKey": {
+          "title": "Suggestionkey",
+          "type": "string"
+        },
+        "urgency": {
+          "enum": [
+            "overdue",
+            "upcoming",
+            "routine"
+          ],
+          "title": "Urgency",
+          "type": "string"
+        }
+      },
+      "required": [
+        "suggestionKey",
+        "sourceKind",
+        "suggestedDate",
+        "urgency",
+        "neutralBookingLabel",
+        "clinicalRationale"
+      ],
+      "title": "ClinicalFollowUpSuggestion",
+      "type": "object"
+    },
+    "ClinicalFollowUpSuggestionsResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "evaluatedAt": {
+          "format": "date-time",
+          "title": "Evaluatedat",
+          "type": "string"
+        },
+        "missingReadSections": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missingreadsections",
+          "type": "array"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "suggestions": {
+          "items": {
+            "$ref": "#/$defs/ClinicalFollowUpSuggestion"
+          },
+          "title": "Suggestions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "patientId",
+        "evaluatedAt"
+      ],
+      "title": "ClinicalFollowUpSuggestionsResponse",
+      "type": "object"
+    },
     "ClinicalHistoryEntry": {
       "properties": {
         "acceptedAt": {
@@ -5457,6 +5652,191 @@
         }
       },
       "title": "DefaultAppointmentWindow",
+      "type": "object"
+    },
+    "DentalAnestheticAgentCeiling": {
+      "additionalProperties": false,
+      "properties": {
+        "absoluteMaxMg": {
+          "title": "Absolutemaxmg",
+          "type": "string"
+        },
+        "agePrecaution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ageprecaution"
+        },
+        "agentCode": {
+          "enum": [
+            "lidocaine_2",
+            "articaine_4",
+            "mepivacaine_2",
+            "mepivacaine_3",
+            "prilocaine_4",
+            "bupivacaine_0_5"
+          ],
+          "title": "Agentcode",
+          "type": "string"
+        },
+        "concentrationPercent": {
+          "title": "Concentrationpercent",
+          "type": "string"
+        },
+        "displayName": {
+          "title": "Displayname",
+          "type": "string"
+        },
+        "effectiveMaxMg": {
+          "title": "Effectivemaxmg",
+          "type": "string"
+        },
+        "maxCartridgesExact": {
+          "title": "Maxcartridgesexact",
+          "type": "string"
+        },
+        "maxCartridgesSafeFloor": {
+          "title": "Maxcartridgessafefloor",
+          "type": "string"
+        },
+        "maxMgPerKg": {
+          "title": "Maxmgperkg",
+          "type": "string"
+        },
+        "mgPerCartridge": {
+          "title": "Mgpercartridge",
+          "type": "string"
+        },
+        "mgPerMl": {
+          "title": "Mgperml",
+          "type": "string"
+        },
+        "weightBasedMaxMg": {
+          "title": "Weightbasedmaxmg",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agentCode",
+        "displayName",
+        "concentrationPercent",
+        "mgPerMl",
+        "mgPerCartridge",
+        "maxMgPerKg",
+        "absoluteMaxMg",
+        "weightBasedMaxMg",
+        "effectiveMaxMg",
+        "maxCartridgesExact",
+        "maxCartridgesSafeFloor"
+      ],
+      "title": "DentalAnestheticAgentCeiling",
+      "type": "object"
+    },
+    "DentalAnestheticCeilingResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/DentalAnestheticAgentCeiling"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "cartridgeVolumeMl": {
+          "title": "Cartridgevolumeml",
+          "type": "string"
+        },
+        "evaluatedAt": {
+          "format": "date-time",
+          "title": "Evaluatedat",
+          "type": "string"
+        },
+        "missingReadSections": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missingreadsections",
+          "type": "array"
+        },
+        "patientAgeYears": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Patientageyears"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "referenceCode": {
+          "const": "AAPD-LA-CEILING",
+          "default": "AAPD-LA-CEILING",
+          "title": "Referencecode",
+          "type": "string"
+        },
+        "referenceVersion": {
+          "default": "AAPD-2025-ref",
+          "title": "Referenceversion",
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        },
+        "weightKgUsed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weightkgused"
+        },
+        "weightMeasuredAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Weightmeasuredat"
+        },
+        "weightSource": {
+          "enum": [
+            "measured",
+            "override",
+            "missing"
+          ],
+          "title": "Weightsource",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patientId",
+        "evaluatedAt",
+        "cartridgeVolumeMl",
+        "weightSource"
+      ],
+      "title": "DentalAnestheticCeilingResponse",
       "type": "object"
     },
     "DentalFindingHistoryResponse": {
@@ -7926,6 +8306,7 @@
         },
         "localSchemaVersion": {
           "exclusiveMinimum": 0.0,
+          "maximum": 2147483647.0,
           "title": "Localschemaversion",
           "type": "integer"
         }
@@ -8670,6 +9051,7 @@
           "anyOf": [
             {
               "exclusiveMinimum": 0.0,
+              "maximum": 9999999999.99,
               "type": "number"
             },
             {
@@ -8692,6 +9074,7 @@
           "type": "string"
         },
         "expectedVersion": {
+          "minimum": 1.0,
           "title": "Expectedversion",
           "type": "integer"
         },
@@ -8701,7 +9084,7 @@
           "type": "string"
         },
         "operationId": {
-          "format": "uuid",
+          "format": "uuid7",
           "title": "Operationid",
           "type": "string"
         },
@@ -9297,6 +9680,21 @@
             }
           ],
           "title": "Percentile"
+        },
+        "referenceCode": {
+          "anyOf": [
+            {
+              "enum": [
+                "who2006",
+                "who2007"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Referencecode"
         },
         "sourceMeasurementId": {
           "title": "Sourcemeasurementid",
@@ -9981,6 +10379,7 @@
           "anyOf": [
             {
               "exclusiveMinimum": 0.0,
+              "maximum": 9999999999.99,
               "type": "number"
             },
             {
@@ -10924,6 +11323,7 @@
           "title": "Entitykey"
         },
         "expectedVersion": {
+          "maximum": 2147483647.0,
           "minimum": 0.0,
           "title": "Expectedversion",
           "type": "integer"
@@ -11238,6 +11638,24 @@
         },
         {
           "$ref": "#/$defs/DentalTreatmentResponse"
+        },
+        {
+          "$ref": "#/$defs/DentalPeriodontalChartResponse"
+        },
+        {
+          "$ref": "#/$defs/DentalSessionNoteResponse"
+        },
+        {
+          "$ref": "#/$defs/DentalLabOrderResponse"
+        },
+        {
+          "$ref": "#/$defs/PediatricDentalPreventiveResponse"
+        },
+        {
+          "$ref": "#/$defs/SubscriptionAdminProjection"
+        },
+        {
+          "$ref": "#/$defs/SubscriptionProjection"
         }
       ]
     },
@@ -13109,6 +13527,50 @@
       "title": "PaginatedResponse[PaymentReportResponse]",
       "type": "object"
     },
+    "PaginatedResponse_PediatricDentalPreventiveHistoryResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PediatricDentalPreventiveHistoryResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[PediatricDentalPreventiveHistoryResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_PediatricDentalPreventiveResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PediatricDentalPreventiveResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[PediatricDentalPreventiveResponse]",
+      "type": "object"
+    },
     "PaginatedResponse_PediatricDevelopmentAssessmentHistoryResponse_": {
       "properties": {
         "items": {
@@ -14092,6 +14554,17 @@
           "title": "Accountdisplayname",
           "type": "string"
         },
+        "anticipatoryGuidanceNotes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Anticipatoryguidancenotes"
+        },
         "availableCopies": {
           "items": {
             "$ref": "#/$defs/CopyKind"
@@ -14155,6 +14628,17 @@
         "professionalPublicName": {
           "title": "Professionalpublicname",
           "type": "string"
+        },
+        "safetyNettingNotes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Safetynettingnotes"
         },
         "status": {
           "enum": [
@@ -16525,15 +17009,17 @@
       "additionalProperties": false,
       "properties": {
         "expectedVersion": {
+          "minimum": 1.0,
           "title": "Expectedversion",
           "type": "integer"
         },
         "operationId": {
-          "format": "uuid",
+          "format": "uuid7",
           "title": "Operationid",
           "type": "string"
         },
         "reason": {
+          "minLength": 1,
           "title": "Reason",
           "type": "string"
         }
@@ -17048,6 +17534,428 @@
         "message"
       ],
       "title": "PediatricBpEvaluation",
+      "type": "object"
+    },
+    "PediatricDentalPreventiveHistoryResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "created",
+            "updated",
+            "invalidated"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "actorUserId": {
+          "format": "uuid7",
+          "title": "Actoruserid",
+          "type": "string"
+        },
+        "ageGuidanceBand": {
+          "anyOf": [
+            {
+              "enum": [
+                "0_12m",
+                "1_3y",
+                "3_6y",
+                "6_12y",
+                "12_18y"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ageguidanceband"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Capturedatlocal"
+        },
+        "cariesRiskLevel": {
+          "enum": [
+            "low",
+            "moderate",
+            "high"
+          ],
+          "title": "Cariesrisklevel",
+          "type": "string"
+        },
+        "changedAt": {
+          "format": "date-time",
+          "title": "Changedat",
+          "type": "string"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Correctionreason"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "dietCounselingGiven": {
+          "default": false,
+          "title": "Dietcounselinggiven",
+          "type": "boolean"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Encounterid"
+        },
+        "eruptingTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Eruptingteethfdi",
+          "type": "array"
+        },
+        "eruptionStage": {
+          "enum": [
+            "pre_eruption",
+            "primary",
+            "mixed",
+            "permanent"
+          ],
+          "title": "Eruptionstage",
+          "type": "string"
+        },
+        "exfoliatingTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Exfoliatingteethfdi",
+          "type": "array"
+        },
+        "fluorideNextDueDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fluorideVarnishApplied": {
+          "default": false,
+          "title": "Fluoridevarnishapplied",
+          "type": "boolean"
+        },
+        "fluorideVarnishProduct": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fluoridevarnishproduct"
+        },
+        "hygieneGuidanceGiven": {
+          "default": false,
+          "title": "Hygieneguidancegiven",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "operationId": {
+          "format": "uuid7",
+          "title": "Operationid",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "recordId": {
+          "format": "uuid7",
+          "title": "Recordid",
+          "type": "string"
+        },
+        "recordStatus": {
+          "enum": [
+            "valid",
+            "entered-in-error"
+          ],
+          "title": "Recordstatus",
+          "type": "string"
+        },
+        "recordedAt": {
+          "format": "date-time",
+          "title": "Recordedat",
+          "type": "string"
+        },
+        "sealantTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Sealantteethfdi",
+          "type": "array"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "recordedAt",
+        "cariesRiskLevel",
+        "eruptionStage",
+        "recordId",
+        "patientId",
+        "recordStatus",
+        "createdAt",
+        "updatedAt",
+        "version",
+        "action",
+        "actorUserId",
+        "operationId",
+        "changedAt"
+      ],
+      "title": "PediatricDentalPreventiveHistoryResponse",
+      "type": "object"
+    },
+    "PediatricDentalPreventiveResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "ageGuidanceBand": {
+          "anyOf": [
+            {
+              "enum": [
+                "0_12m",
+                "1_3y",
+                "3_6y",
+                "6_12y",
+                "12_18y"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ageguidanceband"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Capturedatlocal"
+        },
+        "cariesRiskLevel": {
+          "enum": [
+            "low",
+            "moderate",
+            "high"
+          ],
+          "title": "Cariesrisklevel",
+          "type": "string"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Correctionreason"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "dietCounselingGiven": {
+          "default": false,
+          "title": "Dietcounselinggiven",
+          "type": "boolean"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Encounterid"
+        },
+        "eruptingTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Eruptingteethfdi",
+          "type": "array"
+        },
+        "eruptionStage": {
+          "enum": [
+            "pre_eruption",
+            "primary",
+            "mixed",
+            "permanent"
+          ],
+          "title": "Eruptionstage",
+          "type": "string"
+        },
+        "exfoliatingTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Exfoliatingteethfdi",
+          "type": "array"
+        },
+        "fluorideNextDueDate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fluorideVarnishApplied": {
+          "default": false,
+          "title": "Fluoridevarnishapplied",
+          "type": "boolean"
+        },
+        "fluorideVarnishProduct": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fluoridevarnishproduct"
+        },
+        "hygieneGuidanceGiven": {
+          "default": false,
+          "title": "Hygieneguidancegiven",
+          "type": "boolean"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "recordId": {
+          "format": "uuid7",
+          "title": "Recordid",
+          "type": "string"
+        },
+        "recordStatus": {
+          "enum": [
+            "valid",
+            "entered-in-error"
+          ],
+          "title": "Recordstatus",
+          "type": "string"
+        },
+        "recordedAt": {
+          "format": "date-time",
+          "title": "Recordedat",
+          "type": "string"
+        },
+        "sealantTeethFdi": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Sealantteethfdi",
+          "type": "array"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "recordedAt",
+        "cariesRiskLevel",
+        "eruptionStage",
+        "recordId",
+        "patientId",
+        "recordStatus",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "PediatricDentalPreventiveResponse",
       "type": "object"
     },
     "PediatricDevelopmentAssessmentHistoryResponse": {
@@ -20746,6 +21654,73 @@
       ],
       "type": "string"
     },
+    "SubscriptionAdminProjection": {
+      "additionalProperties": false,
+      "description": "Owner-only administration view: seat limit and consumption (§18.2).",
+      "properties": {
+        "currentPeriodEndsAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currentperiodendsat"
+        },
+        "graceEndsAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Graceendsat"
+        },
+        "planCode": {
+          "title": "Plancode",
+          "type": "string"
+        },
+        "seats": {
+          "$ref": "#/$defs/SeatUsageView"
+        },
+        "status": {
+          "enum": [
+            "pending_activation",
+            "active",
+            "grace",
+            "suspended",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "subscriptionVersion": {
+          "minimum": 1.0,
+          "title": "Subscriptionversion",
+          "type": "integer"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "planCode",
+        "status",
+        "subscriptionVersion",
+        "updatedAt",
+        "seats"
+      ],
+      "title": "SubscriptionAdminProjection",
+      "type": "object"
+    },
     "SubscriptionMetricsResponse": {
       "additionalProperties": false,
       "properties": {
@@ -20803,6 +21778,69 @@
         "generatedAt"
       ],
       "title": "SubscriptionMetricsResponse",
+      "type": "object"
+    },
+    "SubscriptionProjection": {
+      "additionalProperties": false,
+      "description": "Minimal commercial availability for members (§18.1); never reports,\nrates, review reasons or evidence.",
+      "properties": {
+        "currentPeriodEndsAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currentperiodendsat"
+        },
+        "graceEndsAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Graceendsat"
+        },
+        "planCode": {
+          "title": "Plancode",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending_activation",
+            "active",
+            "grace",
+            "suspended",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "subscriptionVersion": {
+          "minimum": 1.0,
+          "title": "Subscriptionversion",
+          "type": "integer"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "planCode",
+        "status",
+        "subscriptionVersion",
+        "updatedAt"
+      ],
+      "title": "SubscriptionProjection",
       "type": "object"
     },
     "SubscriptionResponse": {
@@ -21731,7 +22769,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "092ab28d0e62b2215592701f224a8357a6472f2c",
-    "sourceSha256": "588d70f2d531d2e29c7928e2a0d4a4fa8687015ec4eed1a5dbc1e13c8b7ec311"
+    "sourceHead": "3ca6b829ce6452b00644bb2e5328808048b165c7",
+    "sourceSha256": "ef756b83f14f0018515b1741aef5817d56a31f195f31b1d08ca20ea16059da8d"
   }
 }

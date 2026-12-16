@@ -12,16 +12,19 @@ from src.api.billing.application.review_cases import (
     ApprovalResult,
     BillingApprovalRequest,
     BillingRejectionRequest,
+    IdempotencyConflictError,
     PaymentExceedsBalanceError,
     ReportNotPendingError,
     ReviewDetail,
     ReviewItem,
+    VersionConflictError,
     approve_report,
     reject_report,
     review_detail,
     review_evidence,
     review_inbox,
 )
+from src.api.billing.domain.charges import ChargeNotIssuedError
 from src.api.billing.domain.payments import CurrencyMismatchError
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
@@ -29,7 +32,7 @@ from src.core.schema import ApiError, PageQuery, PaginatedResponse
 
 router = APIRouter(
     tags=["billing"],
-    responses={code: {"model": ApiError} for code in (401, 403, 404, 422, 503)},
+    responses={code: {"model": ApiError} for code in (401, 403, 404, 409, 422, 503)},
 )
 bearer = HTTPBearer(auto_error=False)
 
@@ -187,6 +190,12 @@ async def approve_billing_report(
             raise HTTPException(404)
         case Err(ReportNotPendingError()):
             raise HTTPException(409, detail="REPORT_NOT_PENDING")
+        case Err(VersionConflictError()):
+            raise HTTPException(409, detail="VERSION_CONFLICT")
+        case Err(IdempotencyConflictError()):
+            raise HTTPException(409, detail="IDEMPOTENCY_CONFLICT")
+        case Err(ChargeNotIssuedError()):
+            raise HTTPException(409, detail="CHARGE_NOT_ISSUED")
         case Err(PaymentExceedsBalanceError()):
             raise HTTPException(422, detail="PAYMENT_EXCEEDS_BALANCE")
         case Err(CurrencyMismatchError()):
@@ -229,5 +238,9 @@ async def reject_billing_report(
             raise HTTPException(404)
         case Err(ReportNotPendingError()):
             raise HTTPException(409, detail="REPORT_NOT_PENDING")
+        case Err(VersionConflictError()):
+            raise HTTPException(409, detail="VERSION_CONFLICT")
+        case Err(IdempotencyConflictError()):
+            raise HTTPException(409, detail="IDEMPOTENCY_CONFLICT")
         case unexpected:
             assert_never(unexpected)

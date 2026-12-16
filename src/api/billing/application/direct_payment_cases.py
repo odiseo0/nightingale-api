@@ -1,15 +1,19 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated, Literal
-from uuid import UUID, uuid7
+from uuid import UUID
 
-from pydantic import ConfigDict, Field
+from pydantic import UUID7, ConfigDict, Field
 
 from src.api.accounts.domain.errors import AccountObjectNotFound
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
-from src.api.billing.application.review_cases import PaymentExceedsBalanceError
-from src.api.billing.domain.charges import BalanceView
+from src.api.billing.application.review_cases import (
+    IdempotencyConflictError,
+    PaymentExceedsBalanceError,
+    VersionConflictError,
+)
+from src.api.billing.domain.charges import BalanceView, ChargeNotIssuedError
 from src.api.billing.domain.money import BcvRate, charge_balance
 from src.api.billing.domain.payments import (
     CurrencyMismatchError,
@@ -31,10 +35,18 @@ class DirectPaymentRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    operation_id: UUID
-    expected_version: int
+    operation_id: UUID7
+    expected_version: Annotated[int, Field(ge=1)]
     paid_on: date
-    amount: Annotated[Decimal, Field(gt=0, decimal_places=2, allow_inf_nan=False)]
+    amount: Annotated[
+        Decimal,
+        Field(
+            gt=0,
+            le=Decimal("9999999999.99"),
+            decimal_places=2,
+            allow_inf_nan=False,
+        ),
+    ]
     currency: Literal["USD", "VES"]
     method: Annotated[str, Field(min_length=1)]
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
@@ -60,8 +72,29 @@ class PaymentResponse(BaseModel):
     balance: BalanceView | None = None
 
 
-class ChargeNotIssuedError(Exception):
-    pass
+def payment_response(row, balance) -> PaymentResponse:
+    return PaymentResponse(
+        payment_id=row.id,
+        charge_id=row.charge_id,
+        origin=row.origin,
+        amount=row.amount,
+        currency=row.currency,
+        exchange_rate=row.exchange_rate,
+        exchange_rate_date=row.exchange_rate_date,
+        exchange_rate_source=row.exchange_rate_source,
+        paid_on=row.paid_on,
+        method=row.method,
+        reference_last4=row.reference_last4,
+        status=row.status,
+        registered_by=row.registered_by,
+        created_at=row.created_at,
+        version=row.version,
+        balance=BalanceView(
+            paid=balance.paid,
+            outstanding=balance.outstanding,
+            state=balance.state,
+        ),
+    )
 
 
 async def register_direct_payment(
@@ -70,6 +103,8 @@ async def register_direct_payment(
     PaymentResponse,
     AccountObjectNotFound
     | ChargeNotIssuedError
+    | VersionConflictError
+    | IdempotencyConflictError
     | PaymentExceedsBalanceError
     | CurrencyMismatchError,
 ]:
@@ -81,8 +116,52 @@ async def register_direct_payment(
     if charge is Empty:
         return Err(AccountObjectNotFound())
 
+    existing = await dao_payments.by_id_in_account(db, data.operation_id, account_id)
+    if existing is not Empty:
+        verified_replay = VerifiedPayment(
+            paid_on=data.paid_on,
+            amount=data.amount,
+            currency=data.currency,
+            method=data.method,
+            reference_last4=data.reference_last4,
+        )
+        replay_amount = verified_replay.amount
+        if verified_replay.currency != charge.currency:
+            if (
+                existing.exchange_rate is None
+                or existing.exchange_rate_date is None
+                or existing.exchange_rate_source is None
+            ):
+                return Err(IdempotencyConflictError())
+            replay_amount, _ = convert_verified(
+                verified_replay,
+                charge.currency,
+                BcvRate(
+                    rate_ves_per_usd=existing.exchange_rate,
+                    rate_date=existing.exchange_rate_date,
+                    source=existing.exchange_rate_source,
+                ),
+            )
+        elif existing.exchange_rate is not None:
+            return Err(IdempotencyConflictError())
+        if (
+            existing.charge_id != charge_id
+            or existing.origin != "staff_entry"
+            or existing.paid_on != data.paid_on
+            or existing.method != data.method
+            or existing.reference_last4 != data.reference_last4
+            or existing.amount != replay_amount
+        ):
+            return Err(IdempotencyConflictError())
+        amounts = await dao_payments.active_amounts_of(db, charge.id, account_id)
+        balance = charge_balance(charge.amount, amounts)
+        return Ok(payment_response(existing, balance))
+
     if charge.status != "issued":
         return Err(ChargeNotIssuedError())
+
+    if charge.version != data.expected_version:
+        return Err(VersionConflictError())
 
     verified = VerifiedPayment(
         paid_on=data.paid_on,
@@ -112,7 +191,7 @@ async def register_direct_payment(
     if balance.paid + applied > charge.amount:
         return Err(PaymentExceedsBalanceError())
 
-    payment_id = uuid7()
+    payment_id = data.operation_id
     await dao_payments.insert_payment(
         db,
         {
@@ -155,27 +234,4 @@ async def register_direct_payment(
     row = await dao_payments.by_id_in_account(db, payment_id, account_id)
     new_balance = charge_balance(charge.amount, [*amounts, applied])
 
-    return Ok(
-        PaymentResponse(
-            payment_id=row.id,
-            charge_id=row.charge_id,
-            origin=row.origin,
-            amount=row.amount,
-            currency=row.currency,
-            exchange_rate=row.exchange_rate,
-            exchange_rate_date=row.exchange_rate_date,
-            exchange_rate_source=row.exchange_rate_source,
-            paid_on=row.paid_on,
-            method=row.method,
-            reference_last4=row.reference_last4,
-            status=row.status,
-            registered_by=row.registered_by,
-            created_at=row.created_at,
-            version=row.version,
-            balance=BalanceView(
-                paid=new_balance.paid,
-                outstanding=new_balance.outstanding,
-                state=new_balance.state,
-            ),
-        )
-    )
+    return Ok(payment_response(row, new_balance))

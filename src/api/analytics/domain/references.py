@@ -148,7 +148,7 @@ def _load_who_dataset_uncached(data_dir: Path) -> _WhoDataset:
         file_path = data_dir / name
         if not file_path.is_file():
             raise RuntimeError(f"Falta el archivo LMS OMS requerido: {name}")
-        raw_bytes = file_path.read_bytes()
+        raw_bytes = file_path.read_bytes().replace(b"\r\n", b"\n")
         digest = hashlib.sha256(raw_bytes).hexdigest()
         expected_digest = entry.get("sha256")
         if digest != expected_digest:

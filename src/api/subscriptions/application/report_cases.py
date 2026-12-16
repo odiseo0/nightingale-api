@@ -252,7 +252,6 @@ async def _persist_report(
                 "result_expires_at": now + timedelta(days=90),
                 "purged_at": None,
             },
-            commit=False,
         )
         await record_operation(
             db,

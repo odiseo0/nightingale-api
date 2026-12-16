@@ -277,3 +277,21 @@ def build_parent_guidance_layout(
         template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
     )
+
+
+def render_parent_guidance_pdf(
+    document: ClinicalDocumentResponse,
+    *,
+    verification_url: str | None = None,
+    preview_header: AccountHeaderSnapshot | None = None,
+    preview_professional: ProfessionalSnapshot | None = None,
+    preview_patient: PatientSnapshot | None = None,
+) -> bytes:
+    layout = build_parent_guidance_layout(
+        document,
+        verification_url=verification_url,
+        preview_header=preview_header,
+        preview_professional=preview_professional,
+        preview_patient=preview_patient,
+    )
+    return render_clinical_document_pdf(layout)

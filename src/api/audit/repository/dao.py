@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.audit.domain.audit import AuditQuery
 from src.core.db import DAO
 from src.core.schema import BaseModel
-from src.core.utils.utils import datetime_now
+from src.core.utils.utils import Empty, EmptyType, datetime_now
 
 from .models import AuditEvent
 
@@ -50,6 +50,24 @@ class AuditEventDAO(DAO[AuditEvent, BaseModel, BaseModel]):
         ).all()
 
         return list(rows), total
+
+    async def find_control_by_correlation(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        action: str,
+        correlation_id: UUID,
+    ) -> AuditEvent | EmptyType:
+        row = await db.scalar(
+            select(self.model).where(
+                self.model.account_id == account_id,
+                self.model.action == action,
+                self.model.correlation_id == correlation_id,
+                self.model.outcome == "accepted",
+            )
+        )
+
+        return Empty if row is None else row
 
 
 dao_events = AuditEventDAO(AuditEvent)

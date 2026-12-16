@@ -5,12 +5,16 @@ from src.api.clinical_documents.application.artifact_cases import (
 )
 from src.api.clinical_documents.application.document_cases import (
     create_diagnostic_order_draft,
+    create_informed_consent_draft,
+    create_parent_guidance_draft,
     create_prescription_draft,
     emit_clinical_document,
     get_document,
     get_document_history,
     list_documents,
     update_diagnostic_order_draft,
+    update_informed_consent_draft,
+    update_parent_guidance_draft,
     update_prescription_draft,
 )
 from src.api.clinical_documents.application.history_cases import (
@@ -65,6 +69,8 @@ __all__ = [
     "build_pharmacy_copy_layout",
     "build_professional_snapshot",
     "create_diagnostic_order_draft",
+    "create_informed_consent_draft",
+    "create_parent_guidance_draft",
     "create_prescription_draft",
     "download_document_artifact",
     "download_patient_document_artifact",
@@ -85,6 +91,8 @@ __all__ = [
     "snapshot_clinical_documents",
     "supersede_clinical_document",
     "update_diagnostic_order_draft",
+    "update_informed_consent_draft",
+    "update_parent_guidance_draft",
     "update_prescription_draft",
     "usable_document_grant",
     "validate_offline_submission",

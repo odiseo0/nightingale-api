@@ -26,6 +26,7 @@ from src.api.clinical_documents.application.order_templates import (
     render_diagnostic_order_pdf,
 )
 from src.api.clinical_documents.application.prescription_templates import (
+    render_parent_guidance_pdf,
     render_prescription_copy_pdf,
 )
 from src.api.clinical_documents.application.snapshot_cases import (
@@ -59,6 +60,8 @@ def _copy_matches_document(document_type: str, copy_kind: CopyKind) -> bool:
         return copy_kind == "diagnostic_order"
     if document_type == "informed_consent":
         return copy_kind == "informed_consent"
+    if document_type == "parent_guidance":
+        return copy_kind == "parent_guidance"
     return False
 
 
@@ -105,14 +108,17 @@ async def render_and_store_artifact(
         else []
     )
     state = _to_response(doc, rx_items, order_items, [artifact])
-    effective_qr_url = verification_url
-    if effective_qr_url is None and doc.issued_at is not None:
-        derived = derive_document_qr_token(account_id, doc.id, doc.issued_at)
-        if (
-            derived is not None
-            and hashlib.sha256(derived.encode("ascii")).hexdigest() == doc.qr_token_hash
-        ):
-            effective_qr_url = f"/v1/public/clinical-documents/verify/{derived}"
+    if doc.document_type == "informed_consent":
+        effective_qr_url = None
+    else:
+        effective_qr_url = verification_url
+        if effective_qr_url is None and doc.issued_at is not None:
+            derived = derive_document_qr_token(account_id, doc.id, doc.issued_at)
+            if (
+                derived is not None
+                and hashlib.sha256(derived.encode("ascii")).hexdigest() == doc.qr_token_hash
+            ):
+                effective_qr_url = f"/v1/public/clinical-documents/verify/{derived}"
 
     try:
         if doc.document_type == "prescription":
@@ -124,6 +130,11 @@ async def render_and_store_artifact(
             )
         elif doc.document_type == "informed_consent":
             pdf_bytes = render_informed_consent_pdf(
+                state,
+                verification_url=None,
+            )
+        elif doc.document_type == "parent_guidance":
+            pdf_bytes = render_parent_guidance_pdf(
                 state,
                 verification_url=effective_qr_url,
             )

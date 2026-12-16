@@ -6,6 +6,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_dentistry_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
@@ -59,10 +60,14 @@ from src.api.patients.application.patients_cases import (
     lock_clinical_patient,
 )
 from src.core import Err, Ok, Result
-from src.core.db import transaction
+from src.core.db import DAOError, transaction
 from src.core.schema import PageQuery
 from src.core.services import report_storage
 from src.core.utils.utils import Empty, EmptyType
+
+
+class AttachmentStorageUnavailableError(Exception):
+    pass
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -184,10 +189,25 @@ async def apply_diagnostic_operation(
     return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
 
 
+def _uses_dental_report_fields(payload: object, *, is_update: bool) -> bool:
+    if is_update and hasattr(payload, "model_fields_set"):
+        fields_set = getattr(payload, "model_fields_set")
+        if "imaging_modality" in fields_set and getattr(payload, "imaging_modality", None) is not None:
+            return True
+        if "teeth_fdi" in fields_set and bool(getattr(payload, "teeth_fdi", None)):
+            return True
+        return False
+    return getattr(payload, "imaging_modality", None) is not None or bool(
+        getattr(payload, "teeth_fdi", None)
+    )
+
+
 async def _apply_report(db, context, action, entity_key, expected_version, payload, operation_id):
     if action == "CreateDiagnosticReport":
         if not isinstance(payload, CreateDiagnosticReportPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
+        if _uses_dental_report_fields(payload, is_update=False) and not has_dentistry_module(context):
+            return Err(AccessDenied())
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
         if await dao_reports.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
@@ -223,6 +243,13 @@ async def _apply_report(db, context, action, entity_key, expected_version, paylo
         await dao_reports.add(db, row)
         event = "created"
     else:
+        if (
+            action == "UpdateDiagnosticReport"
+            and isinstance(payload, UpdateDiagnosticReportPayload)
+            and _uses_dental_report_fields(payload, is_update=True)
+            and not has_dentistry_module(context)
+        ):
+            return Err(AccessDenied())
         row = await dao_reports.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
         if row is Empty:
             return Err(AccountObjectNotFound())
@@ -620,9 +647,12 @@ async def _apply_attachment(db, context, action, entity_key, expected_version, p
             version=1,
         )
         await dao_report_attachments.add(db, row)
-        row.storage_key = await report_storage.save(
-            context.account.id, entity_key, content
-        )
+        try:
+            row.storage_key = await report_storage.save(
+                context.account.id, entity_key, content
+            )
+        except report_storage.StorageError as error:
+            raise DAOError("No se pudo almacenar el adjunto") from error
         event = "created"
     else:
         row = await dao_report_attachments.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
@@ -833,6 +863,13 @@ async def read_attachment(
         report_id = await dao_reports.for_attachment(db, account_id, attachment_id)
         await record_clinical_read(db, scope.value, "ReadReportAttachment", "report_attachment", str(attachment_id))
 
-    content = await report_storage.fetch(row.storage_key) if load_content else None
+    content = None
+    if load_content:
+        try:
+            content = await report_storage.fetch(row.storage_key)
+        except report_storage.StorageNotFoundError:
+            return Err(AccountObjectNotFound())
+        except report_storage.StorageError:
+            return Err(AttachmentStorageUnavailableError())
     state = attachment_response(row, report_id)
     return Ok((state, content))

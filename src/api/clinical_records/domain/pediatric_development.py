@@ -34,9 +34,63 @@ type ScreeningRiskBand = Literal[
 
 _INSTRUMENT_MAX_SCORES: dict[str, Decimal] = {
     "mchat_rf": Decimal("20"),
+    "asq3": Decimal("300"),
     "phq9a": Decimal("27"),
     "epds": Decimal("30"),
 }
+
+
+def screening_score_valid(
+    instrument_code: ScreeningInstrumentCode, raw_score: Decimal | None
+) -> bool:
+    max_score = _INSTRUMENT_MAX_SCORES.get(instrument_code)
+    return max_score is None or raw_score is None or raw_score <= max_score
+
+
+def screening_risk_band_valid(
+    instrument_code: ScreeningInstrumentCode,
+    raw_score: Decimal | None,
+    risk_band: ScreeningRiskBand,
+) -> bool:
+    if instrument_code == "mchat_rf":
+        if risk_band not in ("low", "medium", "high"):
+            return False
+        if raw_score is None:
+            return True
+        if raw_score <= Decimal("2"):
+            return risk_band == "low"
+        if raw_score <= Decimal("7"):
+            return risk_band == "medium"
+        return risk_band == "high"
+    if instrument_code == "phq9a":
+        if risk_band not in ("low", "medium", "high", "pass", "refer"):
+            return False
+        if raw_score is None:
+            return True
+        if risk_band in ("low", "medium", "high"):
+            if raw_score <= Decimal("4"):
+                return risk_band == "low"
+            if raw_score <= Decimal("14"):
+                return risk_band == "medium"
+            return risk_band == "high"
+        if risk_band == "pass":
+            return raw_score < Decimal("10")
+        return raw_score >= Decimal("10")
+    if instrument_code == "epds":
+        if risk_band not in ("low", "medium", "high", "pass", "refer"):
+            return False
+        if raw_score is None:
+            return True
+        if risk_band in ("low", "medium", "high"):
+            if raw_score <= Decimal("9"):
+                return risk_band == "low"
+            if raw_score <= Decimal("12"):
+                return risk_band == "medium"
+            return risk_band == "high"
+        if risk_band == "pass":
+            return raw_score < Decimal("10")
+        return raw_score >= Decimal("10")
+    return True
 
 
 class PediatricQuery(PageQuery):
@@ -136,7 +190,9 @@ class PediatricDevelopmentAssessmentHistoryResponse(PediatricDevelopmentFields):
 class PediatricScreeningFields(BaseModel):
     instrument_code: ScreeningInstrumentCode
     screened_at: AwareDatetime
-    raw_score: Decimal | None = Field(default=None, ge=0)
+    raw_score: Decimal | None = Field(
+        default=None, ge=0, le=Decimal("9999.99"), decimal_places=2, allow_inf_nan=False
+    )
     risk_band: ScreeningRiskBand
     domain_summary: str | None = Field(default=None, min_length=1, max_length=1000)
     follow_up_note: str | None = Field(default=None, min_length=1, max_length=1000)
@@ -150,6 +206,10 @@ class PediatricScreeningFields(BaseModel):
             raise ValueError(
                 f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
             )
+        if not screening_risk_band_valid(self.instrument_code, self.raw_score, self.risk_band):
+            raise ValueError(
+                f"La banda de riesgo '{self.risk_band}' no coincide con el puntaje para {self.instrument_code}"
+            )
         return self
 
 
@@ -161,7 +221,9 @@ class RecordPediatricScreeningPayload(PediatricScreeningFields):
 class UpdatePediatricScreeningPayload(BaseModel):
     instrument_code: ScreeningInstrumentCode | None = None
     screened_at: AwareDatetime | None = None
-    raw_score: Decimal | None = Field(default=None, ge=0)
+    raw_score: Decimal | None = Field(
+        default=None, ge=0, le=Decimal("9999.99"), decimal_places=2, allow_inf_nan=False
+    )
     risk_band: ScreeningRiskBand | None = None
     domain_summary: str | None = Field(default=None, min_length=1, max_length=1000)
     follow_up_note: str | None = Field(default=None, min_length=1, max_length=1000)
@@ -182,6 +244,16 @@ class UpdatePediatricScreeningPayload(BaseModel):
                 raise ValueError(
                     f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
                 )
+        if (
+            self.instrument_code is not None
+            and self.risk_band is not None
+            and not screening_risk_band_valid(
+                self.instrument_code, self.raw_score, self.risk_band
+            )
+        ):
+            raise ValueError(
+                f"La banda de riesgo '{self.risk_band}' no coincide con el puntaje para {self.instrument_code}"
+            )
         return self
 
 

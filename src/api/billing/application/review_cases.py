@@ -1,16 +1,15 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID
-from uuid import uuid7 as new_id
 
-from pydantic import ConfigDict, Field
+from pydantic import UUID7, ConfigDict, Field
 
 from src.api.accounts.domain.errors import AccountObjectNotFound
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
 from src.api.billing.application.evidence_cases import read_report_evidence
-from src.api.billing.domain.charges import BalanceView
+from src.api.billing.domain.charges import BalanceView, ChargeNotIssuedError
 from src.api.billing.domain.money import BcvRate, charge_balance
 from src.api.billing.domain.payments import (
     CurrencyMismatchError,
@@ -206,14 +205,22 @@ async def review_evidence(
 
 
 class BillingApprovalRequest(ReviewModel):
-    operation_id: UUID
-    expected_version: int
+    operation_id: UUID7
+    expected_version: Annotated[int, Field(ge=1)]
     verified_paid_on: date
-    verified_amount: Decimal
-    verified_currency: str
-    method: str
-    reference_last4: str | None = None
-    internal_note: str | None = None
+    verified_amount: Annotated[
+        Decimal,
+        Field(
+            gt=0,
+            le=Decimal("9999999999.99"),
+            decimal_places=2,
+            allow_inf_nan=False,
+        ),
+    ]
+    verified_currency: Literal["USD", "VES"]
+    method: Annotated[str, Field(min_length=1)]
+    reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
+    internal_note: Annotated[str, Field(min_length=1)] | None = None
 
 
 class ApprovalResult(ReviewModel):
@@ -234,12 +241,23 @@ class PaymentExceedsBalanceError(Exception):
     pass
 
 
+class VersionConflictError(Exception):
+    pass
+
+
+class IdempotencyConflictError(Exception):
+    pass
+
+
 async def approve_report(
     db: AsyncSession, context, report_id: UUID, data: BillingApprovalRequest
 ) -> Result[
     ApprovalResult,
     AccountObjectNotFound
     | ReportNotPendingError
+    | VersionConflictError
+    | IdempotencyConflictError
+    | ChargeNotIssuedError
     | PaymentExceedsBalanceError
     | CurrencyMismatchError,
 ]:
@@ -253,13 +271,62 @@ async def approve_report(
     if report is Empty:
         return Err(AccountObjectNotFound())
 
+    existing_review = await dao_reviews.by_id_in_account(
+        db, data.operation_id, account_id
+    )
+    if existing_review is not Empty:
+        payment = await dao_payments.by_id_in_account(db, data.operation_id, account_id)
+        charge_row = await dao_charges.by_id_for_update(
+            db, report.charge_id, account_id
+        )
+        if (
+            existing_review.report_id != report.id
+            or existing_review.decision != "approved"
+            or existing_review.verified_paid_on != data.verified_paid_on
+            or existing_review.verified_amount != data.verified_amount
+            or existing_review.verified_currency != data.verified_currency
+            or existing_review.internal_note != data.internal_note
+            or payment is Empty
+            or payment.origin_report_id != report.id
+            or payment.method != data.method
+            or payment.reference_last4 != data.reference_last4
+            or charge_row is Empty
+        ):
+            return Err(IdempotencyConflictError())
+        amounts = await dao_payments.active_amounts_of(db, charge_row.id, account_id)
+        bal = charge_balance(charge_row.amount, amounts)
+        return Ok(
+            ApprovalResult(
+                report_id=report.id,
+                decision="approved",
+                payment_id=payment.id,
+                amount=payment.amount,
+                currency=payment.currency,
+                balance=BalanceView(
+                    paid=bal.paid,
+                    outstanding=bal.outstanding,
+                    state=bal.state,
+                ),
+                duplicate=True,
+            )
+        )
+
+    if await dao_payments.by_id_in_account(db, data.operation_id, account_id) is not Empty:
+        return Err(IdempotencyConflictError())
+
     if report.status != "pending":
         return Err(ReportNotPendingError())
+
+    if report.version != data.expected_version:
+        return Err(VersionConflictError())
 
     charge = await dao_charges.by_id_for_update(db, report.charge_id, account_id)
 
     if charge is Empty:
         return Err(AccountObjectNotFound())
+
+    if charge.status != "issued":
+        return Err(ChargeNotIssuedError())
 
     verified = VerifiedPayment(
         paid_on=data.verified_paid_on,
@@ -293,7 +360,14 @@ async def approve_report(
         return Err(PaymentExceedsBalanceError())
 
     now = datetime_now()
-    review_id = new_id()
+    applied_status = await dao_reports.apply_status(
+        db, report.id, account_id, data.expected_version, "approved"
+    )
+
+    if not applied_status:
+        return Err(ReportNotPendingError())
+
+    review_id = data.operation_id
     await dao_reviews.insert_review(
         db,
         {
@@ -309,14 +383,8 @@ async def approve_report(
             "internal_note": data.internal_note,
         },
     )
-    applied_status = await dao_reports.apply_status(
-        db, report.id, account_id, report.version, "approved"
-    )
 
-    if not applied_status:
-        return Err(ReportNotPendingError())
-
-    payment_id = new_id()
+    payment_id = data.operation_id
     await dao_payments.insert_payment(
         db,
         {
@@ -375,16 +443,22 @@ async def approve_report(
 
 
 class BillingRejectionRequest(ReviewModel):
-    operation_id: UUID
-    expected_version: int
+    operation_id: UUID7
+    expected_version: Annotated[int, Field(ge=1)]
     # Safe reason without full bank data; the declaration and capture remain.
-    reason: str
-    internal_note: str | None = None
+    reason: Annotated[str, Field(min_length=1)]
+    internal_note: Annotated[str, Field(min_length=1)] | None = None
 
 
 async def reject_report(
     db: AsyncSession, context, report_id: UUID, data: BillingRejectionRequest
-) -> Result[ReviewItem, AccountObjectNotFound | ReportNotPendingError]:
+) -> Result[
+    ReviewItem,
+    AccountObjectNotFound
+    | ReportNotPendingError
+    | VersionConflictError
+    | IdempotencyConflictError,
+]:
     """Rejection never creates a payment nor changes balance or the appointment;
     the evidence and reason remain and a new presentation is allowed (§12.4)."""
     account_id = context.account.id
@@ -393,13 +467,36 @@ async def reject_report(
     if report is Empty:
         return Err(AccountObjectNotFound())
 
+    existing_review = await dao_reviews.by_id_in_account(
+        db, data.operation_id, account_id
+    )
+    if existing_review is not Empty:
+        if (
+            existing_review.report_id == report.id
+            and existing_review.decision == "rejected"
+            and existing_review.reason == data.reason
+            and existing_review.internal_note == data.internal_note
+        ):
+            return Ok(await _item(db, report))
+        return Err(IdempotencyConflictError())
+
     if report.status != "pending":
+        return Err(ReportNotPendingError())
+
+    if report.version != data.expected_version:
+        return Err(VersionConflictError())
+
+    applied = await dao_reports.apply_status(
+        db, report.id, account_id, data.expected_version, "rejected"
+    )
+
+    if not applied:
         return Err(ReportNotPendingError())
 
     await dao_reviews.insert_review(
         db,
         {
-            "id": new_id(),
+            "id": data.operation_id,
             "report_id": report.id,
             "account_id": account_id,
             "reviewer_id": context.actor.user_id,
@@ -408,12 +505,6 @@ async def reject_report(
             "reason": data.reason,
         },
     )
-    applied = await dao_reports.apply_status(
-        db, report.id, account_id, report.version, "rejected"
-    )
-
-    if not applied:
-        return Err(ReportNotPendingError())
 
     await record_control(
         db,

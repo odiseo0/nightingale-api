@@ -9,6 +9,9 @@ from src.api.specialties.application.odontogram_cases import (
     finding_response,
     treatment_response,
 )
+from src.api.specialties.application.pediatric_preventive_cases import (
+    pediatric_preventive_response,
+)
 from src.api.specialties.application.periodontogram_cases import (
     periodontal_chart_response,
 )
@@ -23,6 +26,9 @@ from src.api.specialties.repository.dao import (
 from src.api.specialties.repository.dental_sessions_dao import (
     dao_dental_lab_orders,
     dao_dental_session_notes,
+)
+from src.api.specialties.repository.pediatric_preventive_dao import (
+    dao_pediatric_dental_preventive,
 )
 from src.api.specialties.repository.periodontogram_dao import (
     dao_periodontal_charts,
@@ -112,6 +118,16 @@ async def snapshot_specialty_templates(
                 entity_key=order.id,
                 entity_version=order.version,
                 state=lab_order_response(order),
+            )
+        )
+
+    for preventive in await dao_pediatric_dental_preventive.valid_snapshot(db, account_id):
+        items.append(
+            SyncItem(
+                entity_type="pediatric_dental_preventive_record",
+                entity_key=preventive.id,
+                entity_version=preventive.version,
+                state=pediatric_preventive_response(preventive),
             )
         )
 

@@ -24,9 +24,12 @@ from src.core.utils.utils import Empty
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _context(level: str = "read_write"):
+def _context(level: str = "read_write", modules: list[str] | None = None):
     return SimpleNamespace(
-        account=SimpleNamespace(id=uuid7()),
+        account=SimpleNamespace(
+            id=uuid7(),
+            enabled_specialty_modules=["dentistry"] if modules is None else modules,
+        ),
         actor=SimpleNamespace(user_id=uuid7()),
         clinical_permissions=SimpleNamespace(specialty_templates=level),
     )
@@ -135,9 +138,15 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
             version=1,
         )
 
-        with patch(
-            "src.api.specialties.application.odontogram_cases.dao_dental_findings.get_by",
-            AsyncMock(return_value=preexisting_row),
+        with (
+            patch(
+                "src.api.specialties.application.odontogram_cases.dao_dental_findings.get_by",
+                AsyncMock(return_value=preexisting_row),
+            ),
+            patch(
+                "src.api.specialties.application.odontogram_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=preexisting_row.patient_id)),
+            ),
         ):
             upd = await apply_dental_operation(
                 SimpleNamespace(),
@@ -230,9 +239,15 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
             date_updated=now,
             version=1,
         )
-        with patch(
-            "src.api.specialties.application.odontogram_cases.dao_dental_findings.get_by",
-            AsyncMock(return_value=active_row),
+        with (
+            patch(
+                "src.api.specialties.application.odontogram_cases.dao_dental_findings.get_by",
+                AsyncMock(return_value=active_row),
+            ),
+            patch(
+                "src.api.specialties.application.odontogram_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=active_row.patient_id)),
+            ),
         ):
             res = await apply_dental_operation(
                 SimpleNamespace(),
@@ -296,6 +311,24 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(res, Ok)
         self.assertEqual(res.value.state.layer, "performed_treatment")
         self.assertEqual(dup_mock.call_args.kwargs["layer"], "performed_treatment")
+
+        denied = await apply_dental_operation(
+            SimpleNamespace(),
+            _context("read_write", modules=[]),
+            "RecordDentalFinding",
+            uuid7(),
+            0,
+            RecordDentalFindingPayload(
+                patient_id=patient_id,
+                layer="active_finding",
+                tooth_fdi=16,
+                surface="oclusal",
+                finding_kind="caries",
+            ),
+            uuid7(),
+        )
+        self.assertIsInstance(denied, Err)
+        self.assertIsInstance(denied.error, AccessDenied)
 
 
 class DentalOdontogram3AMigrationTests(unittest.TestCase):

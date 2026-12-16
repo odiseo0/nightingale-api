@@ -11,7 +11,11 @@ from src.api.accounts.application.management_cases import (
     account_professional,
     own_professional,
 )
-from src.api.accounts.domain.accounts import AccountContext
+from src.api.accounts.domain.accounts import (
+    AccountContext,
+    has_dentistry_module,
+    has_pediatrics_module,
+)
 from src.api.accounts.domain.errors import AccountNotFound
 from src.api.appointments.application.appointments_cases import encounter_appointment
 from src.api.audit.application.audit_cases import record_control
@@ -37,6 +41,7 @@ from src.api.clinical_documents.domain.documents import (
     CopyKind,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
+    CreateParentGuidanceDraftPayload,
     CreatePrescriptionDraftPayload,
     DocumentEventKind,
     DocumentStatus,
@@ -46,6 +51,7 @@ from src.api.clinical_documents.domain.documents import (
     ProfessionalSnapshot,
     UpdateDiagnosticOrderDraftPayload,
     UpdateInformedConsentDraftPayload,
+    UpdateParentGuidanceDraftPayload,
     UpdatePrescriptionDraftPayload,
     can_edit_draft,
     can_emit,
@@ -79,6 +85,7 @@ from src.api.patients.application.patients_cases import (
     clinical_date,
     clinical_patient,
     clinical_server_time,
+    lock_clinical_patient,
 )
 from src.api.authorization.domain.errors import AccessDenied
 from src.core import Err, Ok, Result
@@ -144,8 +151,15 @@ async def _validate_links(
     patient_id: UUID,
     appointment_id: UUID | None,
     encounter_id: UUID | None,
+    *,
+    lock_patient: bool = False,
 ) -> Result[None, ClinicalDocumentNotFound]:
-    if await clinical_patient(db, account_id, patient_id) is Empty:
+    patient = (
+        await lock_clinical_patient(db, account_id, patient_id)
+        if lock_patient
+        else await clinical_patient(db, account_id, patient_id)
+    )
+    if patient is Empty:
         return Err(ClinicalDocumentNotFound())
     if not await encounter_appointment(db, account_id, patient_id, appointment_id):
         return Err(ClinicalDocumentNotFound())
@@ -306,7 +320,10 @@ async def create_prescription_draft(
     *,
     document_id: UUID | None = None,
     operation_id: UUID | None = None,
-) -> Result[ClinicalDocumentResponse, AccessDenied | ClinicalDocumentNotFound]:
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
     if not _can_draft(context):
         return Err(AccessDenied())
     links = await _validate_links(
@@ -315,9 +332,14 @@ async def create_prescription_draft(
         payload.patient_id,
         payload.appointment_id,
         payload.encounter_id,
+        lock_patient=True,
     )
     if isinstance(links, Err):
         return links
+    if document_id is not None:
+        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        if existing is not None:
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
     now = await clinical_server_time(db)
     doc_id = document_id or uuid7()
@@ -488,7 +510,10 @@ async def create_diagnostic_order_draft(
     *,
     document_id: UUID | None = None,
     operation_id: UUID | None = None,
-) -> Result[ClinicalDocumentResponse, AccessDenied | ClinicalDocumentNotFound]:
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
     if not _can_draft(context):
         return Err(AccessDenied())
     links = await _validate_links(
@@ -497,9 +522,14 @@ async def create_diagnostic_order_draft(
         payload.patient_id,
         payload.appointment_id,
         payload.encounter_id,
+        lock_patient=True,
     )
     if isinstance(links, Err):
         return links
+    if document_id is not None:
+        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        if existing is not None:
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
     now = await clinical_server_time(db)
     doc_id = document_id or uuid7()
@@ -514,8 +544,6 @@ async def create_diagnostic_order_draft(
         draft_author_user_id=context.actor.user_id,
         clinical_reason=payload.clinical_reason,
         general_instructions=payload.general_instructions,
-        safety_netting_notes=payload.safety_netting_notes,
-        anticipatory_guidance_notes=payload.anticipatory_guidance_notes,
         template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         created_at=now,
         updated_at=now,
@@ -576,16 +604,6 @@ async def update_diagnostic_order_draft(
         if "general_instructions" in fields
         else doc.general_instructions
     )
-    new_safety_netting = (
-        payload.safety_netting_notes
-        if "safety_netting_notes" in fields
-        else getattr(doc, "safety_netting_notes", None)
-    )
-    new_anticipatory = (
-        payload.anticipatory_guidance_notes
-        if "anticipatory_guidance_notes" in fields
-        else getattr(doc, "anticipatory_guidance_notes", None)
-    )
     existing_items = await dao_order_items.list_for_document(
         db, context.account.id, doc.id
     )
@@ -612,8 +630,6 @@ async def update_diagnostic_order_draft(
     doc.encounter_id = new_encounter_id
     doc.clinical_reason = new_reason
     doc.general_instructions = new_instructions
-    doc.safety_netting_notes = new_safety_netting
-    doc.anticipatory_guidance_notes = new_anticipatory
     doc.updated_at = now
     doc.version += 1
     await dao_documents.flush(db)
@@ -646,8 +662,11 @@ async def create_informed_consent_draft(
     *,
     document_id: UUID | None = None,
     operation_id: UUID | None = None,
-) -> Result[ClinicalDocumentResponse, AccessDenied | ClinicalDocumentNotFound]:
-    if not _can_draft(context):
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context) or not has_dentistry_module(context):
         return Err(AccessDenied())
     links = await _validate_links(
         db,
@@ -655,9 +674,14 @@ async def create_informed_consent_draft(
         payload.patient_id,
         payload.appointment_id,
         payload.encounter_id,
+        lock_patient=True,
     )
     if isinstance(links, Err):
         return links
+    if document_id is not None:
+        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        if existing is not None:
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
     now = await clinical_server_time(db)
     doc_id = document_id or uuid7()
@@ -706,7 +730,7 @@ async def update_informed_consent_draft(
     ClinicalDocumentResponse,
     AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
 ]:
-    if not _can_draft(context):
+    if not _can_draft(context) or not has_dentistry_module(context):
         return Err(AccessDenied())
     doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
     if doc is None or doc.document_type != "informed_consent":
@@ -790,6 +814,152 @@ async def update_informed_consent_draft(
     return Ok(state)
 
 
+async def create_parent_guidance_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreateParentGuidanceDraftPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context) or not has_pediatrics_module(context):
+        return Err(AccessDenied())
+    links = await _validate_links(
+        db,
+        context.account.id,
+        payload.patient_id,
+        payload.appointment_id,
+        payload.encounter_id,
+        lock_patient=True,
+    )
+    if isinstance(links, Err):
+        return links
+    if document_id is not None:
+        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        if existing is not None:
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
+
+    now = await clinical_server_time(db)
+    doc_id = document_id or uuid7()
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=payload.patient_id,
+        document_type="parent_guidance",
+        status="draft",
+        appointment_id=payload.appointment_id,
+        encounter_id=payload.encounter_id,
+        draft_author_user_id=context.actor.user_id,
+        safety_netting_notes=payload.safety_netting_notes,
+        anticipatory_guidance_notes=payload.anticipatory_guidance_notes,
+        general_instructions=payload.general_instructions,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+    state = _to_response(doc, [], [], [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="created",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def update_parent_guidance_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: UpdateParentGuidanceDraftPayload,
+    *,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context) or not has_pediatrics_module(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None or doc.document_type != "parent_guidance":
+        return Err(ClinicalDocumentNotFound())
+    if not can_edit_draft(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+
+    fields = payload.model_fields_set
+    new_appointment_id = (
+        payload.appointment_id if "appointment_id" in fields else doc.appointment_id
+    )
+    new_encounter_id = (
+        payload.encounter_id if "encounter_id" in fields else doc.encounter_id
+    )
+    new_safety_netting = (
+        payload.safety_netting_notes
+        if "safety_netting_notes" in fields
+        else getattr(doc, "safety_netting_notes", None)
+    )
+    new_anticipatory = (
+        payload.anticipatory_guidance_notes
+        if "anticipatory_guidance_notes" in fields
+        else getattr(doc, "anticipatory_guidance_notes", None)
+    )
+    new_instructions = (
+        payload.general_instructions
+        if "general_instructions" in fields
+        else doc.general_instructions
+    )
+    if (
+        new_appointment_id == doc.appointment_id
+        and new_encounter_id == doc.encounter_id
+        and new_safety_netting == getattr(doc, "safety_netting_notes", None)
+        and new_anticipatory == getattr(doc, "anticipatory_guidance_notes", None)
+        and new_instructions == doc.general_instructions
+    ):
+        return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
+
+    if not (new_safety_netting or "").strip() and not (new_anticipatory or "").strip():
+        return Err(ClinicalDocumentRuleError("PARENT_GUIDANCE_FIELDS_REQUIRED", doc.version))
+
+    links = await _validate_links(
+        db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc.appointment_id = new_appointment_id
+    doc.encounter_id = new_encounter_id
+    doc.safety_netting_notes = new_safety_netting
+    doc.anticipatory_guidance_notes = new_anticipatory
+    doc.general_instructions = new_instructions
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    state = _to_response(doc, [], [], [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="updated",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
 async def emit_clinical_document(
     db: AsyncSession,
     context: AccountContext,
@@ -836,11 +1006,22 @@ async def emit_clinical_document(
                 ClinicalDocumentRuleError("PRESCRIPTION_ITEMS_REQUIRED", doc.version)
             )
     elif doc.document_type == "informed_consent":
+        if not has_dentistry_module(context):
+            return Err(AccessDenied())
         if not (getattr(doc, "procedure_name", None) or "").strip() or not (
             getattr(doc, "specific_risks", None) or ""
         ).strip():
             return Err(
                 ClinicalDocumentRuleError("INFORMED_CONSENT_FIELDS_REQUIRED", doc.version)
+            )
+    elif doc.document_type == "parent_guidance":
+        if not has_pediatrics_module(context):
+            return Err(AccessDenied())
+        if not (getattr(doc, "safety_netting_notes", None) or "").strip() and not (
+            getattr(doc, "anticipatory_guidance_notes", None) or ""
+        ).strip():
+            return Err(
+                ClinicalDocumentRuleError("PARENT_GUIDANCE_FIELDS_REQUIRED", doc.version)
             )
     elif doc.document_type == "diagnostic_order":
         if not (doc.clinical_reason or "").strip():
@@ -877,13 +1058,16 @@ async def emit_clinical_document(
     doc_type = _document_type(doc.document_type)
     document_number = format_document_number(doc_type, issued_date.year, sequence_value)
 
-    raw_qr_token = (
-        qr_token
-        if qr_token is not None
-        else derive_document_qr_token(context.account.id, doc.id, now)
-        or secrets.token_urlsafe(32)
-    )
-    qr_token_hash = hashlib.sha256(raw_qr_token.encode("ascii")).hexdigest()
+    if doc_type == "informed_consent":
+        qr_token_hash = None
+    else:
+        raw_qr_token = (
+            qr_token
+            if qr_token is not None
+            else derive_document_qr_token(context.account.id, doc.id, now)
+            or secrets.token_urlsafe(32)
+        )
+        qr_token_hash = hashlib.sha256(raw_qr_token.encode("ascii")).hexdigest()
 
     doc.status = "issued"
     doc.professional_id = professional.id

@@ -7,6 +7,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_pediatrics_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
@@ -34,6 +35,7 @@ from src.api.patients.application.patients_cases import (
     clinical_patient,
     clinical_server_time,
     clinical_today,
+    lock_clinical_patient,
 )
 from src.core import Err, Ok, Result
 from src.core.db import transaction
@@ -95,12 +97,13 @@ async def apply_clinical_operation(
     ):
         return Err(AccountRuleError("VALIDATION_ERROR"))
 
-    if action == "SetPatientPerinatalProfile" and not isinstance(
-        payload, SetPatientPerinatalProfilePayload
-    ):
-        return Err(AccountRuleError("VALIDATION_ERROR"))
+    if action == "SetPatientPerinatalProfile":
+        if not isinstance(payload, SetPatientPerinatalProfilePayload):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        if not has_pediatrics_module(context):
+            return Err(AccessDenied())
 
-    patient = await clinical_patient(db, context.account.id, entity_key)
+    patient = await lock_clinical_patient(db, context.account.id, entity_key)
 
     if patient is Empty:
         return Err(AccountObjectNotFound())
@@ -108,6 +111,7 @@ async def apply_clinical_operation(
     profile = await dao_clinical_profiles.get_by(
         db,
         where={"account_id": context.account.id, "patient_id": entity_key},
+        for_update=True,
         execution_options={"populate_existing": True},
     )
 
@@ -172,6 +176,11 @@ async def apply_clinical_operation(
         if next_days is not None and next_weeks is None:
             return Err(AccountRuleError("VALIDATION_ERROR"))
 
+        next_source = (
+            payload.source_type
+            if profile is Empty or "source_type" in payload.model_fields_set
+            else profile.source_type
+        )
         if profile is Empty:
             if expected_version != 0:
                 return Err(AccountRuleError("VERSION_CONFLICT"))
@@ -193,7 +202,7 @@ async def apply_clinical_operation(
                 current_weeks == next_weeks
                 and current_days == next_days
                 and current_weight == next_birth_weight
-                and profile.source_type == payload.source_type
+                and profile.source_type == next_source
             ):
                 return Err(AccountRuleError("NO_CHANGES", profile.version))
 
@@ -203,13 +212,16 @@ async def apply_clinical_operation(
         history_action = "set_perinatal"
 
     now = await clinical_server_time(db)
+    resolved_source = (
+        next_source if action == "SetPatientPerinatalProfile" else payload.source_type
+    )
 
     if profile is Empty:
         profile = PatientClinicalProfile(
             account_id=context.account.id,
             patient_id=entity_key,
             sex_at_birth=next_sex,
-            source_type=payload.source_type,
+            source_type=resolved_source,
             gestational_age_weeks=next_weeks,
             gestational_age_days=next_days,
             birth_weight_g=next_birth_weight,
@@ -222,7 +234,7 @@ async def apply_clinical_operation(
         await dao_clinical_profiles.add(db, profile)
     else:
         profile.sex_at_birth = next_sex
-        profile.source_type = payload.source_type
+        profile.source_type = resolved_source
         profile.gestational_age_weeks = next_weeks
         profile.gestational_age_days = next_days
         profile.birth_weight_g = next_birth_weight
@@ -238,7 +250,7 @@ async def apply_clinical_operation(
             patient_id=entity_key,
             version=version,
             sex_at_birth=next_sex,
-            source_type=payload.source_type,
+            source_type=resolved_source,
             gestational_age_weeks=next_weeks,
             gestational_age_days=next_days,
             birth_weight_g=next_birth_weight,

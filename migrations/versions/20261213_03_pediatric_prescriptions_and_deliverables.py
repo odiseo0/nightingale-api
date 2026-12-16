@@ -30,6 +30,8 @@ def _replace_document_type_check(allowed_sql: str) -> None:
                   AND t.relname = 'clinical_documents'
                   AND c.contype = 'c'
                   AND pg_get_constraintdef(c.oid) LIKE '%document_type%'
+                  AND pg_get_constraintdef(c.oid) NOT LIKE '%clinical_reason%'
+                  AND pg_get_constraintdef(c.oid) NOT LIKE '%qr_token_hash%'
             LOOP
                 EXECUTE format('ALTER TABLE nightingale.clinical_documents DROP CONSTRAINT %I', r.conname);
             END LOOP;

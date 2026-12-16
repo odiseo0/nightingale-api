@@ -6,6 +6,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_dentistry_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
@@ -273,12 +274,38 @@ async def _plan_for_write(
     return plan
 
 
+_DENTAL_CARE_PLAN_FIELDS = (
+    "treatment_phase",
+    "clinical_lifecycle_status",
+    "alternative_group_id",
+    "alternative_label",
+    "is_selected_alternative",
+    "provisional_due_date",
+)
+
+
+def _uses_dental_care_plan_fields(payload: object, *, is_update: bool) -> bool:
+    if is_update and hasattr(payload, "model_fields_set"):
+        fields_set = getattr(payload, "model_fields_set")
+        return any(
+            name in fields_set and getattr(payload, name, None) is not None
+            for name in _DENTAL_CARE_PLAN_FIELDS
+        )
+    return any(
+        getattr(payload, name, None) is not None
+        for name in _DENTAL_CARE_PLAN_FIELDS
+    )
+
+
 async def _apply_plan(
     db, context, action, entity_key, expected_version, payload, operation_id
 ):
     if action == "CreatePatientCarePlan":
         if not isinstance(payload, CreatePatientCarePlanPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
+
+        if _uses_dental_care_plan_fields(payload, is_update=False) and not has_dentistry_module(context):
+            return Err(AccessDenied())
 
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
@@ -349,7 +376,30 @@ async def _apply_plan(
         await dao_care_plans.add(db, row)
         event = "created"
     else:
-        row = await dao_care_plans.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        if action == "UpdatePatientCarePlan" and isinstance(payload, UpdatePatientCarePlanPayload):
+            if _uses_dental_care_plan_fields(payload, is_update=True) and not has_dentistry_module(context):
+                return Err(AccessDenied())
+
+        probe = await dao_care_plans.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
+        if probe is Empty:
+            return Err(AccountObjectNotFound())
+
+        needs_patient_lock = action == "UpdatePatientCarePlan" and isinstance(
+            payload, UpdatePatientCarePlanPayload
+        )
+        if needs_patient_lock:
+            await lock_clinical_patient(db, context.account.id, probe.patient_id)
+
+        row = await dao_care_plans.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
 
         if row is Empty:
             return Err(AccountObjectNotFound())
@@ -381,6 +431,15 @@ async def _apply_plan(
 
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
+
+            candidate_start = changes.get("start_date", row.start_date)
+            candidate_end = changes.get("expected_end_date", row.expected_end_date)
+            if (
+                candidate_start is not None
+                and candidate_end is not None
+                and candidate_end < candidate_start
+            ):
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
 
             candidate_group = changes.get(
                 "alternative_group_id", getattr(row, "alternative_group_id", None)
@@ -920,3 +979,20 @@ async def valid_care_plan_for_record(
         and row.patient_id == patient_id
         and row.record_status == "valid"
     )
+
+
+async def valid_provisional_care_plans_for_patient(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+):
+    rows = await dao_care_plans.valid_provisionals_for_patient(
+        db, account_id, patient_id
+    )
+    return [
+        row
+        for row in rows
+        if row.patient_id == patient_id
+        and row.record_status == "valid"
+        and row.plan_status == "active"
+        and row.clinical_lifecycle_status == "in_progress_provisional"
+        and row.provisional_due_date is not None
+    ]

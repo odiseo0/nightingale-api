@@ -55,11 +55,13 @@ from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
+    CreateParentGuidanceDraftPayload,
     CreatePrescriptionDraftPayload,
     EmitClinicalDocumentPayload,
     SupersedeClinicalDocumentPayload,
     UpdateDiagnosticOrderDraftPayload,
     UpdateInformedConsentDraftPayload,
+    UpdateParentGuidanceDraftPayload,
     UpdatePrescriptionDraftPayload,
     VoidClinicalDocumentPayload,
 )
@@ -209,6 +211,8 @@ from src.api.services.domain.services import (
 )
 from src.api.specialties.domain.dental_sessions import (
     CreateDentalLabOrderPayload,
+    DentalLabOrderResponse,
+    DentalSessionNoteResponse,
     InvalidateDentalLabOrderPayload,
     InvalidateDentalSessionNotePayload,
     RecordDentalSessionNotePayload,
@@ -226,7 +230,14 @@ from src.api.specialties.domain.odontogram import (
     UpdateDentalFindingPayload,
     UpdateDentalTreatmentPayload,
 )
+from src.api.specialties.domain.pediatric_preventive import (
+    InvalidatePediatricDentalPreventivePayload,
+    PediatricDentalPreventiveResponse,
+    RecordPediatricDentalPreventivePayload,
+    UpdatePediatricDentalPreventivePayload,
+)
 from src.api.specialties.domain.periodontogram import (
+    DentalPeriodontalChartResponse,
     InvalidateDentalPeriodontalChartPayload,
     RecordDentalPeriodontalChartPayload,
     UpdateDentalPeriodontalChartPayload,
@@ -242,6 +253,10 @@ from src.api.specialties.domain.templates import (
     RetireSpecialtyTemplatePayload,
     SpecialtyTemplateResponse,
     UpdateSpecialtyTemplatePayload,
+)
+from src.api.subscriptions.domain.subscriptions import (
+    SubscriptionAdminProjection,
+    SubscriptionProjection,
 )
 from src.core.constants import MAX_BATCH_OPERATIONS
 from src.core.schema import ApiError, BaseModel
@@ -378,6 +393,9 @@ DENTAL_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreateDentalLabOrder": CreateDentalLabOrderPayload,
     "UpdateDentalLabOrder": UpdateDentalLabOrderPayload,
     "InvalidateDentalLabOrder": InvalidateDentalLabOrderPayload,
+    "RecordPediatricDentalPreventive": RecordPediatricDentalPreventivePayload,
+    "UpdatePediatricDentalPreventive": UpdatePediatricDentalPreventivePayload,
+    "InvalidatePediatricDentalPreventive": InvalidatePediatricDentalPreventivePayload,
 }
 
 
@@ -426,6 +444,8 @@ CLINICAL_DOCUMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "UpdateDiagnosticOrderDraft": UpdateDiagnosticOrderDraftPayload,
     "CreateInformedConsentDraft": CreateInformedConsentDraftPayload,
     "UpdateInformedConsentDraft": UpdateInformedConsentDraftPayload,
+    "CreateParentGuidanceDraft": CreateParentGuidanceDraftPayload,
+    "UpdateParentGuidanceDraft": UpdateParentGuidanceDraftPayload,
     "EmitClinicalDocument": EmitClinicalDocumentPayload,
     "SupersedeClinicalDocument": SupersedeClinicalDocumentPayload,
     "VoidClinicalDocument": VoidClinicalDocumentPayload,
@@ -488,7 +508,7 @@ class OperationEnvelope(BaseModel):
     contract_version: int = Field(strict=True, ge=1, le=1)
     action: Annotated[str, StringConstraints(strip_whitespace=False, min_length=1)]
     entity_key: UUID7 | dict[str, UUID7]
-    expected_version: int = Field(strict=True, ge=0)
+    expected_version: int = Field(strict=True, ge=0, le=2_147_483_647)
     payload: dict[str, JsonValue]
     depends_on: list[UUID7] = Field(default_factory=list, max_length=8)
     occurred_at_local: AwareDatetime | None = Field(
@@ -618,6 +638,12 @@ type OperationState = (
     | SpecialtyRecordResponse
     | DentalFindingResponse
     | DentalTreatmentResponse
+    | DentalPeriodontalChartResponse
+    | DentalSessionNoteResponse
+    | DentalLabOrderResponse
+    | PediatricDentalPreventiveResponse
+    | SubscriptionAdminProjection
+    | SubscriptionProjection
 )
 
 

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
+from src.api.subscriptions.application.access_cases import CommerciallySuspended
 from src.api.sync.application.events_cases import (
     close_events,
     open_events,
@@ -69,6 +70,8 @@ async def events(
             raise HTTPException(401)
         case Err(AccessDenied()):
             raise HTTPException(403)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
         case Err(SyncReadError(code)):
