@@ -12,3 +12,6 @@ wheels/
 .env
 .uv-cache/
 .tmp/
+
+# Extracted vademecum dataset (archived in vademecum.zip)
+vademecum/
