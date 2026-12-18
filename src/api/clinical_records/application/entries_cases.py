@@ -221,7 +221,7 @@ async def derive_section_review(
     return [
         AccountChange(
             "patient_clinical_section_review",
-            str(patient_id),
+            {"patientId": str(patient_id), "section": section},
             state,
             state.version,
             f"clinical_{section}",
@@ -304,7 +304,7 @@ async def apply_section_review(
             [
                 AccountChange(
                     "patient_clinical_section_review",
-                    str(patient_id),
+                    {"patientId": str(patient_id), "section": section},
                     state,
                     state.version,
                     f"clinical_{section}",

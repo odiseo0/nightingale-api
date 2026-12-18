@@ -393,10 +393,12 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
             version=2,
         )
 
+        moves = _MemMoveRepo()
         with (
             patch.object(catalog_cases, "dao_inventory_batches", _Batches()),
             patch.object(catalog_cases, "dao_inventory_items", items),
             patch.object(catalog_cases, "dao_inventory_locations", locs),
+            patch("src.api.inventory.application.movement_cases.dao_inventory_movements", moves),
         ):
             status_res = await catalog_cases.apply_item_operation(
                 None,
@@ -429,10 +431,12 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
         owner_ctx = _ctx(account_id, uuid7(), owner=True)
         locs = _MemRepo()
         items = _MemItemRepo()
+        moves = _MemMoveRepo()
 
         with (
             patch.object(catalog_cases, "dao_inventory_locations", locs),
             patch.object(catalog_cases, "dao_inventory_items", items),
+            patch("src.api.inventory.application.movement_cases.dao_inventory_movements", moves),
         ):
             first = await catalog_cases.apply_template_operation(
                 None, owner_ctx, ApplyInventoryTemplatePayload(profiles=["general"])
@@ -440,6 +444,27 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(first, Ok)
             self.assertGreater(first.value.state.created_items, 15)
             self.assertGreaterEqual(first.value.state.created_locations, 3)
+
+            instrument_items = [
+                row
+                for row in items.rows.values()
+                if row.item_kind == "reusable_instrument"
+            ]
+            self.assertGreater(len(instrument_items), 0)
+            self.assertTrue(all(row.current_qty == 1 for row in instrument_items))
+            kardex_changes = [
+                c
+                for c in first.value.changes
+                if c.entity_type == "inventory_movement"
+            ]
+            self.assertEqual(len(kardex_changes), len(instrument_items))
+            self.assertTrue(
+                all(
+                    c.state.movement_kind == "purchase_in"
+                    and c.state.qty_delta == 1
+                    for c in kardex_changes
+                )
+            )
 
             second = await catalog_cases.apply_template_operation(
                 None, owner_ctx, ApplyInventoryTemplatePayload(profiles=["general"])

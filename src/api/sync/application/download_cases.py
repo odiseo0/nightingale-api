@@ -98,10 +98,22 @@ def clinical_change_allowed(audience: str, sections: list[ClinicalSection]) -> b
 
 
 def visible_change(row: ChangeLog, window: SyncWindow) -> SyncChange | None:
+    entity_key = row.entity_key
+    if (
+        row.entity_type == "patient_clinical_section_review"
+        and isinstance(entity_key, str)
+        and isinstance(row.projection_json, dict)
+        and "patientId" in row.projection_json
+        and "section" in row.projection_json
+    ):
+        entity_key = {
+            "patientId": str(row.projection_json["patientId"]),
+            "section": str(row.projection_json["section"]),
+        }
     change = SyncChange.model_validate(
         {
             "entity_type": row.entity_type,
-            "entity_key": row.entity_key,
+            "entity_key": entity_key,
             "entity_version": row.entity_version,
             "change_kind": row.change_kind,
             "state": row.projection_json,

@@ -349,8 +349,12 @@ class InventoryItemDAO(DAO[InventoryItem, BaseModel, BaseModel]):
             InventoryItem.account_id == account_id,
             InventoryItem.status == "active",
         )
-        out_stmt = active_stmt.where(InventoryItem.current_qty == 0)
+        out_stmt = active_stmt.where(
+            InventoryItem.item_kind != "reusable_instrument",
+            InventoryItem.current_qty == 0,
+        )
         low_stmt = active_stmt.where(
+            InventoryItem.item_kind != "reusable_instrument",
             InventoryItem.current_qty > 0,
             InventoryItem.current_qty <= InventoryItem.min_stock,
         )

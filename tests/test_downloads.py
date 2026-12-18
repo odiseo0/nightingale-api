@@ -1,12 +1,22 @@
+import os
 import unittest
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import get_args, get_type_hints
+from unittest.mock import AsyncMock, patch
 from uuid import uuid7
+
+os.environ.setdefault(
+    "SQLALCHEMY_DATABASE_URI",
+    "postgresql+asyncpg://test:test@localhost:5432/test",
+)
 
 from pydantic import ValidationError
 
-from src.api.accounts.domain.accounts import AccountChange
-from src.api.sync.application.download_cases import CLINICAL_AUDIENCES, clinical_change_allowed
+from src.api.accounts.domain.accounts import AccountChange, AccountContext, AccountResponse
+from src.api.authorization.domain.authorization import AuthenticatedActor
+from src.api.clinical_records.application import entries_cases
+from src.api.sync.application.download_cases import CLINICAL_AUDIENCES, clinical_change_allowed, visible_change
 from src.api.sync.domain.downloads import ChangeGroup, ChangeQuery, SnapshotRequest, SnapshotResponse, SyncChange, SyncPosition, SyncWindow
 from src.api.sync.domain.events import Heartbeat
 from src.core.services.sync_signatures import sign_position, verify_position
@@ -122,3 +132,97 @@ class DownloadSchemaTests(unittest.TestCase):
         for audience, section in CLINICAL_AUDIENCES.items():
             self.assertTrue(clinical_change_allowed(audience, [section]))
             self.assertFalse(clinical_change_allowed(audience, [s for s in CLINICAL_AUDIENCES.values() if s != section]))
+
+    def test_visible_change_normalizes_legacy_section_review_string_key(self):
+        patient_id = uuid7()
+        reviewer_id = uuid7()
+        now = datetime.now(UTC)
+        row = SimpleNamespace(
+            entity_type="patient_clinical_section_review",
+            entity_key=str(patient_id),
+            entity_version=1,
+            change_kind="upsert",
+            projection_json={
+                "patientId": str(patient_id),
+                "section": "conditions",
+                "informationStatus": "none_known",
+                "sourceType": "professional",
+                "reviewedByUserId": str(reviewer_id),
+                "reviewedAt": now.isoformat(),
+                "activeCount": 0,
+                "version": 1,
+                "createdAt": now.isoformat(),
+                "updatedAt": now.isoformat(),
+            },
+        )
+        window = SyncWindow(
+            appointments_from="2026-11-01",
+            appointments_until="2026-11-02",
+            time_zone="America/Caracas",
+            starts_at="2026-11-01T04:00:00Z",
+            ends_at="2026-11-02T04:00:00Z",
+        )
+        parsed = visible_change(row, window)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(
+            parsed.model_dump(mode="json", by_alias=True)["entityKey"],
+            {"patientId": str(patient_id), "section": "conditions"},
+        )
+
+
+class SectionReviewChangeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_derive_section_review_emits_composite_entity_key(self):
+        account_id = uuid7()
+        user_id = uuid7()
+        patient_id = uuid7()
+        now = datetime.now(UTC)
+        context = AccountContext(
+            actor=AuthenticatedActor(user_id=user_id, device_id=uuid7(), token_id=uuid7()),
+            account=AccountResponse(
+                id=account_id,
+                kind="independent",
+                owner_user_id=user_id,
+                display_name="Consulta Demo",
+                time_zone="America/Caracas",
+                location_name="Consultorio",
+                location_address="Av. 1",
+                location_country="VE",
+                location_state="Lara",
+                location_city="Barquisimeto",
+                status="active",
+                no_show_grace_minutes=15,
+                created_at=now,
+                updated_at=now,
+                version=1,
+            ),
+            device_status="active",
+            owner=True,
+        )
+        fake_reviews = SimpleNamespace(
+            get_by=AsyncMock(return_value=entries_cases.Empty),
+            add=AsyncMock(),
+        )
+        fake_histories = SimpleNamespace(add=AsyncMock())
+        fake_conditions = SimpleNamespace(active_count=AsyncMock(return_value=1))
+        with (
+            patch.object(entries_cases, "dao_section_reviews", fake_reviews),
+            patch.object(entries_cases, "dao_section_review_histories", fake_histories),
+            patch.object(entries_cases, "dao_conditions", fake_conditions),
+            patch.object(entries_cases, "clinical_server_time", AsyncMock(return_value=now)),
+        ):
+            changes = await entries_cases.derive_section_review(
+                None,
+                context,
+                patient_id,
+                "conditions",
+                uuid7(),
+                False,
+                True,
+            )
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(changes[0].entity_type, "patient_clinical_section_review")
+        self.assertEqual(
+            changes[0].entity_key,
+            {"patientId": str(patient_id), "section": "conditions"},
+        )

@@ -632,6 +632,7 @@ async def apply_template_operation(
     db: AsyncSession,
     context: AccountContext,
     payload: BaseModel | None,
+    operation_id: UUID | None = None,
 ) -> Result[AccountEffect, AccessDenied | AccountRuleError]:
     if not has_inventory_permission(context, "inventory_manage"):
         return Err(AccessDenied())
@@ -663,6 +664,7 @@ async def apply_template_operation(
             changes,
         )
         created_locations += loc_delta
+        initial_qty = 1 if tpl.item_kind == "reusable_instrument" else 0
         item_row = await dao_inventory_items.create(
             db,
             commit=False,
@@ -678,7 +680,7 @@ async def apply_template_operation(
                 "pack_size_note": tpl.pack_size_note,
                 "location_id": location_id,
                 "preferred_supplier_id": None,
-                "current_qty": 0,
+                "current_qty": initial_qty,
                 "min_stock": tpl.default_min_stock,
                 "par_level": tpl.default_par_level,
                 "instrument_status": "operational"
@@ -705,6 +707,23 @@ async def apply_template_operation(
                 context.account.id,
             )
         )
+        if initial_qty > 0:
+            _, mov_change = await record_kardex_entry(
+                db,
+                account_id=context.account.id,
+                item_id=item_row.id,
+                movement_kind="purchase_in",
+                qty_delta=initial_qty,
+                qty_before=0,
+                qty_after=initial_qty,
+                actor_user_id=context.actor.user_id,
+                now=now,
+                unit_cost=None,
+                cost_currency=None,
+                reason="Inventario inicial (plantilla)",
+                operation_id=operation_id,
+            )
+            changes.append(mov_change)
 
     result = ApplyInventoryTemplateResult(
         created_items=created_items,
