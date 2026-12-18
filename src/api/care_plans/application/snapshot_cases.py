@@ -23,9 +23,17 @@ async def snapshot_care_plans(
     db: AsyncSession, context: AccountContext
 ) -> list[SyncItem]:
     account_id = context.account.id
+    plans = await dao_care_plans.valid_snapshot(db, account_id)
+    if not plans:
+        return []
+
+    plan_ids = [plan.id for plan in plans]
+    goals_by_plan = await dao_care_plan_goals.valid_for_plans(db, account_id, plan_ids)
+    actions_by_plan = await dao_care_plan_actions.valid_for_plans(db, account_id, plan_ids)
+    reviews_by_plan = await dao_care_plan_reviews.valid_for_plans(db, account_id, plan_ids)
     items: list[SyncItem] = []
 
-    for plan in await dao_care_plans.valid_snapshot(db, account_id):
+    for plan in plans:
         state = plan_response(plan)
         items.append(
             SyncItem(
@@ -35,10 +43,7 @@ async def snapshot_care_plans(
                 state=state,
             )
         )
-        for goal in (await dao_care_plan_goals.get_multi(
-            db, where={"account_id": account_id, "plan_id": plan.id, "record_status": "valid"},
-            shows=None, ordering=[("date_added", False), ("id", False)], include_total=False,
-        ))[0]:
+        for goal in goals_by_plan.get(plan.id, ()):
             items.append(
                 SyncItem(
                     entity_type="care_plan_goal",
@@ -47,10 +52,7 @@ async def snapshot_care_plans(
                     state=goal_response(goal),
                 )
             )
-        for action in (await dao_care_plan_actions.get_multi(
-            db, where={"account_id": account_id, "plan_id": plan.id, "record_status": "valid"},
-            shows=None, ordering=[("date_added", False), ("id", False)], include_total=False,
-        ))[0]:
+        for action in actions_by_plan.get(plan.id, ()):
             items.append(
                 SyncItem(
                     entity_type="care_plan_action",
@@ -59,10 +61,7 @@ async def snapshot_care_plans(
                     state=action_response(action),
                 )
             )
-        for review in (await dao_care_plan_reviews.get_multi(
-            db, where={"account_id": account_id, "plan_id": plan.id, "record_status": "valid"},
-            shows=None, ordering=[("date_added", False), ("id", False)], include_total=False,
-        ))[0]:
+        for review in reviews_by_plan.get(plan.id, ()):
             items.append(
                 SyncItem(
                     entity_type="care_plan_review",

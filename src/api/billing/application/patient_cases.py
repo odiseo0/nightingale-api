@@ -81,13 +81,18 @@ async def read_patient_charges(
         ]
 
     items = []
+    charge_ids = [row.id for row in rows]
+    amounts_by_charge = await dao_payments.active_amounts_by_charges(
+        db, charge_ids, scope.account_id
+    )
+    latest_by_charge = await dao_reports.latest_by_charges(
+        db, scope.account_id, charge_ids
+    )
 
     for row in rows:
-        amounts = await dao_payments.active_amounts_of(db, row.id, scope.account_id)
+        amounts = amounts_by_charge.get(row.id, [])
         balance = charge_balance(row.amount, amounts)
-        latest, _ = await dao_reports.page_inbox(
-            db, scope.account_id, 1, 1, charge_id=row.id
-        )
+        latest_report = latest_by_charge.get(row.id)
         items.append(
             PatientChargeView(
                 charge_id=row.id,
@@ -97,7 +102,7 @@ async def read_patient_charges(
                 outstanding=balance.outstanding,
                 balance_state=balance.state,
                 issued_at=row.issued_at,
-                review_state=None if not latest else latest[0].status,
+                review_state=None if latest_report is None else latest_report.status,
             )
         )
 

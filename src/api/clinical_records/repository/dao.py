@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -143,6 +144,29 @@ class PatientConditionDAO(ClinicalEntryDAO[PatientCondition]):
             or 0
         )
 
+    async def active_counts_by_patient(
+        self, db: AsyncSession, account_id: UUID, patient_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        if not patient_ids:
+            return {}
+
+        rows = (
+            await db.execute(
+                select(self.model.patient_id, func.count())
+                .where(
+                    self.model.account_id == account_id,
+                    self.model.patient_id.in_(patient_ids),
+                    self.model.clinical_status.in_(("active", "recurrence", "relapse")),
+                    self.model.verification_status.not_in(
+                        ("refuted", "entered-in-error")
+                    ),
+                )
+                .group_by(self.model.patient_id)
+            )
+        ).all()
+
+        return {patient_id: count for patient_id, count in rows}
+
 
 class PatientAllergyIntoleranceDAO(ClinicalEntryDAO[PatientAllergyIntolerance]):
     async def page(
@@ -199,6 +223,29 @@ class PatientAllergyIntoleranceDAO(ClinicalEntryDAO[PatientAllergyIntolerance]):
             )
             or 0
         )
+
+    async def active_counts_by_patient(
+        self, db: AsyncSession, account_id: UUID, patient_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        if not patient_ids:
+            return {}
+
+        rows = (
+            await db.execute(
+                select(self.model.patient_id, func.count())
+                .where(
+                    self.model.account_id == account_id,
+                    self.model.patient_id.in_(patient_ids),
+                    self.model.clinical_status == "active",
+                    self.model.verification_status.not_in(
+                        ("refuted", "entered-in-error")
+                    ),
+                )
+                .group_by(self.model.patient_id)
+            )
+        ).all()
+
+        return {patient_id: count for patient_id, count in rows}
 
 
 class PatientNoteDAO(DAO[PatientNote, BaseModel, BaseModel]):

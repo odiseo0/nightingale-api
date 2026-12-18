@@ -321,9 +321,12 @@ async def read_charges(
         rows, total = await dao_charges.page_list(
             db, account_id, page, shows, patient_id=patient_id, status=status
         )
+        amounts_by_charge = await dao_payments.active_amounts_by_charges(
+            db, [row.id for row in rows], account_id
+        )
         items = []
         for row in rows:
-            amounts = await dao_payments.active_amounts_of(db, row.id, account_id)
+            amounts = amounts_by_charge.get(row.id, [])
             balance = charge_balance(row.amount, amounts)
             items.append(
                 charge_projection(row, balance.paid, balance.outstanding, balance.state)

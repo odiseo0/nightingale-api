@@ -117,6 +117,13 @@ type SnapshotError = (
 )
 
 
+def _sort_entity_key(key: UUID | dict[str, UUID | str]) -> str:
+    if isinstance(key, dict):
+        return json.dumps({k: str(v) for k, v in key.items()}, sort_keys=True)
+
+    return json.dumps(str(key))
+
+
 def snapshot_response(row: SyncSnapshot) -> Result[SnapshotResponse, SyncReadError]:
     secret = api_settings.sync_signing_key
 
@@ -324,7 +331,7 @@ async def create_snapshot(
         items.sort(
             key=lambda item: (
                 item.entity_type,
-                json.dumps(item.model_dump(mode="json")["entity_key"], sort_keys=True),
+                _sort_entity_key(item.entity_key),
             )
         )
         snapshot_id = uuid7()
@@ -353,20 +360,20 @@ async def create_snapshot(
             },
         )
 
+        snapshot_rows: list[dict[str, object]] = []
         for ordinal, item in enumerate(items, 1):
             value = item.model_dump(mode="json", by_alias=True)
-            await dao_snapshot_items.record(
-                db,
-                commit=False,
-                values={
+            snapshot_rows.append(
+                {
                     "snapshot_id": snapshot_id,
                     "ordinal": ordinal,
                     "entity_type": item.entity_type,
                     "entity_key": value["entityKey"],
                     "entity_version": item.entity_version,
                     "state_json": value["state"],
-                },
+                }
             )
+        await dao_snapshot_items.record_many(db, snapshot_rows, commit=False)
 
         if clinical_sections:
             await record_control(

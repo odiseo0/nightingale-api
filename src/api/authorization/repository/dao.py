@@ -112,6 +112,26 @@ class DeviceDAO(DAO[Device, BaseModel, BaseModel]):
 
 
 class DeviceTokenDAO(DAO[DeviceToken, BaseModel, BaseModel]):
+    async def get_authenticated_for_share(
+        self, db: AsyncSession, token_id: UUID
+    ) -> tuple[DeviceToken, Device, AppUser] | EmptyType:
+        row = (
+            await db.execute(
+                select(AppUser, Device, self.model)
+                .join(Device, Device.user_id == AppUser.id)
+                .join(
+                    self.model,
+                    (self.model.device_id == Device.id)
+                    & (self.model.user_id == AppUser.id),
+                )
+                .where(self.model.id == token_id)
+                .with_for_update(read=True, of=[AppUser, Device, self.model])
+                .execution_options(populate_existing=True)
+            )
+        ).one_or_none()
+
+        return (row[2], row[1], row[0]) if row is not None else Empty
+
     async def revoke_for_device(
         self,
         db: AsyncSession,

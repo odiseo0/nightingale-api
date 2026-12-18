@@ -8,17 +8,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from src.api.api import router
 from src.api.errors import (
-    correlate_request,
+    CorrelationMiddleware,
     database_error,
     http_error,
     validation_error,
 )
 from src.core.constants import MAX_BODY_BYTES, MAX_EVIDENCE_BODY_BYTES
 from src.core.db import DAOError
+from src.core.services.cache import close_cache, get_cache
 from src.core.services.pg_notifications import notifications
 from src.settings.api_settings import api_settings
 from src.settings.db_settings import db_settings
@@ -27,14 +29,16 @@ from src.settings.db_settings import db_settings
 @asynccontextmanager
 async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     uri = db_settings.SQLALCHEMY_DATABASE_URI
-
-    if uri is not None:
-        await notifications.start(uri)
+    cache = get_cache()
+    await cache.start()
 
     try:
+        if uri is not None:
+            await notifications.start(uri)
         yield
     finally:
         await notifications.stop()
+        await close_cache()
 
 
 _SUBSCRIPTION_EVIDENCE_PATH = re.compile(
@@ -80,7 +84,8 @@ app.add_middleware(
     default_max_bytes=MAX_BODY_BYTES,
     upload_max_bytes=MAX_EVIDENCE_BODY_BYTES,
 )
-app.middleware("http")(correlate_request)
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=4)
+app.add_middleware(CorrelationMiddleware)
 app.add_exception_handler(RequestValidationError, validation_error)
 app.add_exception_handler(SQLAlchemyError, database_error)
 app.add_exception_handler(DAOError, database_error)

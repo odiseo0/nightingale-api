@@ -25,7 +25,7 @@ engine = create_async_engine(
     pool_recycle=db_settings.pool_recycle,
     max_overflow=db_settings.pool_overflow,
     pool_use_lifo=True,
-    pool_pre_ping=True,
+    pool_pre_ping=db_settings.pool_pre_ping,
     connect_args={"server_settings": {"TimeZone": "America/Caracas"}},
 )
 async_session_factory = async_sessionmaker(engine, expire_on_commit=False)

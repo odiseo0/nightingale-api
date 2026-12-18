@@ -14,6 +14,10 @@ from src.api.authorization.domain.authorization import (
     DeviceResponse,
     DeviceTokenIssued,
     ExternalIdentity,
+    NativeLoginAuthenticated,
+    NativeLoginMfaRequired,
+    NativeLoginRequest,
+    NativeMfaRequest,
     UserIdentity,
 )
 from src.api.authorization.domain.errors import (
@@ -30,7 +34,7 @@ from src.api.authorization.repository.dao import (
 from src.core import Err, Ok, Result
 from src.core.db import transaction
 from src.core.schema import PageQuery, PaginatedResponse
-from src.core.services import oidc
+from src.core.services import authentik, oidc
 from src.core.services.device_tokens import issue_token, parse_token
 from src.core.utils.utils import Empty
 from src.settings.oidc_settings import oidc_settings
@@ -56,6 +60,8 @@ async def authenticate(
     db: AsyncSession,
     credential: str | None,
     related_device_id: UUID | None = None,
+    *,
+    lock_for_update: bool = False,
 ) -> Result[AuthenticatedActor, InvalidCredential]:
     """The caller owns the transaction so identity locks cover its full operation."""
     parsed = parse_token(credential) if credential else None
@@ -64,6 +70,25 @@ async def authenticate(
         return Err(InvalidCredential())
 
     token_id, fingerprint = parsed
+
+    if not lock_for_update and related_device_id is None:
+        row = await dao_device_tokens.get_authenticated_for_share(db, token_id)
+
+        if row is Empty:
+            return Err(InvalidCredential())
+
+        token, device, user = row
+
+        if (
+            not hmac.compare_digest(token.secret_hash, fingerprint)
+            or user.status != "active"
+            or device.status != "active"
+            or token.revoked_at is not None
+        ):
+            return Err(InvalidCredential())
+
+        return Ok(AuthenticatedActor(user.id, device.id, token.id))
+
     token = await dao_device_tokens.get(db, token_id)
 
     if token is Empty or not hmac.compare_digest(token.secret_hash, fingerprint):
@@ -106,30 +131,12 @@ async def authenticate(
     return Ok(AuthenticatedActor(user.id, device.id, token.id))
 
 
-async def register_device(
+async def _issue_device_for_identity(
     db: AsyncSession,
-    credential: str | None,
+    identity: ExternalIdentity,
     obj_in: DeviceRegistrationRequest,
     correlation_id: UUID | None = None,
-) -> Result[
-    DeviceTokenIssued, InvalidCredential | IdentityProviderUnavailable | AccessDenied
-]:
-    if not credential:
-        return Err(InvalidCredential())
-
-    # The provider call happens before opening the database transaction.
-    result = await oidc.verify_identity(credential)
-
-    match result:
-        case Ok(value):
-            identity = ExternalIdentity(**value)
-        case Err(oidc.OIDCError.INVALID_TOKEN):
-            return Err(InvalidCredential())
-        case Err(oidc.OIDCError.UNAVAILABLE):
-            return Err(IdentityProviderUnavailable())
-        case unexpected:
-            assert_never(unexpected)
-
+) -> Result[tuple[DeviceTokenIssued, str], AccessDenied]:
     async with transaction(db):
         now = await dao_users.get_server_time(db)
         user = await dao_users.get_or_create(db, identity, now, commit=False)
@@ -183,7 +190,155 @@ async def register_device(
             ),
         )
 
-    return Ok(issued)
+    return Ok((issued, user.display_name))
+
+
+async def _issue_native_login(
+    db: AsyncSession,
+    auth: authentik.AuthentikAuthenticated,
+    device_request: DeviceRegistrationRequest,
+    correlation_id: UUID | None = None,
+) -> Result[NativeLoginAuthenticated, AccessDenied]:
+    identity = ExternalIdentity(
+        issuer=auth.issuer,
+        subject=auth.subject,
+        display_name=auth.display_name,
+    )
+    issued_result = await _issue_device_for_identity(
+        db, identity, device_request, correlation_id
+    )
+    match issued_result:
+        case Ok((issued, display_name)):
+            return Ok(
+                NativeLoginAuthenticated(
+                    oidc_issuer=auth.issuer,
+                    oidc_subject=auth.subject,
+                    display_name=display_name,
+                    credential=issued,
+                )
+            )
+        case Err(error):
+            return Err(error)
+
+
+async def register_device(
+    db: AsyncSession,
+    credential: str | None,
+    obj_in: DeviceRegistrationRequest,
+    correlation_id: UUID | None = None,
+) -> Result[
+    DeviceTokenIssued, InvalidCredential | IdentityProviderUnavailable | AccessDenied
+]:
+    if not credential:
+        return Err(InvalidCredential())
+
+    # The provider call happens before opening the database transaction.
+    result = await oidc.verify_identity(credential)
+
+    match result:
+        case Ok(value):
+            identity = ExternalIdentity(**value)
+        case Err(oidc.OIDCError.INVALID_TOKEN):
+            return Err(InvalidCredential())
+        case Err(oidc.OIDCError.UNAVAILABLE):
+            return Err(IdentityProviderUnavailable())
+        case unexpected:
+            assert_never(unexpected)
+
+    issued_result = await _issue_device_for_identity(
+        db, identity, obj_in, correlation_id
+    )
+    match issued_result:
+        case Ok((issued, _)):
+            return Ok(issued)
+        case Err(error):
+            return Err(error)
+
+
+async def login_with_credentials(
+    db: AsyncSession,
+    obj_in: NativeLoginRequest,
+    correlation_id: UUID | None = None,
+) -> Result[
+    NativeLoginAuthenticated | NativeLoginMfaRequired,
+    InvalidCredential | IdentityProviderUnavailable | AccessDenied,
+]:
+    # Authentik Flow Executor runs outside any database transaction.
+    result = await authentik.authenticate_credentials(
+        identifier=obj_in.identifier,
+        password=obj_in.password,
+        target_kind="device",
+        metadata={
+            "device_name": obj_in.device_name,
+            "client_version": obj_in.client_version,
+            "local_schema_version": obj_in.local_schema_version,
+        },
+    )
+
+    match result:
+        case Ok(authentik.AuthentikAuthenticated() as auth):
+            device_request = DeviceRegistrationRequest(
+                device_name=obj_in.device_name,
+                client_version=obj_in.client_version,
+                local_schema_version=obj_in.local_schema_version,
+            )
+            return await _issue_native_login(db, auth, device_request, correlation_id)
+        case Ok(authentik.AuthentikMfaPending() as pending):
+            return Ok(
+                NativeLoginMfaRequired(
+                    challenge_id=pending.challenge_id,
+                    methods=list(pending.methods),
+                    expires_at=pending.expires_at,
+                )
+            )
+        case Err(authentik.AuthentikError.INVALID_CREDENTIALS):
+            return Err(InvalidCredential())
+        case Err(authentik.AuthentikError.UNAVAILABLE):
+            return Err(IdentityProviderUnavailable())
+        case unexpected:
+            assert_never(unexpected)
+
+
+async def complete_login_mfa(
+    db: AsyncSession,
+    obj_in: NativeMfaRequest,
+    correlation_id: UUID | None = None,
+) -> Result[
+    NativeLoginAuthenticated,
+    InvalidCredential | IdentityProviderUnavailable | AccessDenied,
+]:
+    # Complete Authentik MFA challenge before opening any database transaction.
+    result = await authentik.complete_mfa(
+        challenge_id=obj_in.challenge_id,
+        code=obj_in.code,
+        expected_target_kind="device",
+    )
+
+    match result:
+        case Ok((auth, metadata)):
+            device_name = metadata.get("device_name")
+            client_version = metadata.get("client_version")
+            local_schema_version = metadata.get("local_schema_version")
+            if (
+                not isinstance(device_name, str)
+                or not isinstance(client_version, str)
+                or not isinstance(local_schema_version, int)
+                or isinstance(local_schema_version, bool)
+            ):
+                return Err(InvalidCredential())
+
+            device_request = DeviceRegistrationRequest(
+                device_name=device_name,
+                client_version=client_version,
+                local_schema_version=local_schema_version,
+            )
+            return await _issue_native_login(db, auth, device_request, correlation_id)
+        case Err(authentik.AuthentikError.INVALID_CREDENTIALS):
+            return Err(InvalidCredential())
+        case Err(authentik.AuthentikError.UNAVAILABLE):
+            return Err(IdentityProviderUnavailable())
+        case unexpected:
+            assert_never(unexpected)
 
 
 async def rotate_token(
@@ -193,7 +348,7 @@ async def rotate_token(
     correlation_id: UUID | None = None,
 ) -> Result[DeviceTokenIssued, InvalidCredential | AccessDenied]:
     async with transaction(db):
-        result = await authenticate(db, credential)
+        result = await authenticate(db, credential, lock_for_update=True)
 
         match result:
             case Ok(actor):
@@ -257,7 +412,7 @@ async def revoke_device(
     correlation_id: UUID | None = None,
 ) -> Result[None, InvalidCredential | DeviceNotFound]:
     async with transaction(db):
-        result = await authenticate(db, credential)
+        result = await authenticate(db, credential, lock_for_update=True)
 
         match result:
             case Ok(actor):
@@ -320,9 +475,10 @@ async def get_identity(
     db: AsyncSession,
     actor: AuthenticatedActor,
 ) -> Result[UserIdentity, InvalidCredential]:
-    user = await dao_users.get_for_update(
+    user = await dao_users.get(
         db,
         actor.user_id,
+        for_update="read",
         execution_options={"populate_existing": True},
     )
 
@@ -365,7 +521,12 @@ async def get_own_device(
     db: AsyncSession,
     actor: AuthenticatedActor,
 ) -> Result[DeviceResponse, InvalidCredential]:
-    device = await dao_devices.get_owned_for_update(db, actor.device_id, actor.user_id)
+    device = await dao_devices.get_by(
+        db,
+        where={"id": actor.device_id, "user_id": actor.user_id},
+        for_update="read",
+        execution_options={"populate_existing": True},
+    )
 
     if device is Empty or device.status != "active":
         return Err(InvalidCredential())

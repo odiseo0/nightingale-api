@@ -117,52 +117,27 @@ Remove-Item Env:PGPASSWORD
 
 No se consulta ni se migra ninguna base de 5432. Los perfiles persisten al detenerlos; no son una limpieza automática de datos entre pruebas.
 
-## Keycloak
+## Authentik (`D45` · reemplaza al Keycloak local anterior)
 
-Proveedor fijado: **26.8.1**, distribución ZIP oficial. Java local comprobado: Corretto **21.0.6**. El modo de desarrollo y las claves ficticias pertenecen solo a loopback. Usa HTTPS local: Keycloak marca sus cookies Secure y HTTPX no las envía por HTTP. No trasladar este realm a un servidor público.
+Proveedor local reproducido mediante **Authentik `2026.11.0`** en [compose.yaml](../compose.yaml) (`authentik-server` y `authentik-worker`) y el blueprint declarativo [test-support/oidc/authentik-blueprint.yaml](oidc/authentik-blueprint.yaml).
 
-Descarga en la carpeta temporal y compara la suma oficial antes de extraer:
-
-```powershell
-$release = 'https://github.com/keycloak/keycloak/releases/download/26.8.1'
-$archive = Join-Path $PWD '.tmp/test-services/keycloak-26.8.1.zip'
-New-Item -ItemType Directory -Force (Split-Path $archive) | Out-Null
-Invoke-WebRequest "$release/keycloak-26.8.1.zip" -OutFile $archive
-$checksum = (Invoke-WebRequest "$release/keycloak-26.8.1.zip.sha1").Content.Trim().Split(' ')[0]
-if ((Get-FileHash $archive -Algorithm SHA1).Hash -ne $checksum) { throw 'Keycloak checksum mismatch' }
-Expand-Archive -LiteralPath $archive -DestinationPath '.tmp/test-services/keycloak-test'
-$keycloak = Join-Path $PWD '.tmp/test-services/keycloak-test/keycloak-26.8.1'
-New-Item -ItemType Directory -Force "$keycloak/data/import" | Out-Null
-Copy-Item -LiteralPath 'test-support/oidc/realm.json' -Destination "$keycloak/data/import/nightingale-test-realm.json"
-$keytool = 'C:\Program Files\Amazon Corretto\jdk21.0.6_7\bin\keytool.exe'
-& $keytool -genkeypair -alias fixture -keyalg RSA -keysize 2048 -validity 30 `
-    -dname 'CN=localhost' -ext 'SAN=ip:127.0.0.1,dns:localhost' `
-    -keystore "$keycloak/conf/fixture.p12" -storetype PKCS12 `
-    -storepass 'Fixture-only-2026!' -keypass 'Fixture-only-2026!' -noprompt
-& $keytool -exportcert -rfc -alias fixture -keystore "$keycloak/conf/fixture.p12" `
-    -storepass 'Fixture-only-2026!' -file "$keycloak/conf/fixture.pem"
-$env:KC_HTTPS_KEY_STORE_PASSWORD = 'Fixture-only-2026!'
-& "$keycloak/bin/kc.bat" start-dev --http-host=127.0.0.1 --http-enabled=false `
-    --https-port=18443 --https-key-store-file="$keycloak/conf/fixture.p12" --import-realm
+```bash
+docker compose up -d --wait postgres authentik-server authentik-worker
+mkdir -p .tmp/authentik-certs/nightingale-fixture
+docker compose cp authentik-server:/certs/nightingale-fixture/fullchain.pem .tmp/authentik-certs/nightingale-fixture/fullchain.pem
 ```
 
-El último comando ocupa la terminal. Ctrl+C detiene ese proceso. En esta versión start-dev también abrió HTTP en 8080 pese a http-enabled=false; el host quedó en loopback. La comprobación usa solo HTTPS 18443. No se presenta start-dev como una configuración de producción.
-
-El certificado dura 30 días; genera otro al vencer, con el proveedor detenido y una ruta nueva, y actualiza el PEM del cliente. No instales su confianza en Windows: el script carga solo ese PEM en su contexto TLS. No desactives la validación de certificados.
-
-Para desarrollo, extrae otra copia en `keycloak-development` y usa 18444, con su propio certificado; no compartas la carpeta de datos del proveedor entre procesos. El script comprueba solo el perfil Test, cuyo emisor es `https://127.0.0.1:18443/realms/nightingale-test`. Ningún cliente de escritorio real tiene que usar el puerto de retorno de esta prueba.
-
-El realm contiene tres sujetos ficticios: `fixture-owner`, `fixture-assistant` y `fixture-outsider`. La clave pública de prueba está en realm.json. Esos nombres no conceden roles en la API: los permisos pertenecen a PostgreSQL y a los casos posteriores de acceso.
-
-El cliente público `nightingale-desktop-test` exige Authorization Code con PKCE S256, sin secreto. Solo admite el retorno `http://127.0.0.1:18765/callback`; desactiva implicit y password grants. El access token incluye audiencia `nightingale-api`; el ID token no sustituye esa credencial. El proveedor conserva sus sesiones OIDC; esto no añade sesiones ni renovación a nuestra API.
+El blueprint aprovisiona el proveedor `nightingale-desktop-test` (clave RSA `RS256`, `sub_mode: hashed_user_id`, audiencia `nightingale-api`, `grant_types: ["authorization_code"]`, retorno `http://127.0.0.1:18765/callback`), la aplicación `nightingale-test` y los cuatro usuarios fixture (`fixture-owner`, `fixture-assistant`, `fixture-outsider` y `fixture-operator`) con clave `Fixture-only-2026!`. El certificado TLS autofirmado se carga explícitamente vía `cafile` (sin desactivar la verificación ni instalarlo en el almacén de Windows), usando `https://localhost:19443` desde el host para enviar SNI al router TLS de Authentik (`https://authentik-server:9443` entre contenedores).
 
 Con el proveedor de prueba activo:
 
 ```powershell
-.\.venv\Scripts\python.exe test-support/oidc/check.py
+uv run python test-support/oidc/check.py
 ```
 
-La comprobación usa HTTPX del entorno existente. Recorre login y canje S256 para los tres sujetos; contrasta emisor/audiencia y rechaza código repetido, verifier incorrecto, ausencia de PKCE y password grant. No inicia un navegador ni necesita un listener de retorno: captura la redirección sin seguirla. No imprime ni guarda tokens. La lectura de claims de ese probe **no valida firmas**; el adaptador de producto sí las valida y se comprueba mediante los probes de acceso y cuentas.
+La comprobación recorre Flow Executor (`/api/v3/flows/executor/default-authentication-flow/`), `/api/v3/core/users/me/` y canje Authorization Code + PKCE S256 para los cuatro sujetos fixture; comprueba firma `RS256`, `claims["sub"] == user["uid"]`, emisor/audiencia y rechaza códigos reutilizados, verifiers inválidos, contraseñas erróneas y password grants. No imprime ni guarda tokens.
+
+*(Nota histórica: las secciones anteriores que mencionan «Keycloak Test» documentan la fecha original de cierre de esos bloques; actualmente los probes en `test-support/` consumen Authentik a través de `test-support/oidc/check.py` y `test-support/access/check.py`.)*
 
 ## Migraciones y transacciones
 
@@ -243,8 +218,8 @@ Desde la raíz, prepara un JSON local con el esquema BootstrapPracticeInput de a
 
 ```json
 {
-  "ownerIssuer": "https://identity.example.test/realms/nightingale",
-  "ownerSubject": "fixture-owner",
+  "ownerIssuer": "https://localhost:19443/application/o/nightingale-test/",
+  "ownerSubject": "REPLACE_WITH_AUTHENTIK_UID",
   "ownerName": "Persona de prueba",
   "professionalName": "Profesional de prueba",
   "displayName": "Consulta de prueba",

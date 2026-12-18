@@ -204,12 +204,13 @@ async def list_restock_orders(
             status=query.status,
             supplier_id=query.supplier_id,
         )
-        items: list[RestockOrderResponse] = []
-        for order in rows:
-            lines = await dao_inventory_restock_order_items.list_for_order(
-                db, account_id, order.id
-            )
-            items.append(restock_order_projection(order, lines))
+        lines_by_order = await dao_inventory_restock_order_items.list_for_orders(
+            db, account_id, [order.id for order in rows]
+        )
+        items: list[RestockOrderResponse] = [
+            restock_order_projection(order, lines_by_order.get(order.id, []))
+            for order in rows
+        ]
         return Ok(PaginatedResponse[RestockOrderResponse](items=items, total=total))
 
 

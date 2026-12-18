@@ -1,6 +1,6 @@
 import os
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import get_args, get_type_hints
 from unittest.mock import AsyncMock, patch
@@ -14,6 +14,8 @@ os.environ.setdefault(
 from pydantic import ValidationError
 
 from src.api.accounts.domain.accounts import AccountChange, AccountContext, AccountResponse
+from src.api.appointments.application import snapshot_cases as appointment_snapshots
+from src.api.appointments.domain.appointments import AppointmentHistoryProjection
 from src.api.authorization.domain.authorization import AuthenticatedActor
 from src.api.clinical_records.application import entries_cases
 from src.api.sync.application.download_cases import CLINICAL_AUDIENCES, clinical_change_allowed, visible_change
@@ -226,3 +228,110 @@ class SectionReviewChangeTests(unittest.IsolatedAsyncioTestCase):
             changes[0].entity_key,
             {"patientId": str(patient_id), "section": "conditions"},
         )
+
+
+class AppointmentSnapshotRegressionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_snapshot_appointments_projects_multiple_rows_and_histories(self):
+        account_id = uuid7()
+        user_id = uuid7()
+        now = datetime.now(UTC).replace(second=0, microsecond=0)
+        context = AccountContext(
+            actor=AuthenticatedActor(user_id=user_id, device_id=uuid7(), token_id=uuid7()),
+            account=AccountResponse(
+                id=account_id,
+                kind="independent",
+                owner_user_id=user_id,
+                display_name="Consulta Demo",
+                time_zone="America/Caracas",
+                location_name="Consultorio",
+                location_address="Av. 1",
+                location_country="VE",
+                location_state="Lara",
+                location_city="Barquisimeto",
+                status="active",
+                no_show_grace_minutes=15,
+                created_at=now,
+                updated_at=now,
+                version=1,
+            ),
+            device_status="active",
+            owner=True,
+        )
+
+        def make_row(offset_hours: int, booking_reason: str | None) -> SimpleNamespace:
+            starts = now + timedelta(hours=offset_hours)
+            return SimpleNamespace(
+                id=uuid7(),
+                account_id=account_id,
+                patient_id=uuid7(),
+                professional_id=uuid7(),
+                service_id=uuid7(),
+                responsible_contact_id=uuid7(),
+                starts_at=starts,
+                ends_at=starts + timedelta(minutes=30),
+                status="scheduled",
+                confirmed_at=None,
+                version=1,
+                booking_reason=booking_reason,
+                service_name_snapshot="Control",
+                offered_duration_minutes_snapshot=30,
+                professional_name_snapshot="Dra. Demo",
+                location_name_snapshot="Consultorio",
+                location_address_snapshot="Av. 1",
+                location_country_snapshot="VE",
+                location_state_snapshot="Lara",
+                location_city_snapshot="Barquisimeto",
+                time_zone_snapshot="America/Caracas",
+                date_added=now,
+                date_updated=now,
+            )
+
+        rows = [make_row(2, "Control anual"), make_row(4, None)]
+        histories = {
+            (row.id, row.version): AppointmentHistoryProjection(
+                appointment_id=row.id,
+                account_id=account_id,
+                version=row.version,
+                starts_at=row.starts_at,
+                ends_at=row.ends_at,
+                items=[],
+            )
+            for row in rows
+        }
+        window = SyncWindow(
+            starts_at=now,
+            ends_at=now + timedelta(days=7),
+            appointments_from=date(now.year, now.month, now.day),
+            appointments_until=(now + timedelta(days=7)).date(),
+            time_zone="America/Caracas",
+        )
+        with (
+            patch.object(
+                appointment_snapshots.dao_appointments,
+                "page",
+                AsyncMock(return_value=(rows, 2)),
+            ),
+            patch.object(
+                appointment_snapshots,
+                "captured_histories",
+                AsyncMock(return_value=histories),
+            ),
+        ):
+            items = await appointment_snapshots.snapshot_appointments(
+                None, context, window
+            )
+
+        self.assertEqual(
+            [item.entity_type for item in items],
+            [
+                "appointment",
+                "appointment_history",
+                "appointment_booking_reason",
+                "appointment",
+                "appointment_history",
+            ],
+        )
+        self.assertIsInstance(items[1].state, AppointmentHistoryProjection)
+        self.assertIsInstance(items[4].state, AppointmentHistoryProjection)
+        self.assertEqual(items[1].state.appointment_id, rows[0].id)
+        self.assertEqual(items[4].state.appointment_id, rows[1].id)

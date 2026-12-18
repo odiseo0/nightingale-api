@@ -14,7 +14,7 @@ from src.api.accounts.domain.policies import (
     projection_allowed,
     sync_scope_matches,
 )
-from src.api.appointments.application.appointments_cases import captured_history
+from src.api.appointments.application.appointments_cases import captured_histories
 from src.api.appointments.domain.appointments import AppointmentResponse
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
@@ -202,7 +202,8 @@ async def read_changes(
             db, account_id, position.sequence, head.last_sequence
         )
 
-        groups: list[ChangeGroup] = []
+        parsed_groups: list[tuple[list[ChangeLog], list[SyncChange]]] = []
+        appointment_states: list[AppointmentResponse] = []
 
         for _, entries in groupby(rows, key=lambda row: row.sequence):
             group = list(entries)
@@ -231,16 +232,7 @@ async def read_changes(
                     changes.append(change)
 
                     if isinstance(change.state, AppointmentResponse):
-                        history = await captured_history(db, change.state)
-                        changes.append(
-                            SyncChange(
-                                entity_type="appointment_history",
-                                entity_key=change.entity_key,
-                                entity_version=change.entity_version,
-                                change_kind="upsert",
-                                state=history,
-                            )
-                        )
+                        appointment_states.append(change.state)
                     elif (
                         change.entity_type == "appointment"
                         and change.change_kind == "remove"
@@ -266,14 +258,40 @@ async def read_changes(
                             )
 
             if changes:
-                groups.append(
-                    ChangeGroup(
-                        group_id=group[0].group_id,
-                        operation_id=group[0].operation_id,
-                        accepted_at=group[0].accepted_at,
-                        changes=changes,
+                parsed_groups.append((group, changes))
+
+        histories = (
+            await captured_histories(db, appointment_states)
+            if appointment_states
+            else {}
+        )
+        groups: list[ChangeGroup] = []
+
+        for group, parsed_changes in parsed_groups:
+            expanded: list[SyncChange] = []
+
+            for change in parsed_changes:
+                expanded.append(change)
+
+                if isinstance(change.state, AppointmentResponse):
+                    expanded.append(
+                        SyncChange(
+                            entity_type="appointment_history",
+                            entity_key=change.entity_key,
+                            entity_version=change.entity_version,
+                            change_kind="upsert",
+                            state=histories[(change.state.id, change.state.version)],
+                        )
                     )
+
+            groups.append(
+                ChangeGroup(
+                    group_id=group[0].group_id,
+                    operation_id=group[0].operation_id,
+                    accepted_at=group[0].accepted_at,
+                    changes=expanded,
                 )
+            )
 
         next_position = position.model_copy(
             update={

@@ -272,23 +272,36 @@ async def account_context(
     require_device: bool,
 ) -> Result[AccountContext, AccountNotFound | AccessDenied]:
     """Read current account permissions inside the caller's transaction."""
-    row = await dao_accounts.get_for_member(db, actor.user_id, account_id)
+    if require_device:
+        joined = await dao_accounts.get_for_member_with_device(
+            db, actor.user_id, account_id, actor.device_id
+        )
+        if joined is not Empty:
+            account, membership, registered = joined
+        else:
+            row = await dao_accounts.get_for_member(db, actor.user_id, account_id)
+            if row is Empty:
+                return Err(AccountNotFound(account_id))
+            account, _ = row
+            return Err(AccessDenied())
+    else:
+        row = await dao_accounts.get_for_member(db, actor.user_id, account_id)
 
-    if row is Empty:
-        return Err(AccountNotFound(account_id))
+        if row is Empty:
+            return Err(AccountNotFound(account_id))
 
-    account, membership = row
+        account, membership = row
+        registered = await dao_account_devices.get_by(
+            db,
+            where={"account_id": account.id, "device_id": actor.device_id},
+            for_update="read",
+            execution_options={"populate_existing": True},
+        )
+
     owner = account.owner_user_id == actor.user_id
 
     if account.status != "active" and not owner:
         return Err(AccessDenied())
-
-    registered = await dao_account_devices.get_by(
-        db,
-        where={"account_id": account.id, "device_id": actor.device_id},
-        for_update="read",
-        execution_options={"populate_existing": True},
-    )
 
     if require_device and (registered is Empty or registered.status != "active"):
         return Err(AccessDenied())

@@ -4,7 +4,9 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.core.constants import CORRELATION_ID
 from src.core.db import DAOError
@@ -47,6 +49,66 @@ def error_response(
         status_code=status,
         headers=response_headers,
     )
+
+
+class CorrelationMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        correlation_id = uuid7()
+        scope.setdefault("state", {})["correlation_id"] = correlation_id
+        token = CORRELATION_ID.set(correlation_id)
+        path: str = scope.get("path", "")
+        suppress_413_body = False
+
+        async def send_with_correlation(message: Message) -> None:
+            nonlocal suppress_413_body
+            msg_type = message["type"]
+
+            if msg_type == "http.response.start":
+                if message["status"] == 413:
+                    suppress_413_body = True
+                    return
+
+                headers = MutableHeaders(scope=message)
+                headers["X-Correlation-ID"] = str(correlation_id)
+
+                if path.startswith("/v1/"):
+                    headers["Cache-Control"] = "no-store"
+
+                await send(message)
+                return
+
+            if msg_type == "http.response.body" and suppress_413_body:
+                if not message.get("more_body", False):
+                    error = ApiError(
+                        code="REQUEST_TOO_LARGE",
+                        message="El cuerpo supera el límite permitido",
+                        correlation_id=correlation_id,
+                        details=[],
+                    )
+                    headers = {"X-Correlation-ID": str(correlation_id)}
+                    if path.startswith("/v1/"):
+                        headers["Cache-Control"] = "no-store"
+                    response = JSONResponse(
+                        error.model_dump(mode="json", by_alias=True),
+                        status_code=413,
+                        headers=headers,
+                    )
+                    await response(scope, receive, send)
+                return
+
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_correlation)
+        finally:
+            CORRELATION_ID.reset(token)
 
 
 async def correlate_request(request: Request, call_next):

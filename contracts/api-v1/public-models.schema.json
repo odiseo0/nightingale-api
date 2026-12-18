@@ -1328,6 +1328,12 @@
           "title": "Audience",
           "type": "string"
         },
+        "authenticationMode": {
+          "const": "native_credentials",
+          "default": "native_credentials",
+          "title": "Authenticationmode",
+          "type": "string"
+        },
         "authorizationFlow": {
           "const": "authorization_code",
           "default": "authorization_code",
@@ -1337,6 +1343,11 @@
         "issuer": {
           "title": "Issuer",
           "type": "string"
+        },
+        "mfaSupported": {
+          "default": true,
+          "title": "Mfasupported",
+          "type": "boolean"
         },
         "pkceMethod": {
           "const": "S256",
@@ -12237,6 +12248,136 @@
       ],
       "type": "string"
     },
+    "NativeLoginAuthenticated": {
+      "properties": {
+        "credential": {
+          "$ref": "#/$defs/DeviceTokenIssued"
+        },
+        "displayName": {
+          "title": "Displayname",
+          "type": "string"
+        },
+        "oidcIssuer": {
+          "title": "Oidcissuer",
+          "type": "string"
+        },
+        "oidcSubject": {
+          "title": "Oidcsubject",
+          "type": "string"
+        },
+        "status": {
+          "const": "authenticated",
+          "default": "authenticated",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "oidcIssuer",
+        "oidcSubject",
+        "displayName",
+        "credential"
+      ],
+      "title": "NativeLoginAuthenticated",
+      "type": "object"
+    },
+    "NativeLoginMfaRequired": {
+      "properties": {
+        "challengeId": {
+          "title": "Challengeid",
+          "type": "string"
+        },
+        "expiresAt": {
+          "title": "Expiresat",
+          "type": "string"
+        },
+        "methods": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Methods",
+          "type": "array"
+        },
+        "status": {
+          "const": "mfa_required",
+          "default": "mfa_required",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "challengeId",
+        "methods",
+        "expiresAt"
+      ],
+      "title": "NativeLoginMfaRequired",
+      "type": "object"
+    },
+    "NativeLoginRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "clientVersion": {
+          "minLength": 1,
+          "title": "Clientversion",
+          "type": "string"
+        },
+        "deviceName": {
+          "minLength": 1,
+          "title": "Devicename",
+          "type": "string"
+        },
+        "identifier": {
+          "maxLength": 254,
+          "minLength": 1,
+          "title": "Identifier",
+          "type": "string"
+        },
+        "localSchemaVersion": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 2147483647.0,
+          "title": "Localschemaversion",
+          "type": "integer"
+        },
+        "password": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Password",
+          "type": "string"
+        }
+      },
+      "required": [
+        "identifier",
+        "password",
+        "deviceName",
+        "clientVersion",
+        "localSchemaVersion"
+      ],
+      "title": "NativeLoginRequest",
+      "type": "object"
+    },
+    "NativeMfaRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "challengeId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Challengeid",
+          "type": "string"
+        },
+        "code": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "challengeId",
+        "code"
+      ],
+      "title": "NativeMfaRequest",
+      "type": "object"
+    },
     "OperationBatch": {
       "additionalProperties": false,
       "properties": {
@@ -12729,6 +12870,104 @@
         "actions"
       ],
       "title": "OperatorCreateRequest",
+      "type": "object"
+    },
+    "OperatorLoginAuthenticated": {
+      "additionalProperties": false,
+      "properties": {
+        "credential": {
+          "$ref": "#/$defs/OperatorTokenIssued"
+        },
+        "status": {
+          "const": "authenticated",
+          "default": "authenticated",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "credential"
+      ],
+      "title": "OperatorLoginAuthenticated",
+      "type": "object"
+    },
+    "OperatorLoginMfaRequired": {
+      "additionalProperties": false,
+      "properties": {
+        "challengeId": {
+          "title": "Challengeid",
+          "type": "string"
+        },
+        "expiresAt": {
+          "title": "Expiresat",
+          "type": "string"
+        },
+        "methods": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Methods",
+          "type": "array"
+        },
+        "status": {
+          "const": "mfa_required",
+          "default": "mfa_required",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "challengeId",
+        "methods",
+        "expiresAt"
+      ],
+      "title": "OperatorLoginMfaRequired",
+      "type": "object"
+    },
+    "OperatorLoginRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "identifier": {
+          "maxLength": 254,
+          "minLength": 1,
+          "title": "Identifier",
+          "type": "string"
+        },
+        "password": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Password",
+          "type": "string"
+        }
+      },
+      "required": [
+        "identifier",
+        "password"
+      ],
+      "title": "OperatorLoginRequest",
+      "type": "object"
+    },
+    "OperatorMfaRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "challengeId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Challengeid",
+          "type": "string"
+        },
+        "code": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "challengeId",
+        "code"
+      ],
+      "title": "OperatorMfaRequest",
       "type": "object"
     },
     "OperatorPage": {
@@ -24308,7 +24547,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "1d01b53013bd3d874aeed18405bcd6b2df1a0292",
-    "sourceSha256": "efbbb101352fb64a7c4a9220f59ef01538b6f3e9869d125ab6e9b4670c9acb3b"
+    "sourceHead": "a3c60fb192df0c560ad876cb34aa3d2f04fd03e8",
+    "sourceSha256": "59e7ef9f0ee28c1abdc44e9eb0420ef8f6b6881badd112b8b3fa80806b8fc143"
   }
 }

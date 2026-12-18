@@ -1,6 +1,7 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import Date, Row, Select, cast, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +32,12 @@ class PatientDAO(DAO[Patient, BaseModel, BaseModel]):
     async def local_date(
         self, db: AsyncSession, time_zone: str, instant: datetime
     ) -> date:
+        if instant.tzinfo is not None and instant.utcoffset() is not None:
+            try:
+                return instant.astimezone(ZoneInfo(time_zone)).date()
+            except ZoneInfoNotFoundError:
+                pass
+
         return (
             await db.execute(select(cast(func.timezone(time_zone, instant), Date)))
         ).scalar_one()
@@ -132,6 +139,23 @@ class AccountPatientDAO(DAO[AccountPatient, BaseModel, BaseModel]):
         )
 
         return list(rows), total
+
+    async def get_for_patients(
+        self, db: AsyncSession, account_id: UUID, patient_ids: Sequence[UUID]
+    ) -> dict[UUID, AccountPatient]:
+        if not patient_ids:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.patient_id.in_(patient_ids),
+            )
+            .execution_options(populate_existing=True)
+        )
+
+        return {row.patient_id: row for row in rows}
 
 
 class PatientIdentifierDAO(DAO[PatientIdentifier, BaseModel, BaseModel]):

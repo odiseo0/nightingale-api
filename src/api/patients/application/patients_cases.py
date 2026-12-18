@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
@@ -401,6 +402,17 @@ async def clinical_patient(
         return Empty
 
     return PatientProfileResponse.model_validate(row)
+
+
+async def clinical_patients(
+    db: AsyncSession, account_id: UUID, patient_ids: Sequence[UUID]
+) -> dict[UUID, PatientProfileResponse]:
+    rows = await dao_profiles.get_for_patients(db, account_id, patient_ids)
+
+    return {
+        patient_id: PatientProfileResponse.model_validate(row)
+        for patient_id, row in rows.items()
+    }
 
 
 async def lock_clinical_patient(

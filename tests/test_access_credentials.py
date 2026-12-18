@@ -102,17 +102,22 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.clients.start()
         self.addCleanup(self.clients.stop)
 
-    def token(self, **changes):
+    def token(self, *, headers: dict[str, str] | None = None, **changes):
         claims = {
             "iss": self.settings.issuer, "sub": "fixture-subject",
             "aud": self.settings.audience, "azp": self.settings.public_client_id,
-            "typ": "Bearer", "exp": int(time.time()) + 300,
+            "scope": "nightingale-api openid profile",
+            "nonce": "fixture-nonce",
+            "exp": int(time.time()) + 300,
             "name": "Fixture Owner",
         }
         claims.update(changes)
+        jwt_headers = {"kid": "fixture-key"}
+        if headers:
+            jwt_headers.update(headers)
 
         return jwt.encode(
-            claims, self.private_key, algorithm="RS256", headers={"kid": "fixture-key"}
+            claims, self.private_key, algorithm="RS256", headers=jwt_headers
         )
 
     async def test_verified_identity_uses_a_cached_key_from_the_configured_endpoint(self):
@@ -128,13 +133,32 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
     async def test_wrong_claims_and_id_tokens_are_rejected(self):
         for changes in (
             {"iss": "https://other.example.invalid"}, {"aud": "other-api"},
-            {"azp": "other-client"}, {"typ": "ID"}, {"sub": ""}, {"sub": "   "},
+            {"azp": "other-client"}, {"scope": ""}, {"scope": "   "},
+            {"typ": "ID"}, {"at_hash": "abc"}, {"c_hash": "def"},
+            {"sub": ""}, {"sub": "   "},
             {"exp": int(time.time()) - 30}, {"exp": None},
             {"nbf": int(time.time()) + 300}, {"exp": str(int(time.time()) + 300)},
         ):
             with self.subTest(fields=list(changes)):
                 result = await self.oidc.verify_identity(self.token(**changes))
                 self.assertEqual(result, Err(self.oidc.OIDCError.INVALID_TOKEN))
+
+        # Authentik ID tokens lack azp and scope.
+        id_claims = {
+            "iss": self.settings.issuer, "sub": "fixture-subject",
+            "aud": self.settings.audience, "nonce": "n1",
+            "exp": int(time.time()) + 300,
+        }
+        id_token = jwt.encode(
+            id_claims, self.private_key, algorithm="RS256", headers={"kid": "fixture-key"}
+        )
+        self.assertEqual(
+            await self.oidc.verify_identity(id_token), Err(self.oidc.OIDCError.INVALID_TOKEN)
+        )
+        self.assertEqual(
+            await self.oidc.verify_identity(self.token(headers={"typ": "id+jwt"})),
+            Err(self.oidc.OIDCError.INVALID_TOKEN),
+        )
 
     async def test_verified_subject_keeps_its_exact_value(self):
         result = await self.oidc.verify_identity(self.token(sub=" fixture-subject "))
@@ -198,11 +222,83 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         from src.settings.oidc_settings import api_settings
 
         self.Settings(_env_file=None, issuer="http://127.0.0.1:18080/realm")
+        self.assertEqual(
+            self.Settings(
+                _env_file=None,
+                authentik_base_url="http://127.0.0.1:19000/",
+            ).authentik_base_url,
+            "http://127.0.0.1:19000",
+        )
         with self.assertRaises(ValidationError):
             self.Settings(_env_file=None, issuer="http://issuer.example.invalid/realm")
+        with self.assertRaises(ValidationError):
+            self.Settings(_env_file=None, authentik_base_url="http://auth.example.invalid")
+        with self.assertRaises(ValidationError):
+            self.Settings(_env_file=None, authentik_flow_slug="../bad-slug")
         with patch.object(api_settings, "environment", "production"):
             with self.assertRaises(ValidationError):
                 self.Settings(_env_file=None, issuer="http://127.0.0.1:18080/realm")
+            with self.assertRaises(ValidationError):
+                self.Settings(_env_file=None, authentik_base_url="http://127.0.0.1:19000")
+
+    def test_native_login_schemas_forbid_extra_redact_password_and_serialize_camel_case(self):
+        from datetime import UTC, datetime
+        from pydantic import ValidationError
+        from src.api.authorization.domain.authorization import (
+            AuthConfigResponse,
+            NativeLoginMfaRequired,
+            NativeLoginRequest,
+        )
+
+        payload = NativeLoginRequest(
+            identifier="fixture-owner",
+            password="Secret-password-should-not-leak!",
+            device_name="Workstation-1",
+            client_version="0.1.0",
+            local_schema_version=1,
+        )
+        self.assertNotIn("Secret-password-should-not-leak!", repr(payload))
+
+        with self.assertRaises(ValidationError):
+            NativeLoginRequest(
+                identifier="fixture-owner",
+                password="Secret-password-should-not-leak!",
+                device_name="Workstation-1",
+                client_version="0.1.0",
+                local_schema_version=1,
+                extra_field="nope",
+            )
+
+        with self.assertRaises(ValidationError):
+            NativeLoginRequest(
+                identifier="fixture-owner",
+                password="x" * 1025,
+                device_name="Workstation-1",
+                client_version="0.1.0",
+                local_schema_version=1,
+            )
+
+        from src.api.authorization.domain.authorization import NativeMfaRequest
+
+        with self.assertRaises(ValidationError):
+            NativeMfaRequest(challenge_id="chal-1", code="1" * 33)
+
+        config = AuthConfigResponse(
+            issuer="https://issuer.example.invalid/application/o/nightingale/",
+            public_client_id="nightingale-desktop",
+            audience="nightingale-api",
+        ).model_dump(mode="json", by_alias=True)
+        self.assertEqual(config["authenticationMode"], "native_credentials")
+        self.assertIs(config["mfaSupported"], True)
+
+        pending = NativeLoginMfaRequired(
+            challenge_id="chal-1",
+            methods=["totp"],
+            expires_at=datetime(2026, 12, 18, 12, 0, 0, tzinfo=UTC),
+        ).model_dump(mode="json", by_alias=True)
+        self.assertEqual(pending["status"], "mfa_required")
+        self.assertEqual(pending["challengeId"], "chal-1")
+        self.assertTrue(pending["expiresAt"].endswith("Z"))
 
 
 if __name__ == "__main__":

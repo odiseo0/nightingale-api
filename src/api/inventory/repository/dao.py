@@ -3,7 +3,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import delete as sql_delete
-from sqlalchemy import func, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.inventory.repository.models import (
@@ -16,6 +16,7 @@ from src.api.inventory.repository.models import (
     InventorySupplier,
 )
 from src.core.db import DAO, DAOError
+from src.core.db.dao import catch_sqlalchemy_exception
 from src.core.schema import BaseModel
 from src.core.utils.utils import Empty, EmptyType
 
@@ -686,6 +687,29 @@ class InventoryRestockOrderItemDAO(
         )
         return list((await db.scalars(stmt)).all())
 
+    async def list_for_orders(
+        self, db: AsyncSession, account_id: UUID, order_ids: Sequence[UUID]
+    ) -> dict[UUID, list[InventoryRestockOrderItem]]:
+        if not order_ids:
+            return {}
+
+        stmt = (
+            select(InventoryRestockOrderItem)
+            .where(
+                InventoryRestockOrderItem.account_id == account_id,
+                InventoryRestockOrderItem.order_id.in_(order_ids),
+            )
+            .order_by(
+                InventoryRestockOrderItem.order_id.asc(),
+                InventoryRestockOrderItem.id.asc(),
+            )
+        )
+        grouped: dict[UUID, list[InventoryRestockOrderItem]] = {}
+        for row in await db.scalars(stmt):
+            grouped.setdefault(row.order_id, []).append(row)
+
+        return grouped
+
     async def update_received_line(
         self,
         db: AsyncSession,
@@ -716,10 +740,12 @@ class InventoryRestockOrderItemDAO(
                 InventoryRestockOrderItem.order_id == order_id,
             )
         )
-        created: list[InventoryRestockOrderItem] = []
-        for line in lines:
-            created.append(await self.create(db, commit=False, obj_in=line))
-        return created
+        if not lines:
+            return []
+
+        stmt = insert(self.model).values(list(lines)).returning(self.model)
+        with catch_sqlalchemy_exception():
+            return list((await db.scalars(stmt)).all())
 
     async def all_for_account(
         self, db: AsyncSession, account_id: UUID

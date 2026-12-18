@@ -507,8 +507,7 @@ async def check_correction_fingerprints(submit, operation, owner, administrative
 
 
 async def main(check=check_sync):
-    realm = json.loads((ROOT / "test-support/oidc/realm.json").read_text())
-    tokens = [access.provider_tokens(user) for user in realm["users"]]
+    tokens = access.fixture_tokens()
     engine = None
     admin_engine = None
     try:
@@ -520,9 +519,9 @@ async def main(check=check_sync):
                 if name.upper().startswith(("API_", "OIDC_", "DB_", "POOL_")) or name.upper() == "SQLALCHEMY_DATABASE_URI":
                     del os.environ[name]
             os.environ.update({
-                "API_ENVIRONMENT": "test", "SQLALCHEMY_DATABASE_URI": postgres.database_url("nightingale_app", postgres.APP_PASSWORD),
-                "OIDC_ISSUER": access.oidc.ISSUER, "OIDC_JWKS_URI": f"{access.oidc.ISSUER}/protocol/openid-connect/certs",
-                "OIDC_TLS_CA_FILE": str(access.CERTIFICATE),
+                "API_ENVIRONMENT": "test",
+                "SQLALCHEMY_DATABASE_URI": postgres.database_url("nightingale_app", postgres.APP_PASSWORD),
+                **access.oidc_env(),
             })
             sys.path.insert(0, str(ROOT))
             previous = Path.cwd()
@@ -553,7 +552,7 @@ async def main(check=check_sync):
         finally:
             await admin.close()
     if check is check_sync:
-        print("Operation checks passed: real PostgreSQL/Keycloak, concurrent duplicate, atomic rollback, lost response, current access and independent batch results.")
+        print("Operation checks passed: real PostgreSQL/Authentik, concurrent duplicate, atomic rollback, lost response, current access and independent batch results.")
 
 
 if __name__ == "__main__":

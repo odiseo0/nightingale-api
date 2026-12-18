@@ -24,7 +24,8 @@ from src.api.sync.domain.events import (
 )
 from src.api.sync.repository.dao import dao_heads, dao_streams
 from src.core import Err, Ok, Result
-from src.core.db import DAOError, session, transaction
+from src.core.db import DAOError, transaction
+from src.core.db.deps import session
 from src.core.services.pg_notifications import NotificationSlot, notifications
 from src.core.services.sync_signatures import sign_position
 from src.settings.api_settings import api_settings
@@ -168,7 +169,7 @@ async def stream_events(
     loop = asyncio.get_running_loop()
     heartbeat_at = loop.time()
 
-    while True:
+    while not notifications.closing:
         try:
             with fail_after(3, shield=True):
                 async with session() as db:
@@ -189,9 +190,6 @@ async def stream_events(
                 event="heartbeat", data=Heartbeat(server_time=status.server_time)
             )
             heartbeat_at = loop.time() + 15
-            # Reauthorize at the top before sending another event. A burst of
-            # hints must not defer the timed access check or heartbeat.
-            continue
 
         if status.sequence != last_sequence:
             yield StreamEvent(
@@ -203,12 +201,17 @@ async def stream_events(
             )
             last_sequence = status.sequence
 
-            continue
+        if notifications.closing:
+            return
+
         try:
             async with asyncio.timeout(max(0, heartbeat_at - loop.time())):
                 await slot.pending.get()
         except TimeoutError:
             pass
+
+        if notifications.closing:
+            return
 
 
 async def close_events(connection: EventConnection, slot: NotificationSlot) -> None:

@@ -27,7 +27,11 @@ async def load_keys() -> bool:
     try:
         tls = ssl.create_default_context(cafile=oidc_settings.tls_ca_file)
 
-        async with httpx.AsyncClient(timeout=5, trust_env=False, verify=tls) as client:
+        async with httpx.AsyncClient(
+            timeout=oidc_settings.authentik_timeout_seconds,
+            trust_env=False,
+            verify=tls,
+        ) as client:
             response = await client.get(oidc_settings.jwks_uri)
             response.raise_for_status()
             document = response.json()
@@ -77,7 +81,11 @@ async def verify_identity(token: str) -> Result[dict[str, str], OIDCError]:
     except jwt.PyJWTError, OverflowError:
         return Err(OIDCError.INVALID_TOKEN)
 
-    if header.get("alg") != "RS256" or not isinstance(header.get("kid"), str):
+    if (
+        header.get("alg") != "RS256"
+        or not isinstance(header.get("kid"), str)
+        or header.get("typ") == "id+jwt"
+    ):
         return Err(OIDCError.INVALID_TOKEN)
 
     # The endpoint comes only from settings; JWT header URLs never select keys.
@@ -109,10 +117,21 @@ async def verify_identity(token: str) -> Result[dict[str, str], OIDCError]:
             algorithms=["RS256"],
             audience=oidc_settings.audience,
             issuer=oidc_settings.issuer,
-            options={"require": ["exp", "iss", "aud", "sub", "azp", "typ"]},
+            options={"require": ["exp", "iss", "aud", "sub", "azp", "scope"]},
         )
 
-        if claims["azp"] != oidc_settings.public_client_id or claims["typ"] != "Bearer":
+        if claims["azp"] != oidc_settings.public_client_id:
+            return Err(OIDCError.INVALID_TOKEN)
+
+        if not isinstance(claims["scope"], str) or not claims["scope"].strip():
+            return Err(OIDCError.INVALID_TOKEN)
+
+        # Authentik copies `nonce` to access tokens too; distinguish ID tokens by
+        # missing azp/scope (above) and by id-token-only claims or typ values.
+        if "at_hash" in claims or "c_hash" in claims:
+            return Err(OIDCError.INVALID_TOKEN)
+
+        if "typ" in claims and claims["typ"] not in ("Bearer", "JWT", "at+jwt"):
             return Err(OIDCError.INVALID_TOKEN)
 
         if not isinstance(claims["sub"], str) or not claims["sub"].strip():

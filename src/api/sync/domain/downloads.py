@@ -6,6 +6,8 @@ from pydantic import (
     AwareDatetime,
     ConfigDict,
     Field,
+    ValidationInfo,
+    ValidatorFunctionWrapHandler,
     field_serializer,
     field_validator,
     model_validator,
@@ -207,6 +209,32 @@ class SyncChange(BaseModel):
     change_kind: Literal["upsert", "remove"]
     state: OperationState | AppointmentHistoryProjection | InventoryProjectionState | None
 
+    @field_validator("state", mode="wrap")
+    @classmethod
+    def _validate_state_by_entity_type(
+        cls,
+        value: object,
+        handler: ValidatorFunctionWrapHandler,
+        info: ValidationInfo,
+    ) -> object:
+        if value is None:
+            return None
+
+        entity_type = info.data.get("entity_type")
+        schema = (
+            PROJECTION_SCHEMAS.get(entity_type)
+            if isinstance(entity_type, str)
+            else None
+        )
+
+        if schema is None:
+            raise ValueError("El estado no corresponde al tipo de entidad")
+
+        if isinstance(value, schema):
+            return value
+
+        return schema.model_validate(value)
+
     @model_validator(mode="after")
     def state_matches_kind(self) -> Self:
         if (self.change_kind == "remove") != (self.state is None):
@@ -289,6 +317,29 @@ class SyncItem(BaseModel):
     entity_key: UUID7 | dict[str, UUID7 | str]
     entity_version: int = Field(ge=1)
     state: OperationState | AppointmentHistoryProjection | InventoryProjectionState
+
+    @field_validator("state", mode="wrap")
+    @classmethod
+    def _validate_state_by_entity_type(
+        cls,
+        value: object,
+        handler: ValidatorFunctionWrapHandler,
+        info: ValidationInfo,
+    ) -> object:
+        entity_type = info.data.get("entity_type")
+        schema = (
+            PROJECTION_SCHEMAS.get(entity_type)
+            if isinstance(entity_type, str)
+            else None
+        )
+
+        if schema is None or value is None:
+            raise ValueError("El estado no corresponde al tipo de entidad")
+
+        if isinstance(value, schema):
+            return value
+
+        return schema.model_validate(value)
 
     @model_validator(mode="after")
     def typed_state(self) -> Self:

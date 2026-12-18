@@ -108,6 +108,38 @@ class AccountDAO(DAO[Account, BaseModel, BaseModel]):
 
         return (row[0], row[1]) if row is not None else Empty
 
+    async def get_for_member_with_device(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+        account_id: UUID,
+        device_id: UUID,
+    ) -> tuple[Account, AccountMembership, AccountDeviceAccess] | EmptyType:
+        row = (
+            await db.execute(
+                select(self.model, AccountMembership, AccountDeviceAccess)
+                .join(AccountMembership, AccountMembership.account_id == self.model.id)
+                .join(
+                    AccountDeviceAccess,
+                    AccountDeviceAccess.account_id == self.model.id,
+                )
+                .where(
+                    self.model.id == account_id,
+                    self.model.kind == "independent",
+                    AccountMembership.user_id == user_id,
+                    AccountMembership.status == "active",
+                    AccountDeviceAccess.device_id == device_id,
+                )
+                .with_for_update(
+                    read=True,
+                    of=[self.model, AccountMembership, AccountDeviceAccess],
+                )
+                .execution_options(populate_existing=True)
+            )
+        ).one_or_none()
+
+        return (row[0], row[1], row[2]) if row is not None else Empty
+
 
 class AccountMembershipDAO(DAO[AccountMembership, BaseModel, BaseModel]):
     async def count_active(self, db: AsyncSession, account_id: UUID) -> int:

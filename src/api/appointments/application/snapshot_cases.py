@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from src.api.accounts.domain.accounts import AccountContext
 from src.api.appointments.application.appointments_cases import (
     appointment_response,
-    captured_history,
+    captured_histories,
 )
 from src.api.appointments.domain.appointments import (
     AppointmentBookingReasonResponse,
@@ -35,10 +35,11 @@ async def snapshot_appointments(
             }
         )
         rows, total = await dao_appointments.page(db, context.account.id, query)
+        states = [AppointmentResponse.model_validate(appointment_response(row)) for row in rows]
+        histories = await captured_histories(db, states)
 
-        for row in rows:
-            state = AppointmentResponse.model_validate(appointment_response(row))
-            history = await captured_history(db, state)
+        for row, state in zip(rows, states, strict=True):
+            history = histories[(state.id, state.version)]
             items.append(
                 SyncItem(
                     entity_type="appointment",

@@ -104,7 +104,7 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
         _id: int | UUID,
         options: list[tuple[str, StrategyOptions]] | None = None,
         *,
-        for_update: bool = False,
+        for_update: bool | Literal["read"] = False,
         **kwargs: Unpack[Kwargs],
     ) -> ModelType | EmptyType:
         statement = select(self.model).where(self.model.id == _id)
@@ -231,6 +231,17 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
             obj_in = obj_in.model_dump(mode="python", exclude=exclude)
 
         obj_in = cast("dict[str, Any]", obj_in)  # Redefinition because of type hinting
+        if options is None and self.default_options is None:
+            stmt = insert(self.model).values(**obj_in).returning(self.model)
+
+            with catch_sqlalchemy_exception():
+                created = (await db.execute(stmt)).unique().scalar_one()
+
+                if commit:
+                    await db.commit()
+
+            return created
+
         stmt = insert(self.model).values(**obj_in).returning(self.model.id)
 
         with catch_sqlalchemy_exception():
@@ -259,6 +270,23 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
             await self.flush(db)
 
         return db_object
+
+    async def add_many(
+        self,
+        db: AsyncSession,
+        db_objects: Sequence[ModelType],
+        *,
+        flush: bool = True,
+    ) -> Sequence[ModelType]:
+        if not db_objects:
+            return db_objects
+
+        db.add_all(db_objects)
+
+        if flush:
+            await self.flush(db)
+
+        return db_objects
 
     async def flush(self, db: AsyncSession) -> None:
         with catch_sqlalchemy_exception():
@@ -301,6 +329,23 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
         update_data = cast(
             "dict[str, Any]", obj_in
         )  # Redefinition because of type hinting
+        if options is None and self.default_options is None:
+            stmt = (
+                sql_update(self.model)
+                .where(self.model.id == db_obj_id)
+                .values(**update_data)
+                .returning(self.model)
+                .execution_options(populate_existing=True)
+            )
+
+            with catch_sqlalchemy_exception():
+                updated = (await db.execute(stmt)).scalar_one()
+
+                if commit:
+                    await db.commit()
+
+            return updated
+
         stmt = (
             sql_update(self.model)
             .where(self.model.id == db_obj_id)

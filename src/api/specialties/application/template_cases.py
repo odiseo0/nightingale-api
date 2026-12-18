@@ -90,13 +90,10 @@ def _field_rows(
     ]
 
 
-async def template_response(
-    db: AsyncSession, row: SpecialtyTemplate | SpecialtyTemplateHistory
+def build_template_response(
+    row: SpecialtyTemplate | SpecialtyTemplateHistory,
+    fields: Sequence[SpecialtyTemplateFieldRow],
 ) -> SpecialtyTemplateResponse:
-    fields = await dao_template_fields.for_version(
-        db, row.account_id, row.id, row.version
-    )
-
     return SpecialtyTemplateResponse(
         template_id=row.id,
         name=row.name,
@@ -120,13 +117,20 @@ async def template_response(
     )
 
 
-async def record_response(
-    db: AsyncSession, row: SpecialtyRecord
-) -> SpecialtyRecordResponse:
-    values = await dao_specialty_record_values.for_record_version(
+async def template_response(
+    db: AsyncSession, row: SpecialtyTemplate | SpecialtyTemplateHistory
+) -> SpecialtyTemplateResponse:
+    fields = await dao_template_fields.for_version(
         db, row.account_id, row.id, row.version
     )
 
+    return build_template_response(row, fields)
+
+
+def build_record_response(
+    row: SpecialtyRecord,
+    values: Sequence[SpecialtyRecordValueRow],
+) -> SpecialtyRecordResponse:
     return SpecialtyRecordResponse(
         record_id=row.id,
         patient_id=row.patient_id,
@@ -150,6 +154,16 @@ async def record_response(
         updated_at=row.date_updated,
         version=row.version,
     )
+
+
+async def record_response(
+    db: AsyncSession, row: SpecialtyRecord
+) -> SpecialtyRecordResponse:
+    values = await dao_specialty_record_values.for_record_version(
+        db, row.account_id, row.id, row.version
+    )
+
+    return build_record_response(row, values)
 
 
 def _value_rows(account_id, patient_id, record_id, version, values) -> list[SpecialtyRecordValueRow]:

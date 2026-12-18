@@ -27,6 +27,17 @@ class InMemoryCache:
 
         return entry.value
 
+    async def pop(self, key: str) -> str | None:
+        entry = self._entries.pop(key, None)
+
+        if entry is None:
+            return None
+
+        if entry.expires_at is not None and entry.expires_at <= monotonic():
+            return None
+
+        return entry.value
+
     async def set(
         self,
         key: str,

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import date
 from uuid import UUID
 
@@ -162,11 +163,80 @@ class CarePlanDAO(DAO[CarePlan, BaseModel, BaseModel]):
         return await db.scalar(statement) is not None
 
 
+class CarePlanGoalDAO(DAO[CarePlanGoal, BaseModel, BaseModel]):
+    async def valid_for_plans(
+        self, db: AsyncSession, account_id: UUID, plan_ids: Sequence[UUID]
+    ) -> dict[UUID, list[CarePlanGoal]]:
+        if not plan_ids:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.plan_id.in_(plan_ids),
+                self.model.record_status == "valid",
+            )
+            .order_by(self.model.plan_id, self.model.date_added, self.model.id)
+        )
+        grouped: dict[UUID, list[CarePlanGoal]] = {}
+        for row in rows:
+            grouped.setdefault(row.plan_id, []).append(row)
+
+        return grouped
+
+
+class CarePlanActionDAO(DAO[CarePlanAction, BaseModel, BaseModel]):
+    async def valid_for_plans(
+        self, db: AsyncSession, account_id: UUID, plan_ids: Sequence[UUID]
+    ) -> dict[UUID, list[CarePlanAction]]:
+        if not plan_ids:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.plan_id.in_(plan_ids),
+                self.model.record_status == "valid",
+            )
+            .order_by(self.model.plan_id, self.model.date_added, self.model.id)
+        )
+        grouped: dict[UUID, list[CarePlanAction]] = {}
+        for row in rows:
+            grouped.setdefault(row.plan_id, []).append(row)
+
+        return grouped
+
+
+class CarePlanReviewDAO(DAO[CarePlanReview, BaseModel, BaseModel]):
+    async def valid_for_plans(
+        self, db: AsyncSession, account_id: UUID, plan_ids: Sequence[UUID]
+    ) -> dict[UUID, list[CarePlanReview]]:
+        if not plan_ids:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.plan_id.in_(plan_ids),
+                self.model.record_status == "valid",
+            )
+            .order_by(self.model.plan_id, self.model.date_added, self.model.id)
+        )
+        grouped: dict[UUID, list[CarePlanReview]] = {}
+        for row in rows:
+            grouped.setdefault(row.plan_id, []).append(row)
+
+        return grouped
+
+
 dao_care_plans = CarePlanDAO(CarePlan)
 dao_care_plan_histories = DAO(CarePlanHistory)
-dao_care_plan_goals = DAO(CarePlanGoal)
+dao_care_plan_goals = CarePlanGoalDAO(CarePlanGoal)
 dao_care_plan_goal_histories = DAO(CarePlanGoalHistory)
-dao_care_plan_actions = DAO(CarePlanAction)
+dao_care_plan_actions = CarePlanActionDAO(CarePlanAction)
 dao_care_plan_action_histories = DAO(CarePlanActionHistory)
-dao_care_plan_reviews = DAO(CarePlanReview)
+dao_care_plan_reviews = CarePlanReviewDAO(CarePlanReview)
 dao_care_plan_review_histories = DAO(CarePlanReviewHistory)

@@ -25,79 +25,88 @@ services:
       retries: 15
       start_period: 5s
 
-  keycloak-certs:
-    image: quay.io/keycloak/keycloak:26.8.1
+  authentik-certs:
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server:2026.11.0}
     user: "0:0"
     volumes:
-      - keycloak_certs:/certs
+      - authentik_certs:/certs
     entrypoint: ["sh", "-eu", "-c"]
     command:
       - |
-        if [ -f /certs/fixture.p12 ] && [ -f /certs/fixture.pem ]; then
+        mkdir -p /certs/nightingale-fixture
+        if [ -f /certs/nightingale-fixture/fullchain.pem ] && [ -f /certs/nightingale-fixture/privkey.pem ]; then
+          chown -R 1000:1000 /certs/nightingale-fixture
           exit 0
         fi
-        keytool -genkeypair \
-          -alias fixture \
-          -keyalg RSA \
-          -keysize 2048 \
-          -validity 365 \
-          -dname 'CN=localhost' \
-          -ext 'SAN=dns:keycloak,dns:localhost,ip:127.0.0.1' \
-          -keystore /certs/fixture.p12 \
-          -storetype PKCS12 \
-          -storepass 'Fixture-only-2026!' \
-          -keypass 'Fixture-only-2026!' \
-          -noprompt
-        keytool -exportcert -rfc \
-          -alias fixture \
-          -keystore /certs/fixture.p12 \
-          -storepass 'Fixture-only-2026!' \
-          -file /certs/fixture.pem
-        chown 1000:0 /certs/fixture.p12 /certs/fixture.pem
-        chmod 600 /certs/fixture.p12
-        chmod 644 /certs/fixture.pem
+        openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 365 \
+          -keyout /certs/nightingale-fixture/privkey.pem \
+          -out /certs/nightingale-fixture/fullchain.pem \
+          -subj "/CN=authentik-server" \
+          -addext "subjectAltName=DNS:authentik-server,DNS:localhost,IP:127.0.0.1"
+        chown -R 1000:1000 /certs/nightingale-fixture
+        chmod 640 /certs/nightingale-fixture/privkey.pem
+        chmod 644 /certs/nightingale-fixture/fullchain.pem
     restart: "no"
 
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.8.1
-    command: ["start-dev", "--import-realm"]
+  authentik-server:
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server:2026.11.0}
+    command: server
     depends_on:
       postgres:
         condition: service_healthy
-      keycloak-certs:
+      authentik-certs:
         condition: service_completed_successfully
     environment:
-      KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
-      KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: Fixture-keycloak-db-2026!
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: Fixture-admin-2026!
-      KC_HTTP_ENABLED: "false"
-      KC_HTTPS_PORT: "8443"
-      KC_HTTPS_KEY_STORE_FILE: /opt/keycloak/certs/fixture.p12
-      KC_HTTPS_KEY_STORE_PASSWORD: Fixture-only-2026!
-      KC_HOSTNAME: https://127.0.0.1:${KEYCLOAK_PORT:-18443}
-      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
-      KC_HEALTH_ENABLED: "true"
-      KC_HTTP_MANAGEMENT_SCHEME: http
+      AUTHENTIK_POSTGRESQL__HOST: postgres
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: Fixture-authentik-db-2026!
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:-fixture-local-dev-authentik-secret-key-only-2026-0123456789}
+      AUTHENTIK_WEB__BASE_URL: https://localhost:${AUTHENTIK_HTTPS_PORT:-19443}
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
     ports:
-      - "127.0.0.1:${KEYCLOAK_PORT:-18443}:8443"
+      - "127.0.0.1:${AUTHENTIK_HTTP_PORT:-19000}:9000"
+      - "127.0.0.1:${AUTHENTIK_HTTPS_PORT:-19443}:9443"
     volumes:
-      - ./test-support/oidc/realm.json:/opt/keycloak/data/import/nightingale-test-realm.json:ro
-      - keycloak_certs:/opt/keycloak/certs:ro
+      - authentik_certs:/certs:ro
+      - authentik_media:/media
     healthcheck:
-      test:
-        [
-          "CMD",
-          "bash",
-          "-c",
-          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
-        ]
+      test: ["CMD", "ak", "healthcheck"]
       interval: 10s
       timeout: 5s
-      retries: 18
-      start_period: 25s
+      retries: 24
+      start_period: 120s
+
+  authentik-worker:
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server:2026.11.0}
+    command: worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      authentik-certs:
+        condition: service_completed_successfully
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: postgres
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: Fixture-authentik-db-2026!
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:-fixture-local-dev-authentik-secret-key-only-2026-0123456789}
+      AUTHENTIK_WEB__BASE_URL: https://localhost:${AUTHENTIK_HTTPS_PORT:-19443}
+      AUTHENTIK_BOOTSTRAP_PASSWORD: Fixture-admin-2026!
+      AUTHENTIK_BOOTSTRAP_EMAIL: admin@example.invalid
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+    volumes:
+      - ./test-support/oidc/authentik-blueprint.yaml:/blueprints/custom/nightingale-fixture.yaml:ro
+      - authentik_certs:/certs:ro
+      - authentik_media:/media
+    healthcheck:
+      test: ["CMD", "ak", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 24
+      start_period: 120s
 
   migrate:
     build:
@@ -125,22 +134,26 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-      keycloak:
+      authentik-server:
+        condition: service_healthy
+      authentik-worker:
         condition: service_healthy
     environment:
       API_ENVIRONMENT: development
       API_SYNC_SIGNING_KEY: ${API_SYNC_SIGNING_KEY:-fixture-local-dev-sync-signing-key-only-2026}
       SQLALCHEMY_DATABASE_URI: postgresql+asyncpg://nightingale_app:Fixture-app-2026!@postgres:5432/nightingale_local
-      OIDC_ISSUER: https://127.0.0.1:${KEYCLOAK_PORT:-18443}/realms/nightingale-test
-      OIDC_JWKS_URI: https://keycloak:8443/realms/nightingale-test/protocol/openid-connect/certs
-      OIDC_TLS_CA_FILE: /certs/fixture.pem
+      OIDC_ISSUER: https://localhost:${AUTHENTIK_HTTPS_PORT:-19443}/application/o/nightingale-test/
+      OIDC_JWKS_URI: https://authentik-server:9443/application/o/nightingale-test/jwks/
+      OIDC_TLS_CA_FILE: /certs/nightingale-fixture/fullchain.pem
       OIDC_PUBLIC_CLIENT_ID: nightingale-desktop-test
       OIDC_AUDIENCE: nightingale-api
+      OIDC_AUTHENTIK_BASE_URL: https://authentik-server:9443
+      OIDC_AUTHENTIK_FLOW_SLUG: default-authentication-flow
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ./src:/app/src:ro
-      - keycloak_certs:/certs:ro
+      - authentik_certs:/certs:ro
       - api_attachments:/app/.tmp/attachments
     command:
       [
@@ -153,6 +166,10 @@ services:
         "--reload",
         "--reload-dir",
         "/app/src",
+        "--reload-delay",
+        "0.5",
+        "--timeout-graceful-shutdown",
+        "5",
       ]
     healthcheck:
       test:
@@ -169,5 +186,6 @@ services:
 
 volumes:
   postgres_data:
-  keycloak_certs:
+  authentik_certs:
+  authentik_media:
   api_attachments:

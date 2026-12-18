@@ -1,10 +1,11 @@
 from datetime import date, datetime, timedelta
 from uuid import UUID, uuid7
 
-from sqlalchemy import delete, func, select, text, tuple_, update
+from sqlalchemy import delete, func, insert, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.db import DAO
+from src.core.db.dao import catch_sqlalchemy_exception
 from src.core.schema import BaseModel
 from src.core.utils.utils import Empty, EmptyType, datetime_now
 
@@ -291,6 +292,23 @@ class ChangeLogDAO(DAO[ChangeLog, BaseModel, BaseModel]):
         if commit:
             await db.commit()
 
+    async def append_many(
+        self,
+        db: AsyncSession,
+        rows: list[dict[str, object]],
+        *,
+        commit: bool = False,
+    ) -> None:
+        if not rows:
+            return
+
+        with catch_sqlalchemy_exception():
+            for start in range(0, len(rows), 500):
+                await db.execute(insert(self.model), rows[start : start + 500])
+
+            if commit:
+                await db.commit()
+
     async def entity_changes_after(
         self,
         db: AsyncSession,
@@ -355,6 +373,23 @@ class SyncSnapshotItemDAO(DAO[SyncSnapshotItem, BaseModel, BaseModel]):
             await db.commit()
 
         return row
+
+    async def record_many(
+        self,
+        db: AsyncSession,
+        rows: list[dict[str, object]],
+        *,
+        commit: bool = False,
+    ) -> None:
+        if not rows:
+            return
+
+        with catch_sqlalchemy_exception():
+            for start in range(0, len(rows), 500):
+                await db.execute(insert(self.model), rows[start : start + 500])
+
+            if commit:
+                await db.commit()
 
     async def page(
         self, db: AsyncSession, snapshot_id: UUID, offset: int, shows: int

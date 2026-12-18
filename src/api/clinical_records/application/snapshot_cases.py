@@ -3,18 +3,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from src.api.accounts.domain.accounts import AccountContext, ClinicalSection
-from src.api.clinical_records.application.allergies_cases import (
-    allergy_response,
-    allergy_review_response,
-)
+from src.api.clinical_records.application.allergies_cases import allergy_response
 from src.api.clinical_records.application.antecedents_cases import antecedent_response
 from src.api.clinical_records.application.clinical_cases import (
     clinical_profile_response,
 )
-from src.api.clinical_records.application.conditions_cases import (
-    condition_response,
-    condition_review_response,
-)
+from src.api.clinical_records.application.conditions_cases import condition_response
+from src.api.clinical_records.application.entries_cases import section_review_response
 from src.api.clinical_records.application.immunizations_cases import (
     immunization_response,
 )
@@ -38,9 +33,8 @@ from src.api.clinical_records.repository.dao import (
     dao_notes,
     dao_section_reviews,
 )
-from src.api.patients.application.patients_cases import clinical_patient, clinical_today
+from src.api.patients.application.patients_cases import clinical_patients, clinical_today
 from src.api.sync.domain.downloads import SyncItem
-from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,26 +47,45 @@ async def snapshot_clinical(
     account_id = context.account.id
     today = await clinical_today(db, context.account.time_zone)
 
-    if "profile" in sections:
-        profiles, _ = await dao_clinical_profiles.get_multi(
-            db,
-            where={"account_id": account_id},
-            ordering=[("patient_id", False)],
-            shows=None,
-        )
+    profiles = (
+        (
+            await dao_clinical_profiles.get_multi(
+                db,
+                where={"account_id": account_id},
+                ordering=[("patient_id", False)],
+                shows=None,
+            )
+        )[0]
+        if "profile" in sections
+        else []
+    )
+    measurements = (
+        await dao_measurements.valid_snapshot(db, account_id)
+        if "measurements" in sections
+        else []
+    )
+    needed_patients = {
+        *(profile.patient_id for profile in profiles),
+        *(measurement.patient_id for measurement in measurements),
+    }
+    patients_by_id = (
+        await clinical_patients(db, account_id, list(needed_patients))
+        if needed_patients
+        else {}
+    )
 
-        for profile in profiles:
-            patient = await clinical_patient(db, account_id, profile.patient_id)
+    for profile in profiles:
+        patient = patients_by_id.get(profile.patient_id)
 
-            if patient is not Empty:
-                items.append(
-                    SyncItem(
-                        entity_type="patient_clinical_profile",
-                        entity_key=profile.patient_id,
-                        entity_version=profile.version,
-                        state=clinical_profile_response(profile, patient, today),
-                    )
+        if patient is not None:
+            items.append(
+                SyncItem(
+                    entity_type="patient_clinical_profile",
+                    entity_key=profile.patient_id,
+                    entity_version=profile.version,
+                    state=clinical_profile_response(profile, patient, today),
                 )
+            )
 
     if "conditions" in sections:
         conditions, _ = await dao_conditions.get_multi(
@@ -96,6 +109,9 @@ async def snapshot_clinical(
             ordering=[("patient_id", False)],
             shows=None,
         )
+        active_condition_counts = await dao_conditions.active_counts_by_patient(
+            db, account_id, [review.patient_id for review in reviews]
+        )
 
         for review in reviews:
             items.append(
@@ -106,8 +122,11 @@ async def snapshot_clinical(
                         "section": "conditions",
                     },
                     entity_version=review.version,
-                    state=await condition_review_response(
-                        db, context, review.patient_id
+                    state=section_review_response(
+                        "conditions",
+                        review.patient_id,
+                        review,
+                        active_condition_counts.get(review.patient_id, 0),
                     ),
                 )
             )
@@ -134,6 +153,9 @@ async def snapshot_clinical(
             ordering=[("patient_id", False)],
             shows=None,
         )
+        active_allergy_counts = await dao_allergies.active_counts_by_patient(
+            db, account_id, [review.patient_id for review in reviews]
+        )
 
         for review in reviews:
             items.append(
@@ -141,7 +163,12 @@ async def snapshot_clinical(
                     entity_type="patient_clinical_section_review",
                     entity_key={"patientId": review.patient_id, "section": "allergies"},
                     entity_version=review.version,
-                    state=await allergy_review_response(db, context, review.patient_id),
+                    state=section_review_response(
+                        "allergies",
+                        review.patient_id,
+                        review,
+                        active_allergy_counts.get(review.patient_id, 0),
+                    ),
                 )
             )
 
@@ -167,16 +194,20 @@ async def snapshot_clinical(
             for immunization in await dao_immunizations.valid_snapshot(db, account_id)
         )
 
-    if "measurements" in sections:
-        for measurement in await dao_measurements.valid_snapshot(db, account_id):
-            items.append(
-                SyncItem(
-                    entity_type="patient_measurement",
-                    entity_key=measurement.id,
-                    entity_version=measurement.version,
-                    state=await measurement_response(db, context, measurement),
-                )
+    for measurement in measurements:
+        items.append(
+            SyncItem(
+                entity_type="patient_measurement",
+                entity_key=measurement.id,
+                entity_version=measurement.version,
+                state=await measurement_response(
+                    db,
+                    context,
+                    measurement,
+                    patient=patients_by_id.get(measurement.patient_id),
+                ),
             )
+        )
 
     if "notes" in sections:
         items.extend(

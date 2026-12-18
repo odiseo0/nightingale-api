@@ -12,10 +12,11 @@ class DBSettings(BaseSettings):
     DB_PASSWORD: str | None = Field(default=None, repr=False)
 
     SQLALCHEMY_DATABASE_URI: str | None = Field(default=None, repr=False)
-    pool_size: int = 5
+    pool_size: int = 10
     pool_timeout: int = 30
     pool_recycle: int = 1800
-    pool_overflow: int = 10
+    pool_overflow: int = 20
+    pool_pre_ping: bool = True
 
     @field_validator("SQLALCHEMY_DATABASE_URI", mode="before")
     def assemble_db_connection(cls, v: str | None, info: ValidationInfo) -> str | None:

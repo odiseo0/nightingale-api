@@ -122,6 +122,29 @@ async def _load_teeth_for_version(
     return _build_teeth_responses(tooth_rows, site_rows)
 
 
+def build_periodontal_chart_response(
+    row: DentalPeriodontalChart | DentalPeriodontalChartHistory,
+    tooth_rows: list[DentalPeriodontalTooth],
+    site_rows: list[DentalPeriodontalSite],
+) -> DentalPeriodontalChartResponse:
+    teeth = _build_teeth_responses(tooth_rows, site_rows)
+    return DentalPeriodontalChartResponse(
+        chart_id=row.id,
+        patient_id=row.patient_id,
+        encounter_id=row.encounter_id,
+        charted_at=row.charted_at,
+        notes=row.notes,
+        captured_at_local=row.captured_at_local,
+        teeth=teeth,
+        summary=summarize_periodontal_teeth(teeth),
+        record_status=row.record_status,
+        correction_reason=row.correction_reason,
+        created_at=row.date_added,
+        updated_at=row.date_updated,
+        version=row.version,
+    )
+
+
 async def periodontal_chart_response(
     db: AsyncSession, row: DentalPeriodontalChart | DentalPeriodontalChartHistory
 ) -> DentalPeriodontalChartResponse:
@@ -164,10 +187,12 @@ async def _persist_teeth_for_version(
     chart_version: int,
     teeth: list[PeriodontalToothInput],
 ) -> None:
+    tooth_rows: list[DentalPeriodontalTooth] = []
+    site_rows: list[DentalPeriodontalSite] = []
+
     for tooth in teeth:
         tooth_id = uuid7()
-        await dao_periodontal_teeth.add(
-            db,
+        tooth_rows.append(
             DentalPeriodontalTooth(
                 id=tooth_id,
                 account_id=account_id,
@@ -180,11 +205,10 @@ async def _persist_teeth_for_version(
                 mobility_grade=tooth.mobility_grade,
                 furcation_grade=tooth.furcation_grade,
                 note=tooth.note,
-            ),
+            )
         )
         for site in tooth.sites:
-            await dao_periodontal_sites.add(
-                db,
+            site_rows.append(
                 DentalPeriodontalSite(
                     id=uuid7(),
                     account_id=account_id,
@@ -196,8 +220,11 @@ async def _persist_teeth_for_version(
                     bleeding_on_probing=site.bleeding_on_probing,
                     suppuration=site.suppuration,
                     plaque=site.plaque,
-                ),
+                )
             )
+
+    await dao_periodontal_teeth.add_many(db, tooth_rows)
+    await dao_periodontal_sites.add_many(db, site_rows)
 
 
 def _teeth_to_inputs(teeth: list[PeriodontalToothResponse]) -> list[PeriodontalToothInput]:

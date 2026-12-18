@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import delete, select, tuple_
@@ -77,6 +78,29 @@ class SpecialtyTemplateFieldDAO(
 
         return list(rows)
 
+    async def for_versions(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        versions: Sequence[tuple[UUID, int]],
+    ) -> dict[tuple[UUID, int], list[SpecialtyTemplateFieldRow]]:
+        if not versions:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model).where(
+                self.model.account_id == account_id,
+                tuple_(self.model.template_id, self.model.template_version).in_(
+                    versions
+                ),
+            )
+        )
+        grouped: dict[tuple[UUID, int], list[SpecialtyTemplateFieldRow]] = {}
+        for row in rows:
+            grouped.setdefault((row.template_id, row.template_version), []).append(row)
+
+        return grouped
+
     async def replace_for_version(
         self,
         db,
@@ -92,8 +116,7 @@ class SpecialtyTemplateFieldDAO(
                 self.model.template_version == template_version,
             )
         )
-        for field in fields:
-            await self.add(db, field)
+        await self.add_many(db, fields)
 
 
 class SpecialtyRecordDAO(DAO[SpecialtyRecord, BaseModel, BaseModel]):
@@ -143,6 +166,27 @@ class SpecialtyRecordValueDAO(DAO[SpecialtyRecordValueRow, BaseModel, BaseModel]
 
         return list(rows)
 
+    async def for_record_versions(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        versions: Sequence[tuple[UUID, int]],
+    ) -> dict[tuple[UUID, int], list[SpecialtyRecordValueRow]]:
+        if not versions:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model).where(
+                self.model.account_id == account_id,
+                tuple_(self.model.record_id, self.model.record_version).in_(versions),
+            )
+        )
+        grouped: dict[tuple[UUID, int], list[SpecialtyRecordValueRow]] = {}
+        for row in rows:
+            grouped.setdefault((row.record_id, row.record_version), []).append(row)
+
+        return grouped
+
     async def replace_for_version(
         self,
         db,
@@ -158,8 +202,7 @@ class SpecialtyRecordValueDAO(DAO[SpecialtyRecordValueRow, BaseModel, BaseModel]
                 self.model.record_version == record_version,
             )
         )
-        for value in values:
-            await self.add(db, value)
+        await self.add_many(db, values)
 
 
 dao_templates = SpecialtyTemplateDAO(SpecialtyTemplate)

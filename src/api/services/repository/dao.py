@@ -51,6 +51,18 @@ class ServiceDAO(DAO[Service, BaseModel, BaseModel]):
             commit=False,
         )
 
+    async def by_ids(
+        self, db: AsyncSession, service_ids: Sequence[UUID]
+    ) -> dict[UUID, Service]:
+        if not service_ids:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model).where(self.model.id.in_(service_ids))
+        )
+
+        return {row.id: row for row in rows}
+
 
 class ProfessionalServiceDAO(DAO[ProfessionalService, BaseModel, BaseModel]):
     async def create_offer(

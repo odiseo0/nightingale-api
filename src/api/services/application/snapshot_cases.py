@@ -37,11 +37,14 @@ async def snapshot_services(
         ordering=[("professional_id", False), ("service_id", False)],
         shows=None,
     )
+    offer_services = await dao_services.by_ids(
+        db, list({row.service_id for row in offers})
+    )
 
     for row in offers:
-        service = await dao_services.get(db, row.service_id)
+        service = offer_services.get(row.service_id)
 
-        if service is Empty:
+        if service is None:
             raise DAOError("La oferta no tiene servicio")
 
         if (

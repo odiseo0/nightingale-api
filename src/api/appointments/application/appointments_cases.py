@@ -496,6 +496,7 @@ async def captured_history(
         where={"appointment_id": state.id, "account_id": state.account_id},
         ordering=[("version", False)],
         shows=None,
+        include_total=False,
     )
 
     return AppointmentHistoryProjection(
@@ -510,6 +511,44 @@ async def captured_history(
             if row.version <= state.version
         ],
     )
+
+
+async def captured_histories(
+    db: AsyncSession, states: list[AppointmentResponse]
+) -> dict[tuple[UUID, int], AppointmentHistoryProjection]:
+    """Batch-load captured histories for multiple appointments in one query."""
+    if not states:
+        return {}
+
+    account_id = states[0].account_id
+    appointment_ids = list({state.id for state in states})
+    rows = await dao_histories.for_appointments(db, account_id, appointment_ids)
+    by_appointment: dict[UUID, list[AppointmentHistory]] = {}
+
+    for row in rows:
+        by_appointment.setdefault(row.appointment_id, []).append(row)
+
+    projections: dict[tuple[UUID, int], AppointmentHistoryProjection] = {}
+
+    for state in states:
+        key = (state.id, state.version)
+        if key in projections:
+            continue
+        items = [
+            AppointmentHistoryResponse.model_validate(history_response(row))
+            for row in by_appointment.get(state.id, ())
+            if row.version <= state.version
+        ]
+        projections[key] = AppointmentHistoryProjection(
+            appointment_id=state.id,
+            account_id=state.account_id,
+            version=state.version,
+            starts_at=state.starts_at,
+            ends_at=state.ends_at,
+            items=items,
+        )
+
+    return projections
 
 
 async def read_appointments(

@@ -2,7 +2,7 @@
 
 Este módulo crea datos sintéticos realistas en **PostgreSQL** (local o en la nube) pasando por la **capa de aplicación real** de Nightingale API (`bootstrap_practice`, `accept_operation`, `accept_invitation`), de modo que `change_log`, `account_sync_heads`, `operation_receipts`, `audit_events` y las validaciones de dominio se generen exactamente igual que en producción.
 
-No depende de Keycloak ni de ningún proveedor OIDC concreto: solo recibe `issuer` y los `subject` de los dos actores (médico titular y asistente).
+No depende de Authentik ni de ningún proveedor OIDC concreto: solo recibe `issuer` y los `subject` de los dos actores (médico titular y asistente).
 
 ## Perfiles disponibles
 
@@ -25,9 +25,9 @@ Puedes seleccionar el perfil en el JSON (`"profile": "pediatrics"`) o sobrescrib
 ## Configuración
 
 1. Copia `scripts/seed/general_medicine.example.json` a `.tmp/seed-general.json` (Git ignora `.tmp/`).
-2. Reemplaza `issuer`, `owner.subject` y `assistant.subject` con los valores reales de tu proveedor OIDC (Keycloak local o IdP en la nube).
+2. Reemplaza `issuer`, `owner.subject` y `assistant.subject` con los valores reales de tu proveedor OIDC (**Authentik** local o IdP en producción). El valor de `issuer` debe coincidir exactamente con `OIDC_ISSUER` (`scripts/create_practice.py` rechaza discrepancias).
 
-> Para obtener los `subject` en Keycloak local (`fixture-owner` y `fixture-assistant`), inicia sesión una vez o consúltalos en la consola de Keycloak. También puedes pasarlos por CLI con `--issuer`, `--owner-subject` y `--assistant-subject`.
+> Para obtener los `subject` en Authentik local (`fixture-owner` y `fixture-assistant`, que corresponden al campo `uid` de Authentik con `sub_mode: hashed_user_id`), inicia sesión una vez vía `POST /v1/auth/login` o consúltalos en la respuesta de `GET /v1/me` / consola de Authentik. También puedes pasarlos por CLI con `--issuer`, `--owner-subject` y `--assistant-subject`.
 
 ## Uso
 

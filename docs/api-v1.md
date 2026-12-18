@@ -1,6 +1,6 @@
 # Contrato de diseño HTTP v1 para escritorio
 
-**Versión de diseño:** 1.3. **Fecha:** 2026-12-18. **Estado:** Implementados los 20 componentes hexagonales en `src/api/` (`203` rutas HTTP, `415` esquemas, `166` acciones por lote, migración `20261216_02 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
+**Versión de diseño:** 1.3. **Fecha:** 2026-12-18. **Estado:** Implementados los 20 componentes hexagonales en `src/api/` (`207` rutas HTTP, `423` esquemas, `166` acciones por lote, migración `20261216_02 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
 
 Este documento conserva explicación de transporte, permisos y recuperación. [contracts.md](contracts.md) fija propiedad y principios; [database-schema.md](database-schema.md) posee columnas, tipos y restricciones físicas. Los esquemas Pydantic de domain, derivados del BaseModel del proyecto, son la fuente de OpenAPI/JSON Schema exportados por scripts/export_contracts.py. Los generados identifican origen/versión/huella y no se editan a mano. La [guía Rust](rust-api-guide.md) explica su uso y enlaza ejemplos comprobados. Los casos de uso no dependen de FastAPI ni acceden directamente a SQLAlchemy.
 
@@ -17,6 +17,15 @@ Keycloak de desarrollo autentica mediante navegador externo, Authorization Code 
 La pareja OIDC exacta iss/sub identifica al usuario. Primer canje puede crear app_user sin permisos; no crea consulta, pertenencia o profesional. El token API se presenta como Authorization: Bearer ngt_<token_id>.<secret>. tokenId es UUIDv7; secret son 32 bytes aleatorios en base64url sin relleno. Guardar solo SHA-256 de los bytes secretos, comparar de forma segura; nunca devolver huella en respuestas. Token sin expiresAt, ligado a una sola persona y dispositivo. Validar token, dispositivo, usuario, pertenencia, cuenta y autorización por objeto/acción desde estado actual.
 
 Cerrar sesión o desactivar en Keycloak no revoca automáticamente el token API. Revocación efectiva ocurre al commit de API. Recuperar una credencial perdida exige volver a OIDC, crear otro dispositivo y revocar el anterior; no recuperar secretos del servidor. La instalación conserva el token solo en almacenamiento seguro de Rust, fuera de este alcance.
+
+### Actualización `D45` (propuesta `C01` · 2026-12-18): Authentik y login nativo con MFA TOTP
+
+- **Sustitución de Keycloak por Authentik:** el proveedor externo pasa a **Authentik** (`RS256` vía JWKS y `sub_mode: hashed_user_id`, retirando el requisito `"typ": "Bearer"` específico de Keycloak). `POST /v1/auth/device-tokens` y `POST /v1/operator/credentials` se conservan adaptados a JWT `RS256` de Authentik.
+- **Login nativo del personal (`POST /v1/auth/login` y `POST /v1/auth/login/mfa`):** `POST /v1/auth/login` recibe `{ identifier, password, deviceName, clientVersion, localSchemaVersion }` (`extra="forbid"`, `password` con `repr=False`) y ejecuta Authentik Flow Executor API antes de abrir transacción SQL:
+  - Si autentica directo: crea usuario/dispositivo/token opaco `ngt_...`/auditoría en `transaction(db)` y responde **`201`** con `NativeLoginAuthenticated` (`status: "authenticated"`, `oidcIssuer`, `oidcSubject`, `displayName`, `credential: DeviceTokenIssued`).
+  - Si Authentik exige TOTP: guarda estado efímero en `Cache` (`ttl_seconds=300`, uso único, `target_kind="device"`, sin contraseña) y responde **`202`** con `NativeLoginMfaRequired` (`status: "mfa_required"`, `challengeId`, `methods`, `expiresAt`). `POST /v1/auth/login/mfa` (`{ challengeId, code }`) completa el reto y responde **`201`** con `NativeLoginAuthenticated`.
+  - Errores uniformes (`src/api/errors.py`): **`401`** `AUTHENTICATION_REQUIRED` (credenciales inválidas, usuario inexistente/deshabilitado o reto MFA expirado/usado), **`403`** `PERMISSION_DENIED` (usuario `inactive` en `app_users`), **`422`** `VALIDATION_ERROR`, **`503`** `DEPENDENCY_UNAVAILABLE` (Authentik no disponible).
+- **Login nativo de operadores (`D23`):** `POST /v1/operator/login` y `POST /v1/operator/login/mfa` reutilizan el adaptador Flow Executor con `target_kind="operator"` y devuelven `OperatorLoginResponse` (`OperatorLoginAuthenticated` en `201` con `OperatorTokenIssued`, u `OperatorLoginMfaRequired` en `202`), manteniendo aislamiento estricto frente a personal y cuentas.
 
 ## 2. Reglas de transporte
 
@@ -42,7 +51,9 @@ A equivale exactamente a /v1/accounts/{account_id}. Parámetros de ruta y filtro
 | GET | `/health/live` | público | LiveResponse | vida del proceso |
 | GET | `/health/ready` | público | ReadyResponse | 200 preparado; 503 con dependencia esencial no lista, sin detalles de conexión |
 | GET | `/v1/capabilities` | público | CapabilitiesResponse | versión 1, acciones y límites; sin información de cuentas |
-| GET | `/v1/auth/config` | público | AuthConfigResponse | issuer, publicClientId, audience; nunca secreto |
+| GET | `/v1/auth/config` | público | AuthConfigResponse | issuer, publicClientId, audience, authenticationMode y mfaSupported; nunca secreto |
+| POST | `/v1/auth/login` | credenciales | NativeLoginAuthenticated / NativeLoginMfaRequired | NativeLoginRequest; 201 directo o 202 reto MFA TOTP via Flow Executor de Authentik; nunca guarda contraseña |
+| POST | `/v1/auth/login/mfa` | reto MFA | NativeLoginAuthenticated | NativeMfaRequest; 201; uso único y TTL acotado en cache (`target_kind="device"`) |
 | POST | `/v1/auth/device-tokens` | OIDC | DeviceTokenIssued | DeviceRegistrationRequest; 201; solo acepta access token OIDC destinado a API |
 | GET | `/v1/me` | token | MeResponse | identidad propia y resumen de cuentas; no registra permisos |
 | GET | `/v1/me/devices` | token | PaginatedResponse<DeviceResponse> | dispositivos del mismo usuario, incluidos revocados |
@@ -894,11 +905,13 @@ Presentar un reporte no cambia estado ni vigencia. El cliente no elige operador,
 
 ### 14.3 Rutas del operador
 
-Prefijo `/v1/operator`, credencial de operador vigente. La emisión de credencial usa el access token OIDC de la identidad de operador registrada, siguiendo el patrón de `/v1/auth/device-tokens`; el alta inicial del primer operador es un flujo administrativo de despliegue fuera del servidor (D23).
+Prefijo `/v1/operator`, credencial de operador vigente. La emisión de credencial acepta dos vías sobre Authentik sin otorgar pertenencia a cuentas: el access token OIDC (`POST /v1/operator/credentials`, siguiendo el patrón de `/v1/auth/device-tokens`) o credenciales nativas + TOTP vía Flow Executor (`POST /v1/operator/login` y `POST /v1/operator/login/mfa`, `D45`); el alta inicial del primer operador es un flujo administrativo de despliegue fuera del servidor (`D23`).
 
 | Método | Ruta | Acción | Respuesta | Entrada / comportamiento |
 |---|---|---|---|---|
 | POST | `/v1/operator/credentials` | identidad OIDC de operador | `OperatorTokenIssued` | 201; entrega el secreto una sola vez; solo huella persistida |
+| POST | `/v1/operator/login` | credenciales de operador | `OperatorLoginAuthenticated` / `OperatorLoginMfaRequired` | `OperatorLoginRequest`; 201 directo o 202 reto MFA TOTP (`target_kind="operator"`); nunca recupera secretos |
+| POST | `/v1/operator/login/mfa` | reto MFA de operador | `OperatorLoginAuthenticated` | `OperatorMfaRequest`; 201; valida reto exclusivo de operador y entrega el secreto una sola vez |
 | GET | `/v1/operator/payment-reports` | `review` | `PaginatedResponse<OperatorPaymentReportResponse>` | `page`, `shows`, filtros `status`, `accountId`, `from`, `until`; orden `(createdAt, id)` |
 | GET | `/v1/operator/payment-reports/{report_id}` | `review` | `OperatorPaymentReportDetailResponse` | declaración completa, metadatos de evidencia, historial de presentaciones vinculadas y advertencias de coincidencia de referencia parcial (nunca rechazo automático) |
 | GET | `/v1/operator/payment-reports/{report_id}/evidence` | `review` | archivo | descarga reautorizada en cada petición |

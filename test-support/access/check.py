@@ -19,7 +19,7 @@ from sqlalchemy import func, select, text
 ROOT = Path(__file__).resolve().parents[2]
 postgres = SimpleNamespace(**runpy.run_path(str(ROOT / "test-support/persistence/check.py")))
 oidc = SimpleNamespace(**runpy.run_path(str(ROOT / "test-support/oidc/check.py")))
-CERTIFICATE = ROOT / ".tmp/test-services/keycloak-test/keycloak-26.8.1/conf/fixture.pem"
+CERTIFICATE = oidc.resolve_certificate()
 
 
 def expect(response, status):
@@ -32,13 +32,27 @@ def expect(response, status):
 
 def provider_tokens(user):
     tls = ssl.create_default_context(cafile=str(CERTIFICATE))
-    with httpx.Client(timeout=15, trust_env=False, verify=tls) as client:
-        discovery = client.get(f"{oidc.ISSUER}/.well-known/openid-configuration").json()
+    with httpx.Client(timeout=15, trust_env=False, verify=tls, follow_redirects=False) as client:
+        discovery = client.get(f"{oidc.ISSUER}.well-known/openid-configuration").json()
         code, verifier = oidc.authorize(client, discovery["authorization_endpoint"], user)
         response = oidc.exchange(client, discovery["token_endpoint"], code, verifier)
         assert response.status_code == 200, "Fixture OIDC exchange failed"
 
         return response.json()
+
+
+def fixture_tokens():
+    return [provider_tokens(user) for user in oidc.FIXTURE_USERS]
+
+
+def oidc_env():
+    return {
+        "OIDC_ISSUER": oidc.ISSUER,
+        "OIDC_JWKS_URI": oidc.JWKS_URI,
+        "OIDC_TLS_CA_FILE": str(CERTIFICATE),
+        "OIDC_AUTHENTIK_BASE_URL": oidc.BASE_URL,
+        "OIDC_AUTHENTIK_FLOW_SLUG": oidc.FLOW_SLUG,
+    }
 
 
 async def issue(client, token):
@@ -68,8 +82,18 @@ async def check_access(client, factory, tokens):
     response = await client.get("/v1/auth/config")
     expect(response, 200)
     assert response.json()["issuer"] == oidc.ISSUER
-    assert set(response.json()) == {"issuer", "publicClientId", "audience", "authorizationFlow", "pkceMethod"}
+    assert set(response.json()) == {
+        "issuer",
+        "publicClientId",
+        "audience",
+        "authorizationFlow",
+        "pkceMethod",
+        "authenticationMode",
+        "mfaSupported",
+    }
     assert response.json()["authorizationFlow"] == "authorization_code"
+    assert response.json()["authenticationMode"] == "native_credentials"
+    assert response.json()["mfaSupported"] is True
     expect(await client.get("/v1/auth/config?unexpected=fixture"), 422)
     expect(await client.post("/v1/auth/device-tokens", json=registration), 401)
     expect(await client.post(
@@ -115,6 +139,40 @@ async def check_access(client, factory, tokens):
     expect(await client.post(
         f"/v1/me/devices/{device_id}/rotate-token", json={}, headers=authorization(primary),
     ), 401)
+
+    # Native login probe against live Authentik Flow Executor.
+    bad_native = await client.post(
+        "/v1/auth/login",
+        json={
+            "identifier": oidc.FIXTURE_USERS[0]["username"],
+            "password": "Wrong-password!",
+            **registration,
+        },
+    )
+    expect(bad_native, 401)
+    assert bad_native.json()["code"] == "AUTHENTICATION_REQUIRED"
+
+    good_native = await client.post(
+        "/v1/auth/login",
+        json={
+            "identifier": oidc.FIXTURE_USERS[0]["username"],
+            "password": oidc.FIXTURE_USERS[0]["password"],
+            **registration,
+        },
+    )
+    expect(good_native, 201)
+    native_body = good_native.json()
+    assert native_body["status"] == "authenticated"
+    assert native_body["oidcIssuer"] == oidc.ISSUER
+    native_cred = native_body["credential"]
+    expect(await client.get("/v1/me", headers=authorization(native_cred)), 200)
+    expect(
+        await client.post(
+            f"/v1/me/devices/{native_cred['deviceId']}/revoke",
+            headers=authorization(native_cred),
+        ),
+        204,
+    )
     primary = winner
 
     # Force a real CHECK failure after revoking the old credential. Both writes
@@ -196,10 +254,43 @@ async def check_access(client, factory, tokens):
         f"/v1/me/devices/{device_id}/rotate-token", json={}, headers=authorization(primary),
     ), 401)
 
+    # Native login probe against live Authentik Flow Executor.
+    bad_native = await client.post(
+        "/v1/auth/login",
+        json={
+            "identifier": oidc.FIXTURE_USERS[0]["username"],
+            "password": "Wrong-password!",
+            **registration,
+        },
+    )
+    expect(bad_native, 401)
+    assert bad_native.json()["code"] == "AUTHENTICATION_REQUIRED"
+
+    good_native = await client.post(
+        "/v1/auth/login",
+        json={
+            "identifier": oidc.FIXTURE_USERS[0]["username"],
+            "password": oidc.FIXTURE_USERS[0]["password"],
+            **registration,
+        },
+    )
+    expect(good_native, 201)
+    native_body = good_native.json()
+    assert native_body["status"] == "authenticated"
+    assert native_body["oidcIssuer"] == oidc.ISSUER
+    native_cred = native_body["credential"]
+    expect(await client.get("/v1/me", headers=authorization(native_cred)), 200)
+    expect(
+        await client.post(
+            f"/v1/me/devices/{native_cred['deviceId']}/revoke",
+            headers=authorization(native_cred),
+        ),
+        204,
+    )
+
 
 async def main():
-    realm = json.loads((ROOT / "test-support/oidc/realm.json").read_text())
-    tokens = [provider_tokens(user) for user in realm["users"]]
+    tokens = fixture_tokens()
     try:
         await postgres.prepare_database()
         result = postgres.migrate("upgrade", "head")
@@ -213,9 +304,7 @@ async def main():
             os.environ.update({
                 "API_ENVIRONMENT": "test",
                 "SQLALCHEMY_DATABASE_URI": postgres.database_url("nightingale_app", postgres.APP_PASSWORD),
-                "OIDC_ISSUER": oidc.ISSUER,
-                "OIDC_JWKS_URI": f"{oidc.ISSUER}/protocol/openid-connect/certs",
-                "OIDC_TLS_CA_FILE": str(CERTIFICATE),
+                **oidc_env(),
             })
             sys.path.insert(0, str(ROOT))
             previous_directory = Path.cwd()
@@ -239,7 +328,7 @@ async def main():
         finally:
             await admin.close()
 
-    print("Access checks passed: real Keycloak and PostgreSQL, hash-only storage, isolated devices, atomic rotation/revocation, concurrent rotation and rollback.")
+    print("Access checks passed: real Authentik and PostgreSQL, native login, hash-only storage, isolated devices, atomic rotation/revocation, concurrent rotation and rollback.")
 
 
 if __name__ == "__main__":

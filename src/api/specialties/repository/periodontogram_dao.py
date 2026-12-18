@@ -1,6 +1,7 @@
+from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.db import DAO
@@ -67,6 +68,29 @@ class DentalPeriodontalToothDAO(DAO[DentalPeriodontalTooth, BaseModel, BaseModel
         )
 
         return list(rows)
+
+    async def for_chart_versions(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        versions: Sequence[tuple[UUID, int]],
+    ) -> dict[tuple[UUID, int], list[DentalPeriodontalTooth]]:
+        if not versions:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                tuple_(self.model.chart_id, self.model.chart_version).in_(versions),
+            )
+            .order_by(self.model.chart_id, self.model.chart_version, self.model.tooth_fdi)
+        )
+        grouped: dict[tuple[UUID, int], list[DentalPeriodontalTooth]] = {}
+        for row in rows:
+            grouped.setdefault((row.chart_id, row.chart_version), []).append(row)
+
+        return grouped
 
 
 class DentalPeriodontalSiteDAO(DAO[DentalPeriodontalSite, BaseModel, BaseModel]):

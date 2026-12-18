@@ -6,8 +6,10 @@ from pydantic import UUID7
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.authorization.application.authorization_cases import (
+    complete_login_mfa,
     get_config,
     get_devices,
+    login_with_credentials,
     register_device,
     revoke_device,
     rotate_token,
@@ -17,6 +19,11 @@ from src.api.authorization.domain.authorization import (
     DeviceRegistrationRequest,
     DeviceResponse,
     DeviceTokenIssued,
+    NativeLoginAuthenticated,
+    NativeLoginMfaRequired,
+    NativeLoginRequest,
+    NativeLoginResponse,
+    NativeMfaRequest,
     TokenRotationRequest,
 )
 from src.api.authorization.domain.errors import (
@@ -52,6 +59,77 @@ async def auth_config() -> AuthConfigResponse:
     match result:
         case Ok(config):
             return config
+        case Err(IdentityProviderUnavailable()):
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.post(
+    "/auth/login",
+    dependencies=[Depends(no_query_parameters)],
+    status_code=status.HTTP_201_CREATED,
+    operation_id="loginWithCredentials",
+    summary="Iniciar sesión con credenciales",
+    description="Valida credenciales en Authentik y emite credencial de dispositivo (201) o solicita reto MFA TOTP (202).",
+    responses={
+        202: {"model": NativeLoginMfaRequired},
+        401: {"model": ApiError},
+        403: {"model": ApiError},
+        503: {"model": ApiError},
+    },
+)
+async def login(
+    obj_in: NativeLoginRequest,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    correlation_id: Annotated[UUID7, Depends(request_correlation_id)],
+) -> NativeLoginResponse:
+    result = await login_with_credentials(db, obj_in=obj_in, correlation_id=correlation_id)
+
+    match result:
+        case Ok(NativeLoginMfaRequired() as pending):
+            response.status_code = status.HTTP_202_ACCEPTED
+            return pending
+        case Ok(NativeLoginAuthenticated() as authenticated):
+            return authenticated
+        case Err(InvalidCredential()):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+        case Err(AccessDenied()):
+            raise HTTPException(status.HTTP_403_FORBIDDEN)
+        case Err(IdentityProviderUnavailable()):
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.post(
+    "/auth/login/mfa",
+    dependencies=[Depends(no_query_parameters)],
+    status_code=status.HTTP_201_CREATED,
+    operation_id="completeLoginMfa",
+    summary="Completar verificación MFA",
+    description="Valida el código TOTP del reto activo y entrega la credencial de dispositivo una sola vez.",
+    responses={
+        401: {"model": ApiError},
+        403: {"model": ApiError},
+        503: {"model": ApiError},
+    },
+)
+async def login_mfa(
+    obj_in: NativeMfaRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    correlation_id: Annotated[UUID7, Depends(request_correlation_id)],
+) -> NativeLoginAuthenticated:
+    result = await complete_login_mfa(db, obj_in=obj_in, correlation_id=correlation_id)
+
+    match result:
+        case Ok(authenticated):
+            return authenticated
+        case Err(InvalidCredential()):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+        case Err(AccessDenied()):
+            raise HTTPException(status.HTTP_403_FORBIDDEN)
         case Err(IdentityProviderUnavailable()):
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE)
         case unexpected:

@@ -16,6 +16,7 @@ class NotificationSlot:
 @dataclass(slots=True)
 class NotificationListener:
     ready: bool = False
+    closing: bool = False
     generation: int = 0
     slots: dict[str, set[NotificationSlot]] = field(default_factory=dict)
     task: asyncio.Task[None] | None = None
@@ -44,9 +45,14 @@ class NotificationListener:
         if self.task is not None:
             raise RuntimeError("El listener ya tiene un proceso activo")
 
+        self.closing = False
         self.task = asyncio.create_task(self.run(uri), name="postgres-notifications")
 
     async def stop(self) -> None:
+        self.closing = True
+        for topic in tuple(self.slots):
+            self.wake(topic)
+
         if self.task is not None:
             self.task.cancel()
 

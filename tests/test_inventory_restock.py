@@ -104,6 +104,14 @@ class _MemOrderLinesRepo:
     async def list_for_order(self, db, account_id: UUID, order_id: UUID):
         return [r for r in self.rows if r.account_id == account_id and r.order_id == order_id]
 
+    async def list_for_orders(self, db, account_id: UUID, order_ids):
+        order_set = set(order_ids)
+        grouped = {}
+        for r in self.rows:
+            if r.account_id == account_id and r.order_id in order_set:
+                grouped.setdefault(r.order_id, []).append(r)
+        return grouped
+
     async def update_received_line(self, db, account_id: UUID, line_id: UUID, received_qty: int, values: dict):
         for r in self.rows:
             if r.id == line_id:

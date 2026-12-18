@@ -1,6 +1,6 @@
 from typing import Annotated, assert_never
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import UUID7
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,17 +10,25 @@ from src.api.authorization.domain.errors import (
     IdentityProviderUnavailable,
     InvalidCredential,
 )
+from src.api.errors import no_query_parameters
 from src.api.subscriptions.application.operator_cases import (
     OperatorNotFound,
     OperatorRevoked,
+    complete_operator_mfa,
     create_operator,
     issue_operator_credential,
     list_operators,
+    login_operator_with_credentials,
     recover_operator_credential,
     revoke_operator_by_id,
 )
 from src.api.subscriptions.domain.operators import (
     OperatorCreateRequest,
+    OperatorLoginAuthenticated,
+    OperatorLoginMfaRequired,
+    OperatorLoginRequest,
+    OperatorLoginResponse,
+    OperatorMfaRequest,
     OperatorPage,
     OperatorResponse,
     OperatorTokenIssued,
@@ -49,6 +57,61 @@ async def issue_credential(
     match result:
         case Ok(response):
             return response
+        case Err(InvalidCredential() | OperatorRevoked()):
+            raise HTTPException(401)
+        case Err(OperatorNotFound()):
+            raise HTTPException(404)
+        case Err(IdentityProviderUnavailable()):
+            raise HTTPException(503)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.post(
+    "/login",
+    dependencies=[Depends(no_query_parameters)],
+    operation_id="loginOperator",
+    status_code=status.HTTP_201_CREATED,
+    responses={202: {"model": OperatorLoginMfaRequired}},
+)
+async def login_operator(
+    payload: OperatorLoginRequest,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> OperatorLoginResponse:
+    result = await login_operator_with_credentials(db, payload)
+
+    match result:
+        case Ok(OperatorLoginMfaRequired() as pending):
+            response.status_code = status.HTTP_202_ACCEPTED
+            return pending
+        case Ok(OperatorLoginAuthenticated() as authenticated):
+            return authenticated
+        case Err(InvalidCredential() | OperatorRevoked()):
+            raise HTTPException(401)
+        case Err(OperatorNotFound()):
+            raise HTTPException(404)
+        case Err(IdentityProviderUnavailable()):
+            raise HTTPException(503)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.post(
+    "/login/mfa",
+    dependencies=[Depends(no_query_parameters)],
+    operation_id="completeOperatorLoginMfa",
+    status_code=status.HTTP_201_CREATED,
+)
+async def login_operator_mfa(
+    payload: OperatorMfaRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> OperatorLoginAuthenticated:
+    result = await complete_operator_mfa(db, payload)
+
+    match result:
+        case Ok(authenticated):
+            return authenticated
         case Err(InvalidCredential() | OperatorRevoked()):
             raise HTTPException(401)
         case Err(OperatorNotFound()):

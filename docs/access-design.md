@@ -39,6 +39,15 @@ El componente `subscriptions` añade dos ámbitos de acceso separados (D21–D24
 
 La indisponibilidad comercial (gracia vencida, suspensión) se distingue de la credencial inválida: la lectura y la renovación permanecen disponibles y nada revoca identidades ni borra datos (D24).
 
+## Reemplazo de Keycloak por Authentik y login nativo · D45 (2026-12-18)
+
+**Propuesta en curso dentro de [P-20261218-01-authentik-native-login-api](../tasks/P-20261218-01-authentik-native-login-api/plan.md) (`D45`):**
+
+- **Proveedor y paridad `iss`/`sub`:** Authentik reemplaza a Keycloak usando firma asimétrica `RS256` (JWKS) y `sub_mode: hashed_user_id` para que el `uid` obtenido vía `/api/v3/core/users/me/` en el Flow Executor coincida exactamente con el claim `sub` de los JWT OIDC en `POST /v1/auth/device-tokens` y `POST /v1/operator/credentials`.
+- **Login nativo y MFA TOTP:** `POST /v1/auth/login` y `POST /v1/auth/login/mfa` delegan la verificación de credenciales y TOTP al **Authentik Flow Executor API** fuera de `transaction(db)`, sin persistir ni registrar contraseñas. Los retos MFA se almacenan en `Cache` con `ttl_seconds=300`, uso único y etiqueta `target_kind` (`"device"` vs `"operator"`) para impedir cualquier cruce de `challengeId` entre personal y operadores.
+- **Emisión y revocación sin cambios:** el resultado sigue siendo un token opaco `ngt_...` (`DeviceTokenIssued`) emitido junto a `Device` y `ControlAudit` en una transacción atómica, acompañado de `oidcIssuer`, `oidcSubject` y `displayName` en `NativeLoginAuthenticated`. La revocación efectiva sigue perteneciendo a PostgreSQL en API (`D06`/`D09`), y el fallo uniforme de credenciales devuelve `401 AUTHENTICATION_REQUIRED`.
+- **Operadores (`D23`):** conservan `POST /v1/operator/credentials` (JWT `RS256`) y añaden `POST /v1/operator/login` y `POST /v1/operator/login/mfa` (`target_kind="operator"`), sin otorgar pertenencia de cuenta ni acceso clínico.
+
 ## Acceso futuro del Hub acordado por D11
 
 | Recorrido | Regla vigente de alcance | Diseño pendiente |

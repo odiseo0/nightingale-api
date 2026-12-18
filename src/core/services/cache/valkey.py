@@ -9,6 +9,8 @@ class AsyncValkeyClient(Protocol):
 
     async def get(self, key: str) -> str | bytes | None: ...
 
+    async def getdel(self, key: str) -> str | bytes | None: ...
+
     async def set(
         self,
         key: str,
@@ -73,6 +75,14 @@ class ValkeyCache:
 
     async def get(self, key: str) -> str | None:
         value = await self._client.get(self._key(key))
+
+        if isinstance(value, bytes):
+            return value.decode()
+
+        return value
+
+    async def pop(self, key: str) -> str | None:
+        value = await self._client.getdel(self._key(key))
 
         if isinstance(value, bytes):
             return value.decode()

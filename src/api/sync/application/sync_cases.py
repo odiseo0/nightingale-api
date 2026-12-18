@@ -97,6 +97,9 @@ async def publish_external_changes(
     sequence = await dao_heads.advance(
         db, head, now, permission_changed=permission_changed, commit=False
     )
-    for entry in entries:
-        await dao_changes.append(db, {**entry, "sequence": sequence}, commit=False)
+    await dao_changes.append_many(
+        db,
+        [{**entry, "sequence": sequence} for entry in entries],
+        commit=False,
+    )
     return sequence

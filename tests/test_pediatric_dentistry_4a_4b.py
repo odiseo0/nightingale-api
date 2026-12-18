@@ -697,7 +697,7 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
                 ("src.api.sync.application.snapshot_cases.snapshot_services", AsyncMock(return_value=[])),
                 ("src.api.sync.application.snapshot_cases.snapshot_schedule", AsyncMock(return_value=[])),
                 ("src.api.sync.application.snapshot_cases.dao_snapshots.create", AsyncMock(side_effect=_create_snap)),
-                ("src.api.sync.application.snapshot_cases.dao_snapshot_items.record", AsyncMock()),
+                ("src.api.sync.application.snapshot_cases.dao_snapshot_items.record_many", AsyncMock()),
                 ("src.api.sync.application.snapshot_cases.record_control", AsyncMock()),
                 ("src.api.sync.application.snapshot_cases.sign_position", lambda *_a, **_kw: "sig"),
                 (

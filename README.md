@@ -16,7 +16,7 @@ El [contrato actual](docs/api-v1.md) sirve al escritorio y al personal autorizad
 | [Registro clínico y seguimiento del paciente](docs/patient-clinical-record.md) | Referencia funcional para los planes de las tres etapas clínicas; acuerdos, requisitos, pendientes y fuentes FHIR/OMS |
 | [Reglas de trabajo](AGENTS.md) | Guía común para colaboradores y agentes |
 | [Desarrollo y evidencia](docs/operations/development.md) | Corrección actual y registros de comprobaciones previas |
-| [Soporte local de pruebas](test-support/README.md) | PostgreSQL y Keycloak sin Docker; OIDC, migraciones y transacciones con datos ficticios |
+| [Soporte local de pruebas](test-support/README.md) | PostgreSQL y Authentik; OIDC, migraciones y transacciones con datos ficticios |
 | [Arquitectura](docs/architecture.md) | Componentes, datos, dependencias y flujos propuestos |
 | [Contratos](docs/contracts.md) | Propiedad, criterios de diseño y acuerdos por cerrar |
 | [Contrato de diseño HTTP v1](docs/api-v1.md) | Rutas, operaciones, modelos públicos, permisos y recuperación de esta etapa |
@@ -42,7 +42,7 @@ El [contrato actual](docs/api-v1.md) sirve al escritorio y al personal autorizad
 
 Sin Docker; todos los servicios quedan en loopback y las claves son ficticias públicas de prueba. Secuencia comprobada en Windows 11 con PowerShell; las variantes de Linux son los comandos equivalentes sobre la instalación local de cada herramienta (psql y pg_ctl suelen estar ya en el PATH del paquete del sistema; keytool viene con el JDK).
 
-Requisitos: `uv`, Python 3.15, PostgreSQL 18 y Java 21. La copia local de Keycloak 26.8.1 vive en `.tmp/test-services/keycloak-test`; si falta, sigue la descarga y el certificado de [test-support/README.md](test-support/README.md).
+Requisitos: `uv`, Python 3.15, PostgreSQL 18 y Docker Compose (o una instancia local de **Authentik**). Para pruebas y desarrollo reproducible, [compose.yaml](compose.yaml) levanta `postgres` y `authentik-server` / `authentik-worker` con [test-support/oidc/authentik-blueprint.yaml](test-support/oidc/authentik-blueprint.yaml); consulta también [test-support/README.md](test-support/README.md).
 
 ### 1. Dependencias
 
@@ -132,11 +132,13 @@ En Linux usa `export ALEMBIC_DATABASE_URI='...'`. `alembic current` debe mostrar
 ```dotenv
 API_ENVIRONMENT=development
 SQLALCHEMY_DATABASE_URI=postgresql+asyncpg://nightingale_app:Fixture-app-2026!@127.0.0.1:55432/nightingale_local
-OIDC_ISSUER=https://127.0.0.1:18443/realms/nightingale-test
-OIDC_JWKS_URI=https://127.0.0.1:18443/realms/nightingale-test/protocol/openid-connect/certs
-OIDC_TLS_CA_FILE=.tmp/test-services/keycloak-test/keycloak-26.8.1/conf/fixture.pem
+OIDC_ISSUER=https://localhost:19443/application/o/nightingale-test/
+OIDC_JWKS_URI=https://localhost:19443/application/o/nightingale-test/jwks/
+OIDC_TLS_CA_FILE=.tmp/authentik-certs/nightingale-fixture/fullchain.pem
 OIDC_PUBLIC_CLIENT_ID=nightingale-desktop-test
 OIDC_AUDIENCE=nightingale-api
+OIDC_AUTHENTIK_BASE_URL=https://localhost:19443
+OIDC_AUTHENTIK_FLOW_SLUG=default-authentication-flow
 ```
 
 En la opción B, ajusta `SQLALCHEMY_DATABASE_URI` a tu host, puerto, base y claves. Genera la clave de firma de cursores y consérvala entre arranques:
@@ -146,22 +148,17 @@ uv run --locked python -c "import secrets; print(secrets.token_hex(32))"
 # API_SYNC_SIGNING_KEY=<resultado>
 ```
 
-### 6. Keycloak
+### 6. Authentik (proveedor externo de identidad y Flow Executor)
 
-Deja esta terminal abierta. En Windows:
+Si levantas únicamente PostgreSQL + Authentik desde Docker Compose mientras corres la API en tu máquina (`uvicorn`):
 
-```powershell
-$keycloak = (Resolve-Path '.tmp/test-services/keycloak-test/keycloak-26.8.1').Path
-$env:KC_HTTPS_KEY_STORE_PASSWORD = 'Fixture-only-2026!'
-& "$keycloak/bin/kc.bat" start-dev `
-    --http-host=127.0.0.1 `
-    --http-enabled=false `
-    --https-port=18443 `
-    --https-key-store-file="$keycloak/conf/fixture.p12" `
-    --import-realm
+```bash
+docker compose up -d --wait postgres authentik-server authentik-worker
+mkdir -p .tmp/authentik-certs/nightingale-fixture
+docker compose cp authentik-server:/certs/nightingale-fixture/fullchain.pem .tmp/authentik-certs/nightingale-fixture/fullchain.pem
 ```
 
-En Linux es el mismo comando con `bin/kc.sh` (hazlo ejecutable con `chmod +x`); `keytool` y la renovación del certificado siguen [test-support/README.md](test-support/README.md). Ctrl+C detiene el proceso. Si la copia de `.tmp` no existe en tu máquina, descarga el ZIP oficial, verifica la suma y extrae con `unzip` en esa ruta.
+> Usa `https://localhost:19443` desde el host (el proxy TLS de Authentik envía el certificado configurado cuando recibe SNI `localhost`); dentro de `compose.yaml`, `api` se conecta por red interna a `https://authentik-server:9443`.
 
 ### 7. API
 
@@ -184,41 +181,38 @@ uv run --locked uvicorn src.application:app `
 | http://127.0.0.1:8000/health/live | `"status": "alive"` |
 | http://127.0.0.1:8000/health/ready | `"status": "ready"` |
 | http://127.0.0.1:8000/docs | Lista de rutas |
-| http://127.0.0.1:8000/v1/auth/config | Configuración pública de Keycloak |
+| http://127.0.0.1:8000/v1/auth/config | Configuración pública de Authentik / login nativo |
 
 En `ready`, el código actual también comprueba el canal de avisos de PostgreSQL; puede tardar unos segundos en quedar listo.
 
 ### 9. Cuenta de desarrollador y datos de prueba
 
-El realm `nightingale-test` incluye tres sujetos ficticios, todos con la clave `Fixture-only-2026!`:
+El blueprint fixture en [test-support/oidc/authentik-blueprint.yaml](test-support/oidc/authentik-blueprint.yaml) aprovisiona cuatro usuarios ficticios, todos con la clave `Fixture-only-2026!`:
 
 | Usuario | Uso |
 |---|---|
 | `fixture-owner` | Propietario de la consulta de prueba |
 | `fixture-assistant` | Miembro de equipo con permisos limitados |
 | `fixture-outsider` | Sin pertenencia; sirve para probar rechazos |
+| `fixture-operator` | Operador de suscripciones (`D23`/`D45`, aislado de cuentas) |
 
-No son cuentas de administración de Keycloak, y tener un usuario allí no concede acceso a una cuenta de la API. No hay seeders que poblen pacientes en una base de desarrollo: los probes de `test-support/` crean bases temporales y las eliminan al terminar. Para datos persistentes, el flujo es:
+No son cuentas de administración automática de la plataforma, y tener un usuario en Authentik no concede acceso a una cuenta de la API. No hay seeders automáticos que poblen pacientes al arrancar: los probes de `test-support/` crean bases temporales y las eliminan al terminar. Para datos persistentes, el flujo es:
 
-1. Crear la consulta con [scripts/create_practice.py](scripts/create_practice.py), usando el subject real que Keycloak asigna al usuario (puede diferir de su nombre).
-2. Obtener un token de dispositivo y registrar el dispositivo en la cuenta (`POST /v1/auth/device-tokens`).
+1. Crear la consulta con [scripts/create_practice.py](scripts/create_practice.py), usando el `uid` (`sub_mode: hashed_user_id`) asignado por Authentik al usuario.
+2. Iniciar sesión nativa desde el escritorio (`POST /v1/auth/login` + `/v1/auth/login/mfa` si hay TOTP) o canjear un access token OIDC `RS256` (`POST /v1/auth/device-tokens`) para registrar el dispositivo y recibir el token opaco `ngt_...`.
 3. Crear los pacientes mediante las operaciones de la API.
 
 El alta administrativa detallada y su JSON de entrada están en [test-support/README.md](test-support/README.md).
 
 ### 10. Detener los servicios
 
-Pulsa Ctrl+C en la terminal de la API y en la de Keycloak. Después, solo con la opción A:
+Pulsa Ctrl+C en la terminal de la API y detén Authentik/PostgreSQL (`docker compose stop` o `.\test-support\postgres.ps1 -Action Stop -Mode Development` si usaste el clúster local).
 
-```powershell
-.\test-support\postgres.ps1 -Action Stop -Mode Development
-```
-
-En los próximos arranques solo inicia PostgreSQL, Keycloak y la API; la base, los roles y el `.env` quedan guardados.
+En los próximos arranques, la base, los roles, el blueprint y el `.env` quedan guardados.
 
 ## Entorno local con Docker Compose
 
-Alternativa contenerizada para desarrollo y pruebas locales sobre loopback (`127.0.0.1`), usando [compose.yaml](compose.yaml) y el script de inicialización [docker/postgres/init.sql](docker/postgres/init.sql) con credenciales ficticias públicas. No usar esta configuración en producción.
+Alternativa contenerizada completa para desarrollo y pruebas locales sobre loopback (`127.0.0.1`), usando [compose.yaml](compose.yaml) y el script de inicialización [docker/postgres/init.sql](docker/postgres/init.sql) con credenciales ficticias públicas. No usar esta configuración en producción.
 
 ```bash
 docker compose up -d --build --wait
@@ -229,19 +223,20 @@ Servicios y puertos expuestos solo en `127.0.0.1`:
 | Servicio | Puerto local | Descripción |
 |---|---|---|
 | `api` | `http://127.0.0.1:8000` | API FastAPI con `--reload` sobre `./src` y usuario runtime `nightingale_app` |
-| `postgres` | `127.0.0.1:55432` | PostgreSQL 18 Alpine con roles separados (`nightingale_migrator`, `nightingale_app`) y base `keycloak` aislada |
-| `keycloak` | `https://127.0.0.1:18443` | Keycloak 26.8.1 en `start-dev` importando [test-support/oidc/realm.json](test-support/oidc/realm.json) |
+| `postgres` | `127.0.0.1:55432` | PostgreSQL 18 Alpine con roles separados (`nightingale_migrator`, `nightingale_app`) y base `authentik` aislada |
+| `authentik-server` | `http://127.0.0.1:19000`, `https://127.0.0.1:19443` | Authentik `2026.11.0` servidor HTTP/HTTPS y Flow Executor API |
+| `authentik-worker` | interno | Worker de Authentik que aplica [test-support/oidc/authentik-blueprint.yaml](test-support/oidc/authentik-blueprint.yaml) (`RS256`, `hashed_user_id`) |
 
 Cómo operan los servicios auxiliares:
 
 - **Migraciones (`migrate`)**: ejecuta `alembic upgrade head` una vez al arrancar usando `nightingale_migrator` antes de levantar la API; la API nunca recibe credenciales de migración.
-- **Certificado TLS (`keycloak-certs`)**: genera una sola vez un certificado autofirmado (`fixture.p12` / `fixture.pem`) con SAN para `keycloak`, `localhost` y `127.0.0.1`, reutilizado entre reinicios.
+- **Certificado TLS (`authentik-certs`)**: genera una sola vez un certificado autofirmado (`/certs/nightingale-fixture/fullchain.pem` y `privkey.pem`) con SAN para `authentik-server`, `localhost` y `127.0.0.1`, montado en solo lectura por Authentik y `api`.
 
-Para validar OIDC desde el host contra `https://127.0.0.1:18443`, exporta el certificado público al directorio temporal ignorado por Git:
+Para validar TLS desde el host contra `https://localhost:19443`, exporta el certificado público al directorio temporal ignorado por Git:
 
 ```bash
-mkdir -p .tmp
-docker compose cp keycloak:/opt/keycloak/certs/fixture.pem .tmp/compose-keycloak.pem
+mkdir -p .tmp/authentik-certs/nightingale-fixture
+docker compose cp authentik-server:/certs/nightingale-fixture/fullchain.pem .tmp/authentik-certs/nightingale-fixture/fullchain.pem
 ```
 
 Comandos habituales de inspección y limpieza:

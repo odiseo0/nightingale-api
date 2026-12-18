@@ -393,8 +393,7 @@ async def check_accounts(runtime, administrative, client, tokens):
 
 
 async def main():
-    realm = json.loads((ROOT / "test-support/oidc/realm.json").read_text())
-    tokens = [access.provider_tokens(user) for user in realm["users"]]
+    tokens = access.fixture_tokens()
     admin_engine = None
     engine = None
     try:
@@ -408,9 +407,7 @@ async def main():
             os.environ.update({
                 "API_ENVIRONMENT": "test",
                 "SQLALCHEMY_DATABASE_URI": postgres.database_url("nightingale_app", postgres.APP_PASSWORD),
-                "OIDC_ISSUER": access.oidc.ISSUER,
-                "OIDC_JWKS_URI": f"{access.oidc.ISSUER}/protocol/openid-connect/certs",
-                "OIDC_TLS_CA_FILE": str(access.CERTIFICATE),
+                **access.oidc_env(),
             })
             sys.path.insert(0, str(ROOT))
             previous_directory = Path.cwd()

@@ -21,11 +21,11 @@ GRANT CONNECT ON DATABASE nightingale_local TO nightingale_runtime;
 ALTER DATABASE nightingale_local
     SET search_path = nightingale, public;
 
-CREATE ROLE keycloak
-    LOGIN PASSWORD 'Fixture-keycloak-db-2026!'
+CREATE ROLE authentik
+    LOGIN PASSWORD 'Fixture-authentik-db-2026!'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 
-CREATE DATABASE keycloak OWNER keycloak;
+CREATE DATABASE authentik OWNER authentik;
 
-REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
-GRANT CONNECT ON DATABASE keycloak TO keycloak;
+REVOKE ALL ON DATABASE authentik FROM PUBLIC;
+GRANT CONNECT ON DATABASE authentik TO authentik;

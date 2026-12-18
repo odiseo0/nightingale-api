@@ -1,8 +1,10 @@
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.billing.repository.models import (
@@ -420,6 +422,28 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
 
         return list(rows), total or 0
 
+    async def latest_by_charges(
+        self, db: AsyncSession, account_id: UUID, charge_ids: Sequence[UUID]
+    ) -> dict[UUID, PatientPaymentReport]:
+        if not charge_ids:
+            return {}
+
+        rows = await db.scalars(
+            select(PatientPaymentReport)
+            .where(
+                PatientPaymentReport.account_id == account_id,
+                PatientPaymentReport.charge_id.in_(charge_ids),
+            )
+            .ext(distinct_on(PatientPaymentReport.charge_id))
+            .order_by(
+                PatientPaymentReport.charge_id,
+                PatientPaymentReport.created_at,
+                PatientPaymentReport.id,
+            )
+        )
+
+        return {row.charge_id: row for row in rows}
+
     async def chain_of(
         self, db: AsyncSession, report_id: UUID, account_id: UUID
     ) -> list[PatientPaymentReport]:
@@ -509,6 +533,27 @@ class PatientPaymentDAO(DAO[PatientPayment, BaseModel, BaseModel]):
         )
 
         return list(rows)
+
+    async def active_amounts_by_charges(
+        self, db: AsyncSession, charge_ids: Sequence[UUID], account_id: UUID
+    ) -> dict[UUID, list[Decimal]]:
+        if not charge_ids:
+            return {}
+
+        rows = (
+            await db.execute(
+                select(PatientPayment.charge_id, PatientPayment.amount).where(
+                    PatientPayment.charge_id.in_(charge_ids),
+                    PatientPayment.account_id == account_id,
+                    PatientPayment.status == "active",
+                )
+            )
+        ).all()
+        grouped: dict[UUID, list[Decimal]] = {}
+        for charge_id, amount in rows:
+            grouped.setdefault(charge_id, []).append(amount)
+
+        return grouped
 
     async def annul(
         self,

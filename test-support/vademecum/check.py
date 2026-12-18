@@ -188,7 +188,7 @@ async def check_vademecum(runtime, administrative, client, tokens):
             await db.execute(text("UPDATE nightingale.account_device_accesses SET status='revoked' WHERE account_id=:account AND device_id=:device"), {"account": account_id, "device": UUID(assistant["deviceId"])})
     access.expect(await client.get(products, headers=access.authorization(assistant)), 403)
 
-    print("Vademecum checks passed: real PostgreSQL/Keycloak, import/idempotency/rollback, four routes for owner/assistant, access rejections, bounded search, links, warnings and complete monographs.")
+    print("Vademecum checks passed: real PostgreSQL/Authentik, import/idempotency/rollback, four routes for owner/assistant, access rejections, bounded search, links, warnings and complete monographs.")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
-from typing import TYPE_CHECKING
+from collections import OrderedDict
+from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
 from src.api.accounts.application.accounts_cases import get_account_context
@@ -38,6 +39,40 @@ from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+
+class _MonographSummaryRow(Protocol):
+    id: str
+    name: str
+    sismed_aliases: object
+    atc: object
+    review: object
+
+
+type _VademecumCacheKey = tuple[object, ...]
+type _VademecumCacheValue = (
+    VademecumProductPage
+    | VademecumProductResponse
+    | VademecumMonographPage
+    | VademecumMonographResponse
+)
+
+_VADEMECUM_CACHE_MAX = 256
+_vademecum_cache: OrderedDict[_VademecumCacheKey, _VademecumCacheValue] = OrderedDict()
+
+
+def _cache_get(key: _VademecumCacheKey) -> _VademecumCacheValue | None:
+    cached = _vademecum_cache.get(key)
+    if cached is not None:
+        _vademecum_cache.move_to_end(key)
+    return cached
+
+
+def _cache_put(key: _VademecumCacheKey, value: _VademecumCacheValue) -> None:
+    _vademecum_cache[key] = value
+    _vademecum_cache.move_to_end(key)
+    if len(_vademecum_cache) > _VADEMECUM_CACHE_MAX:
+        _vademecum_cache.popitem(last=False)
 
 
 ReadAccessError = InvalidCredential | AccountNotFound | AccessDenied
@@ -117,6 +152,18 @@ async def read_products(
             case Err(error):
                 return Err(error)
 
+        cache_key: _VademecumCacheKey = (
+            "products",
+            dataset.id,
+            query.q,
+            query.monograph_id,
+            query.page,
+            query.shows,
+        )
+        cached = _cache_get(cache_key)
+        if isinstance(cached, VademecumProductPage):
+            return Ok(cached)
+
         rows, links, ingredients, total = await dao_vademecum.product_page(
             db, dataset.id, query
         )
@@ -143,6 +190,7 @@ async def read_products(
             ],
             total=total,
         )
+        _cache_put(cache_key, response)
 
     return Ok(response)
 
@@ -165,6 +213,11 @@ async def read_product(
             case Err(error):
                 return Err(error)
 
+        cache_key: _VademecumCacheKey = ("product", dataset.id, registration_number)
+        cached = _cache_get(cache_key)
+        if isinstance(cached, VademecumProductResponse):
+            return Ok(cached)
+
         row = await dao_vademecum.product_detail(db, dataset.id, registration_number)
 
         if row is Empty:
@@ -175,19 +228,35 @@ async def read_product(
             catalog=catalog_context(dataset),
             product=product_projection(product, links, ingredients),
         )
+        _cache_put(cache_key, response)
 
     return Ok(response)
 
 
-def monograph_summary(row: MonographRow) -> VademecumMonographSummary:
-    document = Monograph.model_validate(row.document)
+def monograph_summary(
+    row: MonographRow | _MonographSummaryRow,
+) -> VademecumMonographSummary:
+    document = getattr(row, "document", None)
 
-    return VademecumMonographSummary(
-        id=document.id,
-        name=document.name,
-        sismed_aliases=document.sismed_aliases,
-        atc=document.atc,
-        review=document.review,
+    if isinstance(document, dict):
+        return VademecumMonographSummary.model_validate(
+            {
+                "id": document["id"],
+                "name": document["name"],
+                "sismedAliases": document["sismedAliases"],
+                "atc": document["atc"],
+                "review": document["review"],
+            }
+        )
+
+    return VademecumMonographSummary.model_validate(
+        {
+            "id": row.id,
+            "name": row.name,
+            "sismedAliases": row.sismed_aliases,
+            "atc": row.atc,
+            "review": row.review,
+        }
     )
 
 
@@ -206,12 +275,24 @@ async def read_monographs(
             case Err(error):
                 return Err(error)
 
+        cache_key: _VademecumCacheKey = (
+            "monographs",
+            dataset.id,
+            query.q,
+            query.page,
+            query.shows,
+        )
+        cached = _cache_get(cache_key)
+        if isinstance(cached, VademecumMonographPage):
+            return Ok(cached)
+
         rows, total = await dao_vademecum.monograph_page(db, dataset.id, query)
         response = VademecumMonographPage(
             catalog=catalog_context(dataset),
             items=[monograph_summary(row) for row in rows],
             total=total,
         )
+        _cache_put(cache_key, response)
 
     return Ok(response)
 
@@ -234,6 +315,11 @@ async def read_monograph(
             case Err(error):
                 return Err(error)
 
+        cache_key: _VademecumCacheKey = ("monograph", dataset.id, monograph_id)
+        cached = _cache_get(cache_key)
+        if isinstance(cached, VademecumMonographResponse):
+            return Ok(cached)
+
         row = await dao_vademecum.monograph_detail(db, dataset.id, monograph_id)
 
         if row is Empty:
@@ -243,5 +329,6 @@ async def read_monograph(
             catalog=catalog_context(dataset),
             monograph=Monograph.model_validate(row.document),
         )
+        _cache_put(cache_key, response)
 
     return Ok(response)

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 from uuid import UUID, uuid7
 
 from src.api.authorization.domain.errors import (
@@ -11,6 +11,10 @@ from src.api.subscriptions.domain.operators import (
     OperatorAccessDeniedError,
     OperatorAction,
     OperatorCreateRequest,
+    OperatorLoginAuthenticated,
+    OperatorLoginMfaRequired,
+    OperatorLoginRequest,
+    OperatorMfaRequest,
     OperatorPage,
     OperatorResponse,
     OperatorTokenIssued,
@@ -27,7 +31,7 @@ from src.api.subscriptions.repository.models import (
 )
 from src.core import Err, Ok, Result
 from src.core.db import transaction
-from src.core.services import oidc
+from src.core.services import authentik, oidc
 from src.core.services.device_tokens import (
     issue_token,
     parse_token,
@@ -98,34 +102,11 @@ def operator_view(row) -> OperatorView:
     )
 
 
-async def issue_operator_credential(
-    db: AsyncSession, oidc_token: str | None
-) -> Result[
-    OperatorTokenIssued,
-    InvalidCredential
-    | IdentityProviderUnavailable
-    | OperatorNotFound
-    | OperatorRevoked,
-]:
-    """D23: the operator authenticates in Keycloak with a separate identity and
-    API issues the opaque revocable credential; the secret is returned once."""
-    if oidc_token is None:
-        return Err(InvalidCredential())
-
-    verified = await oidc.verify_identity(oidc_token)
-
-    match verified:
-        case Err(oidc.OIDCError.INVALID_TOKEN):
-            return Err(InvalidCredential())
-        case Err(oidc.OIDCError.UNAVAILABLE):
-            return Err(IdentityProviderUnavailable())
-        case Ok(identity):
-            pass
-
+async def _issue_operator_for_identity(
+    db: AsyncSession, issuer: str, subject: str
+) -> Result[OperatorTokenIssued, OperatorNotFound | OperatorRevoked]:
     async with transaction(db):
-        operator = await dao_platform_operators.by_oidc(
-            db, identity["issuer"], identity["subject"]
-        )
+        operator = await dao_platform_operators.by_oidc(db, issuer, subject)
 
         if operator is Empty:
             return Err(OperatorNotFound())
@@ -143,6 +124,110 @@ async def issue_operator_credential(
             access_token=secret, operator_id=operator.id, issued_at=datetime_now()
         )
     )
+
+
+async def issue_operator_credential(
+    db: AsyncSession, oidc_token: str | None
+) -> Result[
+    OperatorTokenIssued,
+    InvalidCredential
+    | IdentityProviderUnavailable
+    | OperatorNotFound
+    | OperatorRevoked,
+]:
+    """D23: the operator authenticates in Authentik with a separate identity and
+    API issues the opaque revocable credential; the secret is returned once."""
+    if oidc_token is None:
+        return Err(InvalidCredential())
+
+    verified = await oidc.verify_identity(oidc_token)
+
+    match verified:
+        case Err(oidc.OIDCError.INVALID_TOKEN):
+            return Err(InvalidCredential())
+        case Err(oidc.OIDCError.UNAVAILABLE):
+            return Err(IdentityProviderUnavailable())
+        case Ok(identity):
+            pass
+
+    return await _issue_operator_for_identity(
+        db, identity["issuer"], identity["subject"]
+    )
+
+
+async def login_operator_with_credentials(
+    db: AsyncSession, payload: OperatorLoginRequest
+) -> Result[
+    OperatorLoginAuthenticated | OperatorLoginMfaRequired,
+    InvalidCredential
+    | IdentityProviderUnavailable
+    | OperatorNotFound
+    | OperatorRevoked,
+]:
+    result = await authentik.authenticate_credentials(
+        identifier=payload.identifier,
+        password=payload.password,
+        target_kind="operator",
+        metadata={},
+    )
+
+    match result:
+        case Ok(authentik.AuthentikAuthenticated() as auth):
+            issued_result = await _issue_operator_for_identity(
+                db, auth.issuer, auth.subject
+            )
+            match issued_result:
+                case Ok(issued):
+                    return Ok(OperatorLoginAuthenticated(credential=issued))
+                case Err(error):
+                    return Err(error)
+        case Ok(authentik.AuthentikMfaPending() as pending):
+            return Ok(
+                OperatorLoginMfaRequired(
+                    challenge_id=pending.challenge_id,
+                    methods=list(pending.methods),
+                    expires_at=pending.expires_at,
+                )
+            )
+        case Err(authentik.AuthentikError.INVALID_CREDENTIALS):
+            return Err(InvalidCredential())
+        case Err(authentik.AuthentikError.UNAVAILABLE):
+            return Err(IdentityProviderUnavailable())
+        case unexpected:
+            assert_never(unexpected)
+
+
+async def complete_operator_mfa(
+    db: AsyncSession, payload: OperatorMfaRequest
+) -> Result[
+    OperatorLoginAuthenticated,
+    InvalidCredential
+    | IdentityProviderUnavailable
+    | OperatorNotFound
+    | OperatorRevoked,
+]:
+    result = await authentik.complete_mfa(
+        challenge_id=payload.challenge_id,
+        code=payload.code,
+        expected_target_kind="operator",
+    )
+
+    match result:
+        case Ok((auth, _)):
+            issued_result = await _issue_operator_for_identity(
+                db, auth.issuer, auth.subject
+            )
+            match issued_result:
+                case Ok(issued):
+                    return Ok(OperatorLoginAuthenticated(credential=issued))
+                case Err(error):
+                    return Err(error)
+        case Err(authentik.AuthentikError.INVALID_CREDENTIALS):
+            return Err(InvalidCredential())
+        case Err(authentik.AuthentikError.UNAVAILABLE):
+            return Err(IdentityProviderUnavailable())
+        case unexpected:
+            assert_never(unexpected)
 
 
 async def list_operators(

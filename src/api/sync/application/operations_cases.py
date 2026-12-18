@@ -285,8 +285,16 @@ def _operation_fingerprint(
     payload: BaseModel | None,
     *,
     legacy_correction: bool = False,
+    canonical_base: dict[str, object] | None = None,
 ) -> bytes:
-    canonical = operation.model_dump(mode="json", by_alias=True)
+    if payload is None:
+        canonical = operation.model_dump(mode="json", by_alias=True)
+    else:
+        canonical = (
+            dict(canonical_base)
+            if canonical_base is not None
+            else operation.model_dump(mode="json", by_alias=True, exclude={"payload"})
+        )
 
     if payload is not None:
         # Keep pre-medication/pre-care-plan receipts and explicit/default read_write equivalent.
@@ -348,9 +356,9 @@ async def accept_operation(
     | CommerciallySuspended
     | ResultExpired,
 ]:
-    canonical = operation.model_dump(mode="json", by_alias=True)
+    canonical = operation.model_dump(mode="json", by_alias=True, exclude={"payload"})
     payload = operation.validated_payload()
-    fingerprint = _operation_fingerprint(operation, payload)
+    fingerprint = _operation_fingerprint(operation, payload, canonical_base=canonical)
 
     async with transaction(db):
         policy = operation_policies().get(operation.action)
@@ -1229,6 +1237,7 @@ async def accept_operation(
                     if (change.account_id or account_id) == target
                 ]
 
+                change_rows: list[dict[str, object]] = []
                 for ordinal, change in enumerate(group, 1):
                     try:
                         projection = (
@@ -1239,8 +1248,7 @@ async def accept_operation(
                     except ValidationError as error:
                         raise DAOError("La proyección no cumple su esquema") from error
 
-                    await dao_changes.append(
-                        db,
+                    change_rows.append(
                         {
                             "account_id": target,
                             "sequence": sequence,
@@ -1259,9 +1267,10 @@ async def accept_operation(
                             "previous_starts_at": change.previous_starts_at,
                             "previous_ends_at": change.previous_ends_at,
                             "accepted_at": now,
-                        },
-                        commit=False,
+                        }
                     )
+
+                await dao_changes.append_many(db, change_rows, commit=False)
 
     return Ok(result)
 

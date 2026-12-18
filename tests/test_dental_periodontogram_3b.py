@@ -348,11 +348,11 @@ class DentalPeriodontogram3BContractAndCaseTests(unittest.IsolatedAsyncioTestCas
         persisted_teeth = []
         persisted_sites = []
 
-        async def _add_tooth(_db, row):
-            persisted_teeth.append(row)
+        async def _add_teeth(_db, rows):
+            persisted_teeth.extend(rows)
 
-        async def _add_site(_db, row):
-            persisted_sites.append(row)
+        async def _add_sites(_db, rows):
+            persisted_sites.extend(rows)
 
         with (
             patch(
@@ -372,12 +372,12 @@ class DentalPeriodontogram3BContractAndCaseTests(unittest.IsolatedAsyncioTestCas
                 AsyncMock(),
             ),
             patch(
-                "src.api.specialties.application.periodontogram_cases.dao_periodontal_teeth.add",
-                side_effect=_add_tooth,
+                "src.api.specialties.application.periodontogram_cases.dao_periodontal_teeth.add_many",
+                side_effect=_add_teeth,
             ),
             patch(
-                "src.api.specialties.application.periodontogram_cases.dao_periodontal_sites.add",
-                side_effect=_add_site,
+                "src.api.specialties.application.periodontogram_cases.dao_periodontal_sites.add_many",
+                side_effect=_add_sites,
             ),
             patch(
                 "src.api.specialties.application.periodontogram_cases.dao_periodontal_teeth.for_chart_version",

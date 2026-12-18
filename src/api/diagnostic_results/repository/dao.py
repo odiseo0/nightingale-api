@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import select
@@ -71,6 +72,25 @@ class DiagnosticReportDAO(DAO[DiagnosticReport, BaseModel, BaseModel]):
             )
         )
 
+    async def for_attachments(
+        self, db: AsyncSession, account_id: UUID, attachment_ids: Sequence[UUID]
+    ) -> dict[UUID, UUID]:
+        if not attachment_ids:
+            return {}
+
+        rows = (
+            await db.execute(
+                select(ReportAttachment.id, self.model.id)
+                .join(self.model.attachment)
+                .where(
+                    self.model.account_id == account_id,
+                    ReportAttachment.id.in_(attachment_ids),
+                )
+            )
+        ).all()
+
+        return {attachment_id: report_id for attachment_id, report_id in rows}
+
 
 class DiagnosticReportResultDAO(DAO[DiagnosticReportResult, BaseModel, BaseModel]):
     async def for_report(
@@ -84,6 +104,25 @@ class DiagnosticReportResultDAO(DAO[DiagnosticReportResult, BaseModel, BaseModel
         )
 
         return list(rows)
+
+    async def valid_for_reports(
+        self, db: AsyncSession, account_id: UUID, report_ids: Sequence[UUID]
+    ) -> dict[UUID, list[DiagnosticReportResult]]:
+        if not report_ids:
+            return {}
+
+        rows = await db.scalars(
+            select(self.model).where(
+                self.model.account_id == account_id,
+                self.model.report_id.in_(report_ids),
+                self.model.record_status == "valid",
+            )
+        )
+        grouped: dict[UUID, list[DiagnosticReportResult]] = {}
+        for row in rows:
+            grouped.setdefault(row.report_id, []).append(row)
+
+        return grouped
 
     async def page_for_report(
         self, db: AsyncSession, account_id: UUID, report_id: UUID, query

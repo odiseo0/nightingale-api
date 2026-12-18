@@ -21,9 +21,17 @@ async def snapshot_diagnostic_reports(
     db: AsyncSession, context: AccountContext
 ) -> list[SyncItem]:
     account_id = context.account.id
+    reports = await dao_reports.valid_snapshot(db, account_id)
+    results_by_report = await dao_report_results.valid_for_reports(
+        db, account_id, [report.id for report in reports]
+    )
+    attachments = await dao_report_attachments.valid_snapshot(db, account_id)
+    report_ids_by_attachment = await dao_reports.for_attachments(
+        db, account_id, [attachment.id for attachment in attachments]
+    )
     items: list[SyncItem] = []
 
-    for report in await dao_reports.valid_snapshot(db, account_id):
+    for report in reports:
         items.append(
             SyncItem(
                 entity_type="diagnostic_report",
@@ -32,9 +40,7 @@ async def snapshot_diagnostic_reports(
                 state=report_response(report),
             )
         )
-        for result in await dao_report_results.for_report(db, account_id, report.id):
-            if result.record_status != "valid":
-                continue
+        for result in results_by_report.get(report.id, ()):
             items.append(
                 SyncItem(
                     entity_type="diagnostic_report_result",
@@ -44,8 +50,8 @@ async def snapshot_diagnostic_reports(
                 )
             )
 
-    for attachment in await dao_report_attachments.valid_snapshot(db, account_id):
-        report_id = await dao_reports.for_attachment(db, account_id, attachment.id)
+    for attachment in attachments:
+        report_id = report_ids_by_attachment.get(attachment.id)
         items.append(
             SyncItem(
                 entity_type="report_attachment",

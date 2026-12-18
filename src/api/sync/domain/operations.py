@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 from uuid import UUID
 
 from pydantic import (
@@ -10,6 +10,7 @@ from pydantic import (
     JsonValue,
     StringConstraints,
     ValidationError,
+    ValidatorFunctionWrapHandler,
     field_serializer,
     field_validator,
     model_validator,
@@ -719,12 +720,29 @@ type OperationState = (
 )
 
 
+_OPERATION_STATE_TYPES = tuple(
+    t for t in get_args(OperationState.__value__) if isinstance(t, type)
+)
+
+
 class OperationRecord(BaseModel):
     operation_id: UUID7
     status: Literal["accepted", "conflict", "rejected", "retryable_failure"]
     entity_version: int | None
     state: OperationState | None
     error: ApiError | None
+
+    @field_validator("state", mode="wrap")
+    @classmethod
+    def _preserve_validated_state(
+        cls,
+        value: object,
+        handler: ValidatorFunctionWrapHandler,
+    ) -> object:
+        if value is None or isinstance(value, _OPERATION_STATE_TYPES):
+            return value
+
+        return handler(value)
 
 
 class OperationResult(OperationRecord):

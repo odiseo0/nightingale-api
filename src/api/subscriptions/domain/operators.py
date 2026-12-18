@@ -1,8 +1,14 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, Field
+from pydantic import (
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_serializer,
+)
 
 from src.core.schema import BaseModel
 
@@ -92,3 +98,39 @@ class OperatorTokenIssued(OperatorModel2):
     access_token: str = Field(repr=False)
     operator_id: UUID
     issued_at: datetime
+
+
+class OperatorLoginRequest(OperatorModel2):
+    identifier: str = Field(min_length=1, max_length=254)
+    password: Annotated[
+        str, StringConstraints(strip_whitespace=False, min_length=1, max_length=1024)
+    ] = Field(repr=False)
+
+
+class OperatorMfaRequest(OperatorModel2):
+    challenge_id: Annotated[
+        str, StringConstraints(strip_whitespace=False, min_length=1, max_length=256)
+    ]
+    code: str = Field(min_length=1, max_length=32)
+
+
+class OperatorLoginAuthenticated(OperatorModel2):
+    status: Literal["authenticated"] = "authenticated"
+    credential: OperatorTokenIssued
+
+
+class OperatorLoginMfaRequired(OperatorModel2):
+    status: Literal["mfa_required"] = "mfa_required"
+    challenge_id: Annotated[str, StringConstraints(strip_whitespace=False)]
+    methods: list[str]
+    expires_at: AwareDatetime
+
+    @field_serializer("expires_at")
+    def serialize_expires_at(self, value: datetime) -> str:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+OperatorLoginResponse = Annotated[
+    OperatorLoginAuthenticated | OperatorLoginMfaRequired,
+    Field(discriminator="status"),
+]

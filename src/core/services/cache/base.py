@@ -6,6 +6,8 @@ class Cache(Protocol):
 
     async def get(self, key: str) -> str | None: ...
 
+    async def pop(self, key: str) -> str | None: ...
+
     async def set(
         self,
         key: str,

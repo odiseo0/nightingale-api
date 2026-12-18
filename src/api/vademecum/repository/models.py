@@ -86,6 +86,12 @@ class VademecumProduct(Base):
             "name",
             "registration_number",
         ),
+        Index(
+            "ix_vademecum_products_search_trgm",
+            "search_text",
+            postgresql_using="gin",
+            postgresql_ops={"search_text": "gin_trgm_ops"},
+        ),
         {"schema": "nightingale"},
     )
 
@@ -139,6 +145,12 @@ class VademecumMonograph(Base):
         CheckConstraint("btrim(name)<>''", name="name"),
         CheckConstraint("jsonb_typeof(document)='object'", name="document_object"),
         Index("ix_vademecum_monographs_order", "dataset_id", "name", "id"),
+        Index(
+            "ix_vademecum_monographs_search_trgm",
+            "search_text",
+            postgresql_using="gin",
+            postgresql_ops={"search_text": "gin_trgm_ops"},
+        ),
         {"schema": "nightingale"},
     )
 

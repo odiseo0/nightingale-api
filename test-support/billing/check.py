@@ -406,8 +406,7 @@ async def check_patient_billing(client, administrative, tokens):
 
 
 async def main():
-    realm = __import__("json").loads((ROOT / "test-support/oidc/realm.json").read_text())
-    tokens = [access.provider_tokens(user) for user in realm["users"]]
+    tokens = access.fixture_tokens()
     try:
         await postgres.prepare_database()
         result = postgres.migrate("upgrade", "head")
@@ -421,9 +420,7 @@ async def main():
             os.environ.update({
                 "API_ENVIRONMENT": "test",
                 "SQLALCHEMY_DATABASE_URI": postgres.database_url("nightingale_app", postgres.APP_PASSWORD),
-                "OIDC_ISSUER": oidc.ISSUER,
-                "OIDC_JWKS_URI": f"{oidc.ISSUER}/protocol/openid-connect/certs",
-                "OIDC_TLS_CA_FILE": str(CERTIFICATE),
+                **access.oidc_env(),
                 "STORAGE_ROOT": str(directory / "storage"),
             })
             sys.path.insert(0, str(ROOT))

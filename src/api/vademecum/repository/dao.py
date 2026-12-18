@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import insert, null, select, update
+from sqlalchemy import Row, insert, null, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.vademecum.domain.catalog import (
@@ -194,24 +194,35 @@ class VademecumDAO(DAO[VademecumDataset, BaseModel, BaseModel]):
 
     async def monograph_page(
         self, db: AsyncSession, dataset_id: UUID, query: VademecumMonographQuery
-    ) -> tuple[list[VademecumMonograph], int]:
-        statement = select(VademecumMonograph).where(
+    ) -> tuple[list[Row[tuple[str, str, object, object, object]]], int]:
+        count_stmt = select(VademecumMonograph).where(
             VademecumMonograph.dataset_id == dataset_id
         )
+        page_stmt = select(
+            VademecumMonograph.id,
+            VademecumMonograph.name,
+            VademecumMonograph.document["sismedAliases"].label("sismed_aliases"),
+            VademecumMonograph.document["atc"].label("atc"),
+            VademecumMonograph.document["review"].label("review"),
+        ).where(VademecumMonograph.dataset_id == dataset_id)
 
         if query.q:
-            statement = statement.where(
-                VademecumMonograph.search_text.contains(
-                    normalize_search_text(query.q), autoescape=True
-                )
+            pattern = normalize_search_text(query.q)
+            count_stmt = count_stmt.where(
+                VademecumMonograph.search_text.contains(pattern, autoescape=True)
+            )
+            page_stmt = page_stmt.where(
+                VademecumMonograph.search_text.contains(pattern, autoescape=True)
             )
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(VademecumMonograph.name, VademecumMonograph.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
-        )
+        total = await self.count(db, count_stmt)
+        rows = (
+            await db.execute(
+                page_stmt.order_by(VademecumMonograph.name, VademecumMonograph.id)
+                .offset((query.page - 1) * query.shows)
+                .limit(query.shows)
+            )
+        ).all()
 
         return list(rows), total
 

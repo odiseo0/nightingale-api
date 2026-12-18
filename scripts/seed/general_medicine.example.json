@@ -1,5 +1,5 @@
 {
-  "issuer": "https://127.0.0.1:18443/realms/nightingale-test",
+  "issuer": "https://localhost:19443/application/o/nightingale-test/",
   "owner": {
     "subject": "REPLACE_WITH_OWNER_OIDC_SUB",
     "name": "Dr. Carlos Mendoza",

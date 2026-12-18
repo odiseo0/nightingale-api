@@ -1,5 +1,32 @@
 # Desarrollo de la base de proceso
 
+## Entorno local con Authentik · D45 (2026-12-18)
+
+El stack local en [compose.yaml](../../compose.yaml) sustituye a Keycloak por **Authentik** (`authentik-server`, `authentik-worker` y `authentik-certs` respaldados por `postgres` 18) mediante un Blueprint YAML declarativo ([test-support/oidc/authentik-blueprint.yaml](../../test-support/oidc/authentik-blueprint.yaml)):
+
+- **Servicios y puertos loopback:** `authentik-server` escucha en `127.0.0.1:19000` (HTTP) y `127.0.0.1:19443` (HTTPS); `authentik-worker` aplica el blueprint montado en `/blueprints/custom/` y procesa tareas asíncronas usando PostgreSQL.
+- **Blueprint fixture:** aprovisiona clave asimétrica RSA (`RS256`), proveedor OIDC `nightingale-desktop-test` con `sub_mode: hashed_user_id`, aplicación `nightingale-test` y los usuarios fixture `fixture-owner`, `fixture-assistant`, `fixture-outsider` y `fixture-operator`.
+- **Login nativo sin navegador externo:** el escritorio consulta `POST /v1/auth/login` (y `POST /v1/auth/login/mfa` si hay TOTP), y `nightingale-api` se comunica con Authentik por red interna vía Flow Executor API, conservando el token opaco revocable `ngt_...` en el cliente.
+
+### Remapeo administrativo Keycloak → Authentik (`(oidc_issuer, oidc_subject)`)
+
+Conforme a `D06` y `D45`, `nightingale-api` **nunca** enlaza identidades automáticamente por correo electrónico. Si una base PostgreSQL local o existente contiene registros previos sembrados con `issuer`/`sub` de Keycloak, el operador administrativo debe remapear explícitamente las filas tras verificar fuera de banda el nuevo `uid` (`sub_mode: hashed_user_id`) asignado en Authentik:
+
+1. Abrir sesión administrativa con el rol propietario del esquema (`nightingale_migrator`, nunca `nightingale_app`) en una transacción explícita (`BEGIN; ... COMMIT;`).
+2. Actualizar `oidc_issuer` y `oidc_subject` en `nightingale.app_users` y, si aplica, `nightingale.platform_operators`, conservando los UUID internos (`id`) para mantener intactos `accounts`, `account_memberships`, `devices`, `device_tokens`, pacientes e historia clínica:
+   ```sql
+   BEGIN;
+   UPDATE nightingale.app_users
+      SET oidc_issuer = '<NEW_AUTHENTIK_ISSUER>',
+          oidc_subject = '<NEW_AUTHENTIK_UID>',
+          updated_at = now(),
+          version = version + 1
+    WHERE oidc_issuer = '<OLD_KEYCLOAK_ISSUER>'
+      AND oidc_subject = '<OLD_KEYCLOAK_SUB>';
+   COMMIT;
+   ```
+3. Los `device_tokens` existentes (`ngt_...`) siguen siendo válidos mientras el dispositivo y el usuario estén activos, o pueden rotarse/revocarse desde los endpoints habituales.
+
 ## Entrega para revisión C11 · 2026-10-28
 
 T31 → T32 → T33 comprobadas en secuencia, sin delegación. C10 aceptado por el usuario; C11 espera revisión expresa. No se marca completo el plan general. El estado de Git conserva HEAD 52cabb8 y los cambios de la revisión C10 previa; no hay commits, remotos ni despliegues.

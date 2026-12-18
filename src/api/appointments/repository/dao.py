@@ -119,6 +119,26 @@ class AppointmentDAO(DAO[Appointment, BaseModel, BaseModel]):
 
 
 class AppointmentHistoryDAO(DAO[AppointmentHistory, BaseModel, BaseModel]):
+    async def for_appointments(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        appointment_ids: list[UUID],
+    ) -> list[AppointmentHistory]:
+        if not appointment_ids:
+            return []
+
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.appointment_id.in_(appointment_ids),
+            )
+            .order_by(self.model.appointment_id, self.model.version)
+        )
+
+        return list(rows.all())
+
     async def append(
         self, db: AsyncSession, values: dict[str, object]
     ) -> AppointmentHistory:
