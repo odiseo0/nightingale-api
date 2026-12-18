@@ -109,13 +109,15 @@ class AccessMatrixTests(unittest.TestCase):
                 CreateScheduleException UpdateScheduleException SetScheduleExceptionStatus CreateScheduleBlock
                 UpdateScheduleBlock SetScheduleBlockStatus CreateAppointment ConfirmAppointment
                 RescheduleAppointment CancelAppointment CompleteAppointment MarkAppointmentNoShow""".split()
-            clinical = """SetPatientSexAtBirth CreatePatientCondition UpdatePatientCondition
+            clinical = """SetPatientSexAtBirth SetPatientPerinatalProfile CreatePatientCondition UpdatePatientCondition
                 InvalidatePatientCondition SetPatientClinicalSectionReview CreatePatientAllergyIntolerance
                 UpdatePatientAllergyIntolerance InvalidatePatientAllergyIntolerance SetPatientClinicalSectionReview
                 CreatePatientEncounter UpdatePatientEncounter InvalidatePatientEncounter CreatePatientNote
                 UpdatePatientNote InvalidatePatientNote RecordPatientMeasurement CorrectPatientMeasurement
                 InvalidatePatientMeasurement RecordPatientImmunization UpdatePatientImmunization
-                InvalidatePatientImmunization CreatePatientAntecedent UpdatePatientAntecedent
+                InvalidatePatientImmunization RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment
+                InvalidatePediatricDevelopmentAssessment RecordPediatricScreening UpdatePediatricScreening
+                InvalidatePediatricScreening CreatePatientAntecedent UpdatePatientAntecedent
                 InvalidatePatientAntecedent DeclarePatientMedication UpdatePatientDeclaredMedication
                 ReviewPatientDeclaredMedication InvalidatePatientDeclaredMedication CreatePatientCarePlan
                 UpdatePatientCarePlan InvalidatePatientCarePlan AddCarePlanGoal UpdateCarePlanGoal
@@ -128,13 +130,28 @@ class AccessMatrixTests(unittest.TestCase):
                 RetireSpecialtyTemplate CaptureSpecialtyRecord UpdateSpecialtyRecord
                 InvalidateSpecialtyRecord RecordDentalFinding UpdateDentalFinding
                 ResolveDentalFinding InvalidateDentalFinding AddDentalTreatment UpdateDentalTreatment
-                InvalidateDentalTreatment""".split()
+                InvalidateDentalTreatment RecordDentalPeriodontalChart UpdateDentalPeriodontalChart
+                InvalidateDentalPeriodontalChart RecordDentalSessionNote UpdateDentalSessionNote
+                InvalidateDentalSessionNote CreateDentalLabOrder UpdateDentalLabOrder
+                InvalidateDentalLabOrder RecordPediatricDentalPreventive UpdatePediatricDentalPreventive
+                InvalidatePediatricDentalPreventive""".split()
             owner_actions = """CreateInvitation RevokeInvitation SetMembershipStatus SetMemberClinicalPermissions
-                UpdateAccountDetails UpdateAccountPolicy SetAccountStatus RevokeAccountDevice RestoreAccountDevice
+                UpdateAccountDetails UpdateAccountPolicy UpdateAccountSpecialtyModules SetAccountStatus RevokeAccountDevice RestoreAccountDevice
                 UpdateProfessionalProfile CreateService UpdateService SetServiceStatus SetServicePrice OfferService
                 UpdateServiceOffer SetServiceOfferStatus SetServiceOfferPrice RemoveServiceOfferPrice
                 CreatePatientCharge UpdatePatientCharge IssuePatientCharge CancelPatientCharge
-                SetMemberBillingPermissions""".split()
+                SetMemberBillingPermissions CreatePrescriptionDraft UpdatePrescriptionDraft
+                CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft
+                UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft
+                EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument
+                SetMemberClinicalDocumentPermissions SetMemberInventoryPermissions
+                RecordInventoryUsage SubmitInventoryCycleCount CreateInventoryLocation
+                UpdateInventoryLocation SetInventoryLocationStatus CreateInventorySupplier
+                UpdateInventorySupplier SetInventorySupplierStatus CreateInventoryItem
+                UpdateInventoryItem SetInventoryItemStatus ApplyInventoryTemplate
+                RecordInventoryRestockIn RecordInventoryWaste SetInventoryBatchQuarantine
+                UpdateInventoryInstrumentStatus CreateInventoryRestockOrder UpdateInventoryRestockOrder
+                MarkInventoryRestockOrderSent ReceiveInventoryRestockOrder CancelInventoryRestockOrder""".split()
 
             async def check():
                 account_id, user_id, device_id = [uuid7() for _ in range(3)]
@@ -144,7 +161,9 @@ class AccessMatrixTests(unittest.TestCase):
                     ('clinical_profile', 'conditions', 'allergies', 'encounters', 'notes',
                      'measurements', 'immunizations', 'antecedents', 'declared_medications', 'care_plans', 'diagnostic_reports', 'specialty_templates')},
                     **{name + '_access': 'none' for name in
-                    ('billing_read', 'billing_charges', 'billing_review')})
+                    ('billing_read', 'billing_charges', 'billing_review',
+                     'clinical_documents_read', 'clinical_documents_draft',
+                     'inventory_read', 'inventory_use', 'inventory_manage')})
                 count = 0
                 for owner in (False, True):
                     for account_state in ('active', 'inactive'):
@@ -154,6 +173,8 @@ class AccessMatrixTests(unittest.TestCase):
                                 time_zone='America/Caracas', location_name='Fixture', location_address='Fixture',
                                 location_country='VE', location_state='Fixture', location_city='Fixture',
                                 status=account_state, no_show_grace_minutes=15,
+                                reminders_enabled=True, reminder_include_appointment_link=True,
+                                enabled_specialty_modules=[],
                                 created_at=now, updated_at=now, version=1)
                             device = Empty if device_state is None else SimpleNamespace(status=device_state)
                             with patch.object(cases, 'authenticate', new=AsyncMock(return_value=Ok(actor))), \

@@ -84,10 +84,11 @@
 **Status:** Done
 **Description:** Execute Scenario 6 ("Prueba del Consultorio"), 4-layer verification (`specialty-clinical-domains.md` §8.2), all structure tests, `export_contracts.py --check`, and `git diff --check`.
 **Acceptance criteria:**
-- [x] Scenario 6 and all unit + structure tests pass with 0 failures (live PostgreSQL skipped as environment limit: no local PostgreSQL instance running).
+- [x] Scenario 6 and all unit + structure tests passed with 0 failures at initial close (live PostgreSQL was skipped then as environment limit and verified later on 2026-12-18 via `tests/test_specialty_live_postgres.py`).
 - [x] `export_contracts.py --check` passes cleanly.
 **Verification:**
 - [x] Focused unit & regression suite (**58/58 ok**) + `test_*structure*.py` (**105/105 ok**)
+- [x] Live PostgreSQL check: `uv run python -m unittest tests/test_specialty_live_postgres.py -v` (`4/4 ok` contra PostgreSQL 18.7 vivo en `127.0.0.1:55432` el 2026-12-18: `4A` tope ponderal AAPD sobre peso medido, `4B` `pediatric_dental_preventive_records` + inmutabilidad para `nightingale_runtime` + `CHECK` de fluoruro + dentición temporal en `exfoliating_teeth_fdi`, y `4C` sugerencias no invasivas Agenda <-> Clínica)
 - [x] `uv run python scripts/export_contracts.py` + `--check` ok (`191 paths, 378 HTTP schemas, 142 batch actions`, `sourceSha256: 496e06361f6f1403cf73cd0431fd12445135b210143a5c04adebb3307e6f15cd`) + `git diff --check` (exit 0)
 **Dependencies:** T04
 **Files likely touched:** `tests/`, `contracts/api-v1/`

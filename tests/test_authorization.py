@@ -2,7 +2,7 @@ import unittest
 from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid7
 
-import test_foundation as foundation
+from tests import test_foundation as foundation
 from pydantic import ValidationError
 
 from src.api.authorization.domain.authorization import (

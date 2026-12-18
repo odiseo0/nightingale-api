@@ -1,6 +1,6 @@
 # Contratos y propiedad
 
-**Estado al 2026-11-22:** el [contrato HTTP v1](api-v1.md), revisión 1.3, conserva camelCase y page/shows. El vademecum está implementado para revisión C05: 117 rutas, 205 esquemas y 104 acciones generadas. El manifiesto incluye origen, `sourceHead`, `sourceSha256` y huellas de archivos; `sourceHead` es el último commit que afecta las fuentes del contrato y `sourceSha256` cubre su contenido actual. Dos generaciones y `--check` producen los mismos artefactos, incluso tras commits ajenos a esas fuentes. [OpenAPI/JSON Schema](../contracts/README.md) se generan desde la app/modelos reales y los ejemplos se comprueban contra PostgreSQL/Keycloak aislados. Consumidores y producción siguen pendientes.
+**Estado al 2026-12-18:** el [contrato HTTP v1](api-v1.md), revisión 1.3, conserva camelCase y `page`/`shows`. Abarca los 20 componentes implementados (migración `20261216_02`): `203` rutas, `415` esquemas HTTP y `166` acciones por lote generadas. El manifiesto incluye origen, `sourceHead`, `sourceSha256` y huellas de archivos; `sourceHead` es el último commit que afecta las fuentes del contrato y `sourceSha256` cubre su contenido actual. Dos generaciones y `--check` producen los mismos artefactos, incluso tras commits ajenos a esas fuentes. [OpenAPI/JSON Schema](../contracts/README.md) se generan desde la app/modelos reales y los ejemplos se comprueban contra PostgreSQL/Keycloak aislados. Patient Hub (`D11`), `communications`/`waitlist`/workers, consumidores finales y producción siguen pendientes.
 
 ## Una fuente por contrato
 

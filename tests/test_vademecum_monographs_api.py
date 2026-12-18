@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 from contextlib import asynccontextmanager
 from datetime import date
@@ -8,6 +9,11 @@ from uuid import uuid7
 
 import httpx
 from fastapi import FastAPI
+
+os.environ.setdefault(
+    "SQLALCHEMY_DATABASE_URI",
+    "postgresql+asyncpg://fixture:fictional@127.0.0.1:1/test",
+)
 
 from src.api.vademecum.application import read_cases
 from src.api.vademecum.domain.catalog import (

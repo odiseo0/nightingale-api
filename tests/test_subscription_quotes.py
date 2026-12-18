@@ -75,7 +75,7 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=55433, user="nightingale_fixture",
+            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
             password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
         )
         await self.admin.execute(f"""

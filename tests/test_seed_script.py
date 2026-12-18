@@ -164,29 +164,34 @@ class SeedScriptTests(unittest.TestCase):
                             )
 
     def test_cli_dry_run_all_levels(self):
-        for cfg_path, expected_profile in (
-            (EXAMPLE_CONFIG, "general_medicine"),
-            (PEDIATRICS_CONFIG, "pediatrics"),
-        ):
-            for level in (0, 1, 2, 3):
-                with self.subTest(profile=expected_profile, level=level):
-                    result = self.run_cli(
-                        args=[
-                            "--config",
-                            str(cfg_path),
-                            "--level",
-                            str(level),
-                            "--base-date",
-                            "2026-12-13",
-                            "--dry-run",
-                        ]
-                    )
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    data = json.loads(result.stdout)
-                    self.assertEqual(data["mode"], "dry_run")
-                    self.assertEqual(data["profile"], expected_profile)
-                    self.assertEqual(data["level"], level)
-                    self.assertGreater(data["operations"]["total"], 0)
+        (ROOT / ".tmp").mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix="seed-cli-", dir=ROOT / ".tmp") as tmp_dir:
+            for cfg_path, expected_profile in (
+                (EXAMPLE_CONFIG, "general_medicine"),
+                (PEDIATRICS_CONFIG, "pediatrics"),
+            ):
+                for level in (0, 1, 2, 3):
+                    with self.subTest(profile=expected_profile, level=level):
+                        manifest_path = Path(tmp_dir) / f"{expected_profile}-{level}.json"
+                        result = self.run_cli(
+                            args=[
+                                "--config",
+                                str(cfg_path),
+                                "--level",
+                                str(level),
+                                "--base-date",
+                                "2026-12-13",
+                                "--manifest",
+                                str(manifest_path),
+                                "--dry-run",
+                            ]
+                        )
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        data = json.loads(result.stdout)
+                        self.assertEqual(data["mode"], "dry_run")
+                        self.assertEqual(data["profile"], expected_profile)
+                        self.assertEqual(data["level"], level)
+                        self.assertGreater(data["operations"]["total"], 0)
 
     def test_invalid_database_uri_does_not_leak_credentials(self):
         secret = "SuperSecretCloudPassword2026!"

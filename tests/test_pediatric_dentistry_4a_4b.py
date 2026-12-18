@@ -642,6 +642,7 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
             clinical_permissions=ClinicalPermissions(),
             billing_permissions=SimpleNamespace(granted=lambda _k: False),
             clinical_document_permissions=SimpleNamespace(granted=lambda _k: False),
+            inventory_permissions=SimpleNamespace(granted=lambda _k: False),
         )
         captured_patients: set = set()
 
@@ -691,6 +692,7 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 ("src.api.sync.application.snapshot_cases.snapshot_billing", AsyncMock(return_value=[])),
                 ("src.api.sync.application.snapshot_cases.snapshot_clinical_documents", AsyncMock(return_value=[])),
+                ("src.api.sync.application.snapshot_cases.snapshot_inventory", AsyncMock(return_value=[])),
                 ("src.api.sync.application.snapshot_cases.snapshot_patients", AsyncMock(side_effect=_snap_patients)),
                 ("src.api.sync.application.snapshot_cases.snapshot_services", AsyncMock(return_value=[])),
                 ("src.api.sync.application.snapshot_cases.snapshot_schedule", AsyncMock(return_value=[])),

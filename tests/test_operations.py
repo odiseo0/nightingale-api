@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from uuid import uuid7
 
-import test_foundation as foundation
+from tests import test_foundation as foundation
 from pydantic import ValidationError
 
 from src.core.constants import MAX_BATCH_OPERATIONS
@@ -475,7 +475,7 @@ class PayloadReuseTests(unittest.TestCase):
 
             async def check():
                 account_id, user_id, target = [uuid7() for _ in range(3)]
-                context = SimpleNamespace(owner=True, account=SimpleNamespace(id=account_id, owner_user_id=user_id, version=1, no_show_grace_minutes=15), actor=SimpleNamespace(user_id=user_id))
+                context = SimpleNamespace(owner=True, account=SimpleNamespace(id=account_id, owner_user_id=user_id, version=1, no_show_grace_minutes=15, reminders_enabled=True, reminder_include_appointment_link=True), actor=SimpleNamespace(user_id=user_id))
                 for action, schema, payload in [('UpdateAccountPolicy', AccountPolicyPayload, {'noShowGraceMinutes': 15}), ('SetMembershipStatus', MembershipStatusPayload, {'status': 'active'})]:
                     operation = OperationEnvelope(operation_id=uuid7(), contract_version=1, action=action, entity_key=account_id if action == 'UpdateAccountPolicy' else target, expected_version=1, payload=payload)
                     with patch.object(schema, 'model_validate', wraps=schema.model_validate) as validate, patch('src.api.accounts.application.management_cases.dao_accounts.get_server_time', new=AsyncMock(return_value=datetime.now(UTC))), patch('src.api.accounts.application.invitations_cases.dao_memberships.get_by', new=AsyncMock(return_value=Empty)):

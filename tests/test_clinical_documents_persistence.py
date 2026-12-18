@@ -1,9 +1,11 @@
 import asyncio
 import os
+import runpy
 import subprocess
 import sys
 import unittest
 from datetime import date, datetime, timezone
+from pathlib import Path
 from uuid import uuid7
 
 import asyncpg
@@ -64,13 +66,17 @@ APP_PASS = "Fixture-app-2026!"
 ADMIN_PASS = "Fixture-postgres-only-2026!"
 
 
+ROOT = Path(__file__).resolve().parent.parent
+PG_PORT = int(runpy.run_path(str(ROOT / "test-support/persistence/check.py"))["PORT"])
+
+
 def _dsn(user: str, password: str, db: str) -> str:
-    return f"postgresql+asyncpg://{user}:{password}@127.0.0.1:55433/{db}"
+    return f"postgresql+asyncpg://{user}:{password}@127.0.0.1:{PG_PORT}/{db}"
 
 
 @unittest.skipUnless(
     os.environ.get("NIGHTINGALE_RUN_PG_TESTS") == "1",
-    "Requires PostgreSQL Test cluster on port 55433 (NIGHTINGALE_RUN_PG_TESTS=1)",
+    "Requires PostgreSQL Test cluster on port 55433 or 55432 (NIGHTINGALE_RUN_PG_TESTS=1)",
 )
 class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_drafts_permissions_concurrent_emit_snapshots_and_append_only_history(
@@ -79,7 +85,7 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
         db_name = f"nightingale_probe_{uuid7().hex}"
         admin = await asyncpg.connect(
             host="127.0.0.1",
-            port=55433,
+            port=PG_PORT,
             user="nightingale_fixture",
             password=ADMIN_PASS,
             database="postgres",
@@ -116,7 +122,7 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
 
             admin_db = await asyncpg.connect(
                 host="127.0.0.1",
-                port=55433,
+                port=PG_PORT,
                 user="nightingale_migrator",
                 password=MIGRATOR_PASS,
                 database=db_name,
@@ -405,7 +411,7 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
 
             admin_db2 = await asyncpg.connect(
                 host="127.0.0.1",
-                port=55433,
+                port=PG_PORT,
                 user="nightingale_migrator",
                 password=MIGRATOR_PASS,
                 database=db_name,
@@ -761,7 +767,7 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
         finally:
             admin_cleanup = await asyncpg.connect(
                 host="127.0.0.1",
-                port=55433,
+                port=PG_PORT,
                 user="nightingale_fixture",
                 password=ADMIN_PASS,
                 database="postgres",

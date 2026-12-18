@@ -144,9 +144,10 @@
 **Status:** Done
 **Description:** Execute 4-layer test suite (`specialty-clinical-domains.md` §8.2), verify zero Hub/administrative search leakage, run structure checks and isolated PostgreSQL tests (where available), and regenerate/verify `contracts/api-v1/`.
 **Acceptance criteria:**
-- [x] All structure checks, suite tests, and `export_contracts.py --check` pass cleanly (live PostgreSQL skipped as environment limit: no local PostgreSQL instance configured).
+- [x] All structure checks, suite tests, and `export_contracts.py --check` passed cleanly at initial close (live PostgreSQL was skipped then as environment limit and verified later on 2026-12-18 via `tests/test_specialty_live_postgres.py`).
 **Verification:**
 - [x] Focused checks: 58/58 unit/regression tests ok; 105/105 `test_*structure*.py` ok; `export_contracts.py --check` ok (`185 paths, 367 HTTP schemas, 139 batch actions`)
+- [x] Live PostgreSQL check: `uv run python -m unittest tests/test_specialty_live_postgres.py -v` (`4/4 ok` contra PostgreSQL 18.7 vivo en `127.0.0.1:55432` el 2026-12-18: inmutabilidad de capa `preexisting` vía trigger SQL, dentición mixta FDI, periodontograma de 6 puntos, fases/alternativas `Plan A/B/C` con unicidad parcial, evolución técnica/laboratorio, imagenología tipada y consentimientos `CON` sin QR público)
 - [x] Broader check: `git diff --check` exit 0
 **Dependencies:** T06
 **Files likely touched:**

@@ -27,6 +27,6 @@ Nightingale is a local-first clinical practice management & EHR platform across 
 - All shared-state mutations run in one `transaction(db)` (`commit=False` on DAOs); external work (S3, n8n, notifications) runs only after commit.
 
 ## Verification (Enforced by Tests)
-- Structure & hexagonal boundaries (all 19 components): `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- Structure & hexagonal boundaries (all 20 components): `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
 - Unit tests: `uv run python -m unittest <test_module>`
 - Contracts sync & OpenAPI check: `uv run python scripts/export_contracts.py --check`

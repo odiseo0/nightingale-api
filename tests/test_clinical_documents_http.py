@@ -1,5 +1,6 @@
 import asyncio
 import os
+import runpy
 import subprocess
 import sys
 import unittest
@@ -12,6 +13,11 @@ import asyncpg
 import httpx
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+os.environ.setdefault(
+    "SQLALCHEMY_DATABASE_URI",
+    "postgresql+asyncpg://fixture:fictional@127.0.0.1:1/test",
+)
 
 from src.api.clinical_documents.application.snapshot_cases import (
     derive_document_qr_token,
@@ -27,20 +33,24 @@ APP_PASS = "Fixture-app-2026!"
 ADMIN_PASS = "Fixture-postgres-only-2026!"
 
 
+ROOT = Path(__file__).resolve().parent.parent
+PG_PORT = int(runpy.run_path(str(ROOT / "test-support/persistence/check.py"))["PORT"])
+
+
 def _dsn(user: str, password: str, db: str) -> str:
-    return f"postgresql+asyncpg://{user}:{password}@127.0.0.1:55433/{db}"
+    return f"postgresql+asyncpg://{user}:{password}@127.0.0.1:{PG_PORT}/{db}"
 
 
 @unittest.skipUnless(
     os.environ.get("NIGHTINGALE_RUN_PG_TESTS") == "1",
-    "Requires PostgreSQL Test cluster on port 55433 (NIGHTINGALE_RUN_PG_TESTS=1)",
+    "Requires PostgreSQL Test cluster on port 55433 or 55432 (NIGHTINGALE_RUN_PG_TESTS=1)",
 )
 class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
     async def test_end_to_end_http_batch_staff_patient_and_qr(self) -> None:
         db_name = f"nightingale_http_{uuid7().hex}"
         admin = await asyncpg.connect(
             host="127.0.0.1",
-            port=55433,
+            port=PG_PORT,
             user="nightingale_fixture",
             password=ADMIN_PASS,
             database="postgres",
@@ -87,7 +97,7 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
 
             admin_db = await asyncpg.connect(
                 host="127.0.0.1",
-                port=55433,
+                port=PG_PORT,
                 user="nightingale_migrator",
                 password=MIGRATOR_PASS,
                 database=db_name,
@@ -438,7 +448,7 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
             tmp_storage.cleanup()
             admin_cleanup = await asyncpg.connect(
                 host="127.0.0.1",
-                port=55433,
+                port=PG_PORT,
                 user="nightingale_fixture",
                 password=ADMIN_PASS,
                 database="postgres",

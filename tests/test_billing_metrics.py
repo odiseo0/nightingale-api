@@ -20,14 +20,10 @@ from tests.test_billing_corrections import ACCOUNT_ID, CHARGE_ID, PATIENT_ID, US
 ROOT = Path(__file__).resolve().parents[1]
 support = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
 
-WINDOW_FROM = datetime(2026, 11, 1, tzinfo=timezone.utc)
-WINDOW_UNTIL = datetime(2026, 12, 1, tzinfo=timezone.utc)
-
-
-def direct(amount: str, currency: str = "USD") -> DirectPaymentRequest:
+def direct(amount: str, currency: str = "USD", *, paid_on: str) -> DirectPaymentRequest:
     return DirectPaymentRequest.model_validate({
         "operationId": str(uuid7()), "expectedVersion": 1,
-        "paidOn": "2026-11-27", "amount": amount, "currency": currency,
+        "paidOn": paid_on, "amount": amount, "currency": currency,
         "method": "efectivo ficticio", "evidenceNote": "recibo ficticio",
     })
 
@@ -57,8 +53,11 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
         asyncio.run(drop())
 
     async def asyncSetUp(self):
+        self.now = datetime.now(timezone.utc).replace(microsecond=0)
+        self.window_from = self.now - timedelta(days=5)
+        self.window_until = self.now + timedelta(days=5)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=55433, user="nightingale_fixture",
+            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
             password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
         )
         await self.admin.execute(f"""
@@ -91,10 +90,10 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
                  status,issued_at,created_by)
             VALUES
                 ('{CHARGE_ID}','{ACCOUNT_ID}','{PATIENT_ID}','Consulta ficticia',
-                 100.00,'USD','base','issued','2026-11-27T15:00:00Z','{USER_ID}'),
+                 100.00,'USD','base','issued','{self.now.isoformat()}','{USER_ID}'),
                 ('019ca000-0000-7000-8000-000000000032','{ACCOUNT_ID}','{PATIENT_ID}',
                  'Control ficticio',7204.50,'VES','base','issued',
-                 '2026-11-27T15:00:00Z','{USER_ID}'),
+                 '{self.now.isoformat()}','{USER_ID}'),
                 ('019ca000-0000-7000-8000-000000000033','{ACCOUNT_ID}','{PATIENT_ID}',
                  'Borrador ficticio',50.00,'USD','base','draft',NULL,'{USER_ID}');
         """)
@@ -108,15 +107,17 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
         await self.admin.close()
 
     async def test_panel_separates_currencies_and_states(self):
+        paid_on = self.now.date().isoformat()
         async with self.sessions() as db, db.begin():
             partial = await register_direct_payment(
-                db, context(), CHARGE_ID, direct("40.00")
+                db, context(), CHARGE_ID, direct("40.00", paid_on=paid_on)
             )
             await register_direct_payment(
-                db, context(), "019ca000-0000-7000-8000-000000000032", direct("7204.50", "VES")
+                db, context(), "019ca000-0000-7000-8000-000000000032",
+                direct("7204.50", "VES", paid_on=paid_on),
             )
             annulled = await register_direct_payment(
-                db, context(), CHARGE_ID, direct("10.00")
+                db, context(), CHARGE_ID, direct("10.00", paid_on=paid_on)
             )
             from src.api.billing.application.correction_cases import PaymentAnnulmentRequest
 
@@ -128,7 +129,7 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
                 }),
             )
 
-            panel = await billing_metrics(db, ACCOUNT_ID, WINDOW_FROM, WINDOW_UNTIL)
+            panel = await billing_metrics(db, ACCOUNT_ID, self.window_from, self.window_until)
             charged = {a.currency: a.amount for a in panel.charged}
             self.assertEqual(charged, {"USD": Decimal("100.00"), "VES": Decimal("7204.50")})
             collected = {a.currency: a.amount for a in panel.collected}
@@ -145,7 +146,7 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(panel.basis_collected_by, "approvalDate")
 
             empty = await billing_metrics(
-                db, ACCOUNT_ID, WINDOW_UNTIL, WINDOW_UNTIL + timedelta(days=30)
+                db, ACCOUNT_ID, self.window_until, self.window_until + timedelta(days=30)
             )
             self.assertEqual(empty.charged, [])
             self.assertEqual(empty.paid_charges, 0)

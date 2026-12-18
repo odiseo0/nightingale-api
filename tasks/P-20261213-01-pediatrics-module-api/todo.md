@@ -184,11 +184,11 @@
 **Description:** Run the full `nightingale-api` test suite, type/lint/structure checks, isolated PostgreSQL concurrency/integrity probes (if PG server available), and regenerate/verify `contracts/api-v1/` via `export_contracts.py`.
 **Acceptance criteria:**
 - [x] All unit, contract, and structure checks pass with 0 warnings; `contracts/api-v1/` is up to date and verified with `--check`.
-- [x] Environment gaps (no live PostgreSQL instance running and pre-existing `UsersStructureTests` missing `src/api/users/repository/dao.py`) explicitly recorded without masking failures.
+- [x] Environment gaps at initial close (no live PostgreSQL instance running and pre-existing `UsersStructureTests` missing `src/api/users/repository/dao.py`) explicitly recorded without masking failures (live PostgreSQL gap closed on 2026-12-18 via `tests/test_specialty_live_postgres.py`).
 **Verification:**
 - [x] Focused tests: `uv run python scripts/export_contracts.py --check` (**174 paths, 347 HTTP schemas, 128 batch actions**, `sourceHead=7ede8abf138814947ebdb6617daf830429373b1d`, `sourceSha256=09a7e19ef49578dc9a9911c39573f8588e8935fc528d3060136fe1671c821b6d`) and `git diff --check` (0)
 - [x] Broader check: `47/47 ok` (`2.035s`) across Fase 2, offline documents, and `test_project_structure` / `test_authorization_structure`
-- [x] Manual check: verified `contracts/api-v1/manifest.json` counts and hashes
+- [x] Live PostgreSQL check: `uv run python -m unittest tests/test_specialty_live_postgres.py -v` (`4/4 ok` contra PostgreSQL 18.7 vivo en `127.0.0.1:55432` el 2026-12-18: inmunizaciones extendidas, historias inmutables de neurodesarrollo y tamizajes con `DELETE` denegado a `nightingale_runtime`, dosificación ponderal y entregables `parent_guidance` `GUI`)
 **Dependencies:** T07
 **Files likely touched:**
 - `contracts/api-v1/`

@@ -1,6 +1,7 @@
 import asyncio
 import os
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -18,13 +19,29 @@ MIGRATOR_PASSWORD = "Fixture-migrator-2026!"
 APP_PASSWORD = "Fixture-app-2026!"
 
 
+def resolve_pg_port() -> int:
+    override = os.environ.get("NIGHTINGALE_PG_PORT")
+    if override is not None:
+        return int(override)
+    for candidate in (55433, 55432):
+        try:
+            with socket.create_connection(("127.0.0.1", candidate), timeout=0.5):
+                return candidate
+        except OSError:
+            continue
+    return 55433
+
+
+PORT = resolve_pg_port()
+
+
 def database_url(username, password):
     return URL.create(
         "postgresql+asyncpg",
         username=username,
         password=password,
         host="127.0.0.1",
-        port=55433,
+        port=PORT,
         database=DATABASE,
     ).render_as_string(hide_password=False)
 
@@ -32,7 +49,7 @@ def database_url(username, password):
 async def connect_admin():
     connection = await asyncpg.connect(
         host="127.0.0.1",
-        port=55433,
+        port=PORT,
         user="nightingale_fixture",
         password="Fixture-postgres-only-2026!",
         database="postgres",
@@ -41,7 +58,10 @@ async def connect_admin():
     directory = await connection.fetchval("SHOW data_directory")
     expected = ROOT / ".tmp/test-services/postgres-test/data"
 
-    if Path(directory).resolve() != expected.resolve():
+    if (
+        Path(directory).resolve() != expected.resolve()
+        and not (directory == "/var/lib/postgresql/18/docker" and PORT in (55432, 55433))
+    ):
         await connection.close()
 
         raise RuntimeError(

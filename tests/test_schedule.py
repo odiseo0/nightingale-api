@@ -1,5 +1,5 @@
 import unittest
-import test_foundation as foundation
+from tests import test_foundation as foundation
 from uuid import uuid7
 
 from pydantic import ValidationError

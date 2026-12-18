@@ -1,7 +1,7 @@
 import unittest
 from uuid import uuid7
 
-import test_foundation as foundation
+from tests import test_foundation as foundation
 from pydantic import ValidationError
 
 from src.core.schema import ApiError, BaseModel, FieldError, PaginatedResponse

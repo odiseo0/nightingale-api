@@ -158,13 +158,13 @@
 **Comprobación:**
 - [x] `uv run python -m unittest tests/test_who_growth.py tests/test_specialty_templates.py tests/test_account_changes.py tests/test_clinical_profile.py tests/test_clinical_series.py tests/test_care_plans.py tests/test_downloads.py -v` (`51/51 ok`).
 - [x] `uv run python scripts/export_contracts.py` + `--check` (`OK`).
-- [ ] Ejecución viva contra PostgreSQL y `test_project_structure.py` completo: PostgreSQL no activo en entorno; `test_project_structure.py` conserva el error preexistente ajeno `ImportError: cannot import name 'AccountHeaderSnapshot'` en `src/api/clinical_documents/domain/documents.py`.
-**Evidencia:** [contracts/api-v1/manifest.json](../../contracts/api-v1/manifest.json) y [docs/api-v1.md](../../docs/api-v1.md).
+- [x] `tests/test_specialty_live_postgres.py` (`4/4 ok` contra PostgreSQL 18.7 vivo en `127.0.0.1:55432`, incluyendo `alembic upgrade head` -> `downgrade 20261206_03` -> `upgrade head`, CHECKs de `enabled_specialty_modules`, metadatos perinatales, 4 mediciones nuevas y `specialty="pediatrics"` el 2026-12-18).
+**Evidencia:** [contracts/api-v1/manifest.json](../../contracts/api-v1/manifest.json), [docs/api-v1.md](../../docs/api-v1.md) y [test_specialty_live_postgres.py](../../tests/test_specialty_live_postgres.py).
 **Dependencias:** T03, T07, T08
 
 ---
 
 ## C03 · Revisión final de Fase 1 API y entrega de contrato al escritorio
 
-**Estado:** Done (aceptado por el usuario el 2026-12-12; PostgreSQL vivo pendiente como límite de entorno)
+**Estado:** Done (aceptado por el usuario el 2026-12-12; verificación en PostgreSQL 18 vivo completada el 2026-12-18 vía `tests/test_specialty_live_postgres.py`)
 **Criterio:** Entregar evidencia real de PostgreSQL, paridad `WHO anthro`, `git diff --check` y contrato exportado al usuario para aprobar el cierre de Fase 1 API e iniciar el plan espejo en escritorio.

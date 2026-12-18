@@ -1,6 +1,6 @@
 # Contrato de diseño HTTP v1 para escritorio
 
-**Versión de diseño:** 1.3. **Fecha:** 2026-11-22. **Estado:** vademecum implementado para revisión C05. Los contratos generados contienen 117 rutas, 205 esquemas y 104 acciones por lote, con origen, HEAD y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Consumidores y producción conservan sus límites.
+**Versión de diseño:** 1.3. **Fecha:** 2026-12-18. **Estado:** Implementados los 20 componentes hexagonales en `src/api/` (`203` rutas HTTP, `415` esquemas, `166` acciones por lote, migración `20261216_02 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
 
 Este documento conserva explicación de transporte, permisos y recuperación. [contracts.md](contracts.md) fija propiedad y principios; [database-schema.md](database-schema.md) posee columnas, tipos y restricciones físicas. Los esquemas Pydantic de domain, derivados del BaseModel del proyecto, son la fuente de OpenAPI/JSON Schema exportados por scripts/export_contracts.py. Los generados identifican origen/versión/huella y no se editan a mano. La [guía Rust](rust-api-guide.md) explica su uso y enlaza ejemplos comprobados. Los casos de uso no dependen de FastAPI ni acceden directamente a SQLAlchemy.
 

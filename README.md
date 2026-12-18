@@ -27,10 +27,12 @@ El [contrato actual](docs/api-v1.md) sirve al escritorio y al personal autorizad
 | [Calidad y pruebas](docs/quality.md) | Requisitos verificables y pruebas futuras |
 | [Decisiones](docs/decisions.md) | Qué está confirmado, propuesto o pendiente |
 | [Diseño de acceso](docs/access-design.md) | Acceso actual del personal; lectura pública y acceso limitado a citas del futuro Hub |
-| [Autorización RBAC/ABAC](docs/authorization-rbac-abac.md) | Especificación aprobada para normalizar roles, atributos, relaciones, permisos y revocación; sin implementación autorizada |
-| [Suscripciones](docs/account-subscriptions.md) | Especificación aprobada de planes, asientos, USD/BCV, reportes de pago y verificación manual; sin implementación autorizada |
-| [Facturación de pacientes](docs/patient-billing.md) | Especificación aprobada de precios, cargos, capturas, revisión por asistentes, saldos y analítica; sin implementación autorizada |
-| [Récipes y órdenes de diagnóstico](docs/clinical-documents.md) | Especificación aprobada de emisión profesional, impresión, firma manuscrita, PDF, historia y acceso del paciente; sin implementación autorizada |
+| [Autorización RBAC/ABAC](docs/authorization-rbac-abac.md) | Especificación aprobada e implementada para normalizar roles, atributos, relaciones, permisos y revocación |
+| [Suscripciones](docs/account-subscriptions.md) | Especificación aprobada e implementada de planes, asientos, USD/BCV, reportes de pago y verificación manual |
+| [Facturación de pacientes](docs/patient-billing.md) | Especificación aprobada e implementada de precios, cargos, capturas, revisión por asistentes, saldos y analítica |
+| [Récipes y órdenes de diagnóstico](docs/clinical-documents.md) | Especificación aprobada e implementada de emisión profesional, impresión, firma manuscrita, PDF, historia y acceso del paciente (`CD-O01`/`CD-O02`/`CD-O12` diferidos antes de uso real) |
+| [Especialidades clínicas](docs/specialty-clinical-domains.md) | Playbook de módulos clínicos por cuenta y especificación de Pediatría, Odontología y Odontopediatría (Fases 1–4 implementadas) |
+| [Inventario de consultorio](docs/practice-inventory.md) | Especificación aprobada e implementada de insumos, caducidades FEFO, instrumental, Kardex y reposición (`D44`) |
 | [Fuentes y revisión](docs/sources.md) | Referencias, diferencias y comprobaciones documentales |
 | [Plan sucesor aprobado](tasks/P-20261024-01-desktop-shared-api/plan.md) | Tareas, dependencias y checkpoints de API para escritorio |
 | [Revisión documental del Hub](tasks/P-20261114-01-patient-hub-docs/plan.md) | Alcance del encargo del 2026-11-14 y comprobaciones; sin implementar funciones |
@@ -121,7 +123,7 @@ uv run --locked alembic current
 Remove-Item Env:ALEMBIC_DATABASE_URI
 ```
 
-En Linux usa `export ALEMBIC_DATABASE_URI='...'`. `alembic current` debe mostrar `20261028_01 (head)` con el código actual.
+En Linux usa `export ALEMBIC_DATABASE_URI='...'`. `alembic current` debe mostrar `20261216_02 (head)` con el código actual.
 
 ### 5. Configurar `.env`
 

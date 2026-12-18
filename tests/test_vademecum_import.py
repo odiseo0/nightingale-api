@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 import unittest
 from contextlib import asynccontextmanager
@@ -120,15 +121,18 @@ class VademecumImportCaseTests(unittest.IsolatedAsyncioTestCase):
         async def fake_transaction(db):
             yield
 
+        content = (ROOT / "vademecum/vademecum_venezuela_2026-11-03.json").read_bytes()
+        expected_sha256 = hashlib.sha256(content).hexdigest()
+        db = Mock()
+
         with (
             patch("src.api.vademecum.application.import_cases.transaction", fake_transaction),
-            patch.object(dao_vademecum, "get_by_source", new=AsyncMock(return_value=existing)),
+            patch.object(dao_vademecum, "get_by", new=AsyncMock(return_value=existing)) as get_by,
             patch.object(dao_vademecum, "insert_dataset", new=AsyncMock()) as insert,
         ):
-            result = await import_vademecum(
-                Mock(), (ROOT / "vademecum/vademecum_venezuela_2026-11-03.json").read_bytes()
-            )
+            result = await import_vademecum(db, content)
 
+        get_by.assert_awaited_once_with(db, where={"source_sha256": expected_sha256})
         self.assertEqual(result.value.status, "existing")
         self.assertEqual(result.value.dataset_id, existing.id)
         insert.assert_not_awaited()

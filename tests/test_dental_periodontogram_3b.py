@@ -1,10 +1,16 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
+
+os.environ.setdefault(
+    "SQLALCHEMY_DATABASE_URI",
+    "postgresql+asyncpg://fixture:fictional@127.0.0.1:1/test",
+)
 
 from pydantic import ValidationError
 

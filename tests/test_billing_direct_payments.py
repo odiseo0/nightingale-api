@@ -94,7 +94,7 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=55433, user="nightingale_fixture",
+            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
             password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
         )
         await self.admin.execute(f"""
