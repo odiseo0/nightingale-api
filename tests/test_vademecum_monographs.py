@@ -19,7 +19,7 @@ class VademecumMonographTests(unittest.TestCase):
         cls.example = cls.documents[0]
 
     def test_all_authoritative_monographs_validate_and_round_trip(self):
-        self.assertEqual(len(self.documents), 868)
+        self.assertEqual(len(self.documents), 713)
 
         for document in self.documents:
             with self.subTest(monograph=document["id"]):

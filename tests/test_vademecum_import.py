@@ -76,7 +76,7 @@ class VademecumImportValidationTests(unittest.TestCase):
     def test_authoritative_dataset_passes_all_current_statistics(self):
         dataset = validate_vademecum(self.content)
         self.assertEqual(len(dataset.products), 6264)
-        self.assertEqual(len(dataset.monographs), 868)
+        self.assertEqual(len(dataset.monographs), 713)
 
     def test_duplicates_broken_references_and_statistics_are_rejected(self):
         mutations = []

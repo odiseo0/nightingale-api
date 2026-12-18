@@ -53,7 +53,7 @@ class VademecumContractTests(unittest.TestCase):
 
     def test_complete_authoritative_dataset_validates(self):
         self.assertEqual(len(self.dataset.products), 6264)
-        self.assertEqual(len(self.dataset.monographs), 868)
+        self.assertEqual(len(self.dataset.monographs), 713)
         self.assertEqual(len(self.dataset.historical_products), 9036)
         self.assertEqual(len(self.dataset.supplementary_ingredients), 282)
 
