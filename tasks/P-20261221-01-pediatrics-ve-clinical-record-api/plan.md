@@ -1,6 +1,6 @@
 # P-20261221-01-pediatrics-ve-clinical-record-api: Historia Clínica Pediátrica Integral (Normativa Venezuela — MPPS / PAI-SVPP / LOPNNA)
 
-**Status:** Approved (T05 Done; detenido en C02)
+**Status:** Approved (T09 Done; detenido en C03)
 **Created:** 2026-12-21
 **Updated:** 2026-12-21
 **Task list:** [todo.md](todo.md)
@@ -104,13 +104,13 @@ T01 (D48–D52 en decisions.md, database-schema.md y api-v1.md + licencia Fenton
 - [x] T05: Implementar tabla tipada `pediatric_physical_exams` (default `not_examined`, máx. 1 activo por `encounter_id`, historia append-only) + HTTP/batch/`sync`
 
 ### C02: Revisión `D48`–`D49` (Migraciones, Dominio y Sync)
-- [ ] Pruebas unitarias, retrocompatibilidad, `informant_contact_id` de misma cuenta y proyecciones `sync` aprobadas por el usuario
+- [x] Pruebas unitarias, retrocompatibilidad, `informant_contact_id` de misma cuenta y proyecciones `sync` aprobadas por el usuario (`2026-12-21`)
 
 ### Phase 3: Vacunas VE (PAI/SVPP), Certificado `VAC`, Fenton PMA y Antropometría Ampliada (`D50`–`D51`)
-- [ ] T06: Implementar perfil `ve_pai_svpp` en `immunization_rules.py` (`polio` y `dtap_hib` separados, `meningococcal`, Influenza móvil 12m `<9a`, etiquetas `PAI`/`SVPP`) preservando `cdc_cdsi`
-- [ ] T07: Añadir `document_type="vaccination_certificate"` (`VAC-YYYY-000001`, PDF Carta privado) y `dose_basis_mode` (`per_day`/`per_dose`) en `clinical_documents`
-- [ ] T08: Extender `MeasurementKind` en los 3 dominios acoplados (`clinical_records`, `analytics`, `care_plans`) con 4 mediciones complementarias y añadir PA/PAM `<3a` + hipotensión en `pediatric_vitals.py`
-- [ ] T09: Incorporar Fenton Preterm `22–50` sem PMA SHA-256 (o INTERGROWTH-21st según compuerta de licencia `C01`) solo para Peso/Longitud/PC y bandas muestreadas (`40–60` pts) en `analytics`
+- [x] T06: Implementar perfil `ve_pai_svpp` en `immunization_rules.py` (`polio` y `dtap_hib` separados, `meningococcal`, Influenza móvil 12m `<9a`, etiquetas `PAI`/`SVPP`) preservando `cdc_cdsi`
+- [x] T07: Añadir `document_type="vaccination_certificate"` (`VAC-YYYY-000001`, PDF Carta privado) y `dose_basis_mode` (`per_day`/`per_dose`) en `clinical_documents`
+- [x] T08: Extender `MeasurementKind` en los 3 dominios acoplados (`clinical_records`, `analytics`, `care_plans`) con 4 mediciones complementarias y añadir PA/PAM `<3a` + hipotensión en `pediatric_vitals.py`
+- [x] T09: Incorporar Fenton Preterm `22–50` sem PMA SHA-256 (o INTERGROWTH-21st según compuerta de licencia `C01`) solo para Peso/Longitud/PC y bandas muestreadas (`40–60` pts) en `analytics` — **implementado INTERGROWTH-21st Preterm (`189..=448` d / `27–64` sem PMA) con verificación SHA-256**
 
 ### C03: Revisión `D50`–`D51` (Vacunas VE, `VAC` PDF y Fenton/Vitales)
 - [ ] Paridad `ve_pai_svpp`/`cdc_cdsi`, PDF `VAC` privado y exactitud matemática Fenton PMA/bandas muestreadas aprobadas por el usuario

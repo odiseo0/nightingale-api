@@ -62,6 +62,49 @@ class MeasurementSchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             CorrectPatientMeasurementPayload.model_validate({})
 
+    def test_complementary_pediatric_measurement_kinds_and_bounds(self):
+        cases = (
+            ("mid_upper_arm_circumference", "5", "60", "4.9", "60.1"),
+            ("abdominal_circumference", "15", "200", "14.9", "200.1"),
+            ("thoracic_circumference", "15", "180", "14.9", "180.1"),
+            ("anterior_fontanelle", "0", "10", "-0.1", "10.1"),
+        )
+        for kind, low, high, below, above in cases:
+            with self.subTest(kind=kind):
+                for valid in (low, high):
+                    parsed = RecordPatientMeasurementPayload.model_validate(
+                        self.payload(kind=kind, value=valid, unit="cm")
+                    )
+                    self.assertEqual(parsed.kind, kind)
+                    self.assertEqual(parsed.value, Decimal(valid))
+                for invalid in (below, above):
+                    with self.assertRaises(ValidationError):
+                        RecordPatientMeasurementPayload.model_validate(
+                            self.payload(kind=kind, value=invalid, unit="cm")
+                        )
+                with self.assertRaises(ValidationError):
+                    RecordPatientMeasurementPayload.model_validate(
+                        self.payload(kind=kind, value=low, unit="mm")
+                    )
+                with self.assertRaises(ValidationError):
+                    RecordPatientMeasurementPayload.model_validate(
+                        self.payload(
+                            kind=kind,
+                            value=low,
+                            unit="cm",
+                            systolicValue=100,
+                        )
+                    )
+                with self.assertRaises(ValidationError):
+                    RecordPatientMeasurementPayload.model_validate(
+                        self.payload(
+                            kind=kind,
+                            value=low,
+                            unit="cm",
+                            diastolicValue=60,
+                        )
+                    )
+
     def test_measurement_actions_are_offline(self):
         catalog = get_capabilities().value.operation_catalog
         self.assertTrue({

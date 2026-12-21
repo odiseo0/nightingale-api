@@ -279,6 +279,9 @@ Actor/dispositivo no se aceptan en payload. UUID de nuevas entidades procede del
 | RecordPediatricScreening | screeningId nuevo | patientId, encounterId?, instrumentCode, screenedAt, rawScore?, riskBand, notas?. | atenciones read_write | Módulos pediátricos (`D36`). |
 | UpdatePediatricScreening | screeningId | Patch de instrumento, fecha, puntaje, banda, notas y correctionReason; versión actual. | atenciones read_write | Conserva historia inmutable. |
 | InvalidatePediatricScreening | screeningId | correctionReason opcional; versión actual. | atenciones read_write | Anulación terminal. |
+| RecordPediatricPhysicalExam | examId nuevo | patientId, encounterId?, examinedAt, ageStage?, sistemas y reflejos (default `not_examined`). | atenciones read_write | Máx. 1 examen activo por atención; módulos pediátricos (`D49`). |
+| UpdatePediatricPhysicalExam | examId | Patch de sistemas, hallazgos pediátricos, reflejos, notas y correctionReason; versión actual. | atenciones read_write | Conserva historia inmutable (`D49`). |
+| InvalidatePediatricPhysicalExam | examId | correctionReason opcional; versión actual. | atenciones read_write | Anulación terminal (`D49`). |
 | CreatePatientAntecedent | antecedentId nuevo | patientId, encounterId?, category, content, relatedPersonDescription?, occurrenceDate?, sourceType, capturedAtLocal?. | antecedentes read_write | family exige persona relacionada; sin condición derivada. |
 | UpdatePatientAntecedent | antecedentId | Patch de contenido/persona/fecha/fuente/captura/correctionReason; versión actual. | antecedentes read_write | Conserva contexto e historia; valida estado combinado. |
 | InvalidatePatientAntecedent | antecedentId | correctionReason opcional; versión actual. | antecedentes read_write | Anulación terminal. |
@@ -413,6 +416,8 @@ Confirmar ya confirmed bajo otra operationId devuelve INVALID_STATE_TRANSITION; 
 | UpdateInformedConsentDraft | documentId | Patch de appointmentId?, encounterId?, procedureName?, teethFdi?, specificRisks?, alternativesDiscussed?, generalInstructions?. | clinical_documents draft | Solo `draft`; preparable offline. |
 | CreateParentGuidanceDraft | documentId nuevo | patientId, appointmentId?, encounterId?, safetyNettingNotes?, anticipatoryGuidanceNotes?, generalInstructions?. | clinical_documents draft | Borrador de guía para padres `GUI` (D35); preparable offline. |
 | UpdateParentGuidanceDraft | documentId | Patch de appointmentId?, encounterId?, safetyNettingNotes?, anticipatoryGuidanceNotes?, generalInstructions?. | clinical_documents draft | Solo `draft`; conserva al menos signos de alarma o guías anticipatorias. |
+| CreateVaccinationCertificateDraft | documentId nuevo | patientId, appointmentId?, encounterId?, scheduleProfile?, generalInstructions?. | clinical_documents draft | Borrador de certificado vacunal `VAC` privado, nunca en Hub público (`D50`). |
+| UpdateVaccinationCertificateDraft | documentId | Patch de appointmentId?, encounterId?, scheduleProfile?, generalInstructions?. | clinical_documents draft | Solo `draft`; preparable offline (`D50`). |
 | RecordPediatricDentalPreventive | recordId nuevo | patientId, encounterId?, recordedAt, cariesRiskLevel, flúor, sellantes FDI, erupción y guías por edad. | especialidad read_write | Protocolo preventivo odontopediátrico tipado sin JSON libre (D42). |
 | UpdatePediatricDentalPreventive | recordId | Patch de riesgo, flúor, sellantes FDI, erupción, guías, notas y correctionReason. | especialidad read_write | Conserva historia inmutable por versión. |
 | InvalidatePediatricDentalPreventive | recordId | correctionReason opcional. | especialidad read_write | Anulación terminal `entered-in-error`. |

@@ -1,7 +1,7 @@
 # Task List: P-20261221-01-pediatrics-ve-clinical-record-api
 
 **Plan:** [plan.md](plan.md)
-**Plan status:** Approved (T05 Done; detenido en C02)
+**Plan status:** Approved (T09 Done; detenido en C03)
 **Updated:** 2026-12-21
 
 **Hard prerequisite:** `C01` aprobado el 2026-12-21 (`D48`–`D52` y las 5 preguntas abiertas confirmadas).
@@ -173,14 +173,14 @@
 
 ## C02: Review `D48`–`D49` migrations, unit tests, and `sync` projections
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Stop for user review of Phase 2 (`D48`–`D49`) schema, backward compatibility, cross-account informant constraints, `pediatric_physical_exams` partial uniqueness, and `sync` payloads.
 
 **Verification:**
-- [ ] Focused and structure tests pass
-- [ ] Alembic head is clean and linear
-- [ ] User review is complete
+- [x] Focused and structure tests pass (81 non-Postgres modules: 469/469 OK; structure: 110/110 OK; OpenAPI: 219 operationIds, 0 duplicates)
+- [x] Alembic head is clean and linear (`20261221_04 (head)`)
+- [x] User review is complete (`2026-12-21`)
 
 **Dependencies:** T02, T03, T04, T05
 
@@ -188,19 +188,19 @@
 
 ## T06: Implement `ve_pai_svpp` immunization profile with separated `polio`/`dtap_hib` and rolling-12m Influenza
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Extend `src/api/clinical_records/domain/immunization_rules.py` and its use case/API with `schedule_profile: Literal["ve_pai_svpp", "cdc_cdsi"]` (default `ve_pai_svpp` for `VE` accounts). Separate **`polio`** (IPV/OPV, 5 doses) and **`dtap_hib`** (Pentavalente 2/4/6m + DPT 18m + 4–6a = 5 doses) as distinct antigen series (Pentavalente -> `("dtap_hib", "hepb")`, Hexavalente -> `("dtap_hib", "hepb", "polio")`), add `meningococcal` (SVPP), tag each series `program_tier` (`pai_mpps | svpp_complementary | standard`), and evaluate **Influenza** on a rolling 12-month window (`<9y` first time = 2 doses spaced `>=28d`, then 1 annually).
 
 **Acceptance criteria:**
-- [ ] Recording Pentavalente alone never marks `polio` complete; Hexavalente satisfies `dtap_hib`, `hepb`, and `polio`.
-- [ ] Influenza reports due again when the latest valid dose is `>365` days old and requires 2 initial doses spaced `>=28d` in `<9y`.
-- [ ] Catch-up without restart, `>=28d` live-vaccine spacing, rotavirus windows, and existing `cdc_cdsi` tests pass unchanged.
+- [x] Recording Pentavalente alone never marks `polio` complete; Hexavalente satisfies `dtap_hib`, `hepb`, and `polio`.
+- [x] Influenza reports due again when the latest valid dose is `>365` days old and requires 2 initial doses spaced `>=28d` in `<9y`.
+- [x] Catch-up without restart, `>=28d` live-vaccine spacing, rotavirus windows, and existing `cdc_cdsi` tests pass unchanged.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_pediatric_immunization_rules.py tests/test_immunizations.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: verify PAI MPPS vs. SVPP tags and rolling-12m Influenza messages on sample VE child histories
+- [x] Focused tests: `uv run python -m unittest tests/test_pediatric_immunization_rules.py tests/test_immunizations.py -v` (18/18 OK)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110/110 OK); OpenAPI `schedule-evaluation` exposes `scheduleProfile` with 219 unique `operationId`s and 0 warnings; `git diff --check` (0)
+- [x] Manual check: verified `pai_mpps` vs `svpp_complementary` tags, `ve-pai-svpp-2026` version, VE account default + override, and rolling-12m Influenza transitions
 
 **Dependencies:** C02
 
@@ -216,19 +216,19 @@
 
 ## T07: Add `vaccination_certificate` (`VAC-YYYY-000001`) PDF and `dose_basis_mode` in `clinical_documents`
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Extend `clinical_documents` with `document_type = "vaccination_certificate"` (sequential `VAC-YYYY-000001`, columns `schedule_profile`, `guardian_snapshot_json`, `vaccination_snapshot_json` with check constraints, `CreateVaccinationCertificateDraftPayload` / `UpdateVaccinationCertificateDraftPayload` with `schedule_profile`, `general_instructions`, optional `appointment_id`/`encounter_id`, immutable snapshot frozen on emit with valid doses + `vaccination_summary` + responsible legal guardian snapshot when minor, private Letter PDF template under `application/vaccination_certificate_templates.py`, default minimal non-PHI QR per `D50`/`C01`, strictly excluded from `patient_document_grants`/Hub/WhatsApp, only active professional emits/supersedes/voids) and add optional `dose_basis_mode: Literal["per_day", "per_dose"] = "per_day"` on `PrescriptionItem`.
 
 **Acceptance criteria:**
-- [ ] `VAC` documents render valid doses (with lot/expiration/date/source), exclude `entered-in-error` doses and confidential adolescent records, and reject `patient_document_grants`.
-- [ ] Only active professional (`owner`) can emit/supersede/void `VAC`; assistants with `clinicalDocumentsDraft` can draft only.
-- [ ] `PrescriptionItem.dose_basis_mode` defaults to `"per_day"` for backward compatibility; `vademecum` remains unimported.
+- [x] `VAC` documents render valid doses (with lot/expiration/date/source), exclude `entered-in-error` doses and confidential adolescent records, and reject `patient_document_grants`.
+- [x] Only active professional (`owner`) can emit/supersede/void `VAC`; assistants with `clinicalDocumentsDraft` can draft only.
+- [x] `PrescriptionItem.dose_basis_mode` defaults to `"per_day"` for backward compatibility; `vademecum` remains unimported.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_clinical_documents_domain.py tests/test_clinical_documents_http.py tests/test_clinical_documents_pediatrics.py tests/test_document_rendering.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: verify generated `VAC` PDF layout, sequential number, and Hub grant rejection
+- [x] Focused tests: `uv run python -m unittest tests/test_accounts.py tests/test_clinical_documents_domain.py tests/test_clinical_documents_http.py tests/test_clinical_documents_pediatrics.py tests/test_clinical_document_offline.py tests/test_clinical_document_sync.py tests/test_document_rendering.py tests/test_document_verification.py tests/test_document_artifacts.py tests/test_downloads.py` (49 tests, OK, 1 pre-existing skip)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110/110 OK); `uv run alembic heads` (`20261221_05 (head)`); OpenAPI 219 `operationId`s, 0 duplicates, 0 warnings
+- [x] Manual check: verified generated `VAC` PDF bytes (`%PDF-`), `VAC-2026-000001` number, `VACCINATION_CERTIFICATE_HUB_FORBIDDEN` grant rejection, minimal non-PHI QR response, and zero `vademecum` imports across `src/api/clinical_documents/`
 
 **Dependencies:** T06
 
@@ -245,19 +245,19 @@
 
 ## T08: Extend `MeasurementKind` across all 3 coupled domains and add `<3y` BP/MAP + hypotension thresholds
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Add Alembic migration and extend `MeasurementKind` in **all 3 coupled domains** (`clinical_records/domain/measurements.py`, `analytics/domain/series.py`, `care_plans/domain/plans.py`) plus SQL `CHECK` constraints with `mid_upper_arm_circumference` (`cm`), `abdominal_circumference` (`cm`), `thoracic_circumference` (`cm`), and `anterior_fontanelle` (`cm`). Extend `analytics/domain/pediatric_vitals.py` with orientative non-blocking neonatal/`<3y` BP/MAP ranges and OMS/OPS hypotension SBP thresholds.
 
 **Acceptance criteria:**
-- [ ] All 4 new `MeasurementKind` values pass validation across `clinical_records`, `analytics/series`, `care_plans`, and SQL `CHECK` constraints without breaking the 9 existing kinds.
-- [ ] `<3y` BP/MAP and hypotension SBP outputs are strictly informational/non-blocking (`severity="info"`).
-- [ ] Existing `AAP 2017` (`3–17y`) evaluations remain unchanged.
+- [x] All 4 new `MeasurementKind` values pass validation across `clinical_records`, `analytics/series`, `care_plans`, and SQL `CHECK` constraints without breaking the 9 existing kinds.
+- [x] `<3y` BP/MAP and hypotension SBP outputs are strictly informational/non-blocking (`severity="info"`).
+- [x] Existing `AAP 2017` (`3–17y`) evaluations remain unchanged.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_measurements.py tests/test_clinical_series.py tests/test_care_plans.py tests/test_pediatric_vitals.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: confirm `series` and `care_plans` accept all 13 `MeasurementKind` values consistently
+- [x] Focused tests: `uv run python -m unittest tests.test_measurements tests.test_clinical_series tests.test_care_plans tests.test_pediatric_vitals tests.test_audit_fixes -v` (45/45 OK)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110/110 OK); `uv run alembic heads` (`20261221_06 (head)`); OpenAPI 219 `operationId`s, 0 duplicates, 0 warnings
+- [x] Manual check: confirmed all 3 coupled domains and OpenAPI `MeasurementKind` enum expose the 13 kinds consistently, `PediatricBpEvaluation` exposes `mapMmhg`/`referenceSource`/`hypotensionThresholdSbp`/`hypotensionSignal`/`orientativeRangeSummary`, and `read_pediatric_vitals` skips `length`/`height` queries for `<3y`
 
 **Dependencies:** C02
 
@@ -274,19 +274,19 @@
 
 ## T09: Add INTERGROWTH-21st Preterm SHA-256 dataset and sampled reference bands (`40–60` pts)
 
-**Status:** Todo
+**Status:** Done
 
-**Description:** Following `C01` selection of the open **INTERGROWTH-21st Preterm** dataset (instead of commercial Fenton `CC BY-NC-ND`), bundle SHA-256 verified preterm LMS data evaluated by **Postmenstrual Age (`pma_days = ga_days_total + age_days`)** strictly for **Peso, Longitud, and Perímetro Cefálico** (`gestational_age_weeks < 37`, automatic when `corrected_age_days < 0`). Add deterministic sampled reference curve bands (`P3`, `P15`, `P50`, `P85`, `P97` and `-3SD..+3SD` on a **40–60 point grid** matching the patient's window) to `GrowthResponse`.
+**Description:** Following `C01` selection of the open **INTERGROWTH-21st Preterm** dataset (instead of commercial Fenton `CC BY-NC-ND`), bundle SHA-256 verified preterm LMS data evaluated by **Postmenstrual Age (`pma_days = ga_days_total + age_days`)** strictly for **Peso, Longitud, and Perímetro Cefálico** (`gestational_age_weeks < 37`, automatic when `corrected_age_days < 0`). Add deterministic sampled reference curve bands (`P3`, `P15`, `P50`, `P85`, `P97` and `-3SD..+3SD` on a **40–60 point grid** matching the patient's window) to `GrowthResponse`. Authentic published INTERGROWTH-21st Preterm Postnatal range implemented: **`189..=448` PMA days (`27–64` weeks)**.
 
 **Acceptance criteria:**
-- [ ] Preterm LMS manifest verifies SHA-256 on load, rejects BMI/W-L for preterm curves, and never extrapolates outside `154..=350` PMA days.
-- [ ] Reference bands return 40–60 deterministically sampled points (never 1,800+ daily rows) matching verified LMS tables (`<= 0.0001`).
-- [ ] Existing WHO 2006/2007 oracle tests pass unchanged.
+- [x] Preterm LMS manifest verifies SHA-256 on load, rejects BMI/W-L for preterm curves, and never extrapolates outside authentic published `189..=448` PMA days (`27–64` weeks, Villar et al. Lancet Glob Health 2015).
+- [x] Reference bands return 40–60 deterministically sampled points (exact 50, never 1,800+ daily rows) matching verified LMS tables (`<= 0.0001`).
+- [x] Existing WHO 2006/2007 oracle tests pass unchanged.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_who_growth.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: verify manifest SHA-256, PMA boundary tests (`22w0d` and `50w0d`), and compact HTTP response payload size
+- [x] Focused tests: `uv run python -m unittest tests.test_who_growth` (18/18 OK); consolidated Phase 3 suite (18 modules: 130/130 OK, 1 pre-existing skip)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py"` (110/110 OK); `uv run alembic heads` (`20261221_06 (head)`); OpenAPI 219 `operationId`s, 0 duplicates, 0 warnings; `git diff --check` (0)
+- [x] Manual check: verified manifest SHA-256 (`031ce4b6faa4e5f0af22df6e4a7e351b43b805214dd73be507f5dd097e335ef2`), Villar 2015 oracle parity (`<= 0.0001`), zero extrapolation at `188` and `449` PMA days, and OpenAPI query params `['includeReferenceBands', 'indicator', 'referenceCode']` plus `GrowthResponse.referenceBands` / `GrowthPoint.postmenstrualWeeks`
 
 **Dependencies:** T08
 
@@ -306,9 +306,14 @@
 
 **Description:** Stop for user review of `ve_pai_svpp` (`polio`/`dtap_hib` separation and rolling-12m Influenza), `VAC` PDF output, 3-domain `MeasurementKind` parity, **INTERGROWTH-21st Preterm** (`C01`-selected open SHA-256 dataset), sampled bands, and `<3y` BP/MAP thresholds.
 
+**Audit hardening verified (2026-12-21):**
+- Fixed all 2 critical, 7 high, and 6 medium audit findings (leap-year infant `0y/365d` BP threshold, `series_for_kind` SQL `ORDER BY` + `valid` filter, `CreatePrescriptionDraft` `dose_basis_mode` legacy idempotency fingerprint, `"dTpa"` vs `"dtp"` substring collision, Influenza partial cross-year & `N/target` ratio, `synergy` `ve_pai_svpp` profile, deterministic verified minor-only `VAC` guardian, Spanish `VAC` PDF labels & 8-line dose pagination, Hub supersession defense-in-depth, `evaluate_growth_signals` reference-boundary reset, bounded `postmenstrual_weeks <= 64w`, no `+0.7 cm` offset on IG-21st, `13–17y` sex-independent AAP 2017 & `3–12y` hypotension preserved without sex/height, concurrent DBP warning, `<3y` non-misleading copy, term/mixed-series `read_growth` bands, 4yo empty `weight_for_length` `height` bands, and `docs/api-v1.md` §5 + `docs/decisions.md` `D50` sync).
+- Performance & RAM measured after replacing internal Pydantic `LmsParams` dicts with compact `(float, float, float)` tuples + fast band sampling + `latest_by_kind` in `read_pediatric_vitals`: WHO load `1034.8 ms -> 392.0 ms` (`28.54 MB -> 4.61 MB`, **6.2× less RAM**), IG-21st load `83.1 ms -> 29.9 ms` (`1.52 MB -> 0.41 MB`, **3.7× less RAM**), `200× sample_bands` `13.63 ms -> 3.57 ms/call` (**3.8× faster**).
+- Verified: 25 unit test modules (**203/203 OK**, 1 pre-existing skip), `test_*structure*.py` (**110/110 OK**), `alembic heads` (`20261221_06 (head)`), OpenAPI + `docs/api-v1.md` §5 exact parity (`219` ops, `0` warnings, `171` actions, `219` routes), `git diff --check` (`0`).
+
 **Verification:**
-- [ ] Focused tests pass (`test_pediatric_immunization_rules`, `test_clinical_documents_*`, `test_measurements`, `test_clinical_series`, `test_care_plans`, `test_who_growth`, `test_pediatric_vitals`)
-- [ ] Structure checks pass
+- [x] Focused tests pass (`test_pediatric_immunization_rules`, `test_clinical_documents_*`, `test_measurements`, `test_clinical_series`, `test_care_plans`, `test_who_growth`, `test_pediatric_vitals`, `test_pediatric_dentistry_synergy_4c_e2e`, `test_operations`, `test_downloads`, `test_audit_fixes`)
+- [x] Structure checks pass (`110/110 OK`)
 - [ ] User review is complete
 
 **Dependencies:** T06, T07, T08, T09

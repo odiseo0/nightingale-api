@@ -77,6 +77,10 @@ class CarePlanSchemaTests(unittest.TestCase):
             ("height", "cm", "110"),
             ("head_circumference", "cm", "45"),
             ("respiratory_rate", "/min", "24"),
+            ("mid_upper_arm_circumference", "cm", "14.5"),
+            ("abdominal_circumference", "cm", "52"),
+            ("thoracic_circumference", "cm", "48"),
+            ("anterior_fontanelle", "cm", "1.5"),
         ):
             goal = AddCarePlanGoalPayload.model_validate(
                 {

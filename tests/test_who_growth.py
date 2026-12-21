@@ -20,19 +20,29 @@ from src.api.analytics.domain.growth import (
     adjusted_z_score_from_lms,
     compute_corrected_age_days,
     compute_growth,
+    compute_pma_days,
     percentile_from_z_score,
+    sample_growth_reference_bands,
+    value_from_lms_z,
     z_score_from_lms,
 )
 from src.api.analytics.domain.references import (
+    INTERGROWTH21_PRETERM_DATA_DIR,
+    INTERGROWTH21_PRETERM_DATASET_SHA256,
+    INTERGROWTH21_PRETERM_MAX_PMA_DAYS,
+    INTERGROWTH21_PRETERM_MIN_PMA_DAYS,
+    INTERGROWTH21_PRETERM_VERSION,
     LmsParams,
     LmsRow,
     WHO_DAYS_PER_MONTH,
     WHO_LMS_DATA_DIR,
     WHO_LMS_DATASET_SHA256,
     WHO_LMS_VERSION,
+    lookup_intergrowth21_preterm_pma_lms,
     lookup_who2006_day_lms,
     lookup_who2006_lenhei_lms,
     lookup_who2007_month_lms,
+    verify_intergrowth21_preterm_integrity,
     verify_who_lms_integrity,
 )
 from src.core import Ok
@@ -270,7 +280,22 @@ class WhoGrowthGoldenTests(unittest.TestCase):
         self.assertIsNone(cutoff_res.corrected_age_days)
         self.assertEqual(cutoff_res.x_value, "731")
 
-        negative_corrected = compute_growth(
+        negative_corrected_who = compute_growth(
+            GrowthInput(
+                reference_code="who2006",
+                indicator="weight_for_age",
+                sex="male",
+                age_days=14,
+                value=Decimal("2.1"),
+                gestational_age_weeks=32,
+                gestational_age_days=0,
+            )
+        )
+        self.assertIsInstance(negative_corrected_who, GrowthLimit)
+        self.assertEqual(negative_corrected_who.corrected_age_days, -42)
+        self.assertIn("no se extrapola", negative_corrected_who.limit_explanation)
+
+        negative_corrected_auto = compute_growth(
             GrowthInput(
                 indicator="weight_for_age",
                 sex="male",
@@ -280,9 +305,15 @@ class WhoGrowthGoldenTests(unittest.TestCase):
                 gestational_age_days=0,
             )
         )
-        self.assertIsInstance(negative_corrected, GrowthLimit)
-        self.assertEqual(negative_corrected.corrected_age_days, -42)
-        self.assertIn("no se extrapola", negative_corrected.limit_explanation)
+        self.assertIsInstance(negative_corrected_auto, GrowthResult)
+        self.assertEqual(negative_corrected_auto.reference_code, "intergrowth21_preterm")
+        self.assertEqual(negative_corrected_auto.corrected_age_days, -42)
+        self.assertEqual(negative_corrected_auto.x_value, "238")
+        self.assertEqual(negative_corrected_auto.postmenstrual_weeks, "34.0")
+        self.assertEqual(
+            negative_corrected_auto.reference_sha256,
+            INTERGROWTH21_PRETERM_DATASET_SHA256,
+        )
 
     def test_length_height_07cm_conversion_at_730_731_days(self):
         self.assertEqual(adjust_length_height_cm(Decimal("85.0"), "height", 729), (Decimal("85.7"), Decimal("0.7")))
@@ -419,6 +450,200 @@ class WhoGrowthGoldenTests(unittest.TestCase):
         self.assertIsInstance(hc_over_5y, GrowthLimit)
 
 
+class Intergrowth21PretermIntegrityTests(unittest.TestCase):
+    def test_manifest_sha256_and_row_counts_verified(self):
+        manifest = verify_intergrowth21_preterm_integrity()
+        self.assertEqual(manifest.version, INTERGROWTH21_PRETERM_VERSION)
+        self.assertEqual(manifest.dataset_sha256, INTERGROWTH21_PRETERM_DATASET_SHA256)
+        self.assertEqual(len(manifest.file_hashes), 3)
+        self.assertEqual(manifest.total_rows, 1560)
+        self.assertEqual(manifest.pma_min_days, INTERGROWTH21_PRETERM_MIN_PMA_DAYS)
+        self.assertEqual(manifest.pma_max_days, INTERGROWTH21_PRETERM_MAX_PMA_DAYS)
+
+    def test_tampered_preterm_table_fails_sha256_verification(self):
+        with TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp) / "intergrowth21_preterm"
+            shutil.copytree(INTERGROWTH21_PRETERM_DATA_DIR, copy_dir)
+            target = copy_dir / "ig_png_wfa.txt"
+            target.write_bytes(target.read_bytes() + b"\n")
+            with self.assertRaises(RuntimeError):
+                verify_intergrowth21_preterm_integrity(copy_dir)
+
+
+def _villar_2015_oracle_z(indicator: str, sex: str, pma_days: int, value: float) -> float:
+    x = pma_days / 7.0
+    is_male = 1.0 if sex == "male" else 0.0
+    if indicator == "weight_for_age":
+        mu = 2.591277 - 0.01155 * (x**0.5) - 2201.705 * (x**-2) + 0.0911639 * is_male
+        sd = 0.1470258 + 505.92394 / (x**2) - 140.0576 / (x**2) * math.log(x)
+        return (math.log(value) - mu) / sd
+    if indicator == "length_height_for_age":
+        mu = 4.136244 - 547.0018 * (x**-2) + 0.0026066 * x + 0.0314961 * is_male
+        sd = 0.050489 + 310.44761 * (x**-2) - 90.0742 * (x**-2) * math.log(x)
+        return (math.log(value) - mu) / sd
+    mu = 55.53617 - 852.0059 * (x**-1) + 0.7957903 * is_male
+    sd = 3.0582292 + 3910.05 * (x**-2) - 180.5625 * (x**-1)
+    return (value - mu) / sd
+
+
+class Intergrowth21PretermAndBandsTests(unittest.TestCase):
+    def test_preterm_equation_oracle_parity_across_bounds(self):
+        self.assertEqual(compute_pma_days(0, 27, 0), 189)
+        self.assertIsNone(compute_pma_days(10, 37, 0))
+        cases = (
+            ("weight_for_age", "male", 27, 0, Decimal("0.70")),
+            ("weight_for_age", "female", 32, 0, Decimal("1.45")),
+            ("weight_for_age", "male", 40, 0, Decimal("3.40")),
+            ("weight_for_age", "female", 50, 0, Decimal("5.10")),
+            ("weight_for_age", "male", 64, 0, Decimal("7.80")),
+            ("length_height_for_age", "male", 27, 0, Decimal("32.7")),
+            ("length_height_for_age", "female", 40, 0, Decimal("49.5")),
+            ("length_height_for_age", "male", 64, 0, Decimal("66.8")),
+            ("head_circumference_for_age", "male", 27, 0, Decimal("24.8")),
+            ("head_circumference_for_age", "female", 50, 0, Decimal("38.5")),
+            ("head_circumference_for_age", "male", 64, 0, Decimal("43.0")),
+        )
+        for indicator, sex, pma_w, age_d, val in cases:
+            ga_w = min(pma_w, 32)
+            extra_age = (pma_w - ga_w) * 7 + age_d
+            pma_days = ga_w * 7 + extra_age
+            expected = _villar_2015_oracle_z(indicator, sex, pma_days, float(val))
+            with self.subTest(indicator=indicator, sex=sex, pma_days=pma_days):
+                res = compute_growth(
+                    GrowthInput(
+                        reference_code="intergrowth21_preterm",
+                        indicator=indicator,
+                        sex=sex,
+                        age_days=extra_age,
+                        value=val,
+                        gestational_age_weeks=ga_w,
+                        gestational_age_days=0,
+                    )
+                )
+                self.assertIsInstance(res, GrowthResult)
+                self.assertEqual(res.reference_code, "intergrowth21_preterm")
+                self.assertEqual(res.reference_version, INTERGROWTH21_PRETERM_VERSION)
+                self.assertEqual(res.reference_sha256, INTERGROWTH21_PRETERM_DATASET_SHA256)
+                self.assertEqual(res.x_value, str(pma_days))
+                self.assertEqual(res.postmenstrual_weeks, f"{pma_w:.1f}")
+                self.assertLessEqual(abs(float(res.z_score) - expected), 0.0001)
+
+    def test_preterm_limits_no_extrapolation_and_indicator_restrictions(self):
+        below = compute_growth(
+            GrowthInput(
+                indicator="weight_for_age",
+                sex="male",
+                age_days=6,
+                value=Decimal("0.65"),
+                gestational_age_weeks=26,
+                gestational_age_days=0,
+            )
+        )
+        self.assertIsInstance(below, GrowthLimit)
+        self.assertEqual(below.x_value, "188")
+        self.assertIn("no se extrapola", below.limit_explanation)
+
+        above = compute_growth(
+            GrowthInput(
+                reference_code="intergrowth21_preterm",
+                indicator="weight_for_age",
+                sex="male",
+                age_days=225,
+                value=Decimal("7.8"),
+                gestational_age_weeks=32,
+                gestational_age_days=0,
+            )
+        )
+        self.assertIsInstance(above, GrowthLimit)
+        self.assertEqual(above.x_value, "449")
+        self.assertIn("no se extrapola", above.limit_explanation)
+
+        for disallowed in ("bmi_for_age", "weight_for_length"):
+            lim = compute_growth(
+                GrowthInput(
+                    reference_code="intergrowth21_preterm",
+                    indicator=disallowed,
+                    sex="female",
+                    age_days=14,
+                    value=Decimal("12.0"),
+                    length_cm=Decimal("45.0"),
+                    gestational_age_weeks=32,
+                    gestational_age_days=0,
+                )
+            )
+            self.assertIsInstance(lim, GrowthLimit)
+
+        term_rejected = compute_growth(
+            GrowthInput(
+                reference_code="intergrowth21_preterm",
+                indicator="weight_for_age",
+                sex="male",
+                age_days=10,
+                value=Decimal("3.4"),
+                gestational_age_weeks=38,
+                gestational_age_days=0,
+            )
+        )
+        self.assertIsInstance(term_rejected, GrowthLimit)
+
+        auto_bmi_negative = compute_growth(
+            GrowthInput(
+                indicator="bmi_for_age",
+                sex="male",
+                age_days=14,
+                value=Decimal("10.0"),
+                gestational_age_weeks=32,
+                gestational_age_days=0,
+            )
+        )
+        self.assertIsInstance(auto_bmi_negative, GrowthLimit)
+        self.assertEqual(auto_bmi_negative.postmenstrual_weeks, "34.0")
+
+    def test_sampled_reference_bands_40_to_60_points_and_lms_roundtrip(self):
+        configs = (
+            ("intergrowth21_preterm", "weight_for_age", "male", Decimal("200"), Decimal("300"), "length", "days"),
+            ("who2006", "weight_for_age", "female", Decimal("0"), Decimal("365"), "length", "days"),
+            ("who2006", "weight_for_length", "male", Decimal("55"), Decimal("85"), "length", "cm"),
+            ("who2007", "bmi_for_age", "female", Decimal("2000"), Decimal("4500"), "height", "days"),
+        )
+        for ref_code, indicator, sex, wmin, wmax, mode, expected_unit in configs:
+            with self.subTest(ref_code=ref_code, indicator=indicator):
+                bands = sample_growth_reference_bands(
+                    ref_code, indicator, sex, wmin, wmax, lenhei_mode=mode
+                )
+                self.assertGreaterEqual(len(bands), 40)
+                self.assertLessEqual(len(bands), 60)
+                self.assertEqual(len(bands), 50)
+                xs = [Decimal(b.x_value) for b in bands]
+                self.assertEqual(xs, sorted(set(xs)))
+                for b in bands:
+                    self.assertEqual(b.x_unit, expected_unit)
+                    self.assertEqual(b.p50, b.sd_0)
+                    ordered = [
+                        Decimal(b.sd_neg_3),
+                        Decimal(b.sd_neg_2),
+                        Decimal(b.p3),
+                        Decimal(b.p15),
+                        Decimal(b.sd_neg_1),
+                        Decimal(b.p50),
+                        Decimal(b.sd_pos_1),
+                        Decimal(b.p85),
+                        Decimal(b.p97),
+                        Decimal(b.sd_pos_2),
+                        Decimal(b.sd_pos_3),
+                    ]
+                    self.assertEqual(ordered, sorted(ordered))
+
+        sample_lms = lookup_intergrowth21_preterm_pma_lms("weight_for_age", "male", 224)
+        self.assertIsNotNone(sample_lms)
+        p50 = value_from_lms_z(sample_lms, 0.0)
+        self.assertLessEqual(abs(float(z_score_from_lms(p50, sample_lms))), 0.0001)
+        self.assertEqual(
+            sample_growth_reference_bands("intergrowth21_preterm", "bmi_for_age", "male"),
+            [],
+        )
+
+
 class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
     def _row(self, kind: str, value: Decimal, measured_on: date, version: int = 1):
         return SimpleNamespace(
@@ -457,7 +682,7 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
         async def fake_tx(_db):
             yield
 
-        async def fake_series(_db, _acc, _pat, kind):
+        async def fake_series(_db, _acc, _pat, kind, *, from_at=None, until_at=None):
             return series_map.get(kind, [])
 
         with (
@@ -535,6 +760,336 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(mixed, Ok)
         self.assertIsNone(mixed.value.reference_code)
         self.assertEqual([p.reference_code for p in mixed.value.points], ["who2006", "who2007"])
+        self.assertEqual(mixed.value.reference_bands, [])
+
+    async def test_read_growth_with_intergrowth21_preterm_and_reference_bands(self):
+        account_id = uuid7()
+        patient_id = uuid7()
+        birth = date(2026, 6, 1)
+        measured_on = date(2026, 6, 15)  # 14d age; 32w GA -> 238 PMA days (34.0w)
+        patient = SimpleNamespace(id=patient_id, birth_date=birth)
+        profile = SimpleNamespace(
+            sex_at_birth="male",
+            gestational_age_weeks=32,
+            gestational_age_days=0,
+            birth_weight_g=1600,
+        )
+        w_row = self._row("weight", Decimal("1.95"), measured_on)
+
+        @asynccontextmanager
+        async def fake_tx(_db):
+            yield
+
+        with (
+            patch("src.api.analytics.application.growth_cases.transaction", fake_tx),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_read_scope",
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            owner=True,
+                            clinical_permissions=ClinicalPermissions(),
+                            account=SimpleNamespace(time_zone="America/Caracas"),
+                        )
+                    )
+                ),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_patient",
+                AsyncMock(return_value=patient),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.read_patient_clinical_profile_row",
+                AsyncMock(return_value=profile),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.dao_measurements_series",
+                AsyncMock(return_value=[w_row]),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            res = await read_growth(
+                None,
+                "tok",
+                account_id,
+                patient_id,
+                "weight_for_age",
+                include_reference_bands=True,
+            )
+
+        self.assertIsInstance(res, Ok)
+        resp = res.value
+        self.assertEqual(resp.reference_code, "intergrowth21_preterm")
+        self.assertEqual(resp.reference_version, INTERGROWTH21_PRETERM_VERSION)
+        self.assertEqual(resp.reference_sha256, INTERGROWTH21_PRETERM_DATASET_SHA256)
+        self.assertEqual(resp.points[0].postmenstrual_weeks, "34.0")
+        self.assertEqual(len(resp.reference_bands), 50)
+        self.assertEqual(resp.reference_bands[0].x_unit, "days")
+
+    async def test_t09_audit_regressions(self):
+        from src.api.analytics.domain.growth import evaluate_growth_signals
+
+        # H1: Crossing intergrowth21_preterm -> who2006 at 40w PMA with identical 33.0 cm HC
+        # must NOT produce a false-positive percentile_lane_crossing_* signal.
+        p_ig = compute_growth(
+            GrowthInput(
+                indicator="head_circumference_for_age",
+                sex="male",
+                age_days=55,
+                value=Decimal("33.0"),
+                gestational_age_weeks=32,
+                gestational_age_days=0,
+            )
+        )
+        p_who = compute_growth(
+            GrowthInput(
+                indicator="head_circumference_for_age",
+                sex="male",
+                age_days=56,
+                value=Decimal("33.0"),
+                gestational_age_weeks=32,
+                gestational_age_days=0,
+            )
+        )
+        self.assertIsInstance(p_ig, GrowthResult)
+        self.assertIsInstance(p_who, GrowthResult)
+        self.assertEqual(p_ig.reference_code, "intergrowth21_preterm")
+        self.assertEqual(p_who.reference_code, "who2006")
+        from src.api.analytics.domain.growth import GrowthPoint
+
+        _vel, signals = evaluate_growth_signals(
+            "head_circumference_for_age",
+            [
+                GrowthPoint(
+                    measured_at="2026-07-26",
+                    value="33.0",
+                    age_days=55,
+                    corrected_age_days=-1,
+                    postmenstrual_weeks=p_ig.postmenstrual_weeks,
+                    x_value=p_ig.x_value,
+                    x_unit="days",
+                    z_score=str(p_ig.z_score),
+                    percentile=str(p_ig.percentile),
+                    reference_code="intergrowth21_preterm",
+                    source_measurement_id="m1",
+                    source_version=1,
+                ),
+                GrowthPoint(
+                    measured_at="2026-07-27",
+                    value="33.0",
+                    age_days=56,
+                    corrected_age_days=0,
+                    postmenstrual_weeks=p_who.postmenstrual_weeks,
+                    x_value=p_who.x_value,
+                    x_unit="days",
+                    z_score=str(p_who.z_score),
+                    percentile=str(p_who.percentile),
+                    reference_code="who2006",
+                    source_measurement_id="m2",
+                    source_version=1,
+                ),
+            ],
+        )
+        self.assertEqual(signals, [])
+
+        # H2: Former preterm >64w PMA on WHO 2006/2007 must not expose postmenstrual_weeks
+        former_3y = compute_growth(
+            GrowthInput(
+                indicator="weight_for_age",
+                sex="male",
+                age_days=1000,
+                value=Decimal("13.5"),
+                gestational_age_weeks=32,
+                gestational_age_days=0,
+            )
+        )
+        self.assertIsInstance(former_3y, GrowthResult)
+        self.assertIsNone(former_3y.postmenstrual_weeks)
+
+        # M3: INTERGROWTH-21st Preterm must not apply WHO +0.7 cm posture offset
+        ig_height = compute_growth(
+            GrowthInput(
+                reference_code="intergrowth21_preterm",
+                indicator="length_height_for_age",
+                sex="male",
+                age_days=56,
+                value=Decimal("50.9"),
+                measurement_kind="height",
+                gestational_age_weeks=32,
+                gestational_age_days=0,
+            )
+        )
+        self.assertIsInstance(ig_height, GrowthResult)
+        self.assertIsNone(ig_height.length_height_adjustment_cm)
+
+        # C2: Unsorted series_for_kind rows are sorted chronologically in read_growth
+        account_id = uuid7()
+        patient_id = uuid7()
+        w_later = self._row("weight", Decimal("8.0"), date(2026, 4, 1))
+        w_earlier = self._row("weight", Decimal("6.5"), date(2026, 2, 1))
+
+        @asynccontextmanager
+        async def fake_tx(_db):
+            yield
+
+        with (
+            patch("src.api.analytics.application.growth_cases.transaction", fake_tx),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_read_scope",
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            owner=True,
+                            clinical_permissions=ClinicalPermissions(),
+                            account=SimpleNamespace(time_zone="America/Caracas"),
+                        )
+                    )
+                ),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id, birth_date=date(2025, 10, 1))),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.read_patient_clinical_profile_row",
+                AsyncMock(
+                    return_value=SimpleNamespace(
+                        sex_at_birth="male",
+                        gestational_age_weeks=None,
+                        gestational_age_days=None,
+                        birth_weight_g=None,
+                    )
+                ),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.dao_measurements_series",
+                AsyncMock(return_value=[w_later, w_earlier]),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            sorted_res = await read_growth(
+                None, "tok", account_id, patient_id, "weight_for_age"
+            )
+        self.assertIsInstance(sorted_res, Ok)
+        self.assertEqual(
+            [p.measured_at for p in sorted_res.value.points],
+            ["2026-02-01", "2026-04-01"],
+        )
+        self.assertEqual(sorted_res.value.velocity_g_per_day, "25.4")
+
+        # H5: Term patient requesting intergrowth21_preterm + bands gets empty bands & None ref
+        with (
+            patch("src.api.analytics.application.growth_cases.transaction", fake_tx),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_read_scope",
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            owner=True,
+                            clinical_permissions=ClinicalPermissions(),
+                            account=SimpleNamespace(time_zone="America/Caracas"),
+                        )
+                    )
+                ),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id, birth_date=date(2026, 6, 1))),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.read_patient_clinical_profile_row",
+                AsyncMock(
+                    return_value=SimpleNamespace(
+                        sex_at_birth="male",
+                        gestational_age_weeks=39,
+                        gestational_age_days=0,
+                        birth_weight_g=3300,
+                    )
+                ),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.dao_measurements_series",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            term_ig = await read_growth(
+                None,
+                "tok",
+                account_id,
+                patient_id,
+                "weight_for_age",
+                include_reference_bands=True,
+                reference_code="intergrowth21_preterm",
+            )
+        self.assertIsInstance(term_ig, Ok)
+        self.assertEqual(term_ig.value.reference_bands, [])
+        self.assertIsNone(term_ig.value.reference_code)
+
+        # M2: 4yo with empty points requesting weight_for_length + bands gets height (65-120 cm)
+        with (
+            patch("src.api.analytics.application.growth_cases.transaction", fake_tx),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_read_scope",
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            owner=True,
+                            clinical_permissions=ClinicalPermissions(),
+                            account=SimpleNamespace(time_zone="America/Caracas"),
+                        )
+                    )
+                ),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id, birth_date=date(2022, 6, 1))),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_today",
+                AsyncMock(return_value=date(2026, 6, 1)),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.read_patient_clinical_profile_row",
+                AsyncMock(
+                    return_value=SimpleNamespace(
+                        sex_at_birth="female",
+                        gestational_age_weeks=None,
+                        gestational_age_days=None,
+                        birth_weight_g=None,
+                    )
+                ),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.dao_measurements_series",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            empty_4yo = await read_growth(
+                None,
+                "tok",
+                account_id,
+                patient_id,
+                "weight_for_length",
+                include_reference_bands=True,
+            )
+        self.assertIsInstance(empty_4yo, Ok)
+        self.assertEqual(len(empty_4yo.value.reference_bands), 50)
+        self.assertEqual(empty_4yo.value.reference_bands[0].x_value, "65.0")
+        self.assertEqual(empty_4yo.value.reference_bands[-1].x_value, "120.0")
 
 
 if __name__ == "__main__":

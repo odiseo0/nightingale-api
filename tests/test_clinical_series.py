@@ -85,6 +85,10 @@ class ClinicalSeriesTests(unittest.TestCase):
             ("height", "cm", "112", "44"),
             ("head_circumference", "cm", "42.3", "81"),
             ("respiratory_rate", "/min", "28", "3"),
+            ("mid_upper_arm_circumference", "cm", "14.5", "4.9"),
+            ("abdominal_circumference", "cm", "52.0", "200.1"),
+            ("thoracic_circumference", "cm", "48.5", "14.9"),
+            ("anterior_fontanelle", "cm", "1.5", "10.1"),
         ):
             payload = RecordPatientMeasurementPayload.model_validate(
                 {

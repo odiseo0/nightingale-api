@@ -13,8 +13,7 @@ from src.api.analytics.application.growth_cases import (
     read_pediatric_vitals,
 )
 from src.api.analytics.domain.pediatric_vitals import PediatricVitalsResponse
-from src.api.analytics.domain.queries import SeriesQuery, SeriesResponse
-from src.api.analytics.domain.references import Indicator
+from src.api.analytics.domain.queries import GrowthQuery, SeriesQuery, SeriesResponse
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.core import Err, Ok
 from src.core.db import get_db
@@ -61,7 +60,7 @@ async def get_series(
 async def get_growth(
     account_id: UUID7,
     patient_id: UUID7,
-    indicator: Indicator,
+    query: Annotated[GrowthQuery, Query()],
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> GrowthResponse:
@@ -70,7 +69,9 @@ async def get_growth(
         authorization.credentials if authorization else None,
         account_id,
         patient_id,
-        indicator,
+        query.indicator,
+        include_reference_bands=query.include_reference_bands,
+        reference_code=query.reference_code,
     )
 
     match result:

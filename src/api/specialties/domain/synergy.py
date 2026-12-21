@@ -9,6 +9,7 @@ from pydantic import UUID7, AwareDatetime, ConfigDict, Field
 from src.api.accounts.domain.accounts import SpecialtyModule
 from src.api.clinical_records.domain.immunization_rules import (
     ImmunizationRecordInput,
+    ScheduleProfile,
     evaluate_immunization_schedule,
 )
 from src.core.schema import BaseModel
@@ -127,6 +128,7 @@ def evaluate_clinical_follow_up_suggestions(
     lab_orders: list[LabOrderFollowUpInput] | None = None,
     provisional_plans: list[ProvisionalPlanFollowUpInput] | None = None,
     preventive_records: list[PreventiveFollowUpInput] | None = None,
+    schedule_profile: ScheduleProfile = "cdc_cdsi",
 ) -> ClinicalFollowUpSuggestionsResponse:
     """Compute non-invasive read-only Clinic -> Agenda follow-up suggestions."""
     suggestions: list[ClinicalFollowUpSuggestion] = []
@@ -185,6 +187,7 @@ def evaluate_clinical_follow_up_suggestions(
             birth_date=birth_date,
             evaluated_on=today,
             records=immunization_records,
+            schedule_profile=schedule_profile,
         )
         for series in eval_result.series:
             if series.status in ("due_now", "catch_up_due"):

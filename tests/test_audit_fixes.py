@@ -393,7 +393,7 @@ class GrowthProfilePermissionTests(unittest.IsolatedAsyncioTestCase):
                 profile_mock,
             ),
             patch(
-                "src.api.analytics.application.growth_cases.dao_measurements_series",
+                "src.api.analytics.application.growth_cases.dao_measurements_latest",
                 AsyncMock(return_value=[]),
             ),
             patch(

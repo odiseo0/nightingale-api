@@ -6,6 +6,8 @@ from pydantic import UUID7, ConfigDict, Field, field_validator, model_validator
 from src.core.constants import MAX_CLINICAL_DOCUMENT_ITEMS
 from src.core.schema import BaseModel
 
+type DoseBasisMode = Literal["per_day", "per_dose"]
+
 
 def _nonblank_required(value: str, label: str) -> str:
     stripped = value.strip()
@@ -37,6 +39,7 @@ class PrescriptionItemInput(BaseModel):
     item_notes: str | None = Field(default=None, max_length=500)
     weight_kg_basis: Decimal | None = Field(default=None, gt=0, le=300)
     mg_per_kg_basis: Decimal | None = Field(default=None, gt=0)
+    dose_basis_mode: DoseBasisMode = "per_day"
     schedule_kind: Literal["fixed", "conditional"] = "fixed"
     condition_text: str | None = Field(default=None, max_length=240)
     bottles_count: int | None = Field(default=None, ge=1, le=99)
@@ -90,6 +93,7 @@ class PrescriptionItemResponse(BaseModel):
     item_notes: str | None = None
     weight_kg_basis: Decimal | None = None
     mg_per_kg_basis: Decimal | None = None
+    dose_basis_mode: DoseBasisMode = "per_day"
     schedule_kind: Literal["fixed", "conditional"] = "fixed"
     condition_text: str | None = None
     bottles_count: int | None = None

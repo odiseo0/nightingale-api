@@ -144,6 +144,7 @@ class AccessMatrixTests(unittest.TestCase):
                 SetMemberBillingPermissions CreatePrescriptionDraft UpdatePrescriptionDraft
                 CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft
                 UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft
+                CreateVaccinationCertificateDraft UpdateVaccinationCertificateDraft
                 EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument
                 SetMemberClinicalDocumentPermissions SetMemberInventoryPermissions
                 RecordInventoryUsage SubmitInventoryCycleCount CreateInventoryLocation

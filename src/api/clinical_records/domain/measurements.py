@@ -24,6 +24,10 @@ type MeasurementKind = Literal[
     "height",
     "head_circumference",
     "respiratory_rate",
+    "mid_upper_arm_circumference",
+    "abdominal_circumference",
+    "thoracic_circumference",
+    "anterior_fontanelle",
 ]
 UNITS: dict[MeasurementKind, str] = {
     "weight": "kg",
@@ -35,6 +39,10 @@ UNITS: dict[MeasurementKind, str] = {
     "height": "cm",
     "head_circumference": "cm",
     "respiratory_rate": "/min",
+    "mid_upper_arm_circumference": "cm",
+    "abdominal_circumference": "cm",
+    "thoracic_circumference": "cm",
+    "anterior_fontanelle": "cm",
 }
 RANGES: dict[MeasurementKind, tuple[Decimal, Decimal]] = {
     "weight": (Decimal("0.01"), Decimal(1000)),
@@ -46,6 +54,10 @@ RANGES: dict[MeasurementKind, tuple[Decimal, Decimal]] = {
     "height": (Decimal(45), Decimal(250)),
     "head_circumference": (Decimal(15), Decimal(80)),
     "respiratory_rate": (Decimal(4), Decimal(120)),
+    "mid_upper_arm_circumference": (Decimal("5"), Decimal("60")),
+    "abdominal_circumference": (Decimal("15"), Decimal("200")),
+    "thoracic_circumference": (Decimal("15"), Decimal("180")),
+    "anterior_fontanelle": (Decimal("0"), Decimal("10")),
 }
 
 

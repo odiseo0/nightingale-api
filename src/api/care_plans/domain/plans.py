@@ -33,6 +33,10 @@ MeasurementKind = Literal[
     "height",
     "head_circumference",
     "respiratory_rate",
+    "mid_upper_arm_circumference",
+    "abdominal_circumference",
+    "thoracic_circumference",
+    "anterior_fontanelle",
 ]
 
 

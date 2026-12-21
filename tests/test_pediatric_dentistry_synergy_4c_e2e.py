@@ -515,3 +515,36 @@ class PediatricDentistrySynergy4CCaseTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), uuid7(), patient_id
             )
         self.assertEqual([r.title for r in valid], ["Provisional activo"])
+
+    def test_synergy_uses_ve_pai_svpp_schedule_profile(self):
+        from src.api.clinical_records.domain.immunization_rules import (
+            ImmunizationRecordInput,
+        )
+        from src.api.specialties.domain.synergy import (
+            evaluate_clinical_follow_up_suggestions,
+        )
+
+        res = evaluate_clinical_follow_up_suggestions(
+            patient_id=uuid7(),
+            evaluated_at=datetime(2026, 6, 1, 12, 0, tzinfo=UTC),
+            today=date(2026, 6, 1),
+            birth_date=date(2026, 1, 1),
+            enabled_specialty_modules=["pediatrics"],
+            missing_read_sections=[],
+            last_encounter_date=date(2026, 5, 1),
+            immunization_records=[
+                ImmunizationRecordInput(
+                    immunization_id="p1",
+                    vaccine_name="Pentavalente",
+                    cvx_code="198",
+                    occurrence_date="2026-03-05",
+                )
+            ],
+            lab_orders=[],
+            provisional_plans=[],
+            preventive_records=[],
+            schedule_profile="ve_pai_svpp",
+        )
+        keys = {s.suggestion_key for s in res.suggestions}
+        self.assertIn("immunization:polio", keys)
+        self.assertIn("immunization:dtap_hib", keys)

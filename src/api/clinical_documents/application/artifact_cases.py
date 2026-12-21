@@ -29,6 +29,9 @@ from src.api.clinical_documents.application.prescription_templates import (
     render_parent_guidance_pdf,
     render_prescription_copy_pdf,
 )
+from src.api.clinical_documents.application.vaccination_certificate_templates import (
+    render_vaccination_certificate_pdf,
+)
 from src.api.clinical_documents.application.snapshot_cases import (
     derive_document_qr_token,
 )
@@ -62,6 +65,8 @@ def _copy_matches_document(document_type: str, copy_kind: CopyKind) -> bool:
         return copy_kind == "informed_consent"
     if document_type == "parent_guidance":
         return copy_kind == "parent_guidance"
+    if document_type == "vaccination_certificate":
+        return copy_kind == "vaccination_certificate"
     return False
 
 
@@ -135,6 +140,11 @@ async def render_and_store_artifact(
             )
         elif doc.document_type == "parent_guidance":
             pdf_bytes = render_parent_guidance_pdf(
+                state,
+                verification_url=effective_qr_url,
+            )
+        elif doc.document_type == "vaccination_certificate":
+            pdf_bytes = render_vaccination_certificate_pdf(
                 state,
                 verification_url=effective_qr_url,
             )

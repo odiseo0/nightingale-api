@@ -3,21 +3,36 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from src.api.accounts.domain.accounts import AccountResponse, ProfessionalResponse
 from src.api.clinical_documents.domain.documents import (
     AccountHeaderSnapshot,
+    GuardianSnapshot,
     PatientSnapshot,
     ProfessionalSnapshot,
+    VaccinationDoseSnapshot,
+    VaccinationSeriesSummarySnapshot,
+    VaccinationSnapshot,
 )
 from src.api.clinical_documents.domain.errors import (
     ClinicalDocumentNotFound,
     ClinicalDocumentRuleError,
 )
 from src.api.clinical_records.application.clinical_cases import patient_sex_at_birth
+from src.api.clinical_records.application.immunizations_cases import (
+    valid_immunization_details_for_certificate,
+)
+from src.api.clinical_records.domain.immunization_rules import (
+    ImmunizationRecordInput,
+    ScheduleProfile,
+    evaluate_immunization_schedule,
+)
+from src.api.patients.application.contacts_cases import (
+    active_responsible_guardian_summary,
+)
 from src.api.patients.application.patients_cases import (
     clinical_patient,
     patient_identifier_label,
@@ -102,4 +117,86 @@ async def build_patient_snapshot(
             sex_at_birth=sex_at_birth,
             document_label=document_label,
         )
+    )
+
+
+async def build_guardian_snapshot(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    instant: datetime,
+) -> GuardianSnapshot | None:
+    """Capture the active responsible legal guardian snapshot when available (D50)."""
+    summary = await active_responsible_guardian_summary(
+        db, account_id, patient_id, instant
+    )
+    if summary is None:
+        return None
+    return GuardianSnapshot.model_validate(summary)
+
+
+async def build_vaccination_snapshot(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    birth_date: date | None,
+    evaluated_on: date,
+    schedule_profile: ScheduleProfile,
+) -> VaccinationSnapshot:
+    """Freeze valid immunization doses and schedule evaluation into a VAC snapshot (D50)."""
+    valid_doses = await valid_immunization_details_for_certificate(
+        db, account_id, patient_id
+    )
+    rule_inputs = [
+        ImmunizationRecordInput(
+            immunization_id=str(dose.immunization_id),
+            vaccine_name=dose.vaccine_name,
+            cvx_code=dose.cvx_code,
+            occurrence_date=dose.occurrence_date,
+            record_status="valid",
+            adverse_event_note=dose.adverse_event_note,
+            contraindication_note=dose.contraindication_note,
+        )
+        for dose in valid_doses
+    ]
+    evaluation = evaluate_immunization_schedule(
+        patient_id=str(patient_id),
+        birth_date=birth_date,
+        evaluated_on=evaluated_on,
+        records=rule_inputs,
+        schedule_profile=schedule_profile,
+    )
+    return VaccinationSnapshot(
+        schedule_profile=evaluation.schedule_profile,
+        schedule_version=evaluation.schedule_version,
+        evaluated_on=evaluated_on,
+        doses=[
+            VaccinationDoseSnapshot(
+                immunization_id=dose.immunization_id,
+                vaccine_name=dose.vaccine_name,
+                occurrence_date=dose.occurrence_date,
+                record_kind=dose.record_kind,
+                source_type=dose.source_type,
+                cvx_code=dose.cvx_code,
+                lot_number=dose.lot_number,
+                manufacturer=dose.manufacturer,
+                expiration_date=dose.expiration_date,
+                route=dose.route,
+                body_site=dose.body_site,
+                funding_source=dose.funding_source,
+            )
+            for dose in valid_doses
+        ],
+        vaccination_summary=[
+            VaccinationSeriesSummarySnapshot(
+                antigen=series.antigen,
+                label=series.label,
+                program_tier=series.program_tier,
+                valid_doses_recorded=series.valid_doses_recorded,
+                target_doses=series.target_doses,
+                status=series.status,
+                note=series.note,
+            )
+            for series in evaluation.series
+        ],
     )

@@ -95,6 +95,62 @@ async def encounter_informant(
     return row is not Empty
 
 
+_VE_DOCUMENT_PREFIXES: dict[str, str] = {
+    "national_id": "CI",
+    "passport": "Pasaporte",
+    "school_id": "Cédula Escolar",
+    "birth_certificate": "Partida de Nacimiento",
+}
+
+
+async def active_responsible_guardian_summary(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    instant: datetime,
+) -> dict[str, object] | None:
+    """Return the deterministically preferred active responsible legal guardian summary."""
+    eligible: list[tuple[object, object]] = [
+        (relationship, contact)
+        for relationship, contact in await dao_relationships.candidates(
+            db, account_id, patient_id
+        )
+        if (
+            relationship.status == "active"
+            and relationship.is_responsible_contact
+            and relationship.valid_from <= instant
+            and (relationship.valid_until is None or instant < relationship.valid_until)
+            and contact.status == "active"
+        )
+    ]
+    if not eligible:
+        return None
+    eligible.sort(
+        key=lambda pair: (
+            0 if getattr(pair[0], "representation_status", None) == "verified" else 1,
+            str(getattr(pair[0], "created_at", "")),
+            str(pair[1].id),
+        )
+    )
+    relationship, contact = eligible[0]
+    doc_label: str | None = None
+    if contact.document_type and contact.document_number:
+        prefix = _VE_DOCUMENT_PREFIXES.get(
+            contact.document_type, contact.document_type
+        )
+        doc_label = f"{prefix} {contact.document_number}"
+    phone: str | None = None
+    if contact.phone_code and contact.phone:
+        phone = f"{contact.phone_code} {contact.phone}"
+    return {
+        "contact_person_id": contact.id,
+        "full_name": contact.full_name,
+        "relationship_kind": relationship.relationship_kind,
+        "document_label": doc_label,
+        "phone": phone,
+    }
+
+
 async def apply_contact_operation(
     db: AsyncSession,
     context: AccountContext,

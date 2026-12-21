@@ -265,6 +265,7 @@ class PatientContactRelationshipDAO(
             .where(
                 self.model.account_id == account_id, self.model.patient_id == patient_id
             )
+            .order_by(self.model.created_at, self.model.contact_person_id)
         )
 
         return list(rows)

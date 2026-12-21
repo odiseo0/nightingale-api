@@ -1,0 +1,47 @@
+{
+  "version": "intergrowth21-preterm-20261221",
+  "sources": {
+    "intergrowth21_preterm": {
+      "url": "https://doi.org/10.1016/S2214-109X(15)00163-1",
+      "citation": "Villar J, Giuliani F, Bhutta ZA, Bertino E, Ohuma EO, Ismail LC et al. Postnatal growth standards for preterm infants: the Preterm Postnatal Follow-up Study of the INTERGROWTH-21st Project. Lancet Glob Health. 2015;3(11):e681-e691.",
+      "repository": "https://github.com/ropensci/gigs",
+      "commitSha": "c3d891fe6fdc64844cb3a36931d68def0e71ceb2",
+      "license": "INTERGROWTH-21st Preterm Postnatal Growth Standards (Villar et al., Lancet Glob Health 2015); equations verified via ropensci/gigs under GPL-3",
+      "pmaRangeDays": [
+        189,
+        448
+      ],
+      "pmaRangeWeeks": [
+        27,
+        64
+      ]
+    }
+  },
+  "files": {
+    "ig_png_wfa.txt": {
+      "sha256": "f5dcedbf352435987b4810599278feb47d8b3f7bcd3b0591aa99fd3b37d91128",
+      "bytes": 13539,
+      "rows": 520,
+      "referenceCode": "intergrowth21_preterm",
+      "indicator": "weight_for_age",
+      "mode": "pma_days"
+    },
+    "ig_png_lfa.txt": {
+      "sha256": "d91474eb65b773099abad7fde587efe047ee66a3ecb79da388e246bcfd87a42f",
+      "bytes": 14059,
+      "rows": 520,
+      "referenceCode": "intergrowth21_preterm",
+      "indicator": "length_height_for_age",
+      "mode": "pma_days"
+    },
+    "ig_png_hcfa.txt": {
+      "sha256": "3c966f4971fe9d8ba566ad164588d589ae13c46e33b64d18aea3c4d2756262ee",
+      "bytes": 14059,
+      "rows": 520,
+      "referenceCode": "intergrowth21_preterm",
+      "indicator": "head_circumference_for_age",
+      "mode": "pma_days"
+    }
+  },
+  "datasetSha256": "031ce4b6faa4e5f0af22df6e4a7e351b43b805214dd73be507f5dd097e335ef2"
+}

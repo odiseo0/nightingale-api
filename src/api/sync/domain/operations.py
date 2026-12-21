@@ -95,12 +95,14 @@ from src.api.clinical_documents.domain.documents import (
     CreateInformedConsentDraftPayload,
     CreateParentGuidanceDraftPayload,
     CreatePrescriptionDraftPayload,
+    CreateVaccinationCertificateDraftPayload,
     EmitClinicalDocumentPayload,
     SupersedeClinicalDocumentPayload,
     UpdateDiagnosticOrderDraftPayload,
     UpdateInformedConsentDraftPayload,
     UpdateParentGuidanceDraftPayload,
     UpdatePrescriptionDraftPayload,
+    UpdateVaccinationCertificateDraftPayload,
     VoidClinicalDocumentPayload,
 )
 from src.api.care_plans.domain.goals import (
@@ -496,6 +498,8 @@ CLINICAL_DOCUMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "UpdateInformedConsentDraft": UpdateInformedConsentDraftPayload,
     "CreateParentGuidanceDraft": CreateParentGuidanceDraftPayload,
     "UpdateParentGuidanceDraft": UpdateParentGuidanceDraftPayload,
+    "CreateVaccinationCertificateDraft": CreateVaccinationCertificateDraftPayload,
+    "UpdateVaccinationCertificateDraft": UpdateVaccinationCertificateDraftPayload,
     "EmitClinicalDocument": EmitClinicalDocumentPayload,
     "SupersedeClinicalDocument": SupersedeClinicalDocumentPayload,
     "VoidClinicalDocument": VoidClinicalDocumentPayload,

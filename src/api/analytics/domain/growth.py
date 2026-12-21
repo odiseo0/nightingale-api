@@ -1,15 +1,22 @@
 from decimal import Decimal
 import math
+from statistics import NormalDist
 from typing import Literal
 
 from pydantic import ConfigDict, Field
 
 from src.api.analytics.domain.references import (
     INDICATOR_RANGES,
+    INTERGROWTH21_PRETERM_DATASET_SHA256,
+    INTERGROWTH21_PRETERM_INDICATORS,
+    INTERGROWTH21_PRETERM_MAX_PMA_DAYS,
+    INTERGROWTH21_PRETERM_MIN_PMA_DAYS,
+    INTERGROWTH21_PRETERM_VERSION,
     Indicator,
     LenHeiMode,
     LmsParams,
     LmsRow,
+    RawLms,
     ReferenceCode,
     Sex,
     WHO2006_MAX_AGE_DAYS,
@@ -17,9 +24,14 @@ from src.api.analytics.domain.references import (
     WHO_DAYS_PER_MONTH,
     WHO_LMS_DATASET_SHA256,
     WHO_LMS_VERSION,
+    lookup_intergrowth21_preterm_pma_lms,
+    lookup_intergrowth21_preterm_pma_lms_raw,
     lookup_who2006_day_lms,
+    lookup_who2006_day_lms_raw,
     lookup_who2006_lenhei_lms,
+    lookup_who2006_lenhei_lms_raw,
     lookup_who2007_month_lms,
+    lookup_who2007_month_lms_raw,
 )
 from src.core.schema import BaseModel
 
@@ -51,6 +63,7 @@ class GrowthResult(BaseModel):
     sex: Sex
     age_days: int
     corrected_age_days: int | None = None
+    postmenstrual_weeks: str | None = None
     x_value: str
     x_unit: Literal["days", "cm"]
     z_score: Decimal
@@ -66,6 +79,7 @@ class GrowthLimit(BaseModel):
     indicator: Indicator
     age_days: int
     corrected_age_days: int | None = None
+    postmenstrual_weeks: str | None = None
     x_value: str
     x_unit: Literal["days", "cm"]
     length_height_adjustment_cm: Decimal | None = None
@@ -81,6 +95,7 @@ class GrowthPoint(BaseModel):
     value: str
     age_days: int
     corrected_age_days: int | None = None
+    postmenstrual_weeks: str | None = None
     x_value: str
     x_unit: Literal["days", "cm"]
     z_score: str | None = None
@@ -90,6 +105,25 @@ class GrowthPoint(BaseModel):
     reference_code: ReferenceCode | None = None
     source_measurement_id: str
     source_version: int
+
+
+class GrowthReferenceBandPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    x_value: str
+    x_unit: Literal["days", "cm"]
+    p3: str
+    p15: str
+    p50: str
+    p85: str
+    p97: str
+    sd_neg_3: str
+    sd_neg_2: str
+    sd_neg_1: str
+    sd_0: str
+    sd_pos_1: str
+    sd_pos_2: str
+    sd_pos_3: str
 
 
 class GrowthSignal(BaseModel):
@@ -112,7 +146,25 @@ class GrowthResponse(BaseModel):
     uses_corrected_age: bool = False
     velocity_g_per_day: str | None = None
     signals: list[GrowthSignal] = Field(default_factory=list)
+    reference_bands: list[GrowthReferenceBandPoint] = Field(default_factory=list)
     points: list[GrowthPoint]
+
+
+def compute_pma_days(
+    age_days: int,
+    gestational_age_weeks: int | None,
+    gestational_age_days: int | None = None,
+) -> int | None:
+    """Return postmenstrual age in days for preterm infants (<37w)."""
+    if gestational_age_weeks is None or gestational_age_weeks >= 37:
+        return None
+    return gestational_age_weeks * 7 + (gestational_age_days or 0) + age_days
+
+
+def _format_pma_weeks(pma_days: int | None) -> str | None:
+    if pma_days is None:
+        return None
+    return str((Decimal(pma_days) / Decimal(7)).quantize(Decimal("0.1")))
 
 
 def compute_corrected_age_days(
@@ -190,15 +242,93 @@ def _limit(
     x_unit: Literal["days", "cm"],
     explanation: str,
     adjustment_cm: Decimal | None = None,
+    postmenstrual_weeks: str | None = None,
 ) -> GrowthLimit:
     return GrowthLimit(
         indicator=input.indicator,
         age_days=input.age_days,
         corrected_age_days=corrected_age_days,
+        postmenstrual_weeks=postmenstrual_weeks,
         x_value=x_value,
         x_unit=x_unit,
         length_height_adjustment_cm=adjustment_cm,
         limit_explanation=explanation,
+    )
+
+
+def _compute_intergrowth21_preterm(
+    input: GrowthInput,
+    corrected_age_days: int | None,
+    pma_days: int | None,
+    pma_weeks: str | None,
+) -> GrowthResult | GrowthLimit:
+    if pma_days is None:
+        return _limit(
+            input,
+            corrected_age_days,
+            str(input.age_days),
+            "days",
+            "INTERGROWTH-21st Preterm aplica únicamente a nacidos prematuros (<37 semanas de gestación).",
+            postmenstrual_weeks=pma_weeks,
+        )
+    if input.indicator not in INTERGROWTH21_PRETERM_INDICATORS:
+        return _limit(
+            input,
+            corrected_age_days,
+            str(pma_days),
+            "days",
+            "INTERGROWTH-21st Preterm solo publica peso, longitud y perímetro cefálico (no IMC ni peso/longitud).",
+            postmenstrual_weeks=pma_weeks,
+        )
+    if not (
+        INTERGROWTH21_PRETERM_MIN_PMA_DAYS
+        <= pma_days
+        <= INTERGROWTH21_PRETERM_MAX_PMA_DAYS
+    ):
+        return _limit(
+            input,
+            corrected_age_days,
+            str(pma_days),
+            "days",
+            (
+                f"Edad postmenstrual fuera del rango publicado "
+                f"(27–64 semanas / {INTERGROWTH21_PRETERM_MIN_PMA_DAYS}–{INTERGROWTH21_PRETERM_MAX_PMA_DAYS} días) "
+                f"para {input.indicator} en intergrowth21_preterm; no se extrapola."
+            ),
+            postmenstrual_weeks=pma_weeks,
+        )
+
+    adjustment_cm: Decimal | None = None
+    target_value = input.value
+
+    row = lookup_intergrowth21_preterm_pma_lms(input.indicator, input.sex, pma_days)
+    if row is None:
+        return _limit(
+            input,
+            corrected_age_days,
+            str(pma_days),
+            "days",
+            "Los parámetros INTERGROWTH-21st Preterm verificados no cubren este punto.",
+            adjustment_cm=adjustment_cm,
+            postmenstrual_weeks=pma_weeks,
+        )
+
+    # Exact normal/log-normal Z-score without WHO SD23 adjustment.
+    z = z_score_from_lms(target_value, row)
+    return GrowthResult(
+        reference_code="intergrowth21_preterm",
+        indicator=input.indicator,
+        sex=input.sex,
+        age_days=input.age_days,
+        corrected_age_days=corrected_age_days,
+        postmenstrual_weeks=pma_weeks,
+        x_value=str(pma_days),
+        x_unit="days",
+        z_score=z.quantize(_Z_QUANT),
+        percentile=percentile_from_z_score(z),
+        length_height_adjustment_cm=adjustment_cm,
+        reference_version=INTERGROWTH21_PRETERM_VERSION,
+        reference_sha256=INTERGROWTH21_PRETERM_DATASET_SHA256,
     )
 
 
@@ -218,17 +348,35 @@ def compute_growth(input: GrowthInput) -> GrowthResult | GrowthLimit:
     corrected_age_days = compute_corrected_age_days(
         input.age_days, input.gestational_age_weeks, input.gestational_age_days
     )
+    pma_days = compute_pma_days(
+        input.age_days, input.gestational_age_weeks, input.gestational_age_days
+    )
+    pma_weeks = _format_pma_weeks(pma_days)
     effective_age_days = (
         corrected_age_days if corrected_age_days is not None else input.age_days
     )
 
+    if input.reference_code == "intergrowth21_preterm":
+        return _compute_intergrowth21_preterm(
+            input, corrected_age_days, pma_days, pma_weeks
+        )
+
     if effective_age_days < 0:
+        if (
+            input.reference_code is None
+            and pma_days is not None
+            and input.indicator in INTERGROWTH21_PRETERM_INDICATORS
+        ):
+            return _compute_intergrowth21_preterm(
+                input, corrected_age_days, pma_days, pma_weeks
+            )
         return _limit(
             input,
             corrected_age_days,
             str(effective_age_days),
             "days",
             "Edad gestacional corregida menor a 0 días (aún no alcanza edad de término para tablas OMS 2006); no se extrapola.",
+            postmenstrual_weeks=pma_weeks,
         )
 
     reference_code = _resolve_reference_code(input, effective_age_days)
@@ -363,6 +511,11 @@ def compute_growth(input: GrowthInput) -> GrowthResult | GrowthLimit:
 
     z_quantized = z.quantize(_Z_QUANT)
     percentile = percentile_from_z_score(z)
+    bounded_pma_weeks = (
+        pma_weeks
+        if pma_days is not None and pma_days <= INTERGROWTH21_PRETERM_MAX_PMA_DAYS
+        else None
+    )
 
     return GrowthResult(
         reference_code=reference_code,
@@ -370,6 +523,7 @@ def compute_growth(input: GrowthInput) -> GrowthResult | GrowthLimit:
         sex=input.sex,
         age_days=input.age_days,
         corrected_age_days=corrected_age_days,
+        postmenstrual_weeks=bounded_pma_weeks,
         x_value=x_value,
         x_unit=x_unit,
         z_score=z_quantized,
@@ -378,6 +532,188 @@ def compute_growth(input: GrowthInput) -> GrowthResult | GrowthLimit:
         reference_version=WHO_LMS_VERSION,
         reference_sha256=WHO_LMS_DATASET_SHA256,
     )
+
+
+_STD_NORMAL = NormalDist()
+_BAND_Z_P3 = _STD_NORMAL.inv_cdf(0.03)
+_BAND_Z_P15 = _STD_NORMAL.inv_cdf(0.15)
+_BAND_Z_P85 = _STD_NORMAL.inv_cdf(0.85)
+_BAND_Z_P97 = _STD_NORMAL.inv_cdf(0.97)
+_WHO2007_MIN_DAY = 1827
+_WHO2007_WFA_MAX_DAY = 3652
+_WHO2007_MAX_DAY = 6939
+
+
+def value_from_lms_z(row: LmsParams | LmsRow, z: float) -> Decimal:
+    """Compute value corresponding to Z-score from LMS parameters."""
+    mu = float(row.mu)
+    sig = float(row.sigma)
+    if row.lambda_ == 0:
+        raw = mu * math.exp(sig * z)
+    else:
+        lam = float(row.lambda_)
+        raw = mu * ((1.0 + lam * sig * z) ** (1.0 / lam))
+    return Decimal(str(raw)).quantize(_Z_QUANT)
+
+
+def _sample_int_grid(
+    domain_min: int,
+    domain_max: int,
+    win_min: int | None,
+    win_max: int | None,
+    pad: int,
+    target_points: int,
+) -> list[int]:
+    n = max(40, min(60, target_points))
+    if win_min is None or win_max is None:
+        lo, hi = domain_min, domain_max
+    else:
+        span = max(win_max - win_min, 0)
+        margin = max(pad, int(round(span * 0.1)))
+        lo = max(domain_min, win_min - margin)
+        hi = min(domain_max, win_max + margin)
+
+    min_span = n - 1
+    if hi - lo < min_span:
+        center = (lo + hi) // 2
+        lo = max(domain_min, center - min_span // 2)
+        hi = min(domain_max, lo + min_span)
+        lo = max(domain_min, hi - min_span)
+
+    if hi - lo <= min_span:
+        return list(range(lo, hi + 1))
+
+    grid = sorted(
+        {
+            lo + round((hi - lo) * i / (n - 1))
+            for i in range(n)
+        }
+    )
+    return grid
+
+
+def _raw_lms_value_str(lam: float, mu: float, sig: float, z: float) -> str:
+    if lam == 0.0:
+        raw = mu * math.exp(sig * z)
+    else:
+        raw = mu * ((1.0 + lam * sig * z) ** (1.0 / lam))
+    return f"{raw:.4f}"
+
+
+def sample_growth_reference_bands(
+    reference_code: ReferenceCode,
+    indicator: Indicator,
+    sex: Sex,
+    window_min_x: Decimal | None = None,
+    window_max_x: Decimal | None = None,
+    lenhei_mode: LenHeiMode = "length",
+    target_points: int = 50,
+) -> list[GrowthReferenceBandPoint]:
+    """Sample deterministic 40-60 point percentile and SD reference bands from verified LMS."""
+    rows: list[tuple[str, Literal["days", "cm"], RawLms | None]]
+    if reference_code == "intergrowth21_preterm":
+        if indicator not in INTERGROWTH21_PRETERM_INDICATORS:
+            return []
+        domain_min, domain_max = (
+            INTERGROWTH21_PRETERM_MIN_PMA_DAYS,
+            INTERGROWTH21_PRETERM_MAX_PMA_DAYS,
+        )
+        grid = _sample_int_grid(
+            domain_min,
+            domain_max,
+            int(window_min_x) if window_min_x is not None else None,
+            int(window_max_x) if window_max_x is not None else None,
+            pad=28,
+            target_points=target_points,
+        )
+        rows = [
+            (str(d), "days", lookup_intergrowth21_preterm_pma_lms_raw(indicator, sex, d))
+            for d in grid
+        ]
+    elif reference_code == "who2006" and indicator == "weight_for_length":
+        min_cm, max_cm = (450, 1100) if lenhei_mode == "length" else (650, 1200)
+        grid = _sample_int_grid(
+            min_cm,
+            max_cm,
+            math.floor(float(window_min_x) * 10.0) if window_min_x is not None else None,
+            math.ceil(float(window_max_x) * 10.0) if window_max_x is not None else None,
+            pad=100,
+            target_points=target_points,
+        )
+        rows = [
+            (
+                f"{t / 10.0:.1f}",
+                "cm",
+                lookup_who2006_lenhei_lms_raw(sex, t / 10.0, lenhei_mode),
+            )
+            for t in grid
+        ]
+    elif reference_code == "who2006":
+        if (reference_code, indicator) not in INDICATOR_RANGES:
+            return []
+        grid = _sample_int_grid(
+            0,
+            WHO2006_MAX_AGE_DAYS,
+            int(window_min_x) if window_min_x is not None else None,
+            int(window_max_x) if window_max_x is not None else None,
+            pad=90,
+            target_points=target_points,
+        )
+        rows = [
+            (str(d), "days", lookup_who2006_day_lms_raw(indicator, sex, d))
+            for d in grid
+        ]
+    elif reference_code == "who2007":
+        if (reference_code, indicator) not in INDICATOR_RANGES:
+            return []
+        domain_max = (
+            _WHO2007_WFA_MAX_DAY if indicator == "weight_for_age" else _WHO2007_MAX_DAY
+        )
+        grid = _sample_int_grid(
+            _WHO2007_MIN_DAY,
+            domain_max,
+            int(window_min_x) if window_min_x is not None else None,
+            int(window_max_x) if window_max_x is not None else None,
+            pad=90,
+            target_points=target_points,
+        )
+        days_per_month = float(WHO_DAYS_PER_MONTH)
+        rows = [
+            (
+                str(d),
+                "days",
+                lookup_who2007_month_lms_raw(indicator, sex, d / days_per_month),
+            )
+            for d in grid
+        ]
+    else:
+        return []
+
+    bands: list[GrowthReferenceBandPoint] = []
+    for x_val, x_unit, lms in rows:
+        if lms is None:
+            continue
+        lam, mu, sig = lms
+        p50_str = f"{mu:.4f}"
+        bands.append(
+            GrowthReferenceBandPoint.model_construct(
+                x_value=x_val,
+                x_unit=x_unit,
+                p3=_raw_lms_value_str(lam, mu, sig, _BAND_Z_P3),
+                p15=_raw_lms_value_str(lam, mu, sig, _BAND_Z_P15),
+                p50=p50_str,
+                p85=_raw_lms_value_str(lam, mu, sig, _BAND_Z_P85),
+                p97=_raw_lms_value_str(lam, mu, sig, _BAND_Z_P97),
+                sd_neg_3=_raw_lms_value_str(lam, mu, sig, -3.0),
+                sd_neg_2=_raw_lms_value_str(lam, mu, sig, -2.0),
+                sd_neg_1=_raw_lms_value_str(lam, mu, sig, -1.0),
+                sd_0=p50_str,
+                sd_pos_1=_raw_lms_value_str(lam, mu, sig, 1.0),
+                sd_pos_2=_raw_lms_value_str(lam, mu, sig, 2.0),
+                sd_pos_3=_raw_lms_value_str(lam, mu, sig, 3.0),
+            )
+        )
+    return bands
 
 
 _MAJOR_PERCENTILE_LANES: tuple[Decimal, ...] = (
@@ -455,12 +791,20 @@ def evaluate_growth_signals(
 
     valid_pct_points = [pt for pt in points if pt.percentile is not None]
     if valid_pct_points:
+        prev_ref = valid_pct_points[0].reference_code
         peak_pt = valid_pct_points[0]
         peak_lane = _percentile_lane_index(Decimal(peak_pt.percentile))  # type: ignore[arg-type]
         trough_pt = valid_pct_points[0]
         trough_lane = peak_lane
         for curr_pt in valid_pct_points[1:]:
             curr_lane = _percentile_lane_index(Decimal(curr_pt.percentile))  # type: ignore[arg-type]
+            if curr_pt.reference_code != prev_ref:
+                prev_ref = curr_pt.reference_code
+                peak_pt = curr_pt
+                peak_lane = curr_lane
+                trough_pt = curr_pt
+                trough_lane = curr_lane
+                continue
             drop = curr_lane - peak_lane
             rise = curr_lane - trough_lane
             if drop <= -2:

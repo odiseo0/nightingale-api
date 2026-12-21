@@ -292,13 +292,22 @@ class PatientMeasurementDAO(DAO[PatientMeasurement, BaseModel, BaseModel]):
         account_id: UUID,
         patient_id: UUID,
         kind: str,
+        *,
+        from_at: datetime | None = None,
+        until_at: datetime | None = None,
     ) -> list[PatientMeasurement]:
+        statement = select(self.model).where(
+            self.model.account_id == account_id,
+            self.model.patient_id == patient_id,
+            self.model.kind == kind,
+            self.model.record_status == "valid",
+        )
+        if from_at is not None:
+            statement = statement.where(self.model.measured_at >= from_at)
+        if until_at is not None:
+            statement = statement.where(self.model.measured_at <= until_at)
         rows = await db.scalars(
-            select(self.model).where(
-                self.model.account_id == account_id,
-                self.model.patient_id == patient_id,
-                self.model.kind == kind,
-            )
+            statement.order_by(self.model.measured_at, self.model.id)
         )
 
         return list(rows)

@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from src.api.clinical_records.domain.immunization_rules import ScheduleProfile
 from src.api.specialties.domain.odontogram import ToothFdi
 from src.core.schema import AdministrativeResponse, BaseModel, PageQuery
 
@@ -26,11 +27,20 @@ from .prescriptions import (
 )
 
 type DocumentType = Literal[
-    "prescription", "diagnostic_order", "parent_guidance", "informed_consent"
+    "prescription",
+    "diagnostic_order",
+    "parent_guidance",
+    "informed_consent",
+    "vaccination_certificate",
 ]
 type DocumentStatus = Literal["draft", "issued", "superseded", "voided"]
 type CopyKind = Literal[
-    "pharmacy", "patient", "diagnostic_order", "parent_guidance", "informed_consent"
+    "pharmacy",
+    "patient",
+    "diagnostic_order",
+    "parent_guidance",
+    "informed_consent",
+    "vaccination_certificate",
 ]
 type ArtifactStatus = Literal["pending", "ready", "failed"]
 type DocumentEventKind = Literal["created", "updated", "issued", "superseded", "voided"]
@@ -52,6 +62,8 @@ def format_document_number(
         if document_type == "diagnostic_order"
         else "CON"
         if document_type == "informed_consent"
+        else "VAC"
+        if document_type == "vaccination_certificate"
         else "GUI"
     )
     return f"{prefix}-{year:04d}-{sequence:06d}"
@@ -95,6 +107,49 @@ class PatientSnapshot(BaseModel):
     birth_date: date | None = None
     sex_at_birth: str | None = None
     document_label: str | None = None
+
+
+class GuardianSnapshot(BaseModel):
+    contact_person_id: UUID7
+    full_name: str
+    relationship_kind: str
+    document_label: str | None = None
+    phone: str | None = None
+
+
+class VaccinationDoseSnapshot(BaseModel):
+    immunization_id: UUID7
+    vaccine_name: str
+    occurrence_date: str
+    record_kind: str
+    source_type: str
+    cvx_code: str | None = None
+    lot_number: str | None = None
+    manufacturer: str | None = None
+    expiration_date: date | None = None
+    route: str | None = None
+    body_site: str | None = None
+    funding_source: str = "unknown"
+
+
+class VaccinationSeriesSummarySnapshot(BaseModel):
+    antigen: str
+    label: str
+    program_tier: str
+    valid_doses_recorded: int
+    target_doses: int
+    status: str
+    note: str
+
+
+class VaccinationSnapshot(BaseModel):
+    schedule_profile: ScheduleProfile
+    schedule_version: str
+    evaluated_on: date
+    doses: list[VaccinationDoseSnapshot] = Field(default_factory=list)
+    vaccination_summary: list[VaccinationSeriesSummarySnapshot] = Field(
+        default_factory=list
+    )
 
 
 def _nonblank_required(value: str, label: str) -> str:
@@ -382,6 +437,43 @@ class UpdateParentGuidanceDraftPayload(BaseModel):
         return self
 
 
+class CreateVaccinationCertificateDraftPayload(BaseModel):
+    patient_id: UUID7
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    schedule_profile: ScheduleProfile = "ve_pai_svpp"
+    general_instructions: str | None = Field(default=None, max_length=1000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("general_instructions")
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+
+class UpdateVaccinationCertificateDraftPayload(BaseModel):
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    schedule_profile: ScheduleProfile | None = None
+    general_instructions: str | None = Field(default=None, max_length=1000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("general_instructions")
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def require_changes(self) -> "UpdateVaccinationCertificateDraftPayload":
+        if not self.model_fields_set:
+            raise ValueError("La actualización requiere al menos un campo")
+        if "schedule_profile" in self.model_fields_set and self.schedule_profile is None:
+            raise ValueError("El perfil de esquema vacunal no puede ser nulo")
+        return self
+
+
 class EmitClinicalDocumentPayload(BaseModel):
     selected_patient_identifier_id: UUID7 | None = None
 
@@ -447,6 +539,9 @@ class ClinicalDocumentResponse(AdministrativeResponse):
     header_snapshot: AccountHeaderSnapshot | None = None
     professional_snapshot: ProfessionalSnapshot | None = None
     patient_snapshot: PatientSnapshot | None = None
+    schedule_profile: ScheduleProfile | None = None
+    guardian_snapshot: GuardianSnapshot | None = None
+    vaccination_snapshot: VaccinationSnapshot | None = None
     template_version: str
     supersedes_document_id: UUID7 | None = None
     superseded_by_document_id: UUID7 | None = None

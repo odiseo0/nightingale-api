@@ -144,6 +144,10 @@ async def issue_document_grant(
         return Err(
             ClinicalDocumentRuleError("INFORMED_CONSENT_HUB_FORBIDDEN", doc.version)
         )
+    if doc.document_type == "vaccination_certificate":
+        return Err(
+            ClinicalDocumentRuleError("VACCINATION_CERTIFICATE_HUB_FORBIDDEN", doc.version)
+        )
     if doc.status == "draft":
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_ISSUED", doc.version))
 
@@ -269,7 +273,12 @@ async def _accessible_documents(
     root = await dao_documents.get_for_account(
         db, grant.account_id, grant.document_id
     )
-    if root is None or root.patient_id != grant.patient_id or root.status == "draft":
+    if (
+        root is None
+        or root.patient_id != grant.patient_id
+        or root.status == "draft"
+        or root.document_type in ("informed_consent", "vaccination_certificate")
+    ):
         return []
 
     result = [root]
@@ -285,6 +294,7 @@ async def _accessible_documents(
             or nxt.patient_id != grant.patient_id
             or nxt.appointment_id != root.appointment_id
             or nxt.status == "draft"
+            or nxt.document_type in ("informed_consent", "vaccination_certificate")
         ):
             break
         visited.add(nxt.id)

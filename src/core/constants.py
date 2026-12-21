@@ -27,6 +27,8 @@ OFFLINE_ALLOWED_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
         "UpdateInformedConsentDraft",
         "CreateParentGuidanceDraft",
         "UpdateParentGuidanceDraft",
+        "CreateVaccinationCertificateDraft",
+        "UpdateVaccinationCertificateDraft",
     }
 )
 ONLINE_ONLY_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
@@ -67,4 +69,8 @@ MEASUREMENT_KINDS: tuple[str, ...] = (
     "height",
     "head_circumference",
     "respiratory_rate",
+    "mid_upper_arm_circumference",
+    "abdominal_circumference",
+    "thoracic_circumference",
+    "anterior_fontanelle",
 )

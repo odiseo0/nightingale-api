@@ -24,8 +24,10 @@ from src.api.authorization.application.authorization_cases import authenticate
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.clinical_documents.application.snapshot_cases import (
     build_account_header_snapshot,
+    build_guardian_snapshot,
     build_patient_snapshot,
     build_professional_snapshot,
+    build_vaccination_snapshot,
     derive_document_qr_token,
 )
 from src.api.clinical_documents.domain.diagnostic_orders import (
@@ -43,16 +45,20 @@ from src.api.clinical_documents.domain.documents import (
     CreateInformedConsentDraftPayload,
     CreateParentGuidanceDraftPayload,
     CreatePrescriptionDraftPayload,
+    CreateVaccinationCertificateDraftPayload,
     DocumentEventKind,
     DocumentStatus,
     DocumentType,
     EmitClinicalDocumentPayload,
+    GuardianSnapshot,
     PatientSnapshot,
     ProfessionalSnapshot,
     UpdateDiagnosticOrderDraftPayload,
     UpdateInformedConsentDraftPayload,
     UpdateParentGuidanceDraftPayload,
     UpdatePrescriptionDraftPayload,
+    UpdateVaccinationCertificateDraftPayload,
+    VaccinationSnapshot,
     can_edit_draft,
     can_emit,
     format_document_number,
@@ -78,6 +84,9 @@ from src.api.clinical_documents.repository import (
     DiagnosticOrderItemDAO,
     PrescriptionItem,
     PrescriptionItemDAO,
+)
+from src.api.clinical_records.application.immunizations_cases import (
+    default_schedule_profile_for_account,
 )
 from src.api.clinical_records.application.timeline_cases import project_stage3_entry
 from src.api.encounters.application.encounters_cases import encounter_for_record
@@ -114,6 +123,8 @@ def _document_type(value: str) -> DocumentType:
         return "parent_guidance"
     if value == "informed_consent":
         return "informed_consent"
+    if value == "vaccination_certificate":
+        return "vaccination_certificate"
     raise ValueError(f"Unsupported document_type: {value}")
 
 
@@ -191,6 +202,7 @@ def _build_rx_item_rows(
             item_notes=item.item_notes,
             weight_kg_basis=item.weight_kg_basis,
             mg_per_kg_basis=item.mg_per_kg_basis,
+            dose_basis_mode=item.dose_basis_mode,
             schedule_kind=item.schedule_kind,
             condition_text=item.condition_text,
             bottles_count=item.bottles_count,
@@ -239,6 +251,18 @@ def _to_response(
         if doc.patient_snapshot_json is not None
         else None
     )
+    raw_guardian = getattr(doc, "guardian_snapshot_json", None)
+    guardian_snapshot = (
+        GuardianSnapshot.model_validate(raw_guardian)
+        if raw_guardian is not None
+        else None
+    )
+    raw_vaccination = getattr(doc, "vaccination_snapshot_json", None)
+    vaccination_snapshot = (
+        VaccinationSnapshot.model_validate(raw_vaccination)
+        if raw_vaccination is not None
+        else None
+    )
     return ClinicalDocumentResponse(
         id=doc.id,
         account_id=doc.account_id,
@@ -265,6 +289,9 @@ def _to_response(
         header_snapshot=header_snapshot,
         professional_snapshot=professional_snapshot,
         patient_snapshot=patient_snapshot,
+        schedule_profile=getattr(doc, "schedule_profile", None),
+        guardian_snapshot=guardian_snapshot,
+        vaccination_snapshot=vaccination_snapshot,
         template_version=doc.template_version,
         supersedes_document_id=doc.supersedes_document_id,
         superseded_by_document_id=doc.superseded_by_document_id,
@@ -434,6 +461,7 @@ async def update_prescription_draft(
             item.item_notes,
             getattr(item, "weight_kg_basis", None),
             getattr(item, "mg_per_kg_basis", None),
+            getattr(item, "dose_basis_mode", "per_day"),
             getattr(item, "schedule_kind", "fixed"),
             getattr(item, "condition_text", None),
             getattr(item, "bottles_count", None),
@@ -452,6 +480,7 @@ async def update_prescription_draft(
             item.item_notes,
             item.weight_kg_basis,
             item.mg_per_kg_basis,
+            item.dose_basis_mode,
             item.schedule_kind,
             item.condition_text,
             item.bottles_count,
@@ -960,6 +989,141 @@ async def update_parent_guidance_draft(
     return Ok(state)
 
 
+async def create_vaccination_certificate_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreateVaccinationCertificateDraftPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context) or not has_pediatrics_module(context):
+        return Err(AccessDenied())
+    links = await _validate_links(
+        db,
+        context.account.id,
+        payload.patient_id,
+        payload.appointment_id,
+        payload.encounter_id,
+        lock_patient=True,
+    )
+    if isinstance(links, Err):
+        return links
+    if document_id is not None:
+        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        if existing is not None:
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
+
+    now = await clinical_server_time(db)
+    doc_id = document_id or uuid7()
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=payload.patient_id,
+        document_type="vaccination_certificate",
+        status="draft",
+        appointment_id=payload.appointment_id,
+        encounter_id=payload.encounter_id,
+        draft_author_user_id=context.actor.user_id,
+        schedule_profile=payload.schedule_profile,
+        general_instructions=payload.general_instructions,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+    state = _to_response(doc, [], [], [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="created",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def update_vaccination_certificate_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: UpdateVaccinationCertificateDraftPayload,
+    *,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context) or not has_pediatrics_module(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None or doc.document_type != "vaccination_certificate":
+        return Err(ClinicalDocumentNotFound())
+    if not can_edit_draft(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+
+    fields = payload.model_fields_set
+    new_appointment_id = (
+        payload.appointment_id if "appointment_id" in fields else doc.appointment_id
+    )
+    new_encounter_id = (
+        payload.encounter_id if "encounter_id" in fields else doc.encounter_id
+    )
+    new_profile = (
+        payload.schedule_profile
+        if "schedule_profile" in fields and payload.schedule_profile is not None
+        else getattr(doc, "schedule_profile", None)
+    )
+    new_instructions = (
+        payload.general_instructions
+        if "general_instructions" in fields
+        else doc.general_instructions
+    )
+    if (
+        new_appointment_id == doc.appointment_id
+        and new_encounter_id == doc.encounter_id
+        and new_profile == getattr(doc, "schedule_profile", None)
+        and new_instructions == doc.general_instructions
+    ):
+        return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
+
+    links = await _validate_links(
+        db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc.appointment_id = new_appointment_id
+    doc.encounter_id = new_encounter_id
+    doc.schedule_profile = new_profile
+    doc.general_instructions = new_instructions
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    state = _to_response(doc, [], [], [])
+    await _record_history(
+        db,
+        doc,
+        event_kind="updated",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
 async def emit_clinical_document(
     db: AsyncSession,
     context: AccountContext,
@@ -1023,6 +1187,9 @@ async def emit_clinical_document(
             return Err(
                 ClinicalDocumentRuleError("PARENT_GUIDANCE_FIELDS_REQUIRED", doc.version)
             )
+    elif doc.document_type == "vaccination_certificate":
+        if not has_pediatrics_module(context):
+            return Err(AccessDenied())
     elif doc.document_type == "diagnostic_order":
         if not (doc.clinical_reason or "").strip():
             return Err(
@@ -1081,6 +1248,46 @@ async def emit_clinical_document(
         mode="json", by_alias=True
     )
     doc.patient_snapshot_json = patient_snapshot.model_dump(mode="json", by_alias=True)
+    if doc_type == "vaccination_certificate":
+        resolved_profile = getattr(doc, "schedule_profile", None) or (
+            default_schedule_profile_for_account(context.account)
+        )
+        is_minor = (
+            patient_snapshot.birth_date is not None
+            and (
+                issued_date.year
+                - patient_snapshot.birth_date.year
+                - (
+                    (issued_date.month, issued_date.day)
+                    < (patient_snapshot.birth_date.month, patient_snapshot.birth_date.day)
+                )
+            )
+            < 18
+        )
+        guardian_snapshot = (
+            await build_guardian_snapshot(
+                db, context.account.id, doc.patient_id, now
+            )
+            if is_minor
+            else None
+        )
+        vaccination_snapshot = await build_vaccination_snapshot(
+            db,
+            context.account.id,
+            doc.patient_id,
+            patient_snapshot.birth_date,
+            issued_date,
+            resolved_profile,
+        )
+        doc.schedule_profile = resolved_profile
+        doc.guardian_snapshot_json = (
+            guardian_snapshot.model_dump(mode="json", by_alias=True)
+            if guardian_snapshot is not None
+            else None
+        )
+        doc.vaccination_snapshot_json = vaccination_snapshot.model_dump(
+            mode="json", by_alias=True
+        )
     doc.qr_token_hash = qr_token_hash
     doc.updated_at = now
     doc.version += 1
@@ -1093,6 +1300,8 @@ async def emit_clinical_document(
         if doc_type == "informed_consent"
         else ("parent_guidance",)
         if doc_type == "parent_guidance"
+        else ("vaccination_certificate",)
+        if doc_type == "vaccination_certificate"
         else ("diagnostic_order",)
     )
     artifacts = [

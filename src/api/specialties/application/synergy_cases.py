@@ -13,6 +13,7 @@ from src.api.care_plans.application.plan_cases import (
 )
 from src.api.clinical_records.application.access_cases import record_clinical_read
 from src.api.clinical_records.application.immunizations_cases import (
+    default_schedule_profile_for_account,
     valid_immunizations_for_patient,
 )
 from src.api.encounters.application.encounters_cases import (
@@ -178,6 +179,7 @@ async def read_clinical_follow_up_suggestions(
                 lab_orders=lab_orders,
                 provisional_plans=provisional_plans,
                 preventive_records=preventive_records,
+                schedule_profile=default_schedule_profile_for_account(context.account),
             )
         )
 

@@ -14,6 +14,7 @@ from src.api.clinical_records.application.immunizations_cases import (
 )
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
 from src.api.clinical_records.domain.immunization_rules import (
+    ImmunizationScheduleEvaluationQuery,
     ImmunizationScheduleEvaluationResponse,
 )
 from src.api.clinical_records.domain.immunizations import (
@@ -66,11 +67,11 @@ async def list_immunizations(
 @router.get(
     "/immunizations/schedule-evaluation",
     operation_id="evaluatePatientImmunizationSchedule",
-    dependencies=[Depends(no_query_parameters)],
 )
 async def evaluate_immunization_schedule_route(
     account_id: UUID7,
     patient_id: UUID7,
+    query: Annotated[ImmunizationScheduleEvaluationQuery, Query()],
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> ImmunizationScheduleEvaluationResponse:
@@ -79,6 +80,7 @@ async def evaluate_immunization_schedule_route(
         authorization.credentials if authorization else None,
         account_id,
         patient_id,
+        query.schedule_profile,
     )
 
     match result:

@@ -48,6 +48,9 @@ from src.api.billing.application.charge_cases import apply_charge_operation
 from src.api.clinical_documents.application.offline_cases import (
     apply_clinical_document_operation,
 )
+from src.api.clinical_documents.domain.documents import (
+    CreatePrescriptionDraftPayload,
+)
 from src.api.care_plans.application.plan_cases import apply_care_plan_operation
 from src.api.clinical_records.application.access_cases import (
     clinical_result_allowed,
@@ -356,6 +359,14 @@ def _operation_fingerprint(
             ):
                 if getattr(payload, field_name) == legacy_default:
                     exclude_fields[field_name] = True
+        elif isinstance(payload, CreatePrescriptionDraftPayload):
+            default_items = {
+                idx: {"dose_basis_mode"}
+                for idx, item in enumerate(payload.items)
+                if item.dose_basis_mode == "per_day"
+            }
+            if default_items:
+                exclude_fields["items"] = default_items
         partial = (
             operation.action.startswith("Update")
             or operation.action == "CorrectPatientMeasurement"

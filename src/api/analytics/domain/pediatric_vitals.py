@@ -20,8 +20,11 @@ type BpCategory = Literal[
     "elevated",
     "stage_1_range",
     "stage_2_range",
+    "orientative_under_3y",
+    "below_hypotension_threshold",
     "unavailable",
 ]
+type BpReferenceSource = Literal["aap_2017", "neonatal_under_3y_orientative"]
 type VitalStatus = Literal["within_reference", "below_reference", "above_reference"]
 
 
@@ -118,11 +121,16 @@ class PediatricBpEvaluation(BaseModel):
     measured_at: str
     systolic_mmhg: str | None = None
     diastolic_mmhg: str | None = None
+    map_mmhg: str | None = None
     height_percentile_used: str | None = None
     p90_sbp: str | None = None
     p90_dbp: str | None = None
     p95_sbp: str | None = None
     p95_dbp: str | None = None
+    reference_source: BpReferenceSource | None = None
+    hypotension_threshold_sbp: str | None = None
+    hypotension_signal: bool = False
+    orientative_range_summary: str | None = None
     category: BpCategory
     severity: Literal["info"] = "info"
     message: str
@@ -230,6 +238,43 @@ def _interp_bp(percentiles: list[int], values: list[int], target_pct: float) -> 
     return float(values[-1])
 
 
+def _compute_map_mmhg(
+    systolic_mmhg: float | None, diastolic_mmhg: float | None
+) -> str | None:
+    if systolic_mmhg is None or diastolic_mmhg is None:
+        return None
+    return f"{round((systolic_mmhg + 2.0 * diastolic_mmhg) / 3.0, 1):g}"
+
+
+def _hypotension_threshold_sbp(age_years: int, age_days: int | None) -> int | None:
+    if age_years < 0 or age_years > 17:
+        return None
+    if age_years == 0:
+        return 60 if (age_days is not None and 0 <= age_days <= 27) else 70
+    if age_years < 10:
+        return 70 + 2 * age_years
+    return 90
+
+
+def _under_3y_orientative_bracket(
+    age_years: int, age_days: int | None
+) -> tuple[str, str]:
+    if age_years == 0:
+        if age_days is not None and 0 <= age_days <= 27:
+            return (
+                "Recién nacido (0–27 d)",
+                "PAS 60–85 / PAD 35–55 / PAM 45–65 mmHg (rango orientativo neonatal)",
+            )
+        return (
+            "Lactante menor (1–11 m)",
+            "PAS 70–100 / PAD 45–65 / PAM 55–75 mmHg (rango orientativo lactante)",
+        )
+    return (
+        "Lactante mayor (1–2 a)",
+        "PAS 75–105 / PAD 50–65 / PAM 60–80 mmHg (rango orientativo 1–2 años)",
+    )
+
+
 def evaluate_pediatric_bp(
     sex: Sex | None,
     age_years: int | None,
@@ -237,36 +282,21 @@ def evaluate_pediatric_bp(
     systolic_mmhg: float | None,
     diastolic_mmhg: float | None,
     measured_at: str,
+    age_days: int | None = None,
 ) -> PediatricBpEvaluation:
     sys_str = f"{systolic_mmhg:g}" if systolic_mmhg is not None else None
     dia_str = f"{diastolic_mmhg:g}" if diastolic_mmhg is not None else None
+    map_str = _compute_map_mmhg(systolic_mmhg, diastolic_mmhg)
 
     if age_years is None:
         return PediatricBpEvaluation(
             measured_at=measured_at,
             systolic_mmhg=sys_str,
             diastolic_mmhg=dia_str,
+            map_mmhg=map_str,
             category="unavailable",
             message="Sin fecha de nacimiento para evaluar presión arterial pediátrica AAP 2017.",
             limit_explanation="Falta fecha de nacimiento del paciente.",
-        )
-    if age_years < 3 or age_years > 17:
-        return PediatricBpEvaluation(
-            measured_at=measured_at,
-            systolic_mmhg=sys_str,
-            diastolic_mmhg=dia_str,
-            category="unavailable",
-            message="La guía AAP 2017 aplica de 3 a 17 años.",
-            limit_explanation=f"Edad {age_years} años fuera del rango AAP 2017 (3–17 años).",
-        )
-    if sex is None:
-        return PediatricBpEvaluation(
-            measured_at=measured_at,
-            systolic_mmhg=sys_str,
-            diastolic_mmhg=dia_str,
-            category="unavailable",
-            message="Falta sexo biológico al nacer para consultar tablas AAP 2017.",
-            limit_explanation="Falta sexo al nacer en el perfil clínico.",
         )
     if systolic_mmhg is None and diastolic_mmhg is None:
         return PediatricBpEvaluation(
@@ -277,12 +307,70 @@ def evaluate_pediatric_bp(
             message="Sin valores de presión arterial registrados.",
             limit_explanation="Faltan valores sistólico y diastólico.",
         )
+    if age_years < 0 or age_years > 17:
+        return PediatricBpEvaluation(
+            measured_at=measured_at,
+            systolic_mmhg=sys_str,
+            diastolic_mmhg=dia_str,
+            map_mmhg=map_str,
+            category="unavailable",
+            message="La guía AAP 2017 aplica de 3 a 17 años.",
+            limit_explanation=f"Edad {age_years} años fuera del rango AAP 2017 (3–17 años).",
+        )
+
+    hypo_sbp = _hypotension_threshold_sbp(age_years, age_days)
+    hypo_sbp_str = str(hypo_sbp) if hypo_sbp is not None else None
+    hypotension_signal = (
+        systolic_mmhg is not None and hypo_sbp is not None and systolic_mmhg < hypo_sbp
+    )
+
+    if age_years < 3:
+        label, summary = _under_3y_orientative_bracket(age_years, age_days)
+        if hypotension_signal:
+            category: BpCategory = "below_hypotension_threshold"
+            msg = (
+                f"PAS {sys_str} mmHg por debajo del umbral orientativo de hipotensión "
+                f"PALS/OMS-OPS (<{hypo_sbp} mmHg) para {label}. {summary}."
+            )
+        else:
+            category = "orientative_under_3y"
+            msg = (
+                f"Referencia orientativa <3 años para {label}: {summary} "
+                "(valor informativo; sin tabla percentilar AAP 2017)."
+            )
+        return PediatricBpEvaluation(
+            measured_at=measured_at,
+            systolic_mmhg=sys_str,
+            diastolic_mmhg=dia_str,
+            map_mmhg=map_str,
+            reference_source="neonatal_under_3y_orientative",
+            hypotension_threshold_sbp=hypo_sbp_str,
+            hypotension_signal=hypotension_signal,
+            orientative_range_summary=summary,
+            category=category,
+            severity="info",
+            message=msg,
+            limit_explanation=(
+                "La tabla percentilar AAP 2017 aplica de 3 a 17 años; se muestra rango "
+                "orientativo <3 años y umbral de hipotensión PALS/OMS-OPS."
+            ),
+        )
 
     if age_years >= 13:
         sbp_val = systolic_mmhg
         dbp_val = diastolic_mmhg
-        if (sbp_val is not None and sbp_val >= 140) or (dbp_val is not None and dbp_val >= 90):
-            category: BpCategory = "stage_2_range"
+        if hypotension_signal:
+            category = "below_hypotension_threshold"
+            msg = (
+                f"PAS {sys_str} mmHg por debajo del umbral orientativo de hipotensión "
+                f"PALS/OMS-OPS (<{hypo_sbp} mmHg en >=10 años)."
+            )
+            if dbp_val is not None and dbp_val >= 90:
+                msg += f" Nota: PAD {dia_str} mmHg en rango de estadio 2 AAP 2017 (>=90 mmHg)."
+            elif dbp_val is not None and dbp_val >= 80:
+                msg += f" Nota: PAD {dia_str} mmHg en rango de estadio 1 AAP 2017 (>=80 mmHg)."
+        elif (sbp_val is not None and sbp_val >= 140) or (dbp_val is not None and dbp_val >= 90):
+            category = "stage_2_range"
             msg = "PA en rango orientativo de estadio 2 AAP 2017 (>=140/90 mmHg en >=13 años)."
         elif (sbp_val is not None and sbp_val >= 130) or (dbp_val is not None and dbp_val >= 80):
             category = "stage_1_range"
@@ -297,15 +385,67 @@ def evaluate_pediatric_bp(
             measured_at=measured_at,
             systolic_mmhg=sys_str,
             diastolic_mmhg=dia_str,
+            map_mmhg=map_str,
+            reference_source="aap_2017",
+            hypotension_threshold_sbp=hypo_sbp_str,
+            hypotension_signal=hypotension_signal,
             category=category,
             message=msg,
         )
 
-    if height_percentile is None:
+    if sex is None:
+        if hypotension_signal:
+            return PediatricBpEvaluation(
+                measured_at=measured_at,
+                systolic_mmhg=sys_str,
+                diastolic_mmhg=dia_str,
+                map_mmhg=map_str,
+                hypotension_threshold_sbp=hypo_sbp_str,
+                hypotension_signal=True,
+                category="below_hypotension_threshold",
+                severity="info",
+                message=(
+                    f"PAS {sys_str} mmHg por debajo del umbral orientativo de hipotensión "
+                    f"PALS/OMS-OPS (<{hypo_sbp} mmHg). Falta sexo al nacer para tablas AAP 2017."
+                ),
+                limit_explanation="Falta sexo al nacer en el perfil clínico.",
+            )
         return PediatricBpEvaluation(
             measured_at=measured_at,
             systolic_mmhg=sys_str,
             diastolic_mmhg=dia_str,
+            map_mmhg=map_str,
+            hypotension_threshold_sbp=hypo_sbp_str,
+            hypotension_signal=False,
+            category="unavailable",
+            message="Falta sexo biológico al nacer para consultar tablas AAP 2017.",
+            limit_explanation="Falta sexo al nacer en el perfil clínico.",
+        )
+
+    if height_percentile is None:
+        if hypotension_signal:
+            return PediatricBpEvaluation(
+                measured_at=measured_at,
+                systolic_mmhg=sys_str,
+                diastolic_mmhg=dia_str,
+                map_mmhg=map_str,
+                hypotension_threshold_sbp=hypo_sbp_str,
+                hypotension_signal=True,
+                category="below_hypotension_threshold",
+                severity="info",
+                message=(
+                    f"PAS {sys_str} mmHg por debajo del umbral orientativo de hipotensión "
+                    f"PALS/OMS-OPS (<{hypo_sbp} mmHg). Falta percentil de talla para tablas AAP 2017."
+                ),
+                limit_explanation="Se requiere percentil de talla para edades de 3 a 12 años.",
+            )
+        return PediatricBpEvaluation(
+            measured_at=measured_at,
+            systolic_mmhg=sys_str,
+            diastolic_mmhg=dia_str,
+            map_mmhg=map_str,
+            hypotension_threshold_sbp=hypo_sbp_str,
+            hypotension_signal=False,
             category="unavailable",
             message="Falta talla/longitud reciente para determinar el percentil de talla AAP 2017.",
             limit_explanation="Se requiere percentil de talla para edades de 3 a 12 años.",
@@ -326,7 +466,17 @@ def evaluate_pediatric_bp(
     el_sbp = min(p90_sbp, 120.0)
     el_dbp = min(p90_dbp, 80.0)
 
-    if (systolic_mmhg is not None and systolic_mmhg >= s2_sbp) or (
+    if hypotension_signal:
+        category = "below_hypotension_threshold"
+        msg = (
+            f"PAS {sys_str} mmHg por debajo del umbral orientativo de hipotensión "
+            f"PALS/OMS-OPS (<{hypo_sbp} mmHg; P90={p90_sbp:g}/{p90_dbp:g} mmHg)."
+        )
+        if diastolic_mmhg is not None and diastolic_mmhg >= s2_dbp:
+            msg += f" Nota: PAD {dia_str} mmHg en rango de estadio 2 AAP 2017 (>= {s2_dbp:g} mmHg)."
+        elif diastolic_mmhg is not None and diastolic_mmhg >= s1_dbp:
+            msg += f" Nota: PAD {dia_str} mmHg en rango de estadio 1 AAP 2017 (>= {s1_dbp:g} mmHg)."
+    elif (systolic_mmhg is not None and systolic_mmhg >= s2_sbp) or (
         diastolic_mmhg is not None and diastolic_mmhg >= s2_dbp
     ):
         category = "stage_2_range"
@@ -349,11 +499,15 @@ def evaluate_pediatric_bp(
         measured_at=measured_at,
         systolic_mmhg=sys_str,
         diastolic_mmhg=dia_str,
+        map_mmhg=map_str,
         height_percentile_used=f"{height_percentile:.1f}",
         p90_sbp=f"{p90_sbp:g}",
         p90_dbp=f"{p90_dbp:g}",
         p95_sbp=f"{p95_sbp:g}",
         p95_dbp=f"{p95_dbp:g}",
+        reference_source="aap_2017",
+        hypotension_threshold_sbp=hypo_sbp_str,
+        hypotension_signal=hypotension_signal,
         category=category,
         message=msg,
     )

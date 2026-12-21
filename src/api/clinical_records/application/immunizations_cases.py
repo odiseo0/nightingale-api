@@ -19,6 +19,7 @@ from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
 from src.api.clinical_records.domain.immunization_rules import (
     ImmunizationRecordInput,
     ImmunizationScheduleEvaluationResponse,
+    ScheduleProfile,
     evaluate_immunization_schedule,
 )
 from src.api.clinical_records.domain.immunizations import (
@@ -362,11 +363,17 @@ async def read_immunization_history(
     return Ok(response)
 
 
+def default_schedule_profile_for_account(account: object | None) -> ScheduleProfile:
+    country = str(getattr(account, "location_country", None) or "").strip().upper()
+    return "ve_pai_svpp" if country == "VE" else "cdc_cdsi"
+
+
 async def read_immunization_schedule_evaluation(
     db: AsyncSession,
     credential: str | None,
     account_id: UUID,
     patient_id: UUID,
+    schedule_profile: ScheduleProfile | None = None,
 ) -> Result[
     ImmunizationScheduleEvaluationResponse,
     AccessDenied | AccountObjectNotFound | object,
@@ -395,13 +402,18 @@ async def read_immunization_schedule_evaluation(
             )
             for row in rows
         ]
-        tz_name = getattr(getattr(scope.value, "account", None), "time_zone", None) or "America/Caracas"
+        account = getattr(scope.value, "account", None)
+        tz_name = getattr(account, "time_zone", None) or "America/Caracas"
+        resolved_profile = schedule_profile or default_schedule_profile_for_account(
+            account
+        )
         evaluated_on = await clinical_today(db, tz_name)
         response = evaluate_immunization_schedule(
             patient_id=str(patient_id),
             birth_date=getattr(patient, "birth_date", None),
             evaluated_on=evaluated_on,
             records=records,
+            schedule_profile=resolved_profile,
         )
         await record_clinical_read(
             db,
@@ -431,4 +443,21 @@ async def valid_immunizations_for_patient(
             contraindication_note=getattr(row, "contraindication_note", None),
         )
         for row in rows
+    ]
+
+
+async def valid_immunization_details_for_certificate(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+) -> list[PatientImmunizationResponse]:
+    """Return only valid immunization records for freezing into a VAC certificate (D50)."""
+    rows, _ = await dao_immunizations.page(
+        db,
+        account_id,
+        patient_id,
+        ImmunizationQuery(page=1, shows=500, record_status="valid"),
+    )
+    return [
+        immunization_response(row)
+        for row in rows
+        if row.record_status == "valid"
     ]

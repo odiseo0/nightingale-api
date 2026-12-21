@@ -459,6 +459,20 @@ async def read_patient_measurements_page(
 
 
 async def read_patient_measurement_series(
-    db: AsyncSession, account_id: UUID, patient_id: UUID, kind: str
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    kind: str,
+    *,
+    from_at: datetime | None = None,
+    until_at: datetime | None = None,
 ):
-    return await dao_measurements.series_for_kind(db, account_id, patient_id, kind)
+    return await dao_measurements.series_for_kind(
+        db, account_id, patient_id, kind, from_at=from_at, until_at=until_at
+    )
+
+
+async def read_patient_latest_measurements_by_kind(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+):
+    return await dao_measurements.latest_by_kind(db, account_id, patient_id)

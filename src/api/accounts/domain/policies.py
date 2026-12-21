@@ -189,7 +189,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
         ),
         ("SetMemberBillingPermissions", True, None, "membership"),
         (
-            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft",
+            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft CreateVaccinationCertificateDraft UpdateVaccinationCertificateDraft",
             False,
             None,
             "clinical_document",
