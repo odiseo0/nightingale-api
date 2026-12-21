@@ -335,3 +335,158 @@ class AppointmentSnapshotRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(items[4].state, AppointmentHistoryProjection)
         self.assertEqual(items[1].state.appointment_id, rows[0].id)
         self.assertEqual(items[4].state.appointment_id, rows[1].id)
+
+
+class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
+    async def _run_create_snapshot(self, presence: dict[str, bool], clinical_sections: list[str]):
+        from contextlib import ExitStack, asynccontextmanager
+        from pydantic import SecretStr
+        from src.api.sync.application import snapshot_cases
+        from src.api.sync.domain.downloads import SnapshotRequest
+
+        account_id = uuid7()
+        user_id = uuid7()
+        device_id = uuid7()
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+        today = date(2026, 12, 20)
+        context = AccountContext(
+            actor=AuthenticatedActor(user_id=user_id, device_id=device_id, token_id=uuid7()),
+            account=AccountResponse(
+                id=account_id,
+                kind="independent",
+                owner_user_id=user_id,
+                display_name="Consulta Demo",
+                time_zone="America/Caracas",
+                location_name="Consultorio",
+                location_address="Av. 1",
+                location_country="VE",
+                location_state="Lara",
+                location_city="Barquisimeto",
+                status="active",
+                no_show_grace_minutes=15,
+                created_at=now,
+                updated_at=now,
+                version=1,
+            ),
+            device_status="active",
+            owner=True,
+        )
+        head = SimpleNamespace(last_sequence=1, permission_epoch=1)
+
+        @asynccontextmanager
+        async def fake_tx(_db, **_kwargs):
+            yield
+
+        async def fake_create(_db, *, commit=False, obj_in):
+            return SimpleNamespace(**obj_in)
+
+        mocks = {
+            "snapshot_accounts": AsyncMock(return_value=[]),
+            "snapshot_subscription": AsyncMock(return_value=[]),
+            "snapshot_appointments": AsyncMock(return_value=[]),
+            "snapshot_clinical": AsyncMock(return_value=[]),
+            "snapshot_encounters": AsyncMock(return_value=[]),
+            "snapshot_declared_medications": AsyncMock(return_value=[]),
+            "snapshot_care_plans": AsyncMock(return_value=[]),
+            "snapshot_diagnostic_reports": AsyncMock(return_value=[]),
+            "snapshot_specialty_templates": AsyncMock(return_value=[]),
+            "snapshot_patients": AsyncMock(return_value=[]),
+            "snapshot_services": AsyncMock(return_value=[]),
+            "snapshot_schedule": AsyncMock(return_value=[]),
+            "snapshot_billing": AsyncMock(return_value=[]),
+            "snapshot_clinical_documents": AsyncMock(return_value=[]),
+            "snapshot_inventory": AsyncMock(return_value=[]),
+        }
+
+        fake_settings = SimpleNamespace(sync_signing_key=SecretStr("test-signing-key-32-bytes-minimum!"))
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(snapshot_cases, "transaction", fake_tx))
+            stack.enter_context(patch.object(snapshot_cases, "authorized_context", AsyncMock(return_value=snapshot_cases.Ok((context, head)))))
+            stack.enter_context(patch.object(snapshot_cases, "api_settings", fake_settings))
+            stack.enter_context(patch.object(snapshot_cases.dao_heads, "get_server_time", AsyncMock(return_value=now)))
+            stack.enter_context(patch.object(snapshot_cases.dao_heads, "local_date", AsyncMock(return_value=today)))
+            stack.enter_context(patch.object(
+                snapshot_cases.dao_heads,
+                "window_bounds",
+                AsyncMock(return_value=(now, now + timedelta(days=7))),
+            ))
+            stack.enter_context(patch.object(snapshot_cases, "readable_clinical_sections", return_value=clinical_sections))
+            stack.enter_context(patch.object(snapshot_cases.dao_snapshots, "domain_presence", AsyncMock(return_value=presence)))
+            stack.enter_context(patch.object(snapshot_cases.dao_snapshots, "create", side_effect=fake_create))
+            stack.enter_context(patch.object(snapshot_cases.dao_snapshot_items, "record_many", AsyncMock()))
+            stack.enter_context(patch.object(snapshot_cases, "record_control", AsyncMock()))
+            for name, mock in mocks.items():
+                stack.enter_context(patch.object(snapshot_cases, name, mock))
+            res = await snapshot_cases.create_snapshot(
+                object(),
+                "ngt_token",
+                account_id,
+                SnapshotRequest(includeClinical=bool(clinical_sections)),
+            )
+
+        self.assertIsInstance(res, snapshot_cases.Ok)
+        return mocks
+
+    async def test_create_snapshot_skips_absent_domains(self):
+        presence = {
+            "subscription": False,
+            "appointments": False,
+            "patients": False,
+            "contacts": False,
+            "services": False,
+            "schedule": False,
+            "billing": False,
+            "clinical_documents": False,
+            "inventory": False,
+            "specialty_templates": False,
+        }
+        mocks = await self._run_create_snapshot(presence, ["encounters", "specialty_templates"])
+
+        mocks["snapshot_accounts"].assert_awaited_once()
+        for name in (
+            "snapshot_subscription",
+            "snapshot_appointments",
+            "snapshot_clinical",
+            "snapshot_encounters",
+            "snapshot_declared_medications",
+            "snapshot_care_plans",
+            "snapshot_diagnostic_reports",
+            "snapshot_specialty_templates",
+            "snapshot_patients",
+            "snapshot_services",
+            "snapshot_schedule",
+            "snapshot_billing",
+            "snapshot_clinical_documents",
+            "snapshot_inventory",
+        ):
+            mocks[name].assert_not_awaited()
+
+    async def test_create_snapshot_includes_specialty_templates_without_patients(self):
+        presence = {
+            "subscription": False,
+            "appointments": False,
+            "patients": False,
+            "contacts": False,
+            "services": False,
+            "schedule": False,
+            "billing": False,
+            "clinical_documents": False,
+            "inventory": False,
+            "specialty_templates": True,
+        }
+        mocks = await self._run_create_snapshot(
+            presence,
+            ["encounters", "declared_medications", "care_plans", "diagnostic_reports", "specialty_templates"],
+        )
+
+        mocks["snapshot_accounts"].assert_awaited_once()
+        mocks["snapshot_specialty_templates"].assert_awaited_once()
+        for name in (
+            "snapshot_clinical",
+            "snapshot_encounters",
+            "snapshot_declared_medications",
+            "snapshot_care_plans",
+            "snapshot_diagnostic_reports",
+            "snapshot_patients",
+        ):
+            mocks[name].assert_not_awaited()

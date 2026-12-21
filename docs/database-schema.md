@@ -3449,3 +3449,134 @@ Extiende `account_memberships` con tres columnas administrativas independientes 
 ### 26.3 `change_log` y proyecciones `sync`
 
 - `change_log_audience_check` incorpora la audiencia cerrada `inventory` (`inventory_read`) y entidades `inventory_location`, `inventory_supplier`, `inventory_item`, `inventory_batch`, `inventory_movement` e `inventory_restock_order`. No proyecta datos hacia audiencias clínicas, `billing` o Patient Hub.
+
+---
+
+## 27. Historia Clínica Pediátrica Integral — Normativa Venezuela (MPPS / PAI-SVPP / LOPNNA · `D48`–`D52` · diseño para revisión `C01`)
+
+Modelo físico propuesto en `T01` de [P-20261221-01-pediatrics-ve-clinical-record-api](../tasks/P-20261221-01-pediatrics-ve-clinical-record-api/plan.md) en el esquema `nightingale` (sujeto a aceptación de `C01` antes de crear migraciones Alembic). Respeta las convenciones de §2 y §§21–26: `id` UUIDv7 con `CHECK` de versión 7/variante RFC 9562, `account_id` obligatorio con FK compuesta en toda relación, `isfinite(...)` en cada `date`/`timestamptz`, restricciones `CHECK` con identificadores `<= 63` caracteres, FK diferida hacia historias append-only protegidas con `guard_history` (`SELECT, INSERT` para `nightingale_runtime`), y aislamiento total frente a `vademecum`, `billing` y Patient Hub público.
+
+### 27.1 Identificación venezolana y ficha médico-legal (`patients` · `D48`)
+
+- **`patient_identifiers`:** amplía `CHECK (document_type IN ('national_id', 'passport', 'school_id', 'birth_certificate'))` (intercalación `C`). Conserva `document_number` alfanumérico libre no vacío (`btrim(document_number) <> ''`, intercalación `C`, sin recortar ceros ni prefijos significativos según §4.2) y el índice único parcial verificado `(issuing_country, document_type, document_number) WHERE verification_status = 'verified'`.
+- **`account_patients`:** añade dos columnas opcionales retrocompatibles:
+  - `home_address` (`text`, `CHECK (home_address IS NULL OR btrim(home_address) <> '')`): domicilio habitual del paciente registrado por la cuenta.
+  - `medical_record_number` (`text COLLATE "C"`, `CHECK (medical_record_number IS NULL OR medical_record_number ~ '^HC-[0-9]{6,}$')`): número de expediente clínico secuencial por cuenta (`HC-000001`), opcional en fichas legadas o altas offline pendientes de sync (se asigna automáticamente por el servidor al aceptar `RegisterPatient`, con backfill determinista ordenado por `(created_at, patient_id)` por `account_id` en la migración); índice único parcial `uq_account_patients_mrn` sobre `(account_id, medical_record_number) WHERE medical_record_number IS NOT NULL`.
+  - **Regla LOPNNA `<18` años:** la completitud pediátrica legal exige un representante legal activo (`is_responsible_contact = true`) para todo menor de 18 años incluso cuando posea `school_id`, `birth_certificate` o `national_id` (desde los 9 años). La migración debe actualizar explícitamente la función trigger diferida **`nightingale.check_patient_completeness()`** (creada en `20261026_05_patient_completeness.py`) para que, cuando `minor = true` (`<18` años en la fecha local de la cuenta), `completion_status = 'complete'` exija siempre `responsible = true` incluso bajo `identification_basis = 'own_document'` y aunque el menor tenga `phone_code`/`phone`.
+- **Nueva tabla `account_medical_record_sequences`:**
+  - `account_id` (`uuid`, PK, FK a `accounts(id)`, `RESTRICT`).
+  - `last_value` (`integer NOT NULL DEFAULT 0`, `CHECK (last_value >= 0)`).
+  - `updated_at` (`timestamptz` finito NOT NULL DEFAULT `CURRENT_TIMESTAMP`).
+  - Bloqueo `SELECT ... FOR UPDATE` dentro de `transaction(db)` para asignar valores monotónicos sin colisiones bajo concurrencia ni reutilización al desactivar fichas.
+
+### 27.2 Perfil perinatal ampliado, antecedentes pediátricos, alergias y medicación declarada (`D49` parte 1)
+
+- **`patient_clinical_profiles` y `patient_clinical_profile_histories`:** añaden 11 columnas opcionales retrocompatibles (todas nullable, nunca valores clínicos por defecto según `R17`):
+
+| Columna | Tipo | Obligatoria | Regla (`CHECK`) | Significado |
+|---|---|---|---|---|
+| `delivery_mode` | `text` | No | `IN ('vaginal', 'cesarean', 'assisted', 'unknown')` | Vía de parto. |
+| `apgar_1min` | `smallint` | No | `BETWEEN 0 AND 10` | Puntaje Apgar al minuto 1. |
+| `apgar_5min` | `smallint` | No | `BETWEEN 0 AND 10` | Puntaje Apgar al minuto 5. |
+| `birth_length_cm` | `numeric(5,2)` | No | `BETWEEN 20 AND 70` | Longitud al nacer (cm). |
+| `birth_head_circumference_cm` | `numeric(5,2)` | No | `BETWEEN 15 AND 55` | Perímetro cefálico al nacer (cm). |
+| `blood_type_rh` | `text` | No | `IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown')` | Grupo sanguíneo y factor Rh. |
+| `prenatal_visits_count` | `smallint` | No | `BETWEEN 0 AND 40` | Número de controles prenatales. |
+| `prenatal_complications_note` | `text` | No | `btrim(...) <> ''` | Complicaciones prenatales declaradas. |
+| `perinatal_complications_note` | `text` | No | `btrim(...) <> ''` | Complicaciones perinatales/parto declaradas. |
+| `nicu_stay_days` | `smallint` | No | `BETWEEN 0 AND 365` | Días de hospitalización en UCIN. |
+| `neonatal_jaundice` | `boolean` | No | — | Antecedente de ictericia neonatal (sin default `false`). |
+
+- **`patient_antecedents` y `patient_antecedent_histories`:** amplían `CHECK (category IN ('personal', 'family', 'other', 'perinatal', 'feeding_nutrition', 'social_biopsychosocial', 'gyneco_obstetric'))`. Solo `'family'` exige `related_person_description`.
+- **`patient_allergy_intolerances` y `patient_allergy_intolerance_histories`:** añaden `reaction_severity` (`text`, `CHECK (reaction_severity IS NULL OR reaction_severity IN ('mild', 'moderate', 'severe', 'anaphylaxis', 'unknown'))`).
+- **`declared_medications` y `declared_medication_histories`:** añaden `medication_category` (`text`, `CHECK (medication_category IS NULL OR medication_category IN ('prescription', 'otc', 'herbal_supplement', 'unknown'))`).
+
+### 27.3 Consulta dual, informante legal, ICE/SOCRATES y bandera LOPNNA (`clinical_encounters`, `patient_notes` + `_histories` · `D49` / `D52`)
+
+- **`clinical_encounters` y `clinical_encounter_histories`:** añaden:
+  - `encounter_kind` (`text`, `CHECK (encounter_kind IS NULL OR encounter_kind IN ('general', 'well_child', 'morbidity'))`, estrictamente ortogonal a `is_adolescent_confidential`).
+  - `informant_contact_id` (`uuid`, FK compuesta opcional `(account_id, informant_contact_id)` -> `contact_people(account_id, id)`, `RESTRICT`; índice B-tree `(account_id, informant_contact_id)`). Apunta intencionalmente a `contact_people(account_id, id)` (clave única compuesta existente en la misma cuenta, no a `patient_contact_relationships`) para permitir documentar a un familiar acompañante registrado en la práctica sin obligarlo a tener condición de representante legal; la UI prioriza contactos vinculados en `patient_contact_relationships`.
+  - `ice_ideas`, `ice_concerns`, `ice_expectations`, `why_now_note`, `socrates_summary` (`text` opcional, `CHECK (... IS NULL OR btrim(...) <> '')`).
+  - `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`).
+- **`patient_notes` y `patient_note_histories`:** añaden `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`).
+
+### 27.4 Examen físico pediátrico tipado (`pediatric_physical_exams` y `pediatric_physical_exam_histories` · `D49` parte 2)
+
+Par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON libre) bajo propietario `clinical_records` y permiso clínico vigente `encounters` (`ck_ped_pe_*` `<= 63` caracteres):
+
+- **`pediatric_physical_exams`:**
+  - Ámbito: `id` (`uuid` PK UUIDv7), `account_id`, `patient_id` (FK compuesta a `account_patients`, `RESTRICT`), `encounter_id` (FK compuesta opcional a `clinical_encounters(account_id, id, patient_id)`, `RESTRICT`), `examined_at` (`timestamptz` finito NOT NULL), `captured_at_local` (`timestamptz` finito opcional).
+  - Etapa etaria opcional: `age_stage` (`text`, `CHECK (age_stage IS NULL OR age_stage IN ('newborn_0_2m', 'infant_2_24m', 'preschool_2_5y', 'school_6_11y', 'adolescent_12_18y'))`).
+  - Ocho sistemas tipados (todos `DEFAULT 'not_examined'` por `R17`, `CHECK (..._status IN ('not_examined', 'normal', 'abnormal'))`, y `CHECK (..._note IS NULL OR (..._status <> 'not_examined' AND btrim(..._note) <> ''))`):
+    1. `general_appearance_status` / `general_appearance_note`
+    2. `skin_status` / `skin_note`
+    3. `head_ent_status` / `head_ent_note`
+    4. `cardiopulmonary_status` / `cardiopulmonary_note`
+    5. `abdomen_status` / `abdomen_note`
+    6. `genitourinary_status` / `genitourinary_note`
+    7. `musculoskeletal_status` / `musculoskeletal_note`
+    8. `neurological_status` / `neurological_note`
+  - Tres hallazgos pediátricos dirigidos (todos `text NOT NULL DEFAULT 'not_examined'`):
+    - `anterior_fontanelle_status`: `CHECK (anterior_fontanelle_status IN ('not_examined', 'normotensive', 'bulging', 'sunken', 'closed'))`.
+    - `ortolani_barlow_status`: `CHECK (ortolani_barlow_status IN ('not_examined', 'negative', 'positive_right', 'positive_left', 'positive_bilateral', 'not_applicable'))`.
+    - `meningeal_signs_status`: `CHECK (meningeal_signs_status IN ('not_examined', 'absent', 'present'))`.
+  - Cuatro reflejos arcaicos `0–2` meses (`reflex_rooting_status`, `reflex_sucking_status`, `reflex_moro_status`, `reflex_palmar_grasp_status`), todos `text NOT NULL DEFAULT 'not_examined'`, `CHECK (... IN ('not_examined', 'present_symmetric', 'asymmetric', 'absent', 'not_applicable'))`.
+  - Notas generales: `summary_notes` (`text` opcional no vacío `CHECK (summary_notes IS NULL OR btrim(summary_notes) <> '')`).
+  - Ciclo de vida y concurrencia: `record_status` (`'valid' | 'entered-in-error'`), `correction_reason` (`text` opcional no vacío), `created_by_user_id`, `updated_by_user_id` (FK a `account_memberships`), `created_at`, `updated_at` (`timestamptz` finitos, `updated_at >= created_at`), `version` (`integer NOT NULL DEFAULT 1`, `CHECK (version >= 1)`).
+  - Claves e índices: `UNIQUE (account_id, id, version)` con FK diferida a `pediatric_physical_exam_histories`; índice único parcial `uq_ped_pe_active_encounter` sobre `(account_id, encounter_id) WHERE encounter_id IS NOT NULL AND record_status = 'valid'` (máx. 1 examen activo por atención); índice de lectura `(account_id, patient_id, examined_at DESC, id)`.
+- **`pediatric_physical_exam_histories`:** replica la instantánea completa de los campos más `action` (`CHECK (action IN ('created', 'updated', 'invalidated'))`), `actor_user_id`, `operation_id` (FK diferida a `operation_receipts`) y `changed_at` (`timestamptz` finito NOT NULL); PK `(account_id, id, version)`; protegida con `guard_history` (`SELECT, INSERT` para `nightingale_runtime`).
+
+### 27.5 Ampliación de neurodesarrollo y tamizajes (`D49` parte 2)
+
+- **`pediatric_screenings` y `pediatric_screening_histories`:** amplían `CHECK (instrument_code IN (..., 'rop_screening', 'headsss'))` conservando intactos los 11 instrumentos vigentes.
+- **`pediatric_development_assessments` y `pediatric_development_assessment_histories`:** añaden:
+  - `milestones_achieved_codes` (`text[] NOT NULL DEFAULT ARRAY[]::text[]`) y `milestones_pending_codes` (`text[] NOT NULL DEFAULT ARRAY[]::text[]`): elementos no vacíos, sin duplicados y mutuamente disjuntos (`NOT (milestones_achieved_codes && milestones_pending_codes)`).
+  - `executive_function_notes` (`text`, `CHECK (executive_function_notes IS NULL OR btrim(executive_function_notes) <> '')`).
+
+### 27.6 Certificado vacunal privado `VAC` y `dose_basis_mode` (`clinical_documents` · `D50`)
+
+- **`clinical_documents`:**
+  - Amplía `CHECK (document_type IN ('prescription', 'diagnostic_order', 'parent_guidance', 'informed_consent', 'vaccination_certificate'))`.
+  - Añade `schedule_profile` (`text`, `CHECK (schedule_profile IS NULL OR schedule_profile IN ('ve_pai_svpp', 'cdc_cdsi'))`), `guardian_snapshot_json` (`jsonb` opcional) y `vaccination_snapshot_json` (`jsonb` opcional, poblado inmutablemente en `EmitClinicalDocument` con dosis activas `valid`, `vaccination_summary` y snapshot del representante legal responsable cuando el paciente es menor).
+  - `CHECK (document_type = 'vaccination_certificate' OR (schedule_profile IS NULL AND vaccination_snapshot_json IS NULL))` (`ck_cd_vac_cols_only`) y `CHECK (document_type <> 'vaccination_certificate' OR status = 'draft' OR vaccination_snapshot_json IS NOT NULL)` (`ck_cd_vac_snapshot_req`).
+  - `patient_document_grants` rechaza en aplicación cualquier concesión sobre `document_type = 'vaccination_certificate'` (`409 VACCINATION_CERTIFICATE_HUB_FORBIDDEN`).
+- **`clinical_document_artifacts`:** amplía `CHECK (copy_kind IN ('pharmacy', 'patient', 'diagnostic_order', 'parent_guidance', 'informed_consent', 'vaccination_certificate'))`.
+- **`clinical_document_sequences`:** admite `document_type = 'vaccination_certificate'` para emitir numeración secuencial **`VAC-YYYY-000001`** por cuenta y año civil (`D29`).
+- **`prescription_items`:** añade `dose_basis_mode` (`text NOT NULL DEFAULT 'per_day'`, `CHECK (dose_basis_mode IN ('per_day', 'per_dose'))`).
+
+### 27.7 Mediciones complementarias y paquete LMS neonatal (`D51`)
+
+- **`patient_measurements`, `patient_measurement_histories`, `analytic_measurement_points`, `care_plan_goals` y `care_plan_goal_histories`:** amplían el conjunto cerrado `kind` / `measurement_kind` (conservando las 9 mediciones existentes) con cuatro mediciones escalares (`value IS NOT NULL AND systolic_value IS NULL AND diastolic_value IS NULL`):
+
+| `kind` | `unit` obligatorio | Rango numérico (`CHECK`) | Nota |
+|---|---|---|---|
+| `'mid_upper_arm_circumference'` | `'cm'` | `5.0` .. `60.0` | Perímetro braquial / CMB. |
+| `'abdominal_circumference'` | `'cm'` | `15.0` .. `200.0` | Perímetro abdominal. |
+| `'thoracic_circumference'` | `'cm'` | `15.0` .. `180.0` | Perímetro torácico. |
+| `'anterior_fontanelle'` | `'cm'` | `0.0` .. `10.0` | Diámetro de fontanela anterior. |
+
+- **Paquete LMS estático de prematuros (`analytics`):** archivo/manifiesto versionado de solo lectura con metadatos de fuente, licencia y huella **SHA-256** verificada en carga y pruebas (sujeto a resolución de licencia Fenton 2013/2025 vs. INTERGROWTH-21st en `C01`). Sin tablas mutables ni extrapolación fuera de rango (`R18`).
+
+### 27.8 Medicina del Adolescente (`pediatric_adolescent_assessments` y `pediatric_adolescent_assessment_histories` · `D52`)
+
+Par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON libre) bajo propietario `clinical_records` y permiso clínico vigente `encounters` (`ck_ped_adol_*` `<= 63` caracteres):
+
+- **`pediatric_adolescent_assessments`:**
+  - Ámbito y confidencialidad: `id` (`uuid` PK UUIDv7), `account_id`, `patient_id` (FK compuesta a `account_patients`, `RESTRICT`), `encounter_id` (FK compuesta opcional a `clinical_encounters`, `RESTRICT`), `assessed_at` (`timestamptz` finito NOT NULL), `captured_at_local` (`timestamptz` finito opcional), `is_confidential` (`boolean NOT NULL DEFAULT true`).
+  - Estadios de Tanner: `tanner_breast_genital` (`smallint`, `CHECK (tanner_breast_genital IS NULL OR tanner_breast_genital BETWEEN 1 AND 5)`), `tanner_pubic_hair` (`smallint`, `CHECK (tanner_pubic_hair IS NULL OR tanner_pubic_hair BETWEEN 1 AND 5)`), `tanner_testicular_volume_ml` (`smallint`, `CHECK (tanner_testicular_volume_ml IS NULL OR tanner_testicular_volume_ml BETWEEN 1 AND 30)`).
+  - Hitos gineco-obstétricos: `thelarche_age_years` (`numeric(4,2)`, `CHECK (... BETWEEN 4.0 AND 20.0)`), `pubarche_age_years` (`numeric(4,2)`, `CHECK (... BETWEEN 4.0 AND 20.0)`), `menarche_age_years` (`numeric(4,2)`, `CHECK (... BETWEEN 7.0 AND 20.0)`), `last_menstrual_period_date` (`text`, fecha clínica parcial válida `ClinicalDate`), `menstrual_cycle_notes` (`text` opcional no vacío).
+  - Resumen estructurado **HEADSSS** (7 columnas `text` opcionales no vacías `CHECK (... IS NULL OR btrim(...) <> '')`): `headsss_home`, `headsss_education`, `headsss_activities`, `headsss_drugs`, `headsss_sexuality`, `headsss_suicide_mood`, `headsss_safety`.
+  - Notas generales: `summary_notes` (`text` opcional no vacío).
+  - Ciclo de vida y concurrencia: `record_status`, `correction_reason`, `created_by_user_id`, `updated_by_user_id`, `created_at`, `updated_at`, `version` (`UNIQUE (account_id, id, version)` con FK diferida a historia).
+  - Índice de lectura: `(account_id, patient_id, assessed_at DESC, id)`.
+- **`pediatric_adolescent_assessment_histories`:** replica la instantánea completa más `action` (`'created' | 'updated' | 'invalidated'`), `actor_user_id`, `operation_id` y `changed_at`; PK `(account_id, id, version)`; protegida con `guard_history`.
+
+### 27.9 `patient_clinical_timeline`, `change_log`, audiencias y proyecciones `sync`
+
+- **`patient_clinical_timeline`:** añade `is_confidential boolean NOT NULL DEFAULT false`, propagado desde `clinical_encounters.is_adolescent_confidential`, `patient_notes.is_adolescent_confidential` y `pediatric_adolescent_assessments.is_confidential` (y proyecta `pediatric_physical_exam` y `pediatric_adolescent_assessment` bajo `source_section = 'encounters'`). `PatientClinicalTimelineDAO.page` debe filtrar obligatoriamente `is_confidential = false` cuando `not context.owner`.
+- **Nuevas entidades proyectadas:**
+  - `pediatric_physical_exam`: audiencia clínica `clinical_encounters` (`encounters`).
+  - `pediatric_adolescent_assessment`: registrada en `projection_audiences()` como `("clinical_encounters", "owner")`; audiencia **`owner`** cuando `is_confidential = true` y `clinical_encounters` si `is_confidential = false`.
+- **Registros confidenciales en entidades existentes y regla de `snapshot_cases.py`:** `projection_audiences()` amplía `clinical_encounter` a `("clinical_encounters", "owner")` y `patient_note` a `("clinical_notes", "owner")`. Como las 3 entidades admiten ahora **2 audiencias**, `snapshot_cases.py` debe pasar explícitamente la audiencia por ítem (`"owner"` si es confidencial; si no, `"clinical_encounters"` / `"clinical_notes"`) a `projection_allowed(...)` en lugar de `None` (de lo contrario `len(audiences) > 1` descartaría todas las filas de los snapshots) y excluir las filas confidenciales en snapshots de no-propietarios.
+- **Transición `false -> true` de confidencialidad:** cuando `clinical_encounter`, `patient_note` o `pediatric_adolescent_assessment` pasa de no-confidencial a confidencial, el servidor emite en la misma secuencia un evento `remove` hacia la audiencia clínica de asistentes (`clinical_encounters` / `clinical_notes`) — suprimido en `download_cases.py` para `context.owner` para evitar un `remove` espurio — y un `upsert` hacia `owner`.
+- **Estabilidad de permisos:** cero permisos clínicos nuevos ni audiencias adicionales en `change_log_audience_check`.

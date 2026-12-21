@@ -35,6 +35,7 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         from src.api.authorization.application import authorization_cases
         from src.application import app
         from src.core.db import get_db
+        from src.core.db import session as db_session
         from src.core.services import authentik
         from src.core.services.cache import deps as cache_deps
 
@@ -42,6 +43,7 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         cls.authorization_cases = authorization_cases
         cls.app = app
         cls.get_db = staticmethod(get_db)
+        cls.db_session = db_session
         cls.authentik = authentik
         cls.cache_deps = cache_deps
         asyncio.run(cls._prepare())
@@ -115,10 +117,14 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         self.patch_deps_cache = patch.object(
             self.cache_deps, "get_cache", return_value=self.cache
         )
+        self.patch_session_factory = patch.object(
+            self.db_session, "async_session_factory", self.sessions
+        )
         self.patch_settings.start()
         self.patch_auth_settings.start()
         self.patch_cache.start()
         self.patch_deps_cache.start()
+        self.patch_session_factory.start()
         self._transport_patcher = None
 
         self.client = httpx.AsyncClient(
@@ -130,6 +136,7 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         await self.client.aclose()
         if self._transport_patcher is not None:
             self._transport_patcher.stop()
+        self.patch_session_factory.stop()
         self.patch_deps_cache.stop()
         self.patch_cache.stop()
         self.patch_auth_settings.stop()

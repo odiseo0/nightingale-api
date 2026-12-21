@@ -206,6 +206,75 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(res, Err)
             self.assertIsInstance(res.error, AccessDenied)
 
+    async def test_bootstrap_practice_checks_time_zone_before_identity_and_rolls_back_on_error(self):
+        from src.api.accounts.domain.accounts import BootstrapPracticeInput
+
+        payload = BootstrapPracticeInput.model_validate(
+            {
+                **_valid_payload(timeZone="Mars/Olympus"),
+                "ownerIssuer": "https://auth.example.invalid",
+                "ownerSubject": "subject-1",
+                "ownerName": "Dra. Ana",
+            }
+        )
+        tx_exceptions: list[BaseException | None] = []
+
+        @asynccontextmanager
+        async def recording_tx(_db):
+            try:
+                yield
+            except BaseException as exc:
+                tx_exceptions.append(exc)
+                raise
+            else:
+                tx_exceptions.append(None)
+
+        with (
+            patch.object(self.cases, "transaction", recording_tx),
+            patch.object(self.cases.dao_accounts, "can_bootstrap", AsyncMock(return_value=True)),
+            patch.object(self.cases.dao_accounts, "is_known_time_zone", AsyncMock(return_value=False)),
+            patch.object(self.cases, "ensure_identity", AsyncMock()) as mock_ensure,
+        ):
+            res = await self.cases.bootstrap_practice(object(), payload)
+
+        self.assertIsInstance(res, Err)
+        self.assertIsInstance(res.error, UnknownTimeZone)
+        mock_ensure.assert_not_awaited()
+
+        tx_exceptions.clear()
+        user_id = uuid7()
+        valid_payload = BootstrapPracticeInput.model_validate(
+            {
+                **_valid_payload(),
+                "ownerIssuer": "https://auth.example.invalid",
+                "ownerSubject": "subject-1",
+                "ownerName": "Dra. Ana",
+            }
+        )
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+        with (
+            patch.object(self.cases, "transaction", recording_tx),
+            patch.object(self.cases.dao_accounts, "can_bootstrap", AsyncMock(return_value=True)),
+            patch.object(self.cases.dao_accounts, "is_known_time_zone", AsyncMock(return_value=True)),
+            patch.object(self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)),
+            patch.object(
+                self.cases,
+                "ensure_identity",
+                AsyncMock(return_value=Ok(SimpleNamespace(id=user_id))),
+            ),
+            patch.object(
+                self.cases,
+                "_create_independent_practice",
+                AsyncMock(return_value=Err(PracticeAlreadyExists(user_id))),
+            ),
+        ):
+            res = await self.cases.bootstrap_practice(object(), valid_payload)
+
+        self.assertIsInstance(res, Err)
+        self.assertIsInstance(res.error, PracticeAlreadyExists)
+        self.assertEqual(len(tx_exceptions), 1)
+        self.assertIsNotNone(tx_exceptions[0])
+
 
 if __name__ == "__main__":
     unittest.main()

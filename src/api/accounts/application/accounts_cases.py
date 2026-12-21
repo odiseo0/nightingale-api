@@ -132,59 +132,73 @@ async def _create_independent_practice(
     return Ok((account, professional))
 
 
+class _AbortBootstrap(Exception):
+    def __init__(
+        self, error: AccessDenied | PracticeAlreadyExists | UnknownTimeZone
+    ) -> None:
+        super().__init__(type(error).__name__)
+        self.error = error
+
+
 async def bootstrap_practice(
     db: AsyncSession,
     obj_in: BootstrapPracticeInput,
 ) -> Result[PracticeCreated, AccessDenied | PracticeAlreadyExists | UnknownTimeZone]:
-    async with transaction(db):
-        if not await dao_accounts.can_bootstrap(db):
-            return Err(AccessDenied())
+    try:
+        async with transaction(db):
+            if not await dao_accounts.can_bootstrap(db):
+                return Err(AccessDenied())
 
-        now = await dao_accounts.get_server_time(db)
-        identity = ExternalIdentity(
-            obj_in.owner_issuer, obj_in.owner_subject, obj_in.owner_name
-        )
-        result = await ensure_identity(db, identity, now)
+            if not await dao_accounts.is_known_time_zone(db, obj_in.time_zone):
+                return Err(UnknownTimeZone(obj_in.time_zone))
 
-        match result:
-            case Ok(user):
-                pass
-            case Err(error):
-                return Err(error)
+            now = await dao_accounts.get_server_time(db)
+            identity = ExternalIdentity(
+                obj_in.owner_issuer, obj_in.owner_subject, obj_in.owner_name
+            )
+            result = await ensure_identity(db, identity, now)
 
-        details = obj_in.model_dump(include=set(AccountDetails.model_fields))
-        practice_result = await _create_independent_practice(
-            db,
-            owner_user_id=user.id,
-            details=details,
-            professional_name=obj_in.professional_name,
-            now=now,
-        )
+            match result:
+                case Ok(user):
+                    pass
+                case Err(error):
+                    raise _AbortBootstrap(error)
 
-        match practice_result:
-            case Ok((account, professional)):
-                pass
-            case Err(error):
-                return Err(error)
+            details = obj_in.model_dump(include=set(AccountDetails.model_fields))
+            practice_result = await _create_independent_practice(
+                db,
+                owner_user_id=user.id,
+                details=details,
+                professional_name=obj_in.professional_name,
+                now=now,
+            )
 
-        await record_control(
-            db,
-            ControlAudit(
+            match practice_result:
+                case Ok((account, professional)):
+                    pass
+                case Err(error):
+                    raise _AbortBootstrap(error)
+
+            await record_control(
+                db,
+                ControlAudit(
+                    account_id=account.id,
+                    operator_ref="administrative-create-practice",
+                    action="CreatePractice",
+                    object_type="account",
+                    object_key=str(account.id),
+                    outcome="accepted",
+                    correlation_id=uuid7(),
+                    occurred_at=now,
+                ),
+            )
+            created = PracticeCreated(
+                user_id=user.id,
                 account_id=account.id,
-                operator_ref="administrative-create-practice",
-                action="CreatePractice",
-                object_type="account",
-                object_key=str(account.id),
-                outcome="accepted",
-                correlation_id=uuid7(),
-                occurred_at=now,
-            ),
-        )
-        created = PracticeCreated(
-            user_id=user.id,
-            account_id=account.id,
-            professional_id=professional.id,
-        )
+                professional_id=professional.id,
+            )
+    except _AbortBootstrap as aborted:
+        return Err(aborted.error)
 
     return Ok(created)
 

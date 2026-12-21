@@ -69,7 +69,7 @@
 
 **Verification:**
 - [x] Focused tests: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (105 tests `OK`)
-- [ ] Build or broader check: `uv run python scripts/export_contracts.py --check` (observado `CONTRACTS_EXIT=1`: `AssertionError: Stale generated contract: openapi.json` preexistente en el repositorio antes de cambios de código)
+- [x] Build or broader check: `uv run python scripts/export_contracts.py --check` (`Contracts checked: 207 paths, 424 HTTP schemas, 166 batch actions.`)
 - [ ] Manual check: Verificar en `C01` que cada operación cubre tablero diario, conteo rápido, caducidades y reposición sin exponer rutas CRUD libres.
 
 **Dependencies:** T02
@@ -230,7 +230,7 @@
 **Verification:**
 - [x] Focused tests: `uv run python -m unittest discover -s tests -p "test_inventory*.py" -v` (23/23 `OK`; incluye `test_inventory_catalog.py` con 3/3 casos con DAOs en memoria)
 - [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110/110 `OK`)
-- [ ] Manual check: Probar alta de un artículo `consumable`, uno `expirable_consumable` y uno `reusable_instrument`, además de la carga repetida de una plantilla. *(Cubierto en pruebas unitarias con DAOs en memoria; prueba contra PostgreSQL vivo y FastAPI en Fase 4).*
+- [x] Manual check: Probar alta de un artículo `consumable`, uno `expirable_consumable` y uno `reusable_instrument`, además de la carga repetida de una plantilla. *(Verificado contra PostgreSQL vivo en `test_inventory_live_postgres.py`: `test_catalog_changelog_audience_restock_delete_grant_and_kardex_immutability` y `test_expirable_cycle_count_quarantine_waste_and_status_batches` OK).*
 
 **Dependencies:** T07, C02
 
@@ -257,7 +257,7 @@
 **Verification:**
 - [x] Focused tests: `uv run python -m unittest discover -s tests -p "test_inventory*.py" -v` (23/23 `OK`; incluye `test_inventory_movements.py` con 3/3 casos con DAOs en memoria)
 - [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110/110 `OK`)
-- [ ] Manual check: Verificar secuencia FEFO en dos lotes con distinta fecha de caducidad y bloqueo de lote vencido. *(Cubierto en `test_fefo_usage_skips_expired_and_quarantined_batches`; integración PostgreSQL vivo pendiente de entorno).*
+- [x] Manual check: Verificar secuencia FEFO en dos lotes con distinta fecha de caducidad y bloqueo de lote vencido. *(Verificado en `test_fefo_usage_skips_expired_and_quarantined_batches` y contra PostgreSQL vivo en `test_inventory_live_postgres.py`: `test_concurrent_usage_select_for_update_prevents_negative_stock` y `test_expirable_cycle_count_quarantine_waste_and_status_batches` OK).*
 
 **Dependencies:** T08
 
@@ -283,7 +283,7 @@
 **Verification:**
 - [x] Focused tests: `uv run python -m unittest discover -s tests -p "test_inventory*.py" -v` (23/23 `OK`; incluye `test_inventory_cycle_count.py` con 2/2 casos con DAOs en memoria)
 - [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110/110 `OK`)
-- [ ] Manual check: Ejecutar un conteo mixto con ítems sin cambios, faltantes y sobrantes verificando el Kardex resultante. *(Cubierto en `test_cycle_count_adjusts_only_differences_and_rejects_no_changes`).*
+- [x] Manual check: Ejecutar un conteo mixto con ítems sin cambios, faltantes y sobrantes verificando el Kardex resultante. *(Verificado en `test_cycle_count_adjusts_only_differences_and_rejects_no_changes` y contra PostgreSQL vivo en `test_expirable_cycle_count_quarantine_waste_and_status_batches` OK).*
 
 **Dependencies:** T09
 
@@ -309,7 +309,7 @@
 **Verification:**
 - [x] Focused tests: `uv run python -m unittest discover -s tests -p "test_inventory*.py" -v` (23/23 `OK`; incluye `test_inventory_restock.py` con DAOs en memoria)
 - [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110/110 `OK`)
-- [ ] Manual check: Probar ciclo completo de orden `draft` → `sent` → `received` con recepción parcial y costo opcional en `USD`. *(Cubierto en `test_order_lifecycle_draft_sent_received_creates_batch_and_blocks_rereceive`).*
+- [x] Manual check: Probar ciclo completo de orden `draft` → `sent` → `received` con recepción parcial y costo opcional en `USD`. *(Verificado en `test_order_lifecycle_draft_sent_received_creates_batch_and_blocks_rereceive` y contra PostgreSQL vivo en `test_catalog_changelog_audience_restock_delete_grant_and_kardex_immutability` OK).*
 
 **Dependencies:** T09
 

@@ -175,6 +175,7 @@ async def apply_appointment_operation(
                 payload.starts_at,
                 required=(
                     patient.value.identification_basis == "minor_without_document"
+                    or patient.value.phone_code is None
                     or patient.value.phone is None
                 ),
             )
@@ -317,6 +318,7 @@ async def apply_appointment_operation(
         payload.starts_at,
         required=(
             patient.value.identification_basis == "minor_without_document"
+            or patient.value.phone_code is None
             or patient.value.phone is None
         ),
     )

@@ -1326,3 +1326,81 @@ Contrato HTTP y de sincronización de `inventory` (`P-20261216-01-practice-inven
 - `AccessResponse` incorpora `inventoryPermissions: { inventoryRead, inventoryUse, inventoryManage }` (`"none" | "granted"`).
 - Las capturas `REPEATABLE READ` y páginas incrementales de `sync` utilizan la audiencia cerrada `inventory` (con acceso validado por `inventory_read`), proyectando `inventory_location`, `inventory_supplier`, `inventory_item`, `inventory_batch`, `inventory_movement` e `inventory_restock_order`.
 - `inventory` nunca expone datos clínicos ni recibe información de pacientes; ningún endpoint público del Patient Hub consulta ni publica existencias de inventario.
+
+---
+
+## 22. Historia Clínica Pediátrica Integral — Normativa Venezuela (MPPS / PAI-SVPP / LOPNNA · `D48`–`D52` · propuesta para revisión `C01`)
+
+Diseño HTTP, de operaciones por lote y de sincronización propuesto en `T01` de [P-20261221-01-pediatrics-ve-clinical-record-api](../tasks/P-20261221-01-pediatrics-ve-clinical-record-api/plan.md) (sujeto a revisión en `C01`). Conserva `contractVersion=1`, `BaseModel` camelCase, `extra="forbid"`, paginación `page`/`shows` (`items`/`total`), los **12 permisos clínicos publicados**, y **no modifica `contracts/api-v1/` hasta la exportación oficial de `T12`**.
+
+Las 4 rutas GET propuestas siguientes se incorporarán al catálogo canónico de rutas cuando se implementen en `T05`/`T10` (y las 3 rutas GET ampliadas conservan sus filas vigentes en §§17–18):
+
+- `GET A/patients/{patient_id}/pediatric-physical-exams` (`listPatientPediatricPhysicalExams`, permiso `encounters read`).
+- `GET A/patients/{patient_id}/pediatric-physical-exams/{exam_id}/history` (`listPatientPediatricPhysicalExamHistory`, permiso `encounters read`).
+- `GET A/patients/{patient_id}/pediatric-adolescent` (`listPatientPediatricAdolescentAssessments`, permiso `encounters read` + propietario/profesional si `isConfidential=true`).
+- `GET A/patients/{patient_id}/pediatric-adolescent/{assessment_id}/history` (`listPatientPediatricAdolescentAssessmentHistory`, permiso `encounters read` + propietario/profesional si `isConfidential=true`).
+- Rutas ampliadas retrocompatibles:
+  - `GET A/patients/{patient_id}/immunizations/schedule-evaluation` (`evaluatePatientImmunizationSchedule`, vacunas read, query opcional `scheduleProfile`).
+  - `GET A/patients/{patient_id}/analytics/growth` (`getPatientGrowth`, mediciones read, queries opcionales `includeReferenceBands`, `referenceCode`).
+  - `GET A/patients/{patient_id}/analytics/pediatric-vitals` (`getPatientPediatricVitals`, mediciones read, respuesta ampliada `<3a`, PAM e hipotensión).
+
+### 22.1 Identificación venezolana, domicilio y expediente por cuenta (`D48`)
+
+- **`IdentifierData.documentType` y `PatientIdentifierResponse.documentType`:** amplían el literal cerrado a `"national_id" | "passport" | "school_id" | "birth_certificate"`. `documentNumber` admite texto alfanumérico no vacío (`minLength=1`), preservando ceros a la izquierda y prefijos significativos.
+- **`PatientFields` y `PatientPatch`:** añaden `homeAddress: str | None` (`minLength=1`, `maxLength=500`).
+- **`PatientProfileResponse`:** añade `homeAddress: str | None` y `medicalRecordNumber: str | None` (`HC-000001`, de solo lectura, asignado automáticamente por el servidor dentro de `transaction(db)`; `null` mientras un `RegisterPatient` offline esté pendiente de sync, con backfill determinista para filas existentes). Ninguno de estos campos se expone en el Patient Hub público. Bajo **LOPNNA**, todo menor `<18` años requiere representante legal activo (`isResponsibleContact=true`) para completitud pediátrica incluso si posee `school_id`, `birth_certificate` o `national_id`.
+
+### 22.2 Perfil perinatal, antecedentes, alergias, medicación, consulta dual y examen físico (`D49`)
+
+- **`SetPatientPerinatalProfilePayload`, `ClinicalProfileResponse` y `ClinicalProfileHistoryResponse`:** añaden opcionales `deliveryMode` (`"vaginal" | "cesarean" | "assisted" | "unknown"`), `apgar1min` (`0..10`), `apgar5min` (`0..10`), `birthLengthCm` (`20..70`), `birthHeadCircumferenceCm` (`15..55`), `bloodTypeRh` (`"A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-" | "unknown"`), `prenatalVisitsCount` (`0..40`), `prenatalComplicationsNote`, `perinatalComplicationsNote`, `nicuStayDays` (`0..365`) y `neonatalJaundice` (`bool | null`). **Regla Día 0:** `analytics` lee exclusivamente `measurements` (no sintetiza puntos duplicados desde el perfil perinatal).
+- **Antecedentes, alergias y medicación declarada:**
+  - `AntecedentCategory`: añade `"perinatal"`, `"feeding_nutrition"`, `"social_biopsychosocial"` y `"gyneco_obstetric"`.
+  - `AllergyFields` / respuestas: añade `reactionSeverity: "mild" | "moderate" | "severe" | "anaphylaxis" | "unknown" | None`.
+  - `DeclaredMedicationFields` / respuestas: añade `medicationCategory: "prescription" | "otc" | "herbal_supplement" | "unknown" | None`.
+- **Consulta dual e ICE/SOCRATES (`encounters`):** `EncounterFields` y respuestas añaden opcionales `encounterKind` (`"general" | "well_child" | "morbidity"`, estrictamente ortogonal a `isAdolescentConfidential`), `informantContactId` (FK misma cuenta a `contact_people`), `iceIdeas`, `iceConcerns`, `iceExpectations`, `whyNowNote` y `socratesSummary`.
+- **Examen físico pediátrico tipado (`pediatric_physical_exams`, permiso `encounters`, máx. 1 activo por `encounterId`):**
+  - Acciones batch: `RecordPediatricPhysicalExam`, `UpdatePediatricPhysicalExam`, `InvalidatePediatricPhysicalExam`.
+  - Payload/Respuesta camelCase (`extra="forbid"`): `examId`, `patientId`, `encounterId`, `examinedAt`, `capturedAtLocal`, `ageStage`, los 8 pares `<system>Status`/`<system>Note` (`generalAppearance`, `skin`, `headEnt`, `cardiopulmonary`, `abdomen`, `genitourinary`, `musculoskeletal`, `neurological`, todos default `"not_examined"` por `R17` y nota prohibida cuando `"not_examined"`), `anteriorFontanelleStatus`, `ortolaniBarlowStatus`, `meningealSignsStatus`, los 4 reflejos arcaicos `0–2m` (`reflexRootingStatus`, `reflexSuckingStatus`, `reflexMoroStatus`, `reflexPalmarGraspStatus`), `summaryNotes`, `recordStatus`, `correctionReason`, `createdAt`, `updatedAt`, `version`.
+- **Tamizajes e hitos (`pediatric_development`):**
+  - `ScreeningInstrumentCode`: añade `"rop_screening"` y `"headsss"`.
+  - `PediatricDevelopmentFields` y respuestas: añaden `milestonesAchievedCodes: list[str]`, `milestonesPendingCodes: list[str]` (disjuntos, sin duplicados) y `executiveFunctionNotes: str | None`.
+
+### 22.3 Esquema vacunal Venezuela `ve_pai_svpp`, certificado `VAC` y `doseBasisMode` (`D50`)
+
+- **`GET A/patients/{patient_id}/immunizations/schedule-evaluation`:** añade query opcional `scheduleProfile` (`"ve_pai_svpp" | "cdc_cdsi"`; por defecto `"ve_pai_svpp"` si `account.locationCountry == "VE"`, `"cdc_cdsi"` en otros países). La respuesta añade `scheduleProfile`, `scheduleVersion` y, por cada serie, `programTier` (`"pai_mpps" | "svpp_complementary" | "standard"`). **Separa estrictamente `"polio"` (5 dosis) y `"dtap_hib"` (5 dosis)** como series independientes (Pentavalente mapea a `("dtap_hib", "hepb")`, Hexavalente a `("dtap_hib", "hepb", "polio")`), añade `"meningococcal"` (SVPP) en `AntigenSeriesCode` conservando `"dtap_hib_polio"` para retrocompatibilidad con `cdc_cdsi`, y evalúa **Influenza por ventana móvil de 12 meses** (`<9` años primera vez = 2 dosis separadas `>=28` días; luego 1 anual), preservando *catch-up* sin reinicio y separación `>=28` días entre vivas atenuadas.
+- **Certificado vacunal privado `VAC` (`clinical_documents`):**
+  - `DocumentType` y `CopyKind` añaden `"vaccination_certificate"` (prefijo secuencial **`VAC-YYYY-000001`**).
+  - Acciones batch: `CreateVaccinationCertificateDraft` (`patientId`, `appointmentId?`, `encounterId?`, `scheduleProfile?: "ve_pai_svpp" | "cdc_cdsi"` default `"ve_pai_svpp"`, `generalInstructions?`, `extra="forbid"`) y `UpdateVaccinationCertificateDraft` (`appointmentId?`, `encounterId?`, `scheduleProfile?`, `generalInstructions?`, al menos 1 campo, `extra="forbid"`) bajo `clinicalDocumentsDraft`, más `EmitClinicalDocument`, `SupersedeClinicalDocument` y `VoidClinicalDocument` (solo propietario profesional).
+  - En `EmitClinicalDocument` se congelan las instantáneas inmutables `guardianSnapshot` (representante legal responsable cuando el paciente es menor) y `vaccinationSnapshot` (dosis activas `valid` + `vaccinationSummary` bajo `scheduleProfile`, excluyendo `entered-in-error` y cualquier dato confidencial adolescente) y se genera `qr_token_hash` para verificación pública mínima sin datos del menor (`QrVerificationResponse`, igual que `REC`/`ORD`/`GUI`, sujeto a confirmación en `C01`).
+  - `POST A/clinical-documents/{document_id}/grants` rechaza `vaccination_certificate` con `409 VACCINATION_CERTIFICATE_HUB_FORBIDDEN` (exclusión total de Hub público y WhatsApp).
+- **`PrescriptionItemInput` y `PrescriptionItemResponse`:** añaden `doseBasisMode: "per_day" | "per_dose"` (por defecto `"per_day"`). Sin importaciones ni acoplamiento con `vademecum` (`D33`).
+
+### 22.4 Prematuros (Fenton / revisión licencia), bandas OMS/Fenton, 4 mediciones y PA/PAM `<3a` (`D51`)
+
+- **`GET A/patients/{patient_id}/analytics/growth`:**
+  - Queries opcionales: `includeReferenceBands: bool = false` y `referenceCode: "who2006" | "who2007" | "fenton2013" | None`. (Fenton `22–50` sem **PMA / `154..=350` días**, automático si `corrected_age_days < 0` y seleccionable hasta `50` sem PMA, exclusivamente Peso/Longitud/PC; su inclusión definitiva frente a `INTERGROWTH-21st` queda sujeta a decisión de licencia en `C01`.)
+  - `GrowthPoint` añade `postmenstrualWeeks: str | None`.
+  - `GrowthResponse` añade `referenceBands: list[GrowthReferenceBandPoint]` (`xValue`, `xUnit`, `p3`, `p15`, `p50`, `p85`, `p97`, `sdNeg3`, `sdNeg2`, `sdNeg1`, `sd0`, `sdPos1`, `sdPos2`, `sdPos3`) sobre una **malla determinista muestreada de `40–60` puntos** en la ventana del paciente, calculadas estrictamente desde filas LMS verificadas con SHA-256.
+- **`MeasurementKind` (en `clinical_records`, `analytics` y `care_plans`):** añade `"mid_upper_arm_circumference"`, `"abdominal_circumference"`, `"thoracic_circumference"` y `"anterior_fontanelle"` (todas en `"cm"`).
+- **`PediatricBpEvaluation` (`GET A/patients/{patient_id}/analytics/pediatric-vitals`):** añade opcionales `mapMmhg`, `referenceSource` (`"aap_2017" | "neonatal_under_3y_orientative"`), `hypotensionThresholdSbp`, `hypotensionSignal` (`bool`), `orientativeRangeSummary` (`str | None`) y categorías informativas no bloqueantes `"orientative_under_3y"` y `"below_hypotension_threshold"`.
+
+### 22.5 Medicina del Adolescente y confidencialidad LOPNNA (`D52`)
+
+- **`pediatric_adolescent_assessments` (permiso `encounters` + actor propietario/profesional si confidencial):**
+  - Acciones batch: `RecordPediatricAdolescentAssessment`, `UpdatePediatricAdolescentAssessment`, `InvalidatePediatricAdolescentAssessment`.
+  - Payload/Respuesta camelCase (`extra="forbid"`): `assessmentId`, `patientId`, `encounterId`, `assessedAt`, `capturedAtLocal`, `isConfidential` (`bool`, default `true`), `tannerBreastGenital` (`1..5 | null`), `tannerPubicHair` (`1..5 | null`), `tannerTesticularVolumeMl` (`1..30 | null`), `thelarcheAgeYears`, `pubarcheAgeYears`, `menarcheAgeYears`, `lastMenstrualPeriodDate`, `menstrualCycleNotes`, `headsssHome`, `headsssEducation`, `headsssActivities`, `headsssDrugs`, `headsssSexuality`, `headsssSuicideMood`, `headsssSafety`, `summaryNotes`, `recordStatus`, `correctionReason`, `createdAt`, `updatedAt`, `version`.
+- **Bandera `isAdolescentConfidential: bool = false` en `encounters` y `patient_notes`:**
+  - Exige módulo `adolescent_medicine` activo (`409 SPECIALTY_MODULE_DISABLED` si está inactivo), permiso `read_write` en la sección y actor propietario/profesional (`403` para asistentes).
+  - `isAdolescentConfidential` es estrictamente ortogonal a `encounterKind` (`"general" | "well_child" | "morbidity"`), permitiendo marcar como confidencial cualquier consulta de un adolescente.
+  - Exclusión incondicional en `/clinical-history` (`patient_clinical_timeline.is_confidential = false` para no-propietarios), lecturas directas, snapshots y deltas `sync`, `parent_guidance`, `vaccination_certificate`, búsqueda administrativa (`GET /patients`), `appointment_histories`, sugerencias `D43`, WhatsApp y Patient Hub público.
+
+### 22.6 Resumen de 8 nuevas acciones batch, proyecciones `sync` y permisos
+
+| Acción batch | Permiso / restricción | Audiencia `sync` |
+|---|---|---|
+| `RecordPediatricPhysicalExam`, `UpdatePediatricPhysicalExam`, `InvalidatePediatricPhysicalExam` | `encounters read_write` | `clinical_encounters` |
+| `CreateVaccinationCertificateDraft`, `UpdateVaccinationCertificateDraft` | `clinicalDocumentsDraft` (emisión/sustitución/anulación solo propietario profesional) | `clinical_documents` |
+| `RecordPediatricAdolescentAssessment`, `UpdatePediatricAdolescentAssessment`, `InvalidatePediatricAdolescentAssessment` | `encounters read_write` + `adolescent_medicine` activo + propietario/profesional si `isConfidential=true` | `owner` si `isConfidential=true`, `clinical_encounters` si `false` |
+
+- **Proyecciones `sync`:** añade `pediatric_physical_exam` y `pediatric_adolescent_assessment`; mantiene `clinical_encounter`, `patient_note` y `pediatric_adolescent_assessment` bajo audiencia `owner` cuando son confidenciales (emitiendo `remove` hacia la audiencia clínica de asistentes — suprimido para `context.owner` — y `upsert` hacia `owner` si transicionan de `false` a `true`).
+- **Invariantes:** conserva los 12 permisos clínicos vigentes, cero importaciones hacia `vademecum` o `billing`, cero diagnósticos automatizados y cero fuga de datos clínicos o confidenciales hacia el Patient Hub público.
