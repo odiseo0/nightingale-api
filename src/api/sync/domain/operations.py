@@ -171,6 +171,12 @@ from src.api.clinical_records.domain.pediatric_development import (
     UpdatePediatricDevelopmentAssessmentPayload,
     UpdatePediatricScreeningPayload,
 )
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    InvalidatePediatricPhysicalExamPayload,
+    PediatricPhysicalExamResponse,
+    RecordPediatricPhysicalExamPayload,
+    UpdatePediatricPhysicalExamPayload,
+)
 from src.api.clinical_records.domain.notes import (
     CreatePatientNotePayload,
     InvalidatePatientNotePayload,
@@ -374,6 +380,12 @@ PEDIATRIC_SCREENING_SCHEMAS: dict[str, type[BaseModel]] = {
     "InvalidatePediatricScreening": InvalidatePediatricScreeningPayload,
 }
 
+PEDIATRIC_PHYSICAL_EXAM_SCHEMAS: dict[str, type[BaseModel]] = {
+    "RecordPediatricPhysicalExam": RecordPediatricPhysicalExamPayload,
+    "UpdatePediatricPhysicalExam": UpdatePediatricPhysicalExamPayload,
+    "InvalidatePediatricPhysicalExam": InvalidatePediatricPhysicalExamPayload,
+}
+
 
 CARE_PLAN_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreatePatientCarePlan": CreatePatientCarePlanPayload,
@@ -540,6 +552,7 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     **IMMUNIZATION_SCHEMAS,
     **PEDIATRIC_DEVELOPMENT_SCHEMAS,
     **PEDIATRIC_SCREENING_SCHEMAS,
+    **PEDIATRIC_PHYSICAL_EXAM_SCHEMAS,
     **ANTECEDENT_SCHEMAS,
     **MEDICATION_SCHEMAS,
     **CARE_PLAN_SCHEMAS,
@@ -658,6 +671,7 @@ type OperationState = (
     | AccountResponse
     | PediatricDevelopmentAssessmentResponse
     | PediatricScreeningResponse
+    | PediatricPhysicalExamResponse
     | InvitationResponse
     | InvitationAcceptanceResult
     | MemberResponse

@@ -7,12 +7,18 @@ from src.api.clinical_records.domain.pediatric_development import (
     PediatricQuery,
     PediatricScreeningResponse,
 )
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    PediatricPhysicalExamResponse,
+)
 from src.core.db import DAO
 from src.core.schema import BaseModel
+from src.core.utils.utils import EmptyType
 
 from .models import (
     PediatricDevelopmentAssessment,
     PediatricDevelopmentAssessmentHistory,
+    PediatricPhysicalExam,
+    PediatricPhysicalExamHistory,
     PediatricScreening,
     PediatricScreeningHistory,
 )
@@ -54,6 +60,7 @@ class PediatricDevelopmentDAO(
             where={"account_id": account_id, "record_status": "valid"},
             ordering=[("patient_id", False), ("assessed_at", False), ("id", False)],
             shows=None,
+            include_total=False,
         )
         return rows
 
@@ -90,6 +97,57 @@ class PediatricScreeningDAO(
             where={"account_id": account_id, "record_status": "valid"},
             ordering=[("patient_id", False), ("screened_at", False), ("id", False)],
             shows=None,
+            include_total=False,
+        )
+        return rows
+
+
+class PediatricPhysicalExamDAO(
+    DAO[PediatricPhysicalExam, BaseModel, PediatricPhysicalExamResponse]
+):
+    async def page(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        query: PediatricQuery,
+    ) -> tuple[list[PediatricPhysicalExam], int]:
+        where: dict[str, object] = {
+            "account_id": account_id,
+            "patient_id": patient_id,
+        }
+        if not query.include_invalidated:
+            where["record_status"] = "valid"
+        return await self.get_multi(
+            db,
+            where=where,
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("examined_at", True), ("id", False)],
+        )
+
+    async def active_for_encounter(
+        self, db: AsyncSession, account_id: UUID, encounter_id: UUID
+    ) -> PediatricPhysicalExam | EmptyType:
+        return await self.get_by(
+            db,
+            where={
+                "account_id": account_id,
+                "encounter_id": encounter_id,
+                "record_status": "valid",
+            },
+            execution_options={"populate_existing": True},
+        )
+
+    async def valid_snapshot(
+        self, db: AsyncSession, account_id: UUID
+    ) -> list[PediatricPhysicalExam]:
+        rows, _ = await self.get_multi(
+            db,
+            where={"account_id": account_id, "record_status": "valid"},
+            ordering=[("patient_id", False), ("examined_at", False), ("id", False)],
+            shows=None,
+            include_total=False,
         )
         return rows
 
@@ -98,3 +156,5 @@ dao_pediatric_development = PediatricDevelopmentDAO(PediatricDevelopmentAssessme
 dao_pediatric_development_histories = DAO(PediatricDevelopmentAssessmentHistory)
 dao_pediatric_screenings = PediatricScreeningDAO(PediatricScreening)
 dao_pediatric_screening_histories = DAO(PediatricScreeningHistory)
+dao_pediatric_physical_exams = PediatricPhysicalExamDAO(PediatricPhysicalExam)
+dao_pediatric_physical_exam_histories = DAO(PediatricPhysicalExamHistory)

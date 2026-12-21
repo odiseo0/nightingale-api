@@ -14,6 +14,9 @@ from src.api.clinical_records.domain.conditions import ClinicalDate
 from src.core.schema import BaseModel, PageQuery
 
 type AllergyType = Literal["allergy", "intolerance", "unknown"]
+type AllergyReactionSeverity = Literal[
+    "mild", "moderate", "severe", "anaphylaxis", "unknown"
+]
 type AllergyClinicalStatus = Literal["active", "inactive", "resolved"]
 type AllergyVerificationStatus = Literal[
     "unconfirmed", "presumed", "confirmed", "refuted", "entered-in-error"
@@ -24,6 +27,7 @@ class AllergyFields(BaseModel):
     substance: str = Field(min_length=1)
     type: AllergyType = "unknown"
     reaction_description: str | None = Field(default=None, min_length=1)
+    reaction_severity: AllergyReactionSeverity | None = None
     clinical_status: AllergyClinicalStatus = "active"
     verification_status: AllergyVerificationStatus = "unconfirmed"
     onset_date: ClinicalDate | None = None

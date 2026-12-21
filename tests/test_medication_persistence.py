@@ -15,21 +15,21 @@ class MedicationPersistenceModelTests(unittest.TestCase):
         columns = DeclaredMedication.__table__.columns
         expected = {
             "id", "account_id", "patient_id", "encounter_id", "medication_name",
-            "source_type", "start_date", "end_date", "dose_description",
-            "frequency_description", "prescriber_name", "route_description",
-            "review_status", "reviewed_at", "reviewed_by_user_id",
-            "captured_at_local", "record_status", "correction_reason",
-            "created_by_user_id", "updated_by_user_id", "created_at",
-            "updated_at", "version",
+            "medication_category", "source_type", "start_date", "end_date",
+            "dose_description", "frequency_description", "prescriber_name",
+            "route_description", "review_status", "reviewed_at",
+            "reviewed_by_user_id", "captured_at_local", "record_status",
+            "correction_reason", "created_by_user_id", "updated_by_user_id",
+            "created_at", "updated_at", "version",
         }
         self.assertEqual(set(columns.keys()), expected)
         for name in ("medication_name", "source_type", "record_status", "version"):
             self.assertFalse(columns[name].nullable, name)
         for name in (
-            "encounter_id", "start_date", "end_date", "dose_description",
-            "frequency_description", "prescriber_name", "route_description",
-            "reviewed_at", "reviewed_by_user_id", "captured_at_local",
-            "correction_reason",
+            "encounter_id", "medication_category", "start_date", "end_date",
+            "dose_description", "frequency_description", "prescriber_name",
+            "route_description", "reviewed_at", "reviewed_by_user_id",
+            "captured_at_local", "correction_reason",
         ):
             self.assertTrue(columns[name].nullable, name)
 
@@ -41,6 +41,8 @@ class MedicationPersistenceModelTests(unittest.TestCase):
         self.assertEqual(
             set(table.primary_key.columns.keys()), {"account_id", "id", "version"}
         )
+        self.assertIn("medication_category", table.columns.keys())
+        self.assertTrue(table.columns["medication_category"].nullable)
 
     def test_migration_declares_section_and_grants(self):
         path = ROOT / "migrations/versions/20261117_01_declared_medications.py"

@@ -32,6 +32,8 @@ def _profile_row(**overrides) -> SimpleNamespace:
         "birth_date": None,
         "phone_code": "+58",
         "phone": "4121234567",
+        "home_address": None,
+        "medical_record_number": None,
         "identification_basis": "own_document",
         "completion_status": "draft",
         "status": "active",

@@ -4,6 +4,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import Date, Row, Select, cast, func, or_, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.patients.domain.contacts import ContactQuery, RelationshipQuery
@@ -13,6 +14,7 @@ from src.core.schema import BaseModel
 from src.core.utils.utils import Empty, EmptyType, datetime_now
 
 from .models import (
+    AccountMedicalRecordSequence,
     AccountPatient,
     ContactPerson,
     Patient,
@@ -128,7 +130,13 @@ class AccountPatientDAO(DAO[AccountPatient, BaseModel, BaseModel]):
                 .exists()
             )
             statement = statement.where(
-                or_(self.model.full_name.icontains(query.q, autoescape=True), document)
+                or_(
+                    self.model.full_name.icontains(query.q, autoescape=True),
+                    self.model.medical_record_number.icontains(
+                        query.q, autoescape=True
+                    ),
+                    document,
+                )
             )
 
         total = await self.count(db, statement)
@@ -332,8 +340,32 @@ class PatientContactRelationshipDAO(
         return list(rows.mappings()), total
 
 
+class AccountMedicalRecordSequenceDAO(
+    DAO[AccountMedicalRecordSequence, BaseModel, BaseModel]
+):
+    async def next_medical_record_number(
+        self, db: AsyncSession, account_id: UUID, now: datetime
+    ) -> str:
+        statement = (
+            pg_insert(AccountMedicalRecordSequence)
+            .values(account_id=account_id, last_value=1, date_updated=now)
+            .on_conflict_do_update(
+                index_elements=[AccountMedicalRecordSequence.account_id],
+                set_={
+                    "last_value": AccountMedicalRecordSequence.last_value + 1,
+                    "updated_at": now,
+                },
+            )
+            .returning(AccountMedicalRecordSequence.last_value)
+        )
+        value = await db.scalar(statement)
+        assert value is not None
+        return f"HC-{int(value):06d}"
+
+
 dao_patients = PatientDAO(Patient)
 dao_profiles = AccountPatientDAO(AccountPatient)
+dao_mrn_sequences = AccountMedicalRecordSequenceDAO(AccountMedicalRecordSequence)
 dao_birth_changes = DAO(PatientBirthDateChange)
 dao_identifiers = PatientIdentifierDAO(PatientIdentifier)
 dao_contacts = ContactPersonDAO(ContactPerson)

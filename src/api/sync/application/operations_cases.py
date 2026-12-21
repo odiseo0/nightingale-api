@@ -70,25 +70,35 @@ from src.api.clinical_records.application.measurements_cases import (
 from src.api.clinical_records.application.notes_cases import apply_note_operation
 from src.api.clinical_records.application.pediatric_cases import (
     apply_pediatric_development_operation,
+    apply_pediatric_physical_exam_operation,
     apply_pediatric_screening_operation,
+)
+from src.api.clinical_records.domain.allergies import (
+    CreatePatientAllergyIntolerancePayload,
 )
 from src.api.clinical_records.domain.conditions import (
     SetPatientClinicalSectionReviewPayload,
+)
+from src.api.clinical_records.domain.pediatric_development import (
+    RecordPediatricDevelopmentAssessmentPayload,
 )
 from src.api.diagnostic_results.application.report_cases import (
     apply_diagnostic_operation,
 )
 from src.api.encounters.application.encounters_cases import apply_encounter_operation
+from src.api.encounters.domain.encounters import CreatePatientEncounterPayload
 from src.api.inventory.application.dispatch_cases import apply_inventory_operation
 from src.api.medications.application.medication_cases import (
     apply_declared_medication_operation,
 )
+from src.api.medications.domain.medications import DeclarePatientMedicationPayload
 from src.api.patients.application.contacts_cases import (
     apply_contact_operation,
 )
 from src.api.patients.application.patients_cases import (
     apply_patient_operation,
 )
+from src.api.patients.domain.patients import RegisterPatientPayload
 from src.api.schedule.application.blocks_cases import (
     block_permission,
     block_projection_accounts,
@@ -130,6 +140,7 @@ from src.api.sync.domain.operations import (
     NOTE_SCHEMAS,
     OFFER_SCHEMAS,
     PEDIATRIC_DEVELOPMENT_SCHEMAS,
+    PEDIATRIC_PHYSICAL_EXAM_SCHEMAS,
     PEDIATRIC_SCREENING_SCHEMAS,
     RULE_SCHEMAS,
     SERVICE_SCHEMAS,
@@ -298,14 +309,53 @@ def _operation_fingerprint(
 
     if payload is not None:
         # Keep pre-medication/pre-care-plan receipts and explicit/default read_write equivalent.
-        legacy_permissions = (
+        exclude_fields: dict[str, object] = {}
+        if (
             isinstance(payload, ClinicalPermissionsPayload)
             and payload.clinical_permissions.declared_medications == "read_write"
             and payload.clinical_permissions.care_plans == "read_write"
             and payload.clinical_permissions.diagnostic_reports == "read_write"
             and payload.clinical_permissions.specialty_templates == "read_write"
-            and payload.clinical_permissions.specialty_templates == "read_write"
-        )
+        ):
+            exclude_fields["clinical_permissions"] = {
+                "declared_medications",
+                "care_plans",
+                "diagnostic_reports",
+                "specialty_templates",
+            }
+        # Keep pre-pediatrics-VE receipts equivalent when newly added optional fields hold legacy defaults.
+        if isinstance(payload, RegisterPatientPayload) and payload.home_address is None:
+            exclude_fields["home_address"] = True
+        elif (
+            isinstance(payload, CreatePatientAllergyIntolerancePayload)
+            and payload.reaction_severity is None
+        ):
+            exclude_fields["reaction_severity"] = True
+        elif (
+            isinstance(payload, DeclarePatientMedicationPayload)
+            and payload.medication_category is None
+        ):
+            exclude_fields["medication_category"] = True
+        elif isinstance(payload, CreatePatientEncounterPayload):
+            for field_name, legacy_default in (
+                ("encounter_kind", "general"),
+                ("informant_contact_id", None),
+                ("ice_ideas", None),
+                ("ice_concerns", None),
+                ("ice_expectations", None),
+                ("why_now_note", None),
+                ("socrates_summary", None),
+            ):
+                if getattr(payload, field_name) == legacy_default:
+                    exclude_fields[field_name] = True
+        elif isinstance(payload, RecordPediatricDevelopmentAssessmentPayload):
+            for field_name, legacy_default in (
+                ("milestones_achieved_codes", []),
+                ("milestones_pending_codes", []),
+                ("executive_function_notes", None),
+            ):
+                if getattr(payload, field_name) == legacy_default:
+                    exclude_fields[field_name] = True
         partial = (
             operation.action.startswith("Update")
             or operation.action == "CorrectPatientMeasurement"
@@ -315,16 +365,7 @@ def _operation_fingerprint(
             mode="json",
             by_alias=True,
             exclude_unset=partial and not legacy_correction,
-            exclude={
-                "clinical_permissions": {
-                    "declared_medications",
-                    "care_plans",
-                    "diagnostic_reports",
-                    "specialty_templates",
-                }
-            }
-            if legacy_permissions
-            else None,
+            exclude=exclude_fields or None,
         )
 
     return hashlib.sha256(
@@ -606,6 +647,9 @@ async def accept_operation(
             "RecordPediatricScreening": "pediatric_screening",
             "UpdatePediatricScreening": "pediatric_screening",
             "InvalidatePediatricScreening": "pediatric_screening",
+            "RecordPediatricPhysicalExam": "pediatric_physical_exam",
+            "UpdatePediatricPhysicalExam": "pediatric_physical_exam",
+            "InvalidatePediatricPhysicalExam": "pediatric_physical_exam",
             "RecordDentalPeriodontalChart": "dental_periodontal_chart",
             "UpdateDentalPeriodontalChart": "dental_periodontal_chart",
             "InvalidateDentalPeriodontalChart": "dental_periodontal_chart",
@@ -688,6 +732,7 @@ async def accept_operation(
                 or operation.action in IMMUNIZATION_SCHEMAS
                 or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
                 or operation.action in PEDIATRIC_SCREENING_SCHEMAS
+                or operation.action in PEDIATRIC_PHYSICAL_EXAM_SCHEMAS
                 or operation.action in ANTECEDENT_SCHEMAS
                 or operation.action in MEDICATION_SCHEMAS
                 or operation.action in CARE_PLAN_SCHEMAS
@@ -735,6 +780,7 @@ async def accept_operation(
                     or operation.action in IMMUNIZATION_SCHEMAS
                     or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
                     or operation.action in PEDIATRIC_SCREENING_SCHEMAS
+                    or operation.action in PEDIATRIC_PHYSICAL_EXAM_SCHEMAS
                     or operation.action in ANTECEDENT_SCHEMAS
                     or operation.action in MEDICATION_SCHEMAS
                     or operation.action in CARE_PLAN_SCHEMAS
@@ -887,6 +933,18 @@ async def accept_operation(
                     (
                         PEDIATRIC_SCREENING_SCHEMAS,
                         lambda: apply_pediatric_screening_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation.operation_id,
+                        ),
+                    ),
+                    (
+                        PEDIATRIC_PHYSICAL_EXAM_SCHEMAS,
+                        lambda: apply_pediatric_physical_exam_operation(
                             db,
                             context,
                             operation.action,

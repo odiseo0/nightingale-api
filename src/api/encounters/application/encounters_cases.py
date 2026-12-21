@@ -32,6 +32,7 @@ from src.api.encounters.repository.models import (
     ClinicalEncounter,
     ClinicalEncounterHistory,
 )
+from src.api.patients.application.contacts_cases import encounter_informant
 from src.api.patients.application.patients_cases import (
     clinical_patient,
     clinical_server_time,
@@ -62,6 +63,13 @@ def encounter_response(row: ClinicalEncounter) -> PatientEncounterResponse:
         findings=row.findings,
         assessment=row.assessment,
         indications=row.indications,
+        encounter_kind=getattr(row, "encounter_kind", None) or "general",
+        informant_contact_id=getattr(row, "informant_contact_id", None),
+        ice_ideas=getattr(row, "ice_ideas", None),
+        ice_concerns=getattr(row, "ice_concerns", None),
+        ice_expectations=getattr(row, "ice_expectations", None),
+        why_now_note=getattr(row, "why_now_note", None),
+        socrates_summary=getattr(row, "socrates_summary", None),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         created_at=row.date_added,
@@ -88,6 +96,13 @@ def encounter_history_response(
         findings=row.findings,
         assessment=row.assessment,
         indications=row.indications,
+        encounter_kind=getattr(row, "encounter_kind", None) or "general",
+        informant_contact_id=getattr(row, "informant_contact_id", None),
+        ice_ideas=getattr(row, "ice_ideas", None),
+        ice_concerns=getattr(row, "ice_concerns", None),
+        ice_expectations=getattr(row, "ice_expectations", None),
+        why_now_note=getattr(row, "why_now_note", None),
+        socrates_summary=getattr(row, "socrates_summary", None),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         action=row.action,
@@ -123,6 +138,13 @@ async def record_history(
             findings=row.findings,
             assessment=row.assessment,
             indications=row.indications,
+            encounter_kind=row.encounter_kind,
+            informant_contact_id=row.informant_contact_id,
+            ice_ideas=row.ice_ideas,
+            ice_concerns=row.ice_concerns,
+            ice_expectations=row.ice_expectations,
+            why_now_note=row.why_now_note,
+            socrates_summary=row.socrates_summary,
             record_status=row.record_status,
             correction_reason=row.correction_reason,
             version=row.version,
@@ -170,6 +192,8 @@ async def apply_encounter_operation(
             context.account.id,
             payload.attending_professional_id,
             payload.assistant_user_id,
+        ) or not await encounter_informant(
+            db, context.account.id, payload.informant_contact_id
         ):
             return Err(AccountObjectNotFound())
 
@@ -199,6 +223,13 @@ async def apply_encounter_operation(
             findings=payload.findings,
             assessment=payload.assessment,
             indications=payload.indications,
+            encounter_kind=payload.encounter_kind,
+            informant_contact_id=payload.informant_contact_id,
+            ice_ideas=payload.ice_ideas,
+            ice_concerns=payload.ice_concerns,
+            ice_expectations=payload.ice_expectations,
+            why_now_note=payload.why_now_note,
+            socrates_summary=payload.socrates_summary,
             record_status="valid",
             correction_reason=None,
             created_by_user_id=context.actor.user_id,
@@ -244,6 +275,11 @@ async def apply_encounter_operation(
                 and (ended > now or ended < occurred)
             ):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
+
+            if "informant_contact_id" in changes and not await encounter_informant(
+                db, context.account.id, changes["informant_contact_id"]
+            ):
+                return Err(AccountObjectNotFound())
 
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))

@@ -13,6 +13,7 @@ class DeclaredMedication(Date, Base):
     patient_id: Mapped[UUID]
     encounter_id: Mapped[UUID | None]
     medication_name: Mapped[str] = mapped_column(Text)
+    medication_category: Mapped[str | None] = mapped_column(Text)
     source_type: Mapped[str] = mapped_column(Text)
     start_date: Mapped[str | None] = mapped_column(Text)
     end_date: Mapped[str | None] = mapped_column(Text)
@@ -37,6 +38,7 @@ class DeclaredMedicationHistory(Base):
     patient_id: Mapped[UUID]
     encounter_id: Mapped[UUID | None]
     medication_name: Mapped[str] = mapped_column(Text)
+    medication_category: Mapped[str | None] = mapped_column(Text)
     source_type: Mapped[str] = mapped_column(Text)
     start_date: Mapped[str | None] = mapped_column(Text)
     end_date: Mapped[str | None] = mapped_column(Text)

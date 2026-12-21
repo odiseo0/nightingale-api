@@ -10,6 +10,8 @@ from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.clinical_records.application.pediatric_cases import (
     read_pediatric_development,
     read_pediatric_development_history,
+    read_pediatric_physical_exam_history,
+    read_pediatric_physical_exams,
     read_pediatric_screening_history,
     read_pediatric_screenings,
 )
@@ -20,6 +22,10 @@ from src.api.clinical_records.domain.pediatric_development import (
     PediatricQuery,
     PediatricScreeningHistoryResponse,
     PediatricScreeningResponse,
+)
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    PediatricPhysicalExamHistoryResponse,
+    PediatricPhysicalExamResponse,
 )
 from src.core import Err, Ok
 from src.core.db import get_db
@@ -146,6 +152,70 @@ async def list_pediatric_screening_history(
         account_id,
         patient_id,
         screening_id,
+        query,
+    )
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get(
+    "/pediatric-physical-exams",
+    operation_id="listPatientPediatricPhysicalExams",
+)
+async def list_pediatric_physical_exams(
+    account_id: UUID7,
+    patient_id: UUID7,
+    query: Annotated[PediatricQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PaginatedResponse[PediatricPhysicalExamResponse]:
+    result = await read_pediatric_physical_exams(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        query,
+    )
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get(
+    "/pediatric-physical-exams/{exam_id}/history",
+    operation_id="listPatientPediatricPhysicalExamHistory",
+)
+async def list_pediatric_physical_exam_history(
+    account_id: UUID7,
+    patient_id: UUID7,
+    exam_id: UUID7,
+    query: Annotated[ClinicalHistoryQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PaginatedResponse[PediatricPhysicalExamHistoryResponse]:
+    result = await read_pediatric_physical_exam_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        exam_id,
         query,
     )
     match result:

@@ -30,15 +30,29 @@ from src.api.clinical_records.domain.pediatric_development import (
     screening_risk_band_valid,
     screening_score_valid,
 )
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    InvalidatePediatricPhysicalExamPayload,
+    PHYSICAL_EXAM_SYSTEMS,
+    PHYSICAL_EXAM_TARGETED_FIELDS,
+    PediatricPhysicalExamHistoryResponse,
+    PediatricPhysicalExamResponse,
+    RecordPediatricPhysicalExamPayload,
+    UpdatePediatricPhysicalExamPayload,
+    first_invalid_not_examined_system,
+)
 from src.api.clinical_records.repository.models import (
     PediatricDevelopmentAssessment,
     PediatricDevelopmentAssessmentHistory,
+    PediatricPhysicalExam,
+    PediatricPhysicalExamHistory,
     PediatricScreening,
     PediatricScreeningHistory,
 )
 from src.api.clinical_records.repository.pediatric_dao import (
     dao_pediatric_development,
     dao_pediatric_development_histories,
+    dao_pediatric_physical_exam_histories,
+    dao_pediatric_physical_exams,
     dao_pediatric_screening_histories,
     dao_pediatric_screenings,
 )
@@ -78,6 +92,13 @@ def development_response(
         regression_detected=row.regression_detected,
         regression_notes=row.regression_notes,
         summary_notes=row.summary_notes,
+        milestones_achieved_codes=list(
+            getattr(row, "milestones_achieved_codes", None) or []
+        ),
+        milestones_pending_codes=list(
+            getattr(row, "milestones_pending_codes", None) or []
+        ),
+        executive_function_notes=getattr(row, "executive_function_notes", None),
         red_flag_signal=red_flag_signal,
         record_status=row.record_status,
         correction_reason=row.correction_reason,
@@ -103,6 +124,13 @@ def development_history_response(
         regression_detected=row.regression_detected,
         regression_notes=row.regression_notes,
         summary_notes=row.summary_notes,
+        milestones_achieved_codes=list(
+            getattr(row, "milestones_achieved_codes", None) or []
+        ),
+        milestones_pending_codes=list(
+            getattr(row, "milestones_pending_codes", None) or []
+        ),
+        executive_function_notes=getattr(row, "executive_function_notes", None),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         action=row.action,
@@ -174,15 +202,13 @@ async def apply_pediatric_development_operation(
             return Err(AccountRuleError("VALIDATION_ERROR"))
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if (
-            await dao_pediatric_development.get_by(
-                db,
-                where={"account_id": context.account.id, "id": entity_key},
-                execution_options={"populate_existing": True},
-            )
-            is not Empty
-        ):
-            return Err(AccountRuleError("VERSION_CONFLICT", 1))
+        existing_dev = await dao_pediatric_development.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
+        if existing_dev is not Empty:
+            return Err(AccountRuleError("VERSION_CONFLICT", existing_dev.version))
         if (
             await lock_clinical_patient(db, context.account.id, payload.patient_id)
             is Empty
@@ -234,6 +260,14 @@ async def apply_pediatric_development_operation(
             if not isinstance(payload, UpdatePediatricDevelopmentAssessmentPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             changes = payload.model_dump(exclude_unset=True)
+            next_achieved = changes.get(
+                "milestones_achieved_codes", row.milestones_achieved_codes or []
+            )
+            next_pending = changes.get(
+                "milestones_pending_codes", row.milestones_pending_codes or []
+            )
+            if set(next_achieved) & set(next_pending):
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
             for name, value in changes.items():
@@ -263,6 +297,9 @@ async def apply_pediatric_development_operation(
             regression_detected=row.regression_detected,
             regression_notes=row.regression_notes,
             summary_notes=row.summary_notes,
+            milestones_achieved_codes=list(row.milestones_achieved_codes or []),
+            milestones_pending_codes=list(row.milestones_pending_codes or []),
+            executive_function_notes=row.executive_function_notes,
             record_status=row.record_status,
             correction_reason=row.correction_reason,
             version=row.version,
@@ -310,15 +347,13 @@ async def apply_pediatric_screening_operation(
             return Err(AccountRuleError("VALIDATION_ERROR"))
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if (
-            await dao_pediatric_screenings.get_by(
-                db,
-                where={"account_id": context.account.id, "id": entity_key},
-                execution_options={"populate_existing": True},
-            )
-            is not Empty
-        ):
-            return Err(AccountRuleError("VERSION_CONFLICT", 1))
+        existing_scr = await dao_pediatric_screenings.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
+        if existing_scr is not Empty:
+            return Err(AccountRuleError("VERSION_CONFLICT", existing_scr.version))
         if (
             await lock_clinical_patient(db, context.account.id, payload.patient_id)
             is Empty
@@ -557,5 +592,260 @@ async def read_pediatric_screening_history(
             "ReadPediatricScreeningHistory",
             "pediatric_screening",
             str(screening_id),
+        )
+    return Ok(response)
+
+
+_PHYSICAL_EXAM_DATA_FIELDS: tuple[str, ...] = (
+    "examined_at",
+    "captured_at_local",
+    "age_stage",
+    *(
+        field
+        for system in PHYSICAL_EXAM_SYSTEMS
+        for field in (f"{system}_status", f"{system}_note")
+    ),
+    *PHYSICAL_EXAM_TARGETED_FIELDS,
+    "summary_notes",
+)
+
+
+def physical_exam_response(row: PediatricPhysicalExam) -> PediatricPhysicalExamResponse:
+    return PediatricPhysicalExamResponse(
+        exam_id=row.id,
+        patient_id=row.patient_id,
+        encounter_id=row.encounter_id,
+        **{name: getattr(row, name) for name in _PHYSICAL_EXAM_DATA_FIELDS},
+        record_status=row.record_status,
+        correction_reason=row.correction_reason,
+        created_at=row.date_added,
+        updated_at=row.date_updated,
+        version=row.version,
+    )
+
+
+def physical_exam_history_response(
+    row: PediatricPhysicalExamHistory,
+) -> PediatricPhysicalExamHistoryResponse:
+    return PediatricPhysicalExamHistoryResponse(
+        exam_id=row.id,
+        patient_id=row.patient_id,
+        encounter_id=row.encounter_id,
+        **{name: getattr(row, name) for name in _PHYSICAL_EXAM_DATA_FIELDS},
+        record_status=row.record_status,
+        correction_reason=row.correction_reason,
+        action=row.action,
+        actor_user_id=row.actor_user_id,
+        operation_id=row.operation_id,
+        changed_at=row.changed_at,
+        version=row.version,
+    )
+
+
+async def apply_pediatric_physical_exam_operation(
+    db: AsyncSession,
+    context: AccountContext,
+    action: str,
+    entity_key: UUID,
+    expected_version: int,
+    payload: BaseModel | None,
+    operation_id: UUID,
+) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
+    if context.clinical_permissions.encounters != "read_write":
+        return Err(AccessDenied())
+    if not has_pediatrics_module(context):
+        return Err(AccessDenied())
+
+    if action == "RecordPediatricPhysicalExam":
+        if not isinstance(payload, RecordPediatricPhysicalExamPayload):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        if expected_version != 0:
+            return Err(AccountRuleError("VERSION_CONFLICT"))
+        existing_exam = await dao_pediatric_physical_exams.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
+        if existing_exam is not Empty:
+            return Err(AccountRuleError("VERSION_CONFLICT", existing_exam.version))
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
+            return Err(AccountObjectNotFound())
+        if payload.encounter_id is not None:
+            if not await valid_encounter_for_record(
+                db, context.account.id, payload.patient_id, payload.encounter_id
+            ):
+                return Err(AccountObjectNotFound())
+            existing = await dao_pediatric_physical_exams.active_for_encounter(
+                db, context.account.id, payload.encounter_id
+            )
+            if existing is not Empty:
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", existing.version))
+
+        now = await clinical_server_time(db)
+        row = PediatricPhysicalExam(
+            id=entity_key,
+            account_id=context.account.id,
+            patient_id=payload.patient_id,
+            encounter_id=payload.encounter_id,
+            **payload.model_dump(exclude={"patient_id", "encounter_id"}),
+            record_status="valid",
+            correction_reason=None,
+            created_by_user_id=context.actor.user_id,
+            updated_by_user_id=context.actor.user_id,
+            date_added=now,
+            date_updated=now,
+            version=1,
+        )
+        await dao_pediatric_physical_exams.add(db, row)
+        event = "created"
+    else:
+        row = await dao_pediatric_physical_exams.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
+        if row is Empty:
+            return Err(AccountObjectNotFound())
+        if row.version != expected_version:
+            return Err(AccountRuleError("VERSION_CONFLICT", row.version))
+        if row.record_status != "valid":
+            return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+
+        if action == "InvalidatePediatricPhysicalExam":
+            if not isinstance(payload, InvalidatePediatricPhysicalExamPayload):
+                return Err(AccountRuleError("VALIDATION_ERROR"))
+            row.record_status = "entered-in-error"
+            row.correction_reason = payload.correction_reason
+            event = "invalidated"
+        elif action == "UpdatePediatricPhysicalExam":
+            if not isinstance(payload, UpdatePediatricPhysicalExamPayload):
+                return Err(AccountRuleError("VALIDATION_ERROR"))
+            changes = payload.model_dump(exclude_unset=True)
+            if (
+                first_invalid_not_examined_system(
+                    lambda system: changes.get(
+                        f"{system}_status", getattr(row, f"{system}_status")
+                    ),
+                    lambda system: changes.get(
+                        f"{system}_note", getattr(row, f"{system}_note")
+                    ),
+                )
+                is not None
+            ):
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
+            if all(getattr(row, name) == value for name, value in changes.items()):
+                return Err(AccountRuleError("NO_CHANGES", row.version))
+            for name, value in changes.items():
+                setattr(row, name, value)
+            event = "updated"
+        else:
+            return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
+
+        row.updated_by_user_id = context.actor.user_id
+        row.date_updated = await clinical_server_time(db)
+        row.version += 1
+        await dao_pediatric_physical_exams.flush(db)
+
+    await dao_pediatric_physical_exam_histories.add(
+        db,
+        PediatricPhysicalExamHistory(
+            account_id=row.account_id,
+            id=row.id,
+            patient_id=row.patient_id,
+            encounter_id=row.encounter_id,
+            **{name: getattr(row, name) for name in _PHYSICAL_EXAM_DATA_FIELDS},
+            record_status=row.record_status,
+            correction_reason=row.correction_reason,
+            version=row.version,
+            action=event,
+            actor_user_id=context.actor.user_id,
+            operation_id=operation_id,
+            changed_at=row.date_updated,
+        ),
+    )
+    state = physical_exam_response(row)
+    return Ok(
+        AccountEffect(
+            state,
+            state.version,
+            [
+                AccountChange(
+                    "pediatric_physical_exam",
+                    str(row.id),
+                    state,
+                    state.version,
+                    "clinical_encounters",
+                )
+            ],
+            False,
+        )
+    )
+
+
+async def read_pediatric_physical_exams(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    patient_id: UUID,
+    query: PediatricQuery,
+):
+    async with transaction(db):
+        scope = await clinical_read_scope(db, credential, account_id, "encounters")
+        if isinstance(scope, Err):
+            return scope
+        if await clinical_patient(db, account_id, patient_id) is Empty:
+            return Err(AccountObjectNotFound())
+        rows, total = await dao_pediatric_physical_exams.page(
+            db, account_id, patient_id, query
+        )
+        response = clinical_page(rows, total, physical_exam_response)
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadPediatricPhysicalExams",
+            "pediatric_physical_exam",
+            str(patient_id),
+        )
+    return Ok(response)
+
+
+async def read_pediatric_physical_exam_history(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    patient_id: UUID,
+    exam_id: UUID,
+    query: ClinicalHistoryQuery,
+):
+    async with transaction(db):
+        scope = await clinical_read_scope(db, credential, account_id, "encounters")
+        if isinstance(scope, Err):
+            return scope
+        row = await dao_pediatric_physical_exams.get_by(
+            db,
+            where={"account_id": account_id, "id": exam_id},
+            execution_options={"populate_existing": True},
+        )
+        if row is Empty or row.patient_id != patient_id:
+            return Err(AccountObjectNotFound())
+        rows, total = await dao_pediatric_physical_exam_histories.get_multi(
+            db,
+            where={"account_id": account_id, "id": exam_id},
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("version", False)],
+            after_version=query.after_version,
+        )
+        response = clinical_page(rows, total, physical_exam_history_response)
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadPediatricPhysicalExamHistory",
+            "pediatric_physical_exam",
+            str(exam_id),
         )
     return Ok(response)

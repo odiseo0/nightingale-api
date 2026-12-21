@@ -123,7 +123,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
             "clinical_record",
         ),
         (
-            "RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment InvalidatePediatricDevelopmentAssessment RecordPediatricScreening UpdatePediatricScreening InvalidatePediatricScreening",
+            "RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment InvalidatePediatricDevelopmentAssessment RecordPediatricScreening UpdatePediatricScreening InvalidatePediatricScreening RecordPediatricPhysicalExam UpdatePediatricPhysicalExam InvalidatePediatricPhysicalExam",
             False,
             "encounters",
             "clinical_record",
@@ -466,6 +466,7 @@ def projection_audiences() -> dict[str, tuple[str, ...]]:
         ("pediatric_dental_preventive_record", "RecordPediatricDentalPreventive"),
         ("pediatric_development_assessment", "RecordPediatricDevelopmentAssessment"),
         ("pediatric_screening", "RecordPediatricScreening"),
+        ("pediatric_physical_exam", "RecordPediatricPhysicalExam"),
     ):
         rules[entity] = tuple(
             "clinical_" + section for section in policies[action].sections

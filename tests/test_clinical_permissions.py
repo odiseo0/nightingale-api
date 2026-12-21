@@ -52,6 +52,7 @@ class ClinicalPermissionTests(unittest.TestCase):
     def test_result_scope_covers_every_clinical_action_and_fails_closed(self):
         expected = {
             "SetPatientSexAtBirth": "profile",
+            "SetPatientPerinatalProfile": "profile",
             "CreatePatientCondition": "conditions",
             "UpdatePatientCondition": "conditions",
             "InvalidatePatientCondition": "conditions",
@@ -61,6 +62,15 @@ class ClinicalPermissionTests(unittest.TestCase):
             "CreatePatientEncounter": "encounters",
             "UpdatePatientEncounter": "encounters",
             "InvalidatePatientEncounter": "encounters",
+            "RecordPediatricDevelopmentAssessment": "encounters",
+            "UpdatePediatricDevelopmentAssessment": "encounters",
+            "InvalidatePediatricDevelopmentAssessment": "encounters",
+            "RecordPediatricScreening": "encounters",
+            "UpdatePediatricScreening": "encounters",
+            "InvalidatePediatricScreening": "encounters",
+            "RecordPediatricPhysicalExam": "encounters",
+            "UpdatePediatricPhysicalExam": "encounters",
+            "InvalidatePediatricPhysicalExam": "encounters",
             "CreatePatientNote": "notes",
             "UpdatePatientNote": "notes",
             "InvalidatePatientNote": "notes",
@@ -74,6 +84,15 @@ class ClinicalPermissionTests(unittest.TestCase):
             "UpdatePatientAntecedent": "antecedents",
             "InvalidatePatientAntecedent": "antecedents",
         }
+        from src.api.accounts.domain.policies import operation_policies
+
+        for action, policy in operation_policies().items():
+            if len(policy.sections) == 1:
+                self.assertEqual(
+                    clinical_result_section(action, None),
+                    policy.sections[0],
+                    action,
+                )
         for action, section in expected.items():
             with self.subTest(action=action):
                 self.assertEqual(clinical_result_section(action, None), section)

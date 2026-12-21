@@ -15,7 +15,15 @@ from src.api.clinical_records.domain.conditions import ClinicalDate
 from src.core.schema import BaseModel, PageQuery
 from src.core.schema.http import SerializedInstant
 
-type AntecedentCategory = Literal["personal", "family", "other"]
+type AntecedentCategory = Literal[
+    "personal",
+    "family",
+    "other",
+    "perinatal",
+    "feeding_nutrition",
+    "social_biopsychosocial",
+    "gyneco_obstetric",
+]
 
 
 class AntecedentFields(BaseModel):

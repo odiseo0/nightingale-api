@@ -3452,9 +3452,9 @@ Extiende `account_memberships` con tres columnas administrativas independientes 
 
 ---
 
-## 27. Historia Clínica Pediátrica Integral — Normativa Venezuela (MPPS / PAI-SVPP / LOPNNA · `D48`–`D52` · diseño para revisión `C01`)
+## 27. Historia Clínica Pediátrica Integral — Normativa Venezuela (MPPS / PAI-SVPP / LOPNNA · `D48`–`D52` · aprobado en `C01` 2026-12-21)
 
-Modelo físico propuesto en `T01` de [P-20261221-01-pediatrics-ve-clinical-record-api](../tasks/P-20261221-01-pediatrics-ve-clinical-record-api/plan.md) en el esquema `nightingale` (sujeto a aceptación de `C01` antes de crear migraciones Alembic). Respeta las convenciones de §2 y §§21–26: `id` UUIDv7 con `CHECK` de versión 7/variante RFC 9562, `account_id` obligatorio con FK compuesta en toda relación, `isfinite(...)` en cada `date`/`timestamptz`, restricciones `CHECK` con identificadores `<= 63` caracteres, FK diferida hacia historias append-only protegidas con `guard_history` (`SELECT, INSERT` para `nightingale_runtime`), y aislamiento total frente a `vademecum`, `billing` y Patient Hub público.
+Modelo físico aprobado en `C01` (2026-12-21) de [P-20261221-01-pediatrics-ve-clinical-record-api](../tasks/P-20261221-01-pediatrics-ve-clinical-record-api/plan.md) en el esquema `nightingale`. Respeta las convenciones de §2 y §§21–26: `id` UUIDv7 con `CHECK` de versión 7/variante RFC 9562, `account_id` obligatorio con FK compuesta en toda relación, `isfinite(...)` en cada `date`/`timestamptz`, restricciones `CHECK` con identificadores `<= 63` caracteres, FK diferida hacia historias append-only protegidas con `guard_history` (`SELECT, INSERT` para `nightingale_runtime`), y aislamiento total frente a `vademecum`, `billing` y Patient Hub público.
 
 ### 27.1 Identificación venezolana y ficha médico-legal (`patients` · `D48`)
 
@@ -3495,7 +3495,7 @@ Modelo físico propuesto en `T01` de [P-20261221-01-pediatrics-ve-clinical-recor
 
 - **`clinical_encounters` y `clinical_encounter_histories`:** añaden:
   - `encounter_kind` (`text`, `CHECK (encounter_kind IS NULL OR encounter_kind IN ('general', 'well_child', 'morbidity'))`, estrictamente ortogonal a `is_adolescent_confidential`).
-  - `informant_contact_id` (`uuid`, FK compuesta opcional `(account_id, informant_contact_id)` -> `contact_people(account_id, id)`, `RESTRICT`; índice B-tree `(account_id, informant_contact_id)`). Apunta intencionalmente a `contact_people(account_id, id)` (clave única compuesta existente en la misma cuenta, no a `patient_contact_relationships`) para permitir documentar a un familiar acompañante registrado en la práctica sin obligarlo a tener condición de representante legal; la UI prioriza contactos vinculados en `patient_contact_relationships`.
+  - `informant_contact_id` (`uuid`, FK compuesta opcional `(account_id, informant_contact_id)` -> `contact_people(account_id, id)`, `RESTRICT`; índice parcial B-tree `ix_clinical_encounters_informant` sobre `(account_id, informant_contact_id) WHERE informant_contact_id IS NOT NULL`). Apunta intencionalmente a `contact_people(account_id, id)` (clave única compuesta existente en la misma cuenta, no a `patient_contact_relationships`) para permitir documentar a un familiar acompañante registrado en la práctica sin obligarlo a tener condición de representante legal; la UI prioriza contactos vinculados en `patient_contact_relationships`.
   - `ice_ideas`, `ice_concerns`, `ice_expectations`, `why_now_note`, `socrates_summary` (`text` opcional, `CHECK (... IS NULL OR btrim(...) <> '')`).
   - `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`).
 - **`patient_notes` y `patient_note_histories`:** añaden `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`).
@@ -3523,7 +3523,7 @@ Par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON 
   - Cuatro reflejos arcaicos `0–2` meses (`reflex_rooting_status`, `reflex_sucking_status`, `reflex_moro_status`, `reflex_palmar_grasp_status`), todos `text NOT NULL DEFAULT 'not_examined'`, `CHECK (... IN ('not_examined', 'present_symmetric', 'asymmetric', 'absent', 'not_applicable'))`.
   - Notas generales: `summary_notes` (`text` opcional no vacío `CHECK (summary_notes IS NULL OR btrim(summary_notes) <> '')`).
   - Ciclo de vida y concurrencia: `record_status` (`'valid' | 'entered-in-error'`), `correction_reason` (`text` opcional no vacío), `created_by_user_id`, `updated_by_user_id` (FK a `account_memberships`), `created_at`, `updated_at` (`timestamptz` finitos, `updated_at >= created_at`), `version` (`integer NOT NULL DEFAULT 1`, `CHECK (version >= 1)`).
-  - Claves e índices: `UNIQUE (account_id, id, version)` con FK diferida a `pediatric_physical_exam_histories`; índice único parcial `uq_ped_pe_active_encounter` sobre `(account_id, encounter_id) WHERE encounter_id IS NOT NULL AND record_status = 'valid'` (máx. 1 examen activo por atención); índice de lectura `(account_id, patient_id, examined_at DESC, id)`.
+  - Claves e índices: `UNIQUE (account_id, id)` con FK diferida `(account_id, id, version)` a `pediatric_physical_exam_histories` y trigger diferido `check_pediatric_physical_exam()` que exige paridad de versión y columnas con la historia; índice único parcial `uq_ped_pe_active_encounter` sobre `(account_id, encounter_id) WHERE encounter_id IS NOT NULL AND record_status = 'valid'` (máx. 1 examen activo por atención); índice de lectura `ix_ped_pe_patient` sobre `(account_id, patient_id, record_status, examined_at DESC, id)`.
 - **`pediatric_physical_exam_histories`:** replica la instantánea completa de los campos más `action` (`CHECK (action IN ('created', 'updated', 'invalidated'))`), `actor_user_id`, `operation_id` (FK diferida a `operation_receipts`) y `changed_at` (`timestamptz` finito NOT NULL); PK `(account_id, id, version)`; protegida con `guard_history` (`SELECT, INSERT` para `nightingale_runtime`).
 
 ### 27.5 Ampliación de neurodesarrollo y tamizajes (`D49` parte 2)
@@ -3555,7 +3555,7 @@ Par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON 
 | `'thoracic_circumference'` | `'cm'` | `15.0` .. `180.0` | Perímetro torácico. |
 | `'anterior_fontanelle'` | `'cm'` | `0.0` .. `10.0` | Diámetro de fontanela anterior. |
 
-- **Paquete LMS estático de prematuros (`analytics`):** archivo/manifiesto versionado de solo lectura con metadatos de fuente, licencia y huella **SHA-256** verificada en carga y pruebas (sujeto a resolución de licencia Fenton 2013/2025 vs. INTERGROWTH-21st en `C01`). Sin tablas mutables ni extrapolación fuera de rango (`R18`).
+- **Paquete LMS estático de prematuros (`analytics`):** archivo/manifiesto versionado de solo lectura con metadatos de fuente, licencia y huella **SHA-256** verificada en carga y pruebas para la referencia abierta **INTERGROWTH-21st Preterm** (`intergrowth21_preterm`), aprobada en `C01` (2026-12-21) en lugar de Fenton `CC BY-NC-ND`. Sin tablas mutables ni extrapolación fuera de rango (`R18`).
 
 ### 27.8 Medicina del Adolescente (`pediatric_adolescent_assessments` y `pediatric_adolescent_assessment_histories` · `D52`)
 

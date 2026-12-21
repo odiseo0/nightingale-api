@@ -49,6 +49,9 @@ from src.api.clinical_records.domain.pediatric_development import (
     PediatricDevelopmentAssessmentResponse,
     PediatricScreeningResponse,
 )
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    PediatricPhysicalExamResponse,
+)
 from src.api.diagnostic_results.application.snapshot_cases import (
     snapshot_diagnostic_reports,
 )
@@ -258,6 +261,11 @@ async def create_snapshot(
             state.responsible_contact_id
             for state in [*states, *histories]
             if state.responsible_contact_id is not None
+        } | {
+            item.state.informant_contact_id
+            for item in clinical_items
+            if isinstance(item.state, PatientEncounterResponse)
+            and item.state.informant_contact_id is not None
         }
         billing_items = await snapshot_billing(db, context) if has("billing") else []
         clinical_doc_items = (
@@ -297,7 +305,8 @@ async def create_snapshot(
                     | DentalLabOrderResponse
                     | PediatricDentalPreventiveResponse
                     | PediatricDevelopmentAssessmentResponse
-                    | PediatricScreeningResponse,
+                    | PediatricScreeningResponse
+                    | PediatricPhysicalExamResponse,
                 )
             }
             | {

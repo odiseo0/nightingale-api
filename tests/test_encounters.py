@@ -1,14 +1,24 @@
 import unittest
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
 from pydantic import ValidationError
 
+from src.api.accounts.domain.errors import AccountObjectNotFound
+from src.api.encounters.application.encounters_cases import (
+    apply_encounter_operation,
+    encounter_response,
+)
 from src.api.encounters.domain.encounters import (
     CreatePatientEncounterPayload,
     EncounterQuery,
     UpdatePatientEncounterPayload,
 )
 from src.api.sync.application.capabilities_cases import get_capabilities
+from src.core import Err, Ok
+from src.core.utils.utils import Empty
 
 
 class EncounterSchemaTests(unittest.TestCase):
@@ -50,6 +60,133 @@ class EncounterSchemaTests(unittest.TestCase):
         ):
             self.assertIn(action, capabilities.operation_catalog)
             self.assertNotIn(action, capabilities.online_only_actions)
+
+    def test_encounter_kind_orthogonality_and_ice_socrates_validation(self):
+        base = {
+            "patientId": str(uuid7()),
+            "attendingProfessionalId": str(uuid7()),
+        }
+        default_payload = CreatePatientEncounterPayload.model_validate(base)
+        self.assertEqual(default_payload.encounter_kind, "general")
+        for kind in ("general", "well_child", "morbidity"):
+            payload = CreatePatientEncounterPayload.model_validate(
+                {**base, "encounterKind": kind}
+            )
+            self.assertEqual(payload.encounter_kind, kind)
+        with self.assertRaises(ValidationError):
+            CreatePatientEncounterPayload.model_validate(
+                {**base, "encounterKind": "adolescent_confidential"}
+            )
+        with self.assertRaises(ValidationError):
+            UpdatePatientEncounterPayload.model_validate({"encounterKind": None})
+        for field in (
+            "iceIdeas",
+            "iceConcerns",
+            "iceExpectations",
+            "whyNowNote",
+            "socratesSummary",
+        ):
+            with self.subTest(field=field), self.assertRaises(ValidationError):
+                CreatePatientEncounterPayload.model_validate({**base, field: "   "})
+            cleared = UpdatePatientEncounterPayload.model_validate({field: None})
+            self.assertIn(field, cleared.model_dump(by_alias=True, exclude_unset=True))
+
+
+class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
+    def _context(self) -> SimpleNamespace:
+        return SimpleNamespace(
+            account=SimpleNamespace(id=uuid7(), status="active", time_zone="America/Caracas"),
+            actor=SimpleNamespace(user_id=uuid7()),
+            clinical_permissions=SimpleNamespace(encounters="read_write"),
+        )
+
+    def test_legacy_null_encounter_kind_defaults_to_general(self):
+        now = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+        legacy = SimpleNamespace(
+            id=uuid7(),
+            patient_id=uuid7(),
+            appointment_id=None,
+            attending_professional_id=uuid7(),
+            assistant_user_id=None,
+            occurred_at=now,
+            ended_at=None,
+            captured_at_local=None,
+            reason="Control",
+            reason_source_type="related_person",
+            history_present_illness=None,
+            findings=None,
+            assessment=None,
+            indications=None,
+            encounter_kind=None,
+            informant_contact_id=None,
+            ice_ideas=None,
+            ice_concerns=None,
+            ice_expectations=None,
+            why_now_note=None,
+            socrates_summary=None,
+            record_status="valid",
+            correction_reason=None,
+            date_added=now,
+            date_updated=now,
+            version=1,
+        )
+        self.assertEqual(encounter_response(legacy).encounter_kind, "general")
+
+    async def test_create_with_same_account_informant_and_reject_cross_account(self):
+        ctx = self._context()
+        now = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+        patient_id = uuid7()
+        prof_id = uuid7()
+        contact_id = uuid7()
+        encounter_id = uuid7()
+        payload = CreatePatientEncounterPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "attendingProfessionalId": str(prof_id),
+                "encounterKind": "well_child",
+                "informantContactId": str(contact_id),
+                "iceIdeas": "Cree que es viral",
+                "iceConcerns": "Fiebre nocturna",
+                "iceExpectations": "Orientación preventiva",
+                "whyNowNote": "Tercer día de evolución",
+                "socratesSummary": "Inicio gradual, sin disnea",
+            }
+        )
+        history_mock = AsyncMock()
+        with (
+            patch("src.api.encounters.application.encounters_cases.dao_encounters.get_by", AsyncMock(return_value=Empty)),
+            patch("src.api.encounters.application.encounters_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.encounters.application.encounters_cases.encounter_appointment", AsyncMock(return_value=True)),
+            patch("src.api.encounters.application.encounters_cases.encounter_participants", AsyncMock(return_value=True)),
+            patch("src.api.encounters.application.encounters_cases.encounter_informant", AsyncMock(return_value=False)),
+        ):
+            rejected = await apply_encounter_operation(
+                SimpleNamespace(), ctx, "CreatePatientEncounter", encounter_id, 0, payload, uuid7(), None
+            )
+        self.assertIsInstance(rejected, Err)
+        self.assertIsInstance(rejected.error, AccountObjectNotFound)
+
+        with (
+            patch("src.api.encounters.application.encounters_cases.dao_encounters.get_by", AsyncMock(return_value=Empty)),
+            patch("src.api.encounters.application.encounters_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.encounters.application.encounters_cases.encounter_appointment", AsyncMock(return_value=True)),
+            patch("src.api.encounters.application.encounters_cases.encounter_participants", AsyncMock(return_value=True)),
+            patch("src.api.encounters.application.encounters_cases.encounter_informant", AsyncMock(return_value=True)),
+            patch("src.api.encounters.application.encounters_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch("src.api.encounters.application.encounters_cases.dao_encounters.add", AsyncMock()),
+            patch("src.api.encounters.application.encounters_cases.dao_encounter_histories.add", history_mock),
+            patch("src.api.encounters.application.encounters_cases.project_encounter", AsyncMock()),
+        ):
+            created = await apply_encounter_operation(
+                SimpleNamespace(), ctx, "CreatePatientEncounter", encounter_id, 0, payload, uuid7(), None
+            )
+        self.assertIsInstance(created, Ok)
+        self.assertEqual(created.value.state.encounter_kind, "well_child")
+        self.assertEqual(created.value.state.informant_contact_id, contact_id)
+        dumped = created.value.state.model_dump(mode="json", by_alias=True)
+        self.assertEqual(dumped["iceIdeas"], "Cree que es viral")
+        self.assertEqual(dumped["socratesSummary"], "Inicio gradual, sin disnea")
+        history_mock.assert_awaited_once()
 
 
 if __name__ == "__main__":

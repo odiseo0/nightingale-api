@@ -22,8 +22,8 @@ KNOWN_DAO_NAMES: dict[str, set[str]] = {
     },
     "encounters": {"ClinicalEncounterDAO"},
     "patients": {
-        "PatientDAO", "AccountPatientDAO", "PatientIdentifierDAO",
-        "ContactPersonDAO", "PatientContactRelationshipDAO",
+        "PatientDAO", "AccountPatientDAO", "AccountMedicalRecordSequenceDAO",
+        "PatientIdentifierDAO", "ContactPersonDAO", "PatientContactRelationshipDAO",
     },
     "services": {
         "ServiceDAO", "ProfessionalServiceDAO", "ServicePriceDAO", "ServiceOfferPriceDAO",

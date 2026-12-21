@@ -15,12 +15,17 @@ from pydantic import (
 
 from src.core.schema import AdministrativeResponse, BaseModel, PageQuery
 
+type PatientDocumentType = Literal[
+    "national_id", "passport", "school_id", "birth_certificate"
+]
+
 
 class PatientFields(BaseModel):
     full_name: str | None = Field(default=None, min_length=1)
     birth_date: date | None = None
     phone_code: str | None = Field(default=None, pattern=r"^\+[1-9][0-9]{0,2}$")
     phone: str | None = Field(default=None, pattern=r"^[0-9]+$")
+    home_address: str | None = Field(default=None, min_length=1, max_length=500)
     identification_basis: Literal["own_document", "minor_without_document"] | None = (
         None
     )
@@ -85,7 +90,7 @@ class PatientPatch(PatientFields):
 
 class IdentifierData(BaseModel):
     issuing_country: str = Field(default="VE", pattern=r"^[A-Z]{2}$")
-    document_type: Literal["national_id", "passport"]
+    document_type: PatientDocumentType
     document_number: str = Field(min_length=1)
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
@@ -143,6 +148,8 @@ class PatientProfileResponse(AdministrativeResponse):
     birth_date: date | None
     phone_code: str | None
     phone: str | None
+    home_address: str | None = None
+    medical_record_number: str | None = None
     identification_basis: Literal["own_document", "minor_without_document"] | None
     completion_status: Literal["draft", "complete"]
     status: Literal["active", "inactive"]
@@ -178,7 +185,7 @@ class PatientIdentifierResponse(AdministrativeResponse):
     id: UUID7
     patient_id: UUID7
     issuing_country: str
-    document_type: Literal["national_id", "passport"]
+    document_type: PatientDocumentType
     document_number: str
     verification_status: Literal["declared", "verified", "invalidated"]
     created_at: AwareDatetime

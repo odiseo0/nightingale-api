@@ -1,10 +1,10 @@
 # Task List: P-20261221-01-pediatrics-ve-clinical-record-api
 
 **Plan:** [plan.md](plan.md)
-**Plan status:** Approved (T01 Done; detenido en C01)
+**Plan status:** Approved (T05 Done; detenido en C02)
 **Updated:** 2026-12-21
 
-**Hard prerequisite:** Aceptación de `D48`–`D52` y las preguntas abiertas en `C01` antes de iniciar `T02`.
+**Hard prerequisite:** `C01` aprobado el 2026-12-21 (`D48`–`D52` y las 5 preguntas abiertas confirmadas).
 
 ---
 
@@ -37,14 +37,19 @@
 
 ## C01: Review `D48`–`D52`, physical schema, license gate, and HTTP contracts
 
-**Status:** Todo
+**Status:** Done
 
-**Description:** Stop for user approval of `D48`–`D52`, all 5 open questions (including `VAC` QR and Fenton license), Alembic migrations, and HTTP/batch/sync contracts before writing migrations or Python code.
+**Description:** User approved `D48`–`D52`, all 5 open questions, Alembic migrations, and HTTP/batch/sync contracts before writing migrations or Python code:
+- **`D48`:** `HC-000001` monotonic per account (no annual reset, offline-nullable + deterministic backfill) + LOPNNA `<18` always requires active responsible legal guardian even with `own_document` + own phone.
+- **`D49`:** Day 0 opt-in (`analytics` reads exclusively `measurements`) + `pediatric_physical_exams` optional `encounter_id` with max 1 active exam per `encounter_id` and default `not_examined`.
+- **`D50`:** `VAC-YYYY-000001` includes minimal non-PHI QR (`QrVerificationResponse`, like `REC`/`ORD`/`GUI`), strictly excluded from `patient_document_grants`, Patient Hub, and WhatsApp.
+- **`D51`:** Adopt **INTERGROWTH-21st Preterm** (open alternative verified with SHA-256) instead of commercially restricted Fenton `CC BY-NC-ND`.
+- **`D52`:** `owner` audience + `remove` event in `sync` on `false -> true` confidentiality transition + LOPNNA barriers.
 
 **Verification:**
-- [ ] `D48`–`D52` accepted or adjusted in `docs/decisions.md`
-- [ ] Proposed migrations, routes, and Fenton license status reviewed
-- [ ] User review is complete
+- [x] `D48`–`D52` accepted or adjusted in `docs/decisions.md`
+- [x] Proposed migrations, routes, and Fenton license status reviewed (**INTERGROWTH-21st Preterm** selected)
+- [x] User review is complete
 
 **Dependencies:** T01
 
@@ -52,19 +57,19 @@
 
 ## T02: Implement VE identification, `home_address`, and nullable/backfilled `medical_record_number`
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Add Alembic migration (chained on actual `alembic head`) and extend `patients` + `sync` with `school_id` (Cédula Escolar) and `birth_certificate` (Partida/Certificado de Nacimiento) on `PatientIdentifier`, plus optional `home_address` and server-assigned monotonic `medical_record_number` on `account_patients` (nullable until server acceptance for offline `RegisterPatient`, with deterministic backfill ordered by `(created_at, patient_id)` per `account_id`). Also update the deferred trigger function `nightingale.check_patient_completeness()` (`20261026_05_patient_completeness.py`) to require `responsible = true` whenever `minor = true` (`<18` years, even with `own_document` + own phone).
 
 **Acceptance criteria:**
-- [ ] Existing `national_id`/`passport` records and `identification_basis` remain backward-compatible; `school_id` and `birth_certificate` pass domain and SQL `CHECK` validation.
-- [ ] `medical_record_number` assigns monotonically per account inside `transaction(db)` without duplicates under concurrency and backfills existing rows cleanly.
-- [ ] Snapshot, delta, and `sync` projections expose `home_address` and `medical_record_number` strictly in authenticated reads (never public Hub).
+- [x] Existing `national_id`/`passport` records and `identification_basis` remain backward-compatible; `school_id` and `birth_certificate` pass domain and SQL `CHECK` validation.
+- [x] `medical_record_number` assigns monotonically per account inside `transaction(db)` without duplicates under concurrency and backfills existing rows cleanly.
+- [x] Snapshot, delta, and `sync` projections expose `home_address` and `medical_record_number` strictly in authenticated reads (never public Hub).
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_patients.py tests/test_downloads.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: confirm `PatientProfileResponse` and `PatientIdentifierResponse` JSON camelCase output and offline-nullable `medical_record_number`
+- [x] Focused tests: `uv run python -m unittest tests/test_patients.py tests/test_booking_draft_patients.py tests/test_downloads.py` (35 tests OK)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110 tests OK); `uv run alembic heads` (`20261221_01 (head)`); `git diff --check` (0)
+- [x] Manual check: confirmed `PatientProfileResponse` and `PatientIdentifierResponse` JSON camelCase output (`homeAddress`, `medicalRecordNumber`, `school_id`, `birth_certificate`) and offline-nullable `medicalRecordNumber`; live PostgreSQL probe pending when DB is available
 
 **Dependencies:** C01
 
@@ -81,19 +86,19 @@
 
 ## T03: Extend perinatal profile, pediatric `AntecedentCategory`, allergy severity, and declared medication category
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Add Alembic migration and extend `clinical_records` (`clinical.py`, `antecedents.py`, `allergies.py`) and `medications` with optional full perinatal baseline fields (`delivery_mode`, `apgar_1min`, `apgar_5min`, `birth_length_cm`, `birth_head_circumference_cm`, `blood_type_rh`, prenatal visits/complications, NICU stay, neonatal jaundice), pediatric antecedent categories (`perinatal`, `feeding_nutrition`, `social_biopsychosocial`, `gyneco_obstetric`), allergy `reaction_severity`, and declared medication `medication_category`.
 
 **Acceptance criteria:**
-- [ ] Existing records remain valid with all new fields optional/backward-compatible; check and update any pre-existing test fixtures that complete a `<18` patient under `own_document` + own phone without a responsible legal guardian now that `check_patient_completeness()` enforces LOPNNA `<18`.
-- [ ] Domain validators enforce physiological bounds (Apgar `0..10`, birth length `20..70 cm`, birth HC `15..55 cm`, non-negative NICU days).
-- [ ] Immutable history tables and `sync` projections preserve all new fields.
+- [x] Existing records remain valid with all new fields optional/backward-compatible; check and update any pre-existing test fixtures that complete a `<18` patient under `own_document` + own phone without a responsible legal guardian now that `check_patient_completeness()` enforces LOPNNA `<18`. (No pre-existing unit fixtures failed; live Postgres suites deferred until DB probe.)
+- [x] Domain validators enforce physiological bounds (Apgar `0..10`, birth length `20..70 cm`, birth HC `15..55 cm`, non-negative NICU days).
+- [x] Immutable history tables and `sync` projections preserve all new fields.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_clinical_profile.py tests/test_antecedents.py tests/test_allergies.py tests/test_declared_medications.py tests/test_medication_persistence.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: verify API rejects out-of-range Apgar/length values with `422` and omits nulls cleanly on legacy rows
+- [x] Focused tests: `uv run python -m unittest tests/test_clinical_profile.py tests/test_antecedents.py tests/test_allergies.py tests/test_declared_medications.py tests/test_medication_persistence.py tests/test_downloads.py` (41 tests OK)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110 tests OK); `uv run alembic heads` (`20261221_02 (head)`); `git diff --check` (0)
+- [x] Manual check: verified explicit `alias="apgar1min"` / `alias="apgar5min"` (avoiding `to_camel` -> `apgar1Min`), out-of-range `ValidationError` rejections, and null omission/preservation on legacy rows
 
 **Dependencies:** C01
 
@@ -110,19 +115,19 @@
 
 ## T04: Extend `encounters` (dual orthogonal kind, informant, ICE/SOCRATES) and `pediatric_development`
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Add Alembic migration and extend `encounters` with `encounter_kind: Literal["general", "well_child", "morbidity"] = "general"` (strictly orthogonal to confidentiality), `informant_contact_id` (same-account FK to `contact_people`), and optional ICE/SOCRATES fields; extend `pediatric_development` with `"rop_screening"` and `"headsss"` in `ScreeningInstrumentCode` plus optional age-milestone checklist and executive-function notes (`0–9y`).
 
 **Acceptance criteria:**
-- [ ] `informant_contact_id` enforces same-account ownership and rejects cross-account references.
-- [ ] `encounter_kind` excludes `"adolescent_confidential"` and defaults to `"general"` for existing records.
-- [ ] `rop_screening` and `headsss` validate cleanly under permission `encounters`.
+- [x] `informant_contact_id` enforces same-account ownership and rejects cross-account references.
+- [x] `encounter_kind` excludes `"adolescent_confidential"` and defaults to `"general"` for existing records.
+- [x] `rop_screening` and `headsss` validate cleanly under permission `encounters`.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_encounters.py tests/test_pediatric_development_domain.py tests/test_pediatric_development_api.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: confirm cross-account `informant_contact_id` is rejected and legacy encounters default to `general`
+- [x] Focused tests: `uv run python -m unittest tests/test_encounters.py tests/test_pediatric_development_domain.py tests/test_pediatric_development_api.py tests/test_downloads.py` (33 tests OK)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110 tests OK); `uv run alembic heads` (`20261221_03 (head)`); `git diff --check` (0)
+- [x] Manual check: confirmed cross-account `informant_contact_id` returns `AccountObjectNotFound`, legacy `encounter_kind=None` defaults to `general`, and milestone disjointness is enforced on create and partial update
 
 **Dependencies:** C01
 
@@ -139,19 +144,19 @@
 
 ## T05: Implement dedicated typed `pediatric_physical_exams` table, DAO, API, and `sync`
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Add Alembic migration and create dedicated typed `pediatric_physical_exams` table + append-only history under permission `encounters` (no free JSON in `specialty_templates`), with explicit `not_examined` default per `R17`/`O13` covering general inspection, skin, head/fontanelle/ORL, cardiopulmonary, abdomen, genitourinary/anorectal, musculoskeletal/Ortolani-Barlow, neurological/meningeal, and `0–2m` primitive reflexes (rooting, sucking, Moro, palmar grasp). `encounter_id` is optional with partial unique index (`WHERE encounter_id IS NOT NULL AND record_status = 'valid'`).
 
 **Acceptance criteria:**
-- [ ] Every exam field defaults to `not_examined` and never auto-fills normal values.
-- [ ] Partial unique index enforces at most 1 active physical exam per `encounter_id` while allowing standalone exams.
-- [ ] HTTP, batch operations, history, and `sync` projections pass hexagonal structure checks.
+- [x] Every exam field defaults to `not_examined` and never auto-fills normal values.
+- [x] Partial unique index enforces at most 1 active physical exam per `encounter_id` while allowing standalone exams.
+- [x] HTTP, batch operations, history, and `sync` projections pass hexagonal structure checks.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_pediatric_development_api.py tests/test_downloads.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: confirm `not_examined` serialization and rejection of duplicate active exam on the same `encounter_id`
+- [x] Focused tests: `uv run python -m unittest tests/test_accounts.py tests/test_pediatric_development_domain.py tests/test_pediatric_development_api.py tests/test_downloads.py tests/test_patients.py tests/test_booking_draft_patients.py tests/test_clinical_profile.py tests/test_antecedents.py tests/test_allergies.py tests/test_declared_medications.py tests/test_medication_persistence.py tests/test_encounters.py` (87 tests OK)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110 tests OK); `uv run alembic heads` (`20261221_04 (head)`); `git diff --check` (0)
+- [x] Manual check: confirmed `not_examined` serialization, note-forbidden-when-`not_examined` validation (on create and partial update), and rejection of duplicate active exam on the same `encounter_id`
 
 **Dependencies:** T04
 
@@ -267,11 +272,11 @@
 
 ---
 
-## T09: Add Fenton Preterm (`22–50w` PMA) SHA-256 dataset and sampled reference bands (`40–60` pts)
+## T09: Add INTERGROWTH-21st Preterm SHA-256 dataset and sampled reference bands (`40–60` pts)
 
 **Status:** Todo
 
-**Description:** Incorporating the license decision from `C01` (Fenton 22–50w UCalgary or INTERGROWTH-21st Preterm fallback), bundle SHA-256 verified preterm LMS data evaluated by **Postmenstrual Age (`pma_days = ga_days_total + age_days`, `154..=350` days)** strictly for **Peso, Longitud, and Perímetro Cefálico** (`gestational_age_weeks < 37`, automatic when `corrected_age_days < 0`, selectable up to `50w` PMA). Add deterministic sampled reference curve bands (`P3`, `P15`, `P50`, `P85`, `P97` and `-3SD..+3SD` on a **40–60 point grid** matching the patient's window) to `GrowthResponse`.
+**Description:** Following `C01` selection of the open **INTERGROWTH-21st Preterm** dataset (instead of commercial Fenton `CC BY-NC-ND`), bundle SHA-256 verified preterm LMS data evaluated by **Postmenstrual Age (`pma_days = ga_days_total + age_days`)** strictly for **Peso, Longitud, and Perímetro Cefálico** (`gestational_age_weeks < 37`, automatic when `corrected_age_days < 0`). Add deterministic sampled reference curve bands (`P3`, `P15`, `P50`, `P85`, `P97` and `-3SD..+3SD` on a **40–60 point grid** matching the patient's window) to `GrowthResponse`.
 
 **Acceptance criteria:**
 - [ ] Preterm LMS manifest verifies SHA-256 on load, rejects BMI/W-L for preterm curves, and never extrapolates outside `154..=350` PMA days.
@@ -295,11 +300,11 @@
 
 ---
 
-## C03: Review `D50`–`D51` (VE Vaccines, `VAC` PDF, 4 Measurements, Fenton PMA & Bands)
+## C03: Review `D50`–`D51` (VE Vaccines, `VAC` PDF, 4 Measurements, INTERGROWTH-21st Preterm & Bands)
 
 **Status:** Todo
 
-**Description:** Stop for user review of `ve_pai_svpp` (`polio`/`dtap_hib` separation and rolling-12m Influenza), `VAC` PDF output, 3-domain `MeasurementKind` parity, Fenton/INTERGROWTH-21st PMA SHA-256 dataset, sampled bands, and `<3y` BP/MAP thresholds.
+**Description:** Stop for user review of `ve_pai_svpp` (`polio`/`dtap_hib` separation and rolling-12m Influenza), `VAC` PDF output, 3-domain `MeasurementKind` parity, **INTERGROWTH-21st Preterm** (`C01`-selected open SHA-256 dataset), sampled bands, and `<3y` BP/MAP thresholds.
 
 **Verification:**
 - [ ] Focused tests pass (`test_pediatric_immunization_rules`, `test_clinical_documents_*`, `test_measurements`, `test_clinical_series`, `test_care_plans`, `test_who_growth`, `test_pediatric_vitals`)

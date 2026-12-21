@@ -81,6 +81,20 @@ async def booking_responsible(
     return Ok(None)
 
 
+async def encounter_informant(
+    db: AsyncSession, account_id: UUID, contact_id: UUID | None
+) -> bool:
+    if contact_id is None:
+        return True
+
+    row = await dao_contacts.get_by(
+        db,
+        where={"account_id": account_id, "id": contact_id},
+        execution_options={"populate_existing": True},
+    )
+    return row is not Empty
+
+
 async def apply_contact_operation(
     db: AsyncSession,
     context: AccountContext,

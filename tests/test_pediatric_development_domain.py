@@ -93,3 +93,54 @@ class PediatricDevelopmentDomainTests(unittest.TestCase):
                     "rawScore": score,
                     "riskBand": "not_applicable",
                 })
+
+    def test_rop_screening_headsss_and_milestone_lists(self):
+        for inst in ("rop_screening", "headsss"):
+            rec = RecordPediatricScreeningPayload.model_validate({
+                "patientId": str(uuid7()),
+                "instrumentCode": inst,
+                "screenedAt": "2026-12-21T10:00:00Z",
+                "riskBand": "pass",
+            })
+            self.assertEqual(rec.instrument_code, inst)
+            upd = UpdatePediatricScreeningPayload.model_validate({"instrumentCode": inst})
+            self.assertEqual(upd.instrument_code, inst)
+
+        dev = RecordPediatricDevelopmentAssessmentPayload.model_validate({
+            "patientId": str(uuid7()),
+            "assessedAt": "2026-12-21T10:00:00Z",
+            "ageMonthsAtAssessment": 36,
+            "grossMotorStatus": "expected",
+            "fineMotorStatus": "expected",
+            "languageHearingStatus": "expected",
+            "socialAdaptiveStatus": "expected",
+            "milestonesAchievedCodes": ["  walk_alone ", "two_word_phrases"],
+            "milestonesPendingCodes": ["hop_one_foot"],
+            "executiveFunctionNotes": "Atención sostenida acorde a la edad",
+        })
+        self.assertEqual(dev.milestones_achieved_codes, ["walk_alone", "two_word_phrases"])
+        self.assertEqual(dev.milestones_pending_codes, ["hop_one_foot"])
+
+        base = {
+            "patientId": str(uuid7()),
+            "assessedAt": "2026-12-21T10:00:00Z",
+            "ageMonthsAtAssessment": 36,
+            "grossMotorStatus": "expected",
+            "fineMotorStatus": "expected",
+            "languageHearingStatus": "expected",
+            "socialAdaptiveStatus": "expected",
+        }
+        for bad in (
+            {"milestonesAchievedCodes": ["dup", "dup"]},
+            {"milestonesPendingCodes": ["   "]},
+            {"milestonesAchievedCodes": ["m1"], "milestonesPendingCodes": ["m1"]},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValidationError):
+                RecordPediatricDevelopmentAssessmentPayload.model_validate({**base, **bad})
+        for bad_patch in (
+            {"milestonesAchievedCodes": None},
+            {"milestonesPendingCodes": None},
+            {"milestonesAchievedCodes": ["m1"], "milestonesPendingCodes": ["m1"]},
+        ):
+            with self.subTest(bad_patch=bad_patch), self.assertRaises(ValidationError):
+                UpdatePediatricDevelopmentAssessmentPayload.model_validate(bad_patch)

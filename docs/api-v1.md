@@ -1153,6 +1153,8 @@ Diseño HTTP, de sincronización y documental propuesto en `T01` de [P-20261213-
 | GET | `A/patients/{patient_id}/pediatric-development/{assessment_id}/history` | `listPatientPediatricDevelopmentHistory` | atenciones read |
 | GET | `A/patients/{patient_id}/pediatric-screenings` | `listPatientPediatricScreenings` | atenciones read |
 | GET | `A/patients/{patient_id}/pediatric-screenings/{screening_id}/history` | `listPatientPediatricScreeningHistory` | atenciones read |
+| GET | `A/patients/{patient_id}/pediatric-physical-exams` | `listPatientPediatricPhysicalExams` | atenciones read |
+| GET | `A/patients/{patient_id}/pediatric-physical-exams/{exam_id}/history` | `listPatientPediatricPhysicalExamHistory` | atenciones read |
 
 ### 18.2 Inmunizaciones extendidas y evaluación de esquema (`2B` · `immunizations read/read_write`)
 
@@ -1329,9 +1331,9 @@ Contrato HTTP y de sincronización de `inventory` (`P-20261216-01-practice-inven
 
 ---
 
-## 22. Historia Clínica Pediátrica Integral — Normativa Venezuela (MPPS / PAI-SVPP / LOPNNA · `D48`–`D52` · propuesta para revisión `C01`)
+## 22. Historia Clínica Pediátrica Integral — Normativa Venezuela (MPPS / PAI-SVPP / LOPNNA · `D48`–`D52` · aprobado en `C01` 2026-12-21)
 
-Diseño HTTP, de operaciones por lote y de sincronización propuesto en `T01` de [P-20261221-01-pediatrics-ve-clinical-record-api](../tasks/P-20261221-01-pediatrics-ve-clinical-record-api/plan.md) (sujeto a revisión en `C01`). Conserva `contractVersion=1`, `BaseModel` camelCase, `extra="forbid"`, paginación `page`/`shows` (`items`/`total`), los **12 permisos clínicos publicados**, y **no modifica `contracts/api-v1/` hasta la exportación oficial de `T12`**.
+Diseño HTTP, de operaciones por lote y de sincronización aprobado en `C01` (2026-12-21) de [P-20261221-01-pediatrics-ve-clinical-record-api](../tasks/P-20261221-01-pediatrics-ve-clinical-record-api/plan.md). Conserva `contractVersion=1`, `BaseModel` camelCase, `extra="forbid"`, paginación `page`/`shows` (`items`/`total`), los **12 permisos clínicos publicados**, y **no modifica `contracts/api-v1/` hasta la exportación oficial de `T12`**.
 
 Las 4 rutas GET propuestas siguientes se incorporarán al catálogo canónico de rutas cuando se implementen en `T05`/`T10` (y las 3 rutas GET ampliadas conservan sus filas vigentes en §§17–18):
 
@@ -1371,14 +1373,14 @@ Las 4 rutas GET propuestas siguientes se incorporarán al catálogo canónico de
 - **Certificado vacunal privado `VAC` (`clinical_documents`):**
   - `DocumentType` y `CopyKind` añaden `"vaccination_certificate"` (prefijo secuencial **`VAC-YYYY-000001`**).
   - Acciones batch: `CreateVaccinationCertificateDraft` (`patientId`, `appointmentId?`, `encounterId?`, `scheduleProfile?: "ve_pai_svpp" | "cdc_cdsi"` default `"ve_pai_svpp"`, `generalInstructions?`, `extra="forbid"`) y `UpdateVaccinationCertificateDraft` (`appointmentId?`, `encounterId?`, `scheduleProfile?`, `generalInstructions?`, al menos 1 campo, `extra="forbid"`) bajo `clinicalDocumentsDraft`, más `EmitClinicalDocument`, `SupersedeClinicalDocument` y `VoidClinicalDocument` (solo propietario profesional).
-  - En `EmitClinicalDocument` se congelan las instantáneas inmutables `guardianSnapshot` (representante legal responsable cuando el paciente es menor) y `vaccinationSnapshot` (dosis activas `valid` + `vaccinationSummary` bajo `scheduleProfile`, excluyendo `entered-in-error` y cualquier dato confidencial adolescente) y se genera `qr_token_hash` para verificación pública mínima sin datos del menor (`QrVerificationResponse`, igual que `REC`/`ORD`/`GUI`, sujeto a confirmación en `C01`).
+  - En `EmitClinicalDocument` se congelan las instantáneas inmutables `guardianSnapshot` (representante legal responsable cuando el paciente es menor) y `vaccinationSnapshot` (dosis activas `valid` + `vaccinationSummary` bajo `scheduleProfile`, excluyendo `entered-in-error` y cualquier dato confidencial adolescente) y se genera `qr_token_hash` para verificación pública mínima sin datos del menor (`QrVerificationResponse`, igual que `REC`/`ORD`/`GUI`, confirmado en `C01`).
   - `POST A/clinical-documents/{document_id}/grants` rechaza `vaccination_certificate` con `409 VACCINATION_CERTIFICATE_HUB_FORBIDDEN` (exclusión total de Hub público y WhatsApp).
 - **`PrescriptionItemInput` y `PrescriptionItemResponse`:** añaden `doseBasisMode: "per_day" | "per_dose"` (por defecto `"per_day"`). Sin importaciones ni acoplamiento con `vademecum` (`D33`).
 
-### 22.4 Prematuros (Fenton / revisión licencia), bandas OMS/Fenton, 4 mediciones y PA/PAM `<3a` (`D51`)
+### 22.4 Prematuros (INTERGROWTH-21st Preterm), bandas OMS/prematuros, 4 mediciones y PA/PAM `<3a` (`D51`)
 
 - **`GET A/patients/{patient_id}/analytics/growth`:**
-  - Queries opcionales: `includeReferenceBands: bool = false` y `referenceCode: "who2006" | "who2007" | "fenton2013" | None`. (Fenton `22–50` sem **PMA / `154..=350` días**, automático si `corrected_age_days < 0` y seleccionable hasta `50` sem PMA, exclusivamente Peso/Longitud/PC; su inclusión definitiva frente a `INTERGROWTH-21st` queda sujeta a decisión de licencia en `C01`.)
+  - Queries opcionales: `includeReferenceBands: bool = false` y `referenceCode: "who2006" | "who2007" | "intergrowth21_preterm" | None`. (**INTERGROWTH-21st Preterm** aprobada en `C01` como alternativa abierta verificada con SHA-256 frente a Fenton `CC BY-NC-ND`, automático si `corrected_age_days < 0`, exclusivamente Peso/Longitud/PC en nacidos `<37` semanas.)
   - `GrowthPoint` añade `postmenstrualWeeks: str | None`.
   - `GrowthResponse` añade `referenceBands: list[GrowthReferenceBandPoint]` (`xValue`, `xUnit`, `p3`, `p15`, `p50`, `p85`, `p97`, `sdNeg3`, `sdNeg2`, `sdNeg1`, `sd0`, `sdPos1`, `sdPos2`, `sdPos3`) sobre una **malla determinista muestreada de `40–60` puntos** en la ventana del paciente, calculadas estrictamente desde filas LMS verificadas con SHA-256.
 - **`MeasurementKind` (en `clinical_records`, `analytics` y `care_plans`):** añade `"mid_upper_arm_circumference"`, `"abdominal_circumference"`, `"thoracic_circumference"` y `"anterior_fontanelle"` (todas en `"cm"`).

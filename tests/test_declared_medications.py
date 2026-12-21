@@ -75,7 +75,30 @@ class DeclaredMedicationSchemaTests(unittest.TestCase):
         payload = result.model_dump(by_alias=True)
         self.assertIn("medicationId", payload)
         self.assertIn("reviewStatus", payload)
+        self.assertIn("medicationCategory", payload)
         self.assertEqual(payload["createdAt"], "2026-11-17T00:00:00Z")
+
+    def test_medication_category_accepts_closed_values_and_rejects_invalid(self):
+        for category in ("prescription", "otc", "herbal_supplement", "unknown", None):
+            with self.subTest(category=category):
+                created = DeclarePatientMedicationPayload.model_validate({
+                    "patientId": str(uuid7()),
+                    "medicationName": "Infusión de manzanilla",
+                    "sourceType": "caregiver",
+                    "medicationCategory": category,
+                })
+                self.assertEqual(created.medication_category, category)
+                patched = UpdatePatientDeclaredMedicationPayload.model_validate({
+                    "medicationCategory": category,
+                })
+                self.assertEqual(patched.medication_category, category)
+        with self.assertRaises(ValidationError):
+            DeclarePatientMedicationPayload.model_validate({
+                "patientId": str(uuid7()),
+                "medicationName": "Vitamina C",
+                "sourceType": "caregiver",
+                "medicationCategory": "supplement",
+            })
 
 
 if __name__ == "__main__":

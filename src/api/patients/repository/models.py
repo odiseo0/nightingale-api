@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import Text, and_
 from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
 
-from src.core.db.model import Base, Date
+from src.core.db.model import Base, Date, UpdatedDate
 
 
 class Patient(Date, Base):
@@ -20,6 +20,8 @@ class AccountPatient(Date, Base):
     birth_date: Mapped[date | None]
     phone_code: Mapped[str | None] = mapped_column(Text)
     phone: Mapped[str | None] = mapped_column(Text)
+    home_address: Mapped[str | None] = mapped_column(Text)
+    medical_record_number: Mapped[str | None] = mapped_column(Text(collation="C"))
     identification_basis: Mapped[str | None] = mapped_column(Text)
     completion_status: Mapped[str] = mapped_column(Text, server_default="draft")
     status: Mapped[str] = mapped_column(Text, server_default="active")
@@ -31,6 +33,13 @@ class AccountPatient(Date, Base):
         ),
         viewonly=True,
     )
+
+
+class AccountMedicalRecordSequence(UpdatedDate, Base):
+    __tablename__ = "account_medical_record_sequences"
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    last_value: Mapped[int] = mapped_column(server_default="0")
 
 
 class PatientIdentifier(Date, Base):

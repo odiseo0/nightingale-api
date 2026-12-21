@@ -13,6 +13,7 @@ from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleErr
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.clinical_records.application.pediatric_cases import (
     apply_pediatric_development_operation,
+    apply_pediatric_physical_exam_operation,
     apply_pediatric_screening_operation,
     read_pediatric_development,
     read_pediatric_screenings,
@@ -24,6 +25,13 @@ from src.api.clinical_records.domain.pediatric_development import (
     RecordPediatricScreeningPayload,
     UpdatePediatricDevelopmentAssessmentPayload,
     UpdatePediatricScreeningPayload,
+)
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    InvalidatePediatricPhysicalExamPayload,
+    PHYSICAL_EXAM_SYSTEMS,
+    PHYSICAL_EXAM_TARGETED_FIELDS,
+    RecordPediatricPhysicalExamPayload,
+    UpdatePediatricPhysicalExamPayload,
 )
 from src.api.sync.application.capabilities_cases import get_capabilities
 from src.core import Err, Ok
@@ -299,3 +307,424 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             "guard_clinical_identity",
         ):
             self.assertIn(token, hardening)
+
+    async def test_development_milestones_disjoint_check_on_update_and_new_screenings(self):
+        ctx = _context("read_write")
+        patient_id = uuid7()
+        entity_id = uuid7()
+        now = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+        stored: dict[str, object] = {}
+
+        async def _add_dev(_db, row):
+            stored["row"] = row
+
+        async def _get_dev(_db, where, **_kwargs):
+            row = stored.get("row")
+            return row if row is not None and row.id == where["id"] else Empty
+
+        with (
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_development.get_by", side_effect=_get_dev),
+            patch("src.api.clinical_records.application.pediatric_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_development.add", side_effect=_add_dev),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_development.flush", AsyncMock()),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_development_histories.add", AsyncMock()),
+        ):
+            created = await apply_pediatric_development_operation(
+                SimpleNamespace(),
+                ctx,
+                "RecordPediatricDevelopmentAssessment",
+                entity_id,
+                0,
+                RecordPediatricDevelopmentAssessmentPayload(
+                    patient_id=patient_id,
+                    assessed_at=now,
+                    age_months_at_assessment=24,
+                    gross_motor_status="expected",
+                    fine_motor_status="expected",
+                    language_hearing_status="expected",
+                    social_adaptive_status="expected",
+                    milestones_achieved_codes=["walk_alone"],
+                    milestones_pending_codes=["jump_both_feet"],
+                    executive_function_notes="Buen control inhibitorio inicial",
+                ),
+                uuid7(),
+            )
+            self.assertIsInstance(created, Ok)
+            self.assertEqual(created.value.state.milestones_achieved_codes, ["walk_alone"])
+            self.assertEqual(
+                created.value.state.executive_function_notes,
+                "Buen control inhibitorio inicial",
+            )
+
+            overlap = await apply_pediatric_development_operation(
+                SimpleNamespace(),
+                ctx,
+                "UpdatePediatricDevelopmentAssessment",
+                entity_id,
+                1,
+                UpdatePediatricDevelopmentAssessmentPayload(
+                    milestones_pending_codes=["walk_alone"]
+                ),
+                uuid7(),
+            )
+            self.assertIsInstance(overlap, Err)
+            self.assertEqual(overlap.error.code, "VALIDATION_ERROR")
+
+        for inst in ("rop_screening", "headsss"):
+            with (
+                patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_screenings.get_by", AsyncMock(return_value=Empty)),
+                patch("src.api.clinical_records.application.pediatric_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+                patch("src.api.clinical_records.application.pediatric_cases.clinical_server_time", AsyncMock(return_value=now)),
+                patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_screenings.add", AsyncMock()),
+                patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_screening_histories.add", AsyncMock()),
+            ):
+                res = await apply_pediatric_screening_operation(
+                    SimpleNamespace(),
+                    ctx,
+                    "RecordPediatricScreening",
+                    uuid7(),
+                    0,
+                    RecordPediatricScreeningPayload(
+                        patient_id=patient_id,
+                        instrument_code=inst,
+                        screened_at=now,
+                        risk_band="pass",
+                    ),
+                    uuid7(),
+                )
+            self.assertIsInstance(res, Ok)
+            self.assertEqual(res.value.state.instrument_code, inst)
+
+    async def test_pediatric_physical_exam_defaults_not_examined_and_enforces_encounter_uniqueness(self):
+        capabilities = get_capabilities().value
+        for action in (
+            "RecordPediatricPhysicalExam",
+            "UpdatePediatricPhysicalExam",
+            "InvalidatePediatricPhysicalExam",
+        ):
+            self.assertIn(action, capabilities.operation_catalog)
+            self.assertNotIn(action, capabilities.online_only_actions)
+
+        now = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+        patient_id = uuid7()
+        encounter_id = uuid7()
+        minimal = RecordPediatricPhysicalExamPayload.model_validate(
+            {"patientId": str(patient_id), "examinedAt": now.isoformat()}
+        )
+        for sys_name in PHYSICAL_EXAM_SYSTEMS:
+            self.assertEqual(getattr(minimal, f"{sys_name}_status"), "not_examined")
+            self.assertIsNone(getattr(minimal, f"{sys_name}_note"))
+        for field in PHYSICAL_EXAM_TARGETED_FIELDS:
+            self.assertEqual(getattr(minimal, field), "not_examined")
+
+        with self.assertRaises(ValidationError):
+            RecordPediatricPhysicalExamPayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "examinedAt": now.isoformat(),
+                    "skinNote": "Exantema macular",
+                }
+            )
+        with self.assertRaises(ValidationError):
+            UpdatePediatricPhysicalExamPayload.model_validate(
+                {"skinStatus": "not_examined", "skinNote": "Exantema"}
+            )
+
+        ctx = _context("read_write")
+        stored: dict[str, object] = {}
+
+        async def _add_exam(_db, row):
+            stored["row"] = row
+
+        async def _get_exam(_db, where, **_kwargs):
+            row = stored.get("row")
+            return row if row is not None and row.id == where["id"] else Empty
+
+        exam_id = uuid7()
+        history_mock = AsyncMock()
+        with (
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.get_by", side_effect=_get_exam),
+            patch("src.api.clinical_records.application.pediatric_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.clinical_records.application.pediatric_cases.valid_encounter_for_record", AsyncMock(return_value=True)),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.active_for_encounter", AsyncMock(return_value=Empty)),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.add", side_effect=_add_exam),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.flush", AsyncMock()),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exam_histories.add", history_mock),
+        ):
+            created = await apply_pediatric_physical_exam_operation(
+                SimpleNamespace(),
+                ctx,
+                "RecordPediatricPhysicalExam",
+                exam_id,
+                0,
+                RecordPediatricPhysicalExamPayload(
+                    patient_id=patient_id,
+                    encounter_id=encounter_id,
+                    examined_at=now,
+                    age_stage="newborn_0_2m",
+                    skin_status="abnormal",
+                    skin_note="Ictericia leve zona I",
+                    anterior_fontanelle_status="normotensive",
+                    reflex_moro_status="present_symmetric",
+                ),
+                uuid7(),
+            )
+            self.assertIsInstance(created, Ok)
+            dumped = created.value.state.model_dump(mode="json", by_alias=True)
+            self.assertEqual(dumped["skinStatus"], "abnormal")
+            self.assertEqual(dumped["skinNote"], "Ictericia leve zona I")
+            self.assertEqual(dumped["abdomenStatus"], "not_examined")
+            self.assertEqual(dumped["reflexRootingStatus"], "not_examined")
+            self.assertEqual(created.value.changes[0].entity_type, "pediatric_physical_exam")
+            self.assertEqual(created.value.changes[0].audience, "clinical_encounters")
+
+            # Reverting status to not_examined while note stays set must fail
+            bad_update = await apply_pediatric_physical_exam_operation(
+                SimpleNamespace(),
+                ctx,
+                "UpdatePediatricPhysicalExam",
+                exam_id,
+                1,
+                UpdatePediatricPhysicalExamPayload(skin_status="not_examined"),
+                uuid7(),
+            )
+            self.assertIsInstance(bad_update, Err)
+            self.assertEqual(bad_update.error.code, "VALIDATION_ERROR")
+
+            # Setting a note while persisted status is not_examined must fail
+            bad_note = await apply_pediatric_physical_exam_operation(
+                SimpleNamespace(),
+                ctx,
+                "UpdatePediatricPhysicalExam",
+                exam_id,
+                1,
+                UpdatePediatricPhysicalExamPayload(abdomen_note="Blando depresible"),
+                uuid7(),
+            )
+            self.assertIsInstance(bad_note, Err)
+            self.assertEqual(bad_note.error.code, "VALIDATION_ERROR")
+
+            # Simultaneously setting not_examined and clearing the note is allowed
+            clear_both = await apply_pediatric_physical_exam_operation(
+                SimpleNamespace(),
+                ctx,
+                "UpdatePediatricPhysicalExam",
+                exam_id,
+                1,
+                UpdatePediatricPhysicalExamPayload(
+                    skin_status="not_examined", skin_note=None
+                ),
+                uuid7(),
+            )
+            self.assertIsInstance(clear_both, Ok)
+            self.assertEqual(clear_both.value.version, 2)
+            self.assertEqual(clear_both.value.state.skin_status, "not_examined")
+            self.assertIsNone(clear_both.value.state.skin_note)
+
+            invalidated = await apply_pediatric_physical_exam_operation(
+                SimpleNamespace(),
+                ctx,
+                "InvalidatePediatricPhysicalExam",
+                exam_id,
+                2,
+                InvalidatePediatricPhysicalExamPayload(correction_reason="Error de registro"),
+                uuid7(),
+            )
+            self.assertIsInstance(invalidated, Ok)
+            self.assertEqual(invalidated.value.state.record_status, "entered-in-error")
+            self.assertEqual(history_mock.await_args.args[1].action, "invalidated")
+
+        # Duplicate active exam on the same encounter is rejected
+        with (
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.get_by", AsyncMock(return_value=Empty)),
+            patch("src.api.clinical_records.application.pediatric_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.clinical_records.application.pediatric_cases.valid_encounter_for_record", AsyncMock(return_value=True)),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.active_for_encounter", AsyncMock(return_value=SimpleNamespace(version=1))),
+        ):
+            dup = await apply_pediatric_physical_exam_operation(
+                SimpleNamespace(),
+                ctx,
+                "RecordPediatricPhysicalExam",
+                uuid7(),
+                0,
+                RecordPediatricPhysicalExamPayload(
+                    patient_id=patient_id, encounter_id=encounter_id, examined_at=now
+                ),
+                uuid7(),
+            )
+        self.assertIsInstance(dup, Err)
+        self.assertEqual(dup.error.code, "INVALID_STATE_TRANSITION")
+
+        # Duplicate entity_key reports the persisted version instead of hardcoded 1
+        with (
+            patch(
+                "src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.get_by",
+                AsyncMock(return_value=SimpleNamespace(version=3)),
+            ),
+        ):
+            dup_key = await apply_pediatric_physical_exam_operation(
+                SimpleNamespace(),
+                ctx,
+                "RecordPediatricPhysicalExam",
+                uuid7(),
+                0,
+                minimal,
+                uuid7(),
+            )
+        self.assertIsInstance(dup_key, Err)
+        self.assertEqual(dup_key.error.code, "VERSION_CONFLICT")
+        self.assertEqual(dup_key.error.version, 3)
+
+        # Router exposes every pediatric route and operation_id exactly once (no DB env needed)
+        import ast
+
+        api_path = (
+            Path(__file__).resolve().parents[1]
+            / "src/api/clinical_records/infrastructure/pediatric_api.py"
+        )
+        tree = ast.parse(api_path.read_text(encoding="utf-8"), filename=str(api_path))
+        routes: list[tuple[str, str]] = []
+        op_ids: list[str] = []
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for dec in node.decorator_list:
+                    if (
+                        isinstance(dec, ast.Call)
+                        and isinstance(dec.func, ast.Attribute)
+                        and isinstance(dec.func.value, ast.Name)
+                        and dec.func.value.id == "router"
+                    ):
+                        path_arg = ast.literal_eval(dec.args[0])
+                        op_kw = next(
+                            ast.literal_eval(kw.value)
+                            for kw in dec.keywords
+                            if kw.arg == "operation_id"
+                        )
+                        routes.append((dec.func.attr.upper(), path_arg))
+                        op_ids.append(op_kw)
+        self.assertEqual(len(routes), 6)
+        self.assertEqual(len(routes), len(set(routes)))
+        self.assertEqual(len(op_ids), len(set(op_ids)))
+        self.assertIn("listPatientPediatricPhysicalExams", op_ids)
+        self.assertIn("listPatientPediatricPhysicalExamHistory", op_ids)
+
+        # Duplicate entity_key on development and screening reports persisted version (not 1)
+        from src.api.clinical_records.application.pediatric_cases import (
+            apply_pediatric_development_operation,
+        )
+        from src.api.clinical_records.domain.pediatric_development import (
+            RecordPediatricDevelopmentAssessmentPayload,
+        )
+
+        with patch(
+            "src.api.clinical_records.application.pediatric_cases.dao_pediatric_development.get_by",
+            AsyncMock(return_value=SimpleNamespace(version=4)),
+        ):
+            dup_dev = await apply_pediatric_development_operation(
+                SimpleNamespace(),
+                ctx,
+                "RecordPediatricDevelopmentAssessment",
+                uuid7(),
+                0,
+                RecordPediatricDevelopmentAssessmentPayload(
+                    patient_id=patient_id,
+                    assessed_at=now,
+                    age_months_at_assessment=12,
+                    gross_motor_status="expected",
+                    fine_motor_status="expected",
+                    language_hearing_status="expected",
+                    social_adaptive_status="expected",
+                ),
+                uuid7(),
+            )
+        self.assertIsInstance(dup_dev, Err)
+        self.assertEqual(dup_dev.error.code, "VERSION_CONFLICT")
+        self.assertEqual(dup_dev.error.version, 4)
+
+        with patch(
+            "src.api.clinical_records.application.pediatric_cases.dao_pediatric_screenings.get_by",
+            AsyncMock(return_value=SimpleNamespace(version=4)),
+        ):
+            dup_scr = await apply_pediatric_screening_operation(
+                SimpleNamespace(),
+                ctx,
+                "RecordPediatricScreening",
+                uuid7(),
+                0,
+                RecordPediatricScreeningPayload(
+                    patient_id=patient_id,
+                    instrument_code="rop_screening",
+                    screened_at=now,
+                    risk_band="pass",
+                ),
+                uuid7(),
+            )
+        self.assertIsInstance(dup_scr, Err)
+        self.assertEqual(dup_scr.error.code, "VERSION_CONFLICT")
+        self.assertEqual(dup_scr.error.version, 4)
+
+        # Snapshot DAOs skip discarded COUNT(*) queries
+        from src.api.clinical_records.repository.pediatric_dao import (
+            dao_pediatric_development,
+            dao_pediatric_physical_exams,
+            dao_pediatric_screenings,
+        )
+
+        for dao in (
+            dao_pediatric_development,
+            dao_pediatric_screenings,
+            dao_pediatric_physical_exams,
+        ):
+            mock_multi = AsyncMock(return_value=([], 0))
+            with patch.object(dao, "get_multi", mock_multi):
+                await dao.valid_snapshot(SimpleNamespace(), ctx.account.id)
+            self.assertFalse(mock_multi.await_args.kwargs["include_total"])
+
+        # Migration invariants for 20261221_02, 20261221_03, and 20261221_04
+        import re
+
+        root = Path(__file__).resolve().parents[1] / "migrations/versions"
+        m2 = (root / "20261221_02_pediatric_perinatal_and_history_fields.py").read_text(encoding="utf-8")
+        for token in ("check_clinical_profile", "check_patient_allergy", "check_declared_medication", "REVOKE ALL ON FUNCTION"):
+            self.assertIn(token, m2)
+        m3 = (root / "20261221_03_pediatric_encounters_and_screenings.py").read_text(encoding="utf-8")
+        for token in (
+            "WHERE informant_contact_id IS NOT NULL",
+            "ck_{pfx}_milestones_nonempty",
+            "check_clinical_encounter",
+            "REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC",
+        ):
+            self.assertIn(token, m3)
+        m4 = (root / "20261221_04_pediatric_physical_exams.py").read_text(encoding="utf-8")
+        for token in (
+            "DEFAULT CURRENT_TIMESTAMP",
+            "check_pediatric_physical_exam",
+            "REVOKE ALL ON FUNCTION nightingale.check_pediatric_physical_exam() FROM PUBLIC",
+            "uq_ped_pe_account_id",
+            "fk_ped_pe_patient",
+            "fk_ped_pe_encounter",
+            "fk_ped_pe_created_by",
+            "fk_ped_pe_updated_by",
+            "fk_ped_peh_exam",
+            "fk_ped_peh_receipt",
+            "(account_id, patient_id, record_status, examined_at DESC, id)",
+        ):
+            self.assertIn(token, m4)
+        for name in re.findall(r"CONSTRAINT\s+([a-z0-9_]+)\s+(?:UNIQUE|FOREIGN KEY)", m4):
+            self.assertLessEqual(len(name), 63, name)
+
+        # Permission and module checks
+        for bad_ctx in (_context("read"), _context("read_write", modules=[])):
+            denied = await apply_pediatric_physical_exam_operation(
+                SimpleNamespace(),
+                bad_ctx,
+                "RecordPediatricPhysicalExam",
+                uuid7(),
+                0,
+                minimal,
+                uuid7(),
+            )
+            self.assertIsInstance(denied, Err)
+            self.assertIsInstance(denied.error, AccessDenied)

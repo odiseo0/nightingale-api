@@ -12,7 +12,15 @@ from src.api.sync.application.capabilities_cases import get_capabilities
 
 class AntecedentSchemaTests(unittest.TestCase):
     def test_categories_and_uncertain_dates(self):
-        for category in ("personal", "family", "other"):
+        for category in (
+            "personal",
+            "family",
+            "other",
+            "perinatal",
+            "feeding_nutrition",
+            "social_biopsychosocial",
+            "gyneco_obstetric",
+        ):
             with self.subTest(category=category):
                 result = CreatePatientAntecedentPayload.model_validate({
                     "patientId": str(uuid7()), "category": category,
@@ -20,6 +28,7 @@ class AntecedentSchemaTests(unittest.TestCase):
                     "relatedPersonDescription": "Fixture relative" if category == "family" else None,
                 })
                 self.assertEqual(result.occurrence_date, "2020-05")
+                self.assertEqual(result.category, category)
 
     def test_family_requires_related_person(self):
         with self.assertRaises(ValidationError):

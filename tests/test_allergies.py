@@ -38,6 +38,26 @@ class AllergySchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             UpdatePatientAllergyIntolerancePayload.model_validate({"substance": None})
 
+    def test_reaction_severity_accepts_closed_values_and_explicit_null(self):
+        for severity in ("mild", "moderate", "severe", "anaphylaxis", "unknown", None):
+            with self.subTest(severity=severity):
+                created = CreatePatientAllergyIntolerancePayload.model_validate({
+                    "patientId": str(uuid7()),
+                    "substance": "Penicilina",
+                    "reactionSeverity": severity,
+                })
+                self.assertEqual(created.reaction_severity, severity)
+                patched = UpdatePatientAllergyIntolerancePayload.model_validate({
+                    "reactionSeverity": severity,
+                })
+                self.assertEqual(patched.reaction_severity, severity)
+        with self.assertRaises(ValidationError):
+            CreatePatientAllergyIntolerancePayload.model_validate({
+                "patientId": str(uuid7()),
+                "substance": "Penicilina",
+                "reactionSeverity": "critical",
+            })
+
 
 if __name__ == "__main__":
     unittest.main()

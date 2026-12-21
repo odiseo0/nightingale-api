@@ -1,6 +1,6 @@
 # P-20261221-01-pediatrics-ve-clinical-record-api: Historia Clínica Pediátrica Integral (Normativa Venezuela — MPPS / PAI-SVPP / LOPNNA)
 
-**Status:** Approved (T01 Done; detenido en C01)
+**Status:** Approved (T05 Done; detenido en C02)
 **Created:** 2026-12-21
 **Updated:** 2026-12-21
 **Task list:** [todo.md](todo.md)
@@ -95,13 +95,13 @@ T01 (D48–D52 en decisions.md, database-schema.md y api-v1.md + licencia Fenton
 - [x] T01: Formalizar decisiones `D48`–`D52` en `docs/decisions.md`, `docs/database-schema.md` y `docs/api-v1.md` (incluyendo compuerta de licencia Fenton `CC BY-NC-ND` y reconciliación de los 13 hallazgos de auditoría)
 
 ### C01: Revisión de `D48`–`D52`, esquema físico y contrato HTTP
-- [ ] Aprobación del usuario sobre `D48`–`D52`, las 5 preguntas abiertas, migraciones previstas y contratos HTTP/batch/sync antes de escribir código
+- [x] Aprobación del usuario sobre `D48`–`D52`, las 5 preguntas abiertas, migraciones previstas y contratos HTTP/batch/sync antes de escribir código (`2026-12-21`; **`D51` adopta INTERGROWTH-21st Preterm abierto con verificación SHA-256**)
 
 ### Phase 2: Ficha Legal VE, Perinatal, Consulta Dual y Examen Físico (`D48`–`D49`)
-- [ ] T02: Implementar `school_id`, `birth_certificate`, `home_address` y `medical_record_number` secuencial (nullable offline + backfill) en `patients` + `sync`
-- [ ] T03: Extender perfil perinatal completo, categorías de `antecedents`, `reaction_severity` en `allergies` y `medication_category` en `medications` + `sync`
-- [ ] T04: Extender `encounters` (`encounter_kind` ortogonal `general|well_child|morbidity`, `informant_contact_id`, ICE/SOCRATES) y `pediatric_development` (`rop_screening`, `headsss`, hitos/funciones ejecutivas)
-- [ ] T05: Implementar tabla tipada `pediatric_physical_exams` (default `not_examined`, máx. 1 activo por `encounter_id`, historia append-only) + HTTP/batch/`sync`
+- [x] T02: Implementar `school_id`, `birth_certificate`, `home_address` y `medical_record_number` secuencial (nullable offline + backfill) en `patients` + `sync`
+- [x] T03: Extender perfil perinatal completo, categorías de `antecedents`, `reaction_severity` en `allergies` y `medication_category` en `medications` + `sync`
+- [x] T04: Extender `encounters` (`encounter_kind` ortogonal `general|well_child|morbidity`, `informant_contact_id`, ICE/SOCRATES) y `pediatric_development` (`rop_screening`, `headsss`, hitos/funciones ejecutivas)
+- [x] T05: Implementar tabla tipada `pediatric_physical_exams` (default `not_examined`, máx. 1 activo por `encounter_id`, historia append-only) + HTTP/batch/`sync`
 
 ### C02: Revisión `D48`–`D49` (Migraciones, Dominio y Sync)
 - [ ] Pruebas unitarias, retrocompatibilidad, `informant_contact_id` de misma cuenta y proyecciones `sync` aprobadas por el usuario
@@ -136,10 +136,10 @@ T01 (D48–D52 en decisions.md, database-schema.md y api-v1.md + licencia Fenton
 | Acoplamiento indebido con `vademecum` o `billing`, o diagnósticos automáticos | High | Prohibir importar `vademecum`/`billing` en módulos pediátricos; mantener toda señal clínica como informativa y no bloqueante. |
 | Entorno local sin PostgreSQL vivo en ejecución | Medium | Ejecutar suites unitarias y controles de estructura completos; registrar explícitamente el límite si PostgreSQL no está disponible. |
 
-## Open Questions
+## Open Questions (Resolved in `C01` — 2026-12-21)
 
-- **`D48` (N° de expediente y LOPNNA `<18`):** confirmar **`HC-000001`** monotónico por cuenta (ya propuesto en `docs/database-schema.md` §27.1; o `HC-YYYY-000001` si se prefiere anual) y confirmar que la completitud legal pediátrica exija representante legal para todo `<18` años aunque posea `school_id`, `birth_certificate` o `national_id`.
-- **`D49` (Día 0 y cardinalidad de examen físico):** confirmar que `analytics` lea solo `measurements` (creación Día 0 opt-in en UI al guardar datos perinatales) y que `pediatric_physical_exams` admita `encounter_id` opcional (máx. 1 activo por atención).
-- **`D50` (QR en `VAC`):** por defecto `VAC-YYYY-000001` incluye el QR mínimo no-PHI (`QrVerificationResponse`, igual que `REC`/`ORD`/`GUI`, alineado con `D50` en `docs/decisions.md`); confirmar en `C01` si se mantiene o si se prefiere emitirlo sin QR (igual que `CON`).
-- **`D51` (Licencia Fenton vs. INTERGROWTH-21st):** decidir si se gestiona licencia comercial de **Innovate Calgary** para **Fenton 2013/2025** (`CC BY-NC-ND`) o se adopta la alternativa abierta **INTERGROWTH-21st Preterm**.
-- **`D52` (Política de redacción confidencial en `sync`):** confirmar la proyección bajo audiencia `owner` y emisión de evento `remove` hacia audiencias de asistentes cuando una atención/nota previa pase a `is_adolescent_confidential=True`.
+- [x] **`D48` (N° de expediente y LOPNNA `<18`):** confirmado **`HC-000001`** monotónico por cuenta (sin reinicio anual, `account_medical_record_sequences`, nullable en altas offline pendientes de sync + backfill determinista) y regla LOPNNA `<18` exigiendo siempre representante legal activo incluso con `school_id`, `birth_certificate` o `national_id` y teléfono propio.
+- [x] **`D49` (Día 0 y cardinalidad de examen físico):** confirmado que `analytics` lee exclusivamente `measurements` (creación Día 0 opt-in en UI al guardar datos perinatales) y que `pediatric_physical_exams` admite `encounter_id` opcional con máx. 1 examen activo por atención y default `not_examined`.
+- [x] **`D50` (QR en `VAC`):** confirmado incluir el QR mínimo no-PHI (`QrVerificationResponse`, igual que `REC`/`ORD`/`GUI`), manteniendo exclusión total de `VAC` en `patient_document_grants`, Patient Hub y WhatsApp.
+- [x] **`D51` (Licencia Fenton vs. INTERGROWTH-21st):** confirmado adoptar la alternativa abierta **INTERGROWTH-21st Preterm** (verificada con SHA-256, únicamente Peso/Longitud/PC en `<37` sem) en lugar de **Fenton 2013/2025** (`CC BY-NC-ND` / licencia comercial Innovate Calgary).
+- [x] **`D52` (Política de redacción confidencial en `sync`):** confirmada la proyección bajo audiencia `owner` y emisión de evento `remove` hacia audiencias de asistentes (suprimido para `context.owner`) + `upsert` a `owner` cuando una atención/nota/evaluación previa pase a confidencial.

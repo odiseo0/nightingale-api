@@ -17,10 +17,12 @@ from src.api.clinical_records.application.measurements_cases import measurement_
 from src.api.clinical_records.application.notes_cases import note_response
 from src.api.clinical_records.application.pediatric_cases import (
     development_response,
+    physical_exam_response,
     screening_response,
 )
 from src.api.clinical_records.repository.pediatric_dao import (
     dao_pediatric_development,
+    dao_pediatric_physical_exams,
     dao_pediatric_screenings,
 )
 from src.api.clinical_records.repository.dao import (
@@ -54,6 +56,7 @@ async def snapshot_clinical(
                 where={"account_id": account_id},
                 ordering=[("patient_id", False)],
                 shows=None,
+                include_total=False,
             )
         )[0]
         if "profile" in sections
@@ -93,6 +96,7 @@ async def snapshot_clinical(
             where={"account_id": account_id},
             ordering=[("patient_id", False), ("id", False)],
             shows=None,
+            include_total=False,
         )
         items.extend(
             SyncItem(
@@ -108,6 +112,7 @@ async def snapshot_clinical(
             where={"account_id": account_id, "section": "conditions"},
             ordering=[("patient_id", False)],
             shows=None,
+            include_total=False,
         )
         active_condition_counts = await dao_conditions.active_counts_by_patient(
             db, account_id, [review.patient_id for review in reviews]
@@ -137,6 +142,7 @@ async def snapshot_clinical(
             where={"account_id": account_id},
             ordering=[("patient_id", False), ("id", False)],
             shows=None,
+            include_total=False,
         )
         items.extend(
             SyncItem(
@@ -152,6 +158,7 @@ async def snapshot_clinical(
             where={"account_id": account_id, "section": "allergies"},
             ordering=[("patient_id", False)],
             shows=None,
+            include_total=False,
         )
         active_allergy_counts = await dao_allergies.active_counts_by_patient(
             db, account_id, [review.patient_id for review in reviews]
@@ -238,6 +245,15 @@ async def snapshot_clinical(
                 state=screening_response(row),
             )
             for row in await dao_pediatric_screenings.valid_snapshot(db, account_id)
+        )
+        items.extend(
+            SyncItem(
+                entity_type="pediatric_physical_exam",
+                entity_key=row.id,
+                entity_version=row.version,
+                state=physical_exam_response(row),
+            )
+            for row in await dao_pediatric_physical_exams.valid_snapshot(db, account_id)
         )
 
     return items

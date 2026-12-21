@@ -8,6 +8,7 @@ from pydantic import (
     ConfigDict,
     Field,
     field_serializer,
+    field_validator,
     model_validator,
 )
 
@@ -27,7 +28,23 @@ type ScreeningInstrumentCode = Literal[
     "visual_acuity",
     "audiometry",
     "hemoglobin_12m",
+    "rop_screening",
+    "headsss",
 ]
+
+
+def _validate_milestone_code_list(values: list[str]) -> list[str]:
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for raw in values:
+        code = raw.strip()
+        if not code or len(code) > 64:
+            raise ValueError("Cada código de hito debe tener entre 1 y 64 caracteres")
+        if code in seen:
+            raise ValueError("Los códigos de hitos no admiten duplicados")
+        seen.add(code)
+        normalized.append(code)
+    return normalized
 type ScreeningRiskBand = Literal[
     "low", "medium", "high", "pass", "refer", "not_applicable"
 ]
@@ -107,8 +124,24 @@ class PediatricDevelopmentFields(BaseModel):
     regression_detected: bool = False
     regression_notes: str | None = Field(default=None, min_length=1, max_length=1000)
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
+    milestones_achieved_codes: list[str] = Field(default_factory=list, max_length=200)
+    milestones_pending_codes: list[str] = Field(default_factory=list, max_length=200)
+    executive_function_notes: str | None = Field(default=None, min_length=1, max_length=2000)
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
+
+    @field_validator("milestones_achieved_codes", "milestones_pending_codes")
+    @classmethod
+    def check_milestone_codes(cls, value: list[str]) -> list[str]:
+        return _validate_milestone_code_list(value)
+
+    @model_validator(mode="after")
+    def disjoint_milestones(self) -> Self:
+        if set(self.milestones_achieved_codes) & set(self.milestones_pending_codes):
+            raise ValueError(
+                "Un mismo hito no puede figurar como logrado y pendiente a la vez"
+            )
+        return self
 
 
 class RecordPediatricDevelopmentAssessmentPayload(PediatricDevelopmentFields):
@@ -126,9 +159,17 @@ class UpdatePediatricDevelopmentAssessmentPayload(BaseModel):
     regression_detected: bool | None = None
     regression_notes: str | None = Field(default=None, min_length=1, max_length=1000)
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
+    milestones_achieved_codes: list[str] | None = Field(default=None, max_length=200)
+    milestones_pending_codes: list[str] | None = Field(default=None, max_length=200)
+    executive_function_notes: str | None = Field(default=None, min_length=1, max_length=2000)
     correction_reason: str | None = Field(default=None, min_length=1, max_length=500)
 
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("milestones_achieved_codes", "milestones_pending_codes")
+    @classmethod
+    def check_milestone_codes(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else _validate_milestone_code_list(value)
 
     @model_validator(mode="after")
     def present_fields(self) -> Self:
@@ -142,9 +183,19 @@ class UpdatePediatricDevelopmentAssessmentPayload(BaseModel):
             "language_hearing_status",
             "social_adaptive_status",
             "regression_detected",
+            "milestones_achieved_codes",
+            "milestones_pending_codes",
         ):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
+        if (
+            self.milestones_achieved_codes is not None
+            and self.milestones_pending_codes is not None
+            and set(self.milestones_achieved_codes) & set(self.milestones_pending_codes)
+        ):
+            raise ValueError(
+                "Un mismo hito no puede figurar como logrado y pendiente a la vez"
+            )
         return self
 
 

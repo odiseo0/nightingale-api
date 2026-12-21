@@ -36,6 +36,9 @@ class DownloadSchemaTests(unittest.TestCase):
         for entity, section in (
             ("patient_clinical_profile", "profile"), ("patient_condition", "conditions"),
             ("patient_allergy_intolerance", "allergies"), ("clinical_encounter", "encounters"),
+            ("pediatric_development_assessment", "encounters"),
+            ("pediatric_screening", "encounters"),
+            ("pediatric_physical_exam", "encounters"),
             ("patient_note", "notes"), ("patient_measurement", "measurements"),
             ("patient_immunization", "immunizations"), ("patient_antecedent", "antecedents"),
             ("declared_medication", "declared_medications"),
@@ -490,3 +493,516 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
             "snapshot_patients",
         ):
             mocks[name].assert_not_awaited()
+
+    async def test_create_snapshot_closes_physical_exam_patient_and_encounter_informant_contact(self):
+        from contextlib import ExitStack, asynccontextmanager
+        from pydantic import SecretStr
+        from src.api.clinical_records.domain.pediatric_physical_exam import (
+            PediatricPhysicalExamResponse,
+        )
+        from src.api.encounters.domain.encounters import PatientEncounterResponse
+        from src.api.sync.application import snapshot_cases
+        from src.api.sync.domain.downloads import SnapshotRequest, SyncItem
+
+        account_id = uuid7()
+        user_id = uuid7()
+        device_id = uuid7()
+        exam_patient_id = uuid7()
+        enc_patient_id = uuid7()
+        informant_id = uuid7()
+        now = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+        today = date(2026, 12, 21)
+        context = AccountContext(
+            actor=AuthenticatedActor(user_id=user_id, device_id=device_id, token_id=uuid7()),
+            account=AccountResponse(
+                id=account_id,
+                kind="independent",
+                owner_user_id=user_id,
+                display_name="Consulta Demo",
+                time_zone="America/Caracas",
+                location_name="Consultorio",
+                location_address="Av. 1",
+                location_country="VE",
+                location_state="Lara",
+                location_city="Barquisimeto",
+                status="active",
+                no_show_grace_minutes=15,
+                created_at=now,
+                updated_at=now,
+                version=1,
+            ),
+            device_status="active",
+            owner=True,
+        )
+        head = SimpleNamespace(last_sequence=1, permission_epoch=1)
+
+        exam_state = PediatricPhysicalExamResponse(
+            exam_id=uuid7(),
+            patient_id=exam_patient_id,
+            encounter_id=None,
+            examined_at=now,
+            record_status="valid",
+            correction_reason=None,
+            created_at=now,
+            updated_at=now,
+            version=1,
+        )
+        enc_state = PatientEncounterResponse(
+            encounter_id=uuid7(),
+            patient_id=enc_patient_id,
+            appointment_id=None,
+            attending_professional_id=uuid7(),
+            assistant_user_id=None,
+            occurred_at=now,
+            ended_at=None,
+            captured_at_local=None,
+            reason="Control",
+            reason_source_type="related_person",
+            informant_contact_id=informant_id,
+            record_status="valid",
+            correction_reason=None,
+            created_at=now,
+            updated_at=now,
+            version=1,
+        )
+
+        @asynccontextmanager
+        async def fake_tx(_db, **_kwargs):
+            yield
+
+        async def fake_create(_db, *, commit=False, obj_in):
+            return SimpleNamespace(**obj_in)
+
+        presence = {
+            "subscription": False,
+            "appointments": False,
+            "patients": True,
+            "contacts": False,
+            "services": False,
+            "schedule": False,
+            "billing": False,
+            "clinical_documents": False,
+            "inventory": False,
+            "specialty_templates": False,
+        }
+        snapshot_patients_mock = AsyncMock(return_value=[])
+        fake_settings = SimpleNamespace(
+            sync_signing_key=SecretStr("test-signing-key-32-bytes-minimum!")
+        )
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(snapshot_cases, "transaction", fake_tx))
+            stack.enter_context(
+                patch.object(
+                    snapshot_cases,
+                    "authorized_context",
+                    AsyncMock(return_value=snapshot_cases.Ok((context, head))),
+                )
+            )
+            stack.enter_context(patch.object(snapshot_cases, "api_settings", fake_settings))
+            stack.enter_context(patch.object(snapshot_cases.dao_heads, "get_server_time", AsyncMock(return_value=now)))
+            stack.enter_context(patch.object(snapshot_cases.dao_heads, "local_date", AsyncMock(return_value=today)))
+            stack.enter_context(
+                patch.object(
+                    snapshot_cases.dao_heads,
+                    "window_bounds",
+                    AsyncMock(return_value=(now, now + timedelta(days=7))),
+                )
+            )
+            stack.enter_context(patch.object(snapshot_cases, "readable_clinical_sections", return_value=["encounters"]))
+            stack.enter_context(patch.object(snapshot_cases.dao_snapshots, "domain_presence", AsyncMock(return_value=presence)))
+            stack.enter_context(patch.object(snapshot_cases.dao_snapshots, "create", side_effect=fake_create))
+            stack.enter_context(patch.object(snapshot_cases.dao_snapshot_items, "record_many", AsyncMock()))
+            stack.enter_context(patch.object(snapshot_cases, "record_control", AsyncMock()))
+            stack.enter_context(patch.object(snapshot_cases, "snapshot_accounts", AsyncMock(return_value=[])))
+            stack.enter_context(
+                patch.object(
+                    snapshot_cases,
+                    "snapshot_clinical",
+                    AsyncMock(
+                        return_value=[
+                            SyncItem(
+                                entity_type="pediatric_physical_exam",
+                                entity_key=exam_state.exam_id,
+                                entity_version=1,
+                                state=exam_state,
+                            )
+                        ]
+                    ),
+                )
+            )
+            stack.enter_context(
+                patch.object(
+                    snapshot_cases,
+                    "snapshot_encounters",
+                    AsyncMock(
+                        return_value=[
+                            SyncItem(
+                                entity_type="clinical_encounter",
+                                entity_key=enc_state.encounter_id,
+                                entity_version=1,
+                                state=enc_state,
+                            )
+                        ]
+                    ),
+                )
+            )
+            stack.enter_context(patch.object(snapshot_cases, "snapshot_patients", snapshot_patients_mock))
+            res = await snapshot_cases.create_snapshot(
+                object(),
+                "ngt_token",
+                account_id,
+                SnapshotRequest(includeClinical=True),
+            )
+
+        self.assertIsInstance(res, snapshot_cases.Ok)
+        snapshot_patients_mock.assert_awaited_once()
+        _, _, required_patients, required_contacts = snapshot_patients_mock.await_args.args
+        self.assertIn(exam_patient_id, required_patients)
+        self.assertIn(enc_patient_id, required_patients)
+        self.assertEqual(required_contacts, {informant_id})
+
+
+class PediatricPatientSyncSchemaTests(unittest.TestCase):
+    def test_sync_item_and_change_accept_ve_patient_fields_and_document_types(self):
+        from src.api.sync.domain.downloads import SyncItem
+
+        now = "2026-12-21T12:00:00Z"
+        for mrn in (None, "HC-000001"):
+            profile_payload = {
+                "accountId": str(uuid7()),
+                "patientId": str(uuid7()),
+                "fullName": "Paciente VE",
+                "birthDate": "2022-03-14",
+                "phoneCode": None,
+                "phone": None,
+                "homeAddress": "Av. Francisco de Miranda, Caracas",
+                "medicalRecordNumber": mrn,
+                "identificationBasis": "own_document",
+                "completionStatus": "draft",
+                "status": "active",
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 1,
+            }
+            item = SyncItem(
+                entity_type="patient_profile",
+                entity_key=profile_payload["patientId"],
+                entity_version=1,
+                state=profile_payload,
+            )
+            self.assertEqual(item.state.home_address, profile_payload["homeAddress"])
+            self.assertEqual(item.state.medical_record_number, mrn)
+            change = SyncChange(
+                entity_type="patient_profile",
+                entity_key=profile_payload["patientId"],
+                entity_version=1,
+                change_kind="upsert",
+                state=profile_payload,
+            )
+            self.assertEqual(change.state.medical_record_number, mrn)
+
+        for doc_type in ("school_id", "birth_certificate"):
+            identifier_payload = {
+                "id": str(uuid7()),
+                "patientId": str(uuid7()),
+                "issuingCountry": "VE",
+                "documentType": doc_type,
+                "documentNumber": "00123-2026",
+                "verificationStatus": "declared",
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 1,
+            }
+            item = SyncItem(
+                entity_type="patient_identifier",
+                entity_key=identifier_payload["id"],
+                entity_version=1,
+                state=identifier_payload,
+            )
+            self.assertEqual(item.state.document_type, doc_type)
+            change = SyncChange(
+                entity_type="patient_identifier",
+                entity_key=identifier_payload["id"],
+                entity_version=1,
+                change_kind="upsert",
+                state=identifier_payload,
+            )
+            self.assertEqual(change.state.document_type, doc_type)
+
+    def test_sync_item_accepts_t03_perinatal_antecedent_allergy_and_medication_fields(self):
+        from src.api.sync.domain.downloads import SyncItem
+
+        now = "2026-12-21T12:00:00Z"
+        patient_id = str(uuid7())
+
+        profile_item = SyncItem(
+            entity_type="patient_clinical_profile",
+            entity_key=patient_id,
+            entity_version=2,
+            state={
+                "patientId": patient_id,
+                "sexAtBirth": "female",
+                "sourceType": "professional",
+                "gestationalAgeWeeks": 36,
+                "gestationalAgeDays": 2,
+                "birthWeightG": 2450,
+                "deliveryMode": "cesarean",
+                "apgar1min": 8,
+                "apgar5min": 9,
+                "birthLengthCm": "47.00",
+                "birthHeadCircumferenceCm": "33.50",
+                "bloodTypeRh": "O+",
+                "prenatalVisitsCount": 8,
+                "prenatalComplicationsNote": "Preeclampsia leve",
+                "perinatalComplicationsNote": "Ninguna",
+                "nicuStayDays": 1,
+                "neonatalJaundice": False,
+                "version": 2,
+                "birthDate": "2026-08-01",
+                "patientVersion": 1,
+                "ageYears": 0,
+                "ageAsOf": "2026-12-21",
+                "createdAt": now,
+                "updatedAt": now,
+            },
+        )
+        self.assertEqual(profile_item.state.delivery_mode, "cesarean")
+        self.assertEqual(profile_item.state.blood_type_rh, "O+")
+
+        antecedent_id = str(uuid7())
+        antecedent_item = SyncItem(
+            entity_type="patient_antecedent",
+            entity_key=antecedent_id,
+            entity_version=1,
+            state={
+                "antecedentId": antecedent_id,
+                "patientId": patient_id,
+                "encounterId": None,
+                "category": "perinatal",
+                "content": "Fototerapia neonatal 24h",
+                "relatedPersonDescription": None,
+                "occurrenceDate": "2026-08",
+                "sourceType": "external_document",
+                "capturedAtLocal": None,
+                "recordStatus": "valid",
+                "correctionReason": None,
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 1,
+            },
+        )
+        self.assertEqual(antecedent_item.state.category, "perinatal")
+
+        allergy_id = str(uuid7())
+        allergy_item = SyncItem(
+            entity_type="patient_allergy_intolerance",
+            entity_key=allergy_id,
+            entity_version=1,
+            state={
+                "allergyId": allergy_id,
+                "patientId": patient_id,
+                "substance": "Amoxicilina",
+                "type": "allergy",
+                "reactionDescription": "Anafilaxia",
+                "reactionSeverity": "anaphylaxis",
+                "clinicalStatus": "active",
+                "verificationStatus": "confirmed",
+                "onsetDate": None,
+                "lastOccurrenceDate": None,
+                "sourceType": "related_person",
+                "correctionReason": None,
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 1,
+            },
+        )
+        self.assertEqual(allergy_item.state.reaction_severity, "anaphylaxis")
+
+        med_id = str(uuid7())
+        med_item = SyncItem(
+            entity_type="declared_medication",
+            entity_key=med_id,
+            entity_version=1,
+            state={
+                "medicationId": med_id,
+                "patientId": patient_id,
+                "encounterId": None,
+                "medicationName": "Té de manzanilla",
+                "medicationCategory": "herbal_supplement",
+                "sourceType": "caregiver",
+                "startDate": "2026-12",
+                "endDate": None,
+                "doseDescription": None,
+                "frequencyDescription": None,
+                "prescriberName": None,
+                "routeDescription": "oral",
+                "reviewStatus": "declared",
+                "reviewedAt": None,
+                "reviewedByUserId": None,
+                "capturedAtLocal": None,
+                "recordStatus": "valid",
+                "correctionReason": None,
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 1,
+            },
+        )
+        self.assertEqual(med_item.state.medication_category, "herbal_supplement")
+
+    def test_sync_item_accepts_t04_encounter_and_pediatric_development_fields(self):
+        from src.api.sync.domain.downloads import SyncItem
+
+        now = "2026-12-21T12:00:00Z"
+        patient_id = str(uuid7())
+        contact_id = str(uuid7())
+        encounter_id = str(uuid7())
+
+        enc_item = SyncItem(
+            entity_type="clinical_encounter",
+            entity_key=encounter_id,
+            entity_version=1,
+            state={
+                "encounterId": encounter_id,
+                "patientId": patient_id,
+                "appointmentId": None,
+                "attendingProfessionalId": str(uuid7()),
+                "assistantUserId": None,
+                "occurredAt": now,
+                "endedAt": None,
+                "capturedAtLocal": None,
+                "reason": "Control niño sano",
+                "reasonSourceType": "related_person",
+                "historyPresentIllness": None,
+                "findings": None,
+                "assessment": None,
+                "indications": None,
+                "encounterKind": "well_child",
+                "informantContactId": contact_id,
+                "iceIdeas": "Consulta de rutina",
+                "iceConcerns": "Ganancia de peso",
+                "iceExpectations": "Plan vacunal",
+                "whyNowNote": "Control mensual",
+                "socratesSummary": None,
+                "recordStatus": "valid",
+                "correctionReason": None,
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 1,
+            },
+        )
+        self.assertEqual(enc_item.state.encounter_kind, "well_child")
+        self.assertEqual(str(enc_item.state.informant_contact_id), contact_id)
+
+        dev_id = str(uuid7())
+        dev_item = SyncItem(
+            entity_type="pediatric_development_assessment",
+            entity_key=dev_id,
+            entity_version=1,
+            state={
+                "assessmentId": dev_id,
+                "patientId": patient_id,
+                "encounterId": encounter_id,
+                "assessedAt": now,
+                "ageMonthsAtAssessment": 36,
+                "grossMotorStatus": "expected",
+                "fineMotorStatus": "expected",
+                "languageHearingStatus": "expected",
+                "socialAdaptiveStatus": "expected",
+                "regressionDetected": False,
+                "regressionNotes": None,
+                "summaryNotes": None,
+                "milestonesAchievedCodes": ["walk_alone"],
+                "milestonesPendingCodes": ["hop_one_foot"],
+                "executiveFunctionNotes": "Atención acorde",
+                "recordStatus": "valid",
+                "correctionReason": None,
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 1,
+            },
+        )
+        self.assertEqual(dev_item.state.milestones_achieved_codes, ["walk_alone"])
+
+        for inst in ("rop_screening", "headsss"):
+            scr_id = str(uuid7())
+            scr_item = SyncItem(
+                entity_type="pediatric_screening",
+                entity_key=scr_id,
+                entity_version=1,
+                state={
+                    "screeningId": scr_id,
+                    "patientId": patient_id,
+                    "encounterId": encounter_id,
+                    "instrumentCode": inst,
+                    "screenedAt": now,
+                    "rawScore": None,
+                    "riskBand": "pass",
+                    "domainSummary": None,
+                    "followUpNote": None,
+                    "recordStatus": "valid",
+                    "correctionReason": None,
+                    "createdAt": now,
+                    "updatedAt": now,
+                    "version": 1,
+                },
+            )
+            self.assertEqual(scr_item.state.instrument_code, inst)
+
+    def test_pediatric_physical_exam_projection_and_permission_gate(self):
+        from src.api.accounts.domain.policies import projection_allowed
+        from src.api.sync.domain.downloads import SyncItem
+
+        self.assertTrue(
+            projection_allowed(
+                "pediatric_physical_exam", "clinical_encounters", False, ["encounters"]
+            )
+        )
+        self.assertFalse(
+            projection_allowed("pediatric_physical_exam", "clinical_encounters", False, [])
+        )
+        now = "2026-12-21T12:00:00Z"
+        exam_id = str(uuid7())
+        item = SyncItem(
+            entity_type="pediatric_physical_exam",
+            entity_key=exam_id,
+            entity_version=1,
+            state={
+                "examId": exam_id,
+                "patientId": str(uuid7()),
+                "encounterId": None,
+                "examinedAt": now,
+                "capturedAtLocal": None,
+                "ageStage": "infant_2_24m",
+                "generalAppearanceStatus": "normal",
+                "generalAppearanceNote": "Activo y reactivo",
+                "skinStatus": "not_examined",
+                "skinNote": None,
+                "headEntStatus": "not_examined",
+                "headEntNote": None,
+                "cardiopulmonaryStatus": "not_examined",
+                "cardiopulmonaryNote": None,
+                "abdomenStatus": "not_examined",
+                "abdomenNote": None,
+                "genitourinaryStatus": "not_examined",
+                "genitourinaryNote": None,
+                "musculoskeletalStatus": "not_examined",
+                "musculoskeletalNote": None,
+                "neurologicalStatus": "not_examined",
+                "neurologicalNote": None,
+                "anteriorFontanelleStatus": "normotensive",
+                "ortolaniBarlowStatus": "negative",
+                "meningealSignsStatus": "not_examined",
+                "reflexRootingStatus": "not_examined",
+                "reflexSuckingStatus": "not_examined",
+                "reflexMoroStatus": "not_examined",
+                "reflexPalmarGraspStatus": "not_examined",
+                "summaryNotes": None,
+                "recordStatus": "valid",
+                "correctionReason": None,
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 1,
+            },
+        )
+        self.assertEqual(item.state.skin_status, "not_examined")
+        self.assertEqual(item.state.anterior_fontanelle_status, "normotensive")

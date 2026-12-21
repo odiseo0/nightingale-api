@@ -209,8 +209,116 @@ class ClinicalProfileTests(unittest.TestCase):
                 self.assertIsInstance(res3, Ok)
                 self.assertEqual(res3.value.state.source_type, "professional")
                 self.assertEqual(history_rows[-1].source_type, "professional")
+                self.assertIsNone(res3.value.state.neonatal_jaundice)
+
+                res4 = await apply_clinical_operation(
+                    AsyncMock(),
+                    ctx,
+                    "SetPatientPerinatalProfile",
+                    patient_id,
+                    3,
+                    SetPatientPerinatalProfilePayload.model_validate(
+                        {
+                            "deliveryMode": "cesarean",
+                            "apgar1min": 8,
+                            "apgar5min": 9,
+                            "birthLengthCm": "48.50",
+                            "birthHeadCircumferenceCm": "34.25",
+                            "bloodTypeRh": "O+",
+                            "prenatalVisitsCount": 9,
+                            "prenatalComplicationsNote": "Sin complicaciones mayores",
+                            "perinatalComplicationsNote": "Adaptación neonatal normal",
+                            "nicuStayDays": 0,
+                            "neonatalJaundice": False,
+                        }
+                    ),
+                    uuid7(),
+                )
+                self.assertIsInstance(res4, Ok)
+                self.assertEqual(res4.value.version, 4)
+                self.assertEqual(res4.value.state.delivery_mode, "cesarean")
+                self.assertEqual(res4.value.state.apgar_1min, 8)
+                self.assertEqual(res4.value.state.apgar_5min, 9)
+                self.assertEqual(str(res4.value.state.birth_length_cm), "48.50")
+                self.assertEqual(str(res4.value.state.birth_head_circumference_cm), "34.25")
+                self.assertEqual(res4.value.state.blood_type_rh, "O+")
+                self.assertEqual(res4.value.state.prenatal_visits_count, 9)
+                self.assertEqual(res4.value.state.nicu_stay_days, 0)
+                self.assertFalse(res4.value.state.neonatal_jaundice)
+                self.assertEqual(history_rows[-1].delivery_mode, "cesarean")
+                self.assertEqual(history_rows[-1].apgar_5min, 9)
+
+                res5 = await apply_clinical_operation(
+                    AsyncMock(),
+                    ctx,
+                    "SetPatientSexAtBirth",
+                    patient_id,
+                    4,
+                    SetPatientSexAtBirthPayload.model_validate(
+                        {"sexAtBirth": "male", "sourceType": "professional"}
+                    ),
+                    uuid7(),
+                )
+                self.assertIsInstance(res5, Ok)
+                self.assertEqual(res5.value.state.delivery_mode, "cesarean")
+                self.assertEqual(res5.value.state.blood_type_rh, "O+")
+                self.assertFalse(res5.value.state.neonatal_jaundice)
 
         asyncio.run(run())
+
+    def test_extended_perinatal_payload_validation_and_camel_case(self):
+        payload = SetPatientPerinatalProfilePayload.model_validate(
+            {
+                "deliveryMode": "vaginal",
+                "apgar1min": 9,
+                "apgar5min": 10,
+                "birthLengthCm": "50.5",
+                "birthHeadCircumferenceCm": "35.0",
+                "bloodTypeRh": "A+",
+                "prenatalVisitsCount": 12,
+                "prenatalComplicationsNote": "Anemia leve corregida",
+                "perinatalComplicationsNote": "Parto eutócico",
+                "nicuStayDays": 2,
+                "neonatalJaundice": True,
+            }
+        )
+        dumped = payload.model_dump(mode="json", by_alias=True)
+        for key in (
+            "deliveryMode",
+            "apgar1min",
+            "apgar5min",
+            "birthLengthCm",
+            "birthHeadCircumferenceCm",
+            "bloodTypeRh",
+            "prenatalVisitsCount",
+            "prenatalComplicationsNote",
+            "perinatalComplicationsNote",
+            "nicuStayDays",
+            "neonatalJaundice",
+        ):
+            self.assertIn(key, dumped)
+
+        for invalid in (
+            {"apgar1min": -1},
+            {"apgar1min": 11},
+            {"apgar5min": 11},
+            {"birthLengthCm": "19.9"},
+            {"birthLengthCm": "70.1"},
+            {"birthLengthCm": True},
+            {"birthHeadCircumferenceCm": "14.9"},
+            {"birthHeadCircumferenceCm": "55.1"},
+            {"birthHeadCircumferenceCm": False},
+            {"deliveryMode": "water"},
+            {"bloodTypeRh": "C+"},
+            {"prenatalVisitsCount": 41},
+            {"nicuStayDays": -1},
+            {"nicuStayDays": 366},
+            {"neonatalJaundice": 1},
+            {"prenatalComplicationsNote": "   "},
+            {"perinatalComplicationsNote": "   "},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                SetPatientPerinatalProfilePayload.model_validate(invalid)
 
 
 if __name__ == "__main__":

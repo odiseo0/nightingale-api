@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import Boolean, Integer, Numeric, SmallInteger, Text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.db.model import Base, Date
@@ -16,6 +17,17 @@ class PatientClinicalProfile(Date, Base):
     gestational_age_weeks: Mapped[int | None] = mapped_column(SmallInteger)
     gestational_age_days: Mapped[int | None] = mapped_column(SmallInteger)
     birth_weight_g: Mapped[int | None] = mapped_column(Integer)
+    delivery_mode: Mapped[str | None] = mapped_column(Text)
+    apgar_1min: Mapped[int | None] = mapped_column(SmallInteger)
+    apgar_5min: Mapped[int | None] = mapped_column(SmallInteger)
+    birth_length_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    birth_head_circumference_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    blood_type_rh: Mapped[str | None] = mapped_column(Text)
+    prenatal_visits_count: Mapped[int | None] = mapped_column(SmallInteger)
+    prenatal_complications_note: Mapped[str | None] = mapped_column(Text)
+    perinatal_complications_note: Mapped[str | None] = mapped_column(Text)
+    nicu_stay_days: Mapped[int | None] = mapped_column(SmallInteger)
+    neonatal_jaundice: Mapped[bool | None] = mapped_column(Boolean)
     created_by_user_id: Mapped[UUID]
     updated_by_user_id: Mapped[UUID]
     version: Mapped[int] = mapped_column(server_default="1")
@@ -49,6 +61,7 @@ class PatientNoteHistory(Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
+
 
 
 class PatientMeasurement(Date, Base):
@@ -93,6 +106,7 @@ class PatientMeasurementHistory(Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
+
 
 
 class PatientImmunization(Date, Base):
@@ -157,6 +171,7 @@ class PatientImmunizationHistory(Base):
     changed_at: Mapped[datetime]
 
 
+
 class PatientAntecedent(Date, Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
@@ -195,6 +210,7 @@ class PatientAntecedentHistory(Base):
     changed_at: Mapped[datetime]
 
 
+
 class PatientClinicalTimeline(Base):
     __tablename__: str = "patient_clinical_timeline"
 
@@ -221,6 +237,17 @@ class PatientClinicalProfileHistory(Base):
     gestational_age_weeks: Mapped[int | None] = mapped_column(SmallInteger)
     gestational_age_days: Mapped[int | None] = mapped_column(SmallInteger)
     birth_weight_g: Mapped[int | None] = mapped_column(Integer)
+    delivery_mode: Mapped[str | None] = mapped_column(Text)
+    apgar_1min: Mapped[int | None] = mapped_column(SmallInteger)
+    apgar_5min: Mapped[int | None] = mapped_column(SmallInteger)
+    birth_length_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    birth_head_circumference_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    blood_type_rh: Mapped[str | None] = mapped_column(Text)
+    prenatal_visits_count: Mapped[int | None] = mapped_column(SmallInteger)
+    prenatal_complications_note: Mapped[str | None] = mapped_column(Text)
+    perinatal_complications_note: Mapped[str | None] = mapped_column(Text)
+    nicu_stay_days: Mapped[int | None] = mapped_column(SmallInteger)
+    neonatal_jaundice: Mapped[bool | None] = mapped_column(Boolean)
     action: Mapped[str] = mapped_column(Text)
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
@@ -241,6 +268,13 @@ class PediatricDevelopmentAssessment(Date, Base):
     regression_detected: Mapped[bool] = mapped_column(Boolean, server_default="false")
     regression_notes: Mapped[str | None] = mapped_column(Text)
     summary_notes: Mapped[str | None] = mapped_column(Text)
+    milestones_achieved_codes: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default="{}"
+    )
+    milestones_pending_codes: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default="{}"
+    )
+    executive_function_notes: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[UUID]
@@ -262,6 +296,13 @@ class PediatricDevelopmentAssessmentHistory(Base):
     regression_detected: Mapped[bool] = mapped_column(Boolean)
     regression_notes: Mapped[str | None] = mapped_column(Text)
     summary_notes: Mapped[str | None] = mapped_column(Text)
+    milestones_achieved_codes: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list
+    )
+    milestones_pending_codes: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list
+    )
+    executive_function_notes: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)
     version: Mapped[int] = mapped_column(primary_key=True)
@@ -269,6 +310,7 @@ class PediatricDevelopmentAssessmentHistory(Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
+
 
 
 class PediatricScreening(Date, Base):
@@ -300,6 +342,86 @@ class PediatricScreeningHistory(Base):
     risk_band: Mapped[str] = mapped_column(Text)
     domain_summary: Mapped[str | None] = mapped_column(Text)
     follow_up_note: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text)
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(Text)
+    actor_user_id: Mapped[UUID]
+    operation_id: Mapped[UUID]
+    changed_at: Mapped[datetime]
+
+
+class PediatricPhysicalExam(Date, Base):
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID]
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    examined_at: Mapped[datetime]
+    captured_at_local: Mapped[datetime | None]
+    age_stage: Mapped[str | None] = mapped_column(Text)
+    general_appearance_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    general_appearance_note: Mapped[str | None] = mapped_column(Text)
+    skin_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    skin_note: Mapped[str | None] = mapped_column(Text)
+    head_ent_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    head_ent_note: Mapped[str | None] = mapped_column(Text)
+    cardiopulmonary_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    cardiopulmonary_note: Mapped[str | None] = mapped_column(Text)
+    abdomen_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    abdomen_note: Mapped[str | None] = mapped_column(Text)
+    genitourinary_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    genitourinary_note: Mapped[str | None] = mapped_column(Text)
+    musculoskeletal_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    musculoskeletal_note: Mapped[str | None] = mapped_column(Text)
+    neurological_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    neurological_note: Mapped[str | None] = mapped_column(Text)
+    anterior_fontanelle_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    ortolani_barlow_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    meningeal_signs_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    reflex_rooting_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    reflex_sucking_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    reflex_moro_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    reflex_palmar_grasp_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    summary_notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text, server_default="valid")
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[UUID]
+    updated_by_user_id: Mapped[UUID]
+    version: Mapped[int] = mapped_column(server_default="1")
+
+
+class PediatricPhysicalExamHistory(Base):
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    examined_at: Mapped[datetime]
+    captured_at_local: Mapped[datetime | None]
+    age_stage: Mapped[str | None] = mapped_column(Text)
+    general_appearance_status: Mapped[str] = mapped_column(Text)
+    general_appearance_note: Mapped[str | None] = mapped_column(Text)
+    skin_status: Mapped[str] = mapped_column(Text)
+    skin_note: Mapped[str | None] = mapped_column(Text)
+    head_ent_status: Mapped[str] = mapped_column(Text)
+    head_ent_note: Mapped[str | None] = mapped_column(Text)
+    cardiopulmonary_status: Mapped[str] = mapped_column(Text)
+    cardiopulmonary_note: Mapped[str | None] = mapped_column(Text)
+    abdomen_status: Mapped[str] = mapped_column(Text)
+    abdomen_note: Mapped[str | None] = mapped_column(Text)
+    genitourinary_status: Mapped[str] = mapped_column(Text)
+    genitourinary_note: Mapped[str | None] = mapped_column(Text)
+    musculoskeletal_status: Mapped[str] = mapped_column(Text)
+    musculoskeletal_note: Mapped[str | None] = mapped_column(Text)
+    neurological_status: Mapped[str] = mapped_column(Text)
+    neurological_note: Mapped[str | None] = mapped_column(Text)
+    anterior_fontanelle_status: Mapped[str] = mapped_column(Text)
+    ortolani_barlow_status: Mapped[str] = mapped_column(Text)
+    meningeal_signs_status: Mapped[str] = mapped_column(Text)
+    reflex_rooting_status: Mapped[str] = mapped_column(Text)
+    reflex_sucking_status: Mapped[str] = mapped_column(Text)
+    reflex_moro_status: Mapped[str] = mapped_column(Text)
+    reflex_palmar_grasp_status: Mapped[str] = mapped_column(Text)
+    summary_notes: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)
     version: Mapped[int] = mapped_column(primary_key=True)

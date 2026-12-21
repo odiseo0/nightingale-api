@@ -23,6 +23,13 @@ class ClinicalEncounter(Date, Base):
     findings: Mapped[str | None] = mapped_column(Text)
     assessment: Mapped[str | None] = mapped_column(Text)
     indications: Mapped[str | None] = mapped_column(Text)
+    encounter_kind: Mapped[str | None] = mapped_column(Text)
+    informant_contact_id: Mapped[UUID | None]
+    ice_ideas: Mapped[str | None] = mapped_column(Text)
+    ice_concerns: Mapped[str | None] = mapped_column(Text)
+    ice_expectations: Mapped[str | None] = mapped_column(Text)
+    why_now_note: Mapped[str | None] = mapped_column(Text)
+    socrates_summary: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[UUID]
@@ -46,6 +53,13 @@ class ClinicalEncounterHistory(Base):
     findings: Mapped[str | None] = mapped_column(Text)
     assessment: Mapped[str | None] = mapped_column(Text)
     indications: Mapped[str | None] = mapped_column(Text)
+    encounter_kind: Mapped[str | None] = mapped_column(Text)
+    informant_contact_id: Mapped[UUID | None]
+    ice_ideas: Mapped[str | None] = mapped_column(Text)
+    ice_concerns: Mapped[str | None] = mapped_column(Text)
+    ice_expectations: Mapped[str | None] = mapped_column(Text)
+    why_now_note: Mapped[str | None] = mapped_column(Text)
+    socrates_summary: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)
     version: Mapped[int] = mapped_column(primary_key=True)

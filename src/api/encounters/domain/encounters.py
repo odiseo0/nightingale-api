@@ -15,6 +15,7 @@ from src.core.schema import BaseModel, PageQuery
 from src.core.schema.http import SerializedInstant
 
 type RecordStatus = Literal["valid", "entered-in-error"]
+type EncounterKind = Literal["general", "well_child", "morbidity"]
 
 
 class EncounterFields(BaseModel):
@@ -24,6 +25,13 @@ class EncounterFields(BaseModel):
     findings: str | None = Field(default=None, min_length=1)
     assessment: str | None = Field(default=None, min_length=1)
     indications: str | None = Field(default=None, min_length=1)
+    encounter_kind: EncounterKind = "general"
+    informant_contact_id: UUID7 | None = None
+    ice_ideas: str | None = Field(default=None, min_length=1)
+    ice_concerns: str | None = Field(default=None, min_length=1)
+    ice_expectations: str | None = Field(default=None, min_length=1)
+    why_now_note: str | None = Field(default=None, min_length=1)
+    socrates_summary: str | None = Field(default=None, min_length=1)
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
 
@@ -40,6 +48,7 @@ class CreatePatientEncounterPayload(EncounterFields):
 
 class UpdatePatientEncounterPayload(EncounterFields):
     reason_source_type: ClinicalSourceType | None = None
+    encounter_kind: EncounterKind | None = None
     occurred_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
     captured_at_local: AwareDatetime | None = None
@@ -55,6 +64,9 @@ class UpdatePatientEncounterPayload(EncounterFields):
             and self.reason_source_type is None
         ):
             raise ValueError("La fuente presente no puede ser nula")
+
+        if "encounter_kind" in self.model_fields_set and self.encounter_kind is None:
+            raise ValueError("El tipo de consulta presente no puede ser nulo")
 
         if "occurred_at" in self.model_fields_set and self.occurred_at is None:
             raise ValueError("El instante presente no puede ser nulo")

@@ -17,11 +17,13 @@ from src.core.schema.http import SerializedInstant
 MedicationSourceType = Literal[
     "patient", "caregiver", "other_professional", "document"
 ]
+MedicationCategory = Literal["prescription", "otc", "herbal_supplement", "unknown"]
 MedicationReviewStatus = Literal["declared", "reviewed"]
 
 
 class DeclaredMedicationFields(BaseModel):
     medication_name: str = Field(min_length=1)
+    medication_category: MedicationCategory | None = None
     source_type: MedicationSourceType
     start_date: ClinicalDate | None = None
     end_date: ClinicalDate | None = None
@@ -148,6 +150,7 @@ __all__ = [
     "DeclaredMedicationResponse",
     "DeclarePatientMedicationPayload",
     "InvalidatePatientDeclaredMedicationPayload",
+    "MedicationCategory",
     "MedicationReviewStatus",
     "MedicationSourceType",
     "UpdatePatientDeclaredMedicationPayload",

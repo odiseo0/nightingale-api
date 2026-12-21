@@ -34,6 +34,7 @@ from src.api.patients.domain.patients import (
 from src.api.patients.repository.dao import (
     dao_birth_changes,
     dao_identifiers,
+    dao_mrn_sequences,
     dao_patients,
     dao_profiles,
     dao_relationships,
@@ -110,15 +111,23 @@ async def profile_satisfies(
         relationship_change=relationship_change,
     )
 
+    minor = (
+        profile.birth_date is not None
+        and profile.is_minor_on(
+            await dao_patients.local_date(db, context.account.time_zone, instant)
+        )
+    )
+
+    if minor and not responsible:
+        return False
+
     if profile.identification_basis == "own_document":
         return await dao_identifiers.has_document(db, profile.patient_id) and (
             responsible
             or (profile.phone_code is not None and profile.phone is not None)
         )
 
-    day = await dao_patients.local_date(db, context.account.time_zone, instant)
-
-    return responsible and profile.is_minor_on(day)
+    return responsible and minor
 
 
 async def profile_bookable(
@@ -259,12 +268,16 @@ async def apply_patient_operation(
             return Err(AccountRuleError("INVALID_STATE_TRANSITION"))
 
         now = await dao_patients.server_time(db)
+        medical_record_number = await dao_mrn_sequences.next_medical_record_number(
+            db, context.account.id, now
+        )
         row = await dao_profiles.create_profile(
             db,
             {
                 **data.model_dump(exclude={"identifiers"}),
                 "account_id": context.account.id,
                 "patient_id": entity_key,
+                "medical_record_number": medical_record_number,
                 "completion_status": "draft",
                 "status": "active",
                 "version": 1,
@@ -501,7 +514,12 @@ async def patient_identifier_label(
             (item for item in active if item.verification_status == "verified"),
             active[0],
         )
-    prefix = "CI" if chosen.document_type == "national_id" else "Pasaporte"
+    prefix = {
+        "national_id": "CI",
+        "passport": "Pasaporte",
+        "school_id": "Cédula Escolar",
+        "birth_certificate": "Partida de Nacimiento",
+    }.get(chosen.document_type, chosen.document_type)
     return f"{prefix} {chosen.document_number}", True
 
 

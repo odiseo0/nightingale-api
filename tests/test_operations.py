@@ -542,3 +542,121 @@ class AdministrativePolicyTests(unittest.TestCase):
             print(json.dumps(asyncio.run(check())))
         """, self.database_settings())
         self.assertEqual(result, {'role_checks': 32})
+
+    def test_pediatric_ve_optional_defaults_preserve_legacy_fingerprints(self):
+        result = self.run_python("""
+            import hashlib
+            import json
+            from datetime import UTC, datetime
+            from uuid import uuid7
+
+            from src.api.clinical_records.domain.allergies import (
+                CreatePatientAllergyIntolerancePayload,
+            )
+            from src.api.clinical_records.domain.pediatric_development import (
+                RecordPediatricDevelopmentAssessmentPayload,
+            )
+            from src.api.encounters.domain.encounters import CreatePatientEncounterPayload
+            from src.api.medications.domain.medications import DeclarePatientMedicationPayload
+            from src.api.patients.domain.patients import RegisterPatientPayload
+            from src.api.sync.application.operations_cases import _operation_fingerprint
+            from src.api.sync.domain.operations import OperationEnvelope
+
+            now = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
+            patient_id = uuid7()
+
+            def check_pair(action, cls, base_raw, changed_raw, new_snake_keys):
+                op_id, ent_id = uuid7(), uuid7()
+                def op(raw):
+                    return OperationEnvelope(
+                        operation_id=op_id, contract_version=1, action=action,
+                        entity_key=ent_id, expected_version=0, payload=raw,
+                    )
+                model_default = cls.model_validate(base_raw)
+                model_changed = cls.model_validate({**base_raw, **changed_raw})
+                op_d = op(base_raw)
+                op_c = op({**base_raw, **changed_raw})
+
+                base_canon = op_d.model_dump(mode="json", by_alias=True, exclude={"payload"})
+                base_canon["payload"] = model_default.model_dump(
+                    mode="json", by_alias=True, exclude=set(new_snake_keys)
+                )
+                expected_legacy = hashlib.sha256(
+                    json.dumps(
+                        base_canon,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                        ensure_ascii=False,
+                        allow_nan=False,
+                    ).encode("utf-8")
+                ).digest()
+
+                fp_default = _operation_fingerprint(op_d, model_default)
+                fp_changed = _operation_fingerprint(op_c, model_changed)
+                assert fp_default == expected_legacy, f"{action}: default must match pre-change hash"
+                assert fp_default != fp_changed, f"{action}: changed field must affect fingerprint"
+
+            check_pair(
+                "RegisterPatient",
+                RegisterPatientPayload,
+                {"fullName": "Ana Perez", "birthDate": "2020-01-01"},
+                {"homeAddress": "Av. Bolivar"},
+                ("home_address",),
+            )
+            check_pair(
+                "CreatePatientAllergyIntolerance",
+                CreatePatientAllergyIntolerancePayload,
+                {"patientId": str(patient_id), "substance": "Penicilina", "sourceType": "patient"},
+                {"reactionSeverity": "severe"},
+                ("reaction_severity",),
+            )
+            check_pair(
+                "DeclarePatientMedication",
+                DeclarePatientMedicationPayload,
+                {"patientId": str(patient_id), "medicationName": "Ibuprofeno", "sourceType": "caregiver"},
+                {"medicationCategory": "otc"},
+                ("medication_category",),
+            )
+            check_pair(
+                "CreatePatientEncounter",
+                CreatePatientEncounterPayload,
+                {
+                    "patientId": str(patient_id),
+                    "attendingProfessionalId": str(uuid7()),
+                    "occurredAt": now.isoformat().replace("+00:00", "Z"),
+                    "reason": "Control",
+                    "reasonSourceType": "related_person",
+                },
+                {"encounterKind": "well_child"},
+                (
+                    "encounter_kind",
+                    "informant_contact_id",
+                    "ice_ideas",
+                    "ice_concerns",
+                    "ice_expectations",
+                    "why_now_note",
+                    "socrates_summary",
+                ),
+            )
+            check_pair(
+                "RecordPediatricDevelopmentAssessment",
+                RecordPediatricDevelopmentAssessmentPayload,
+                {
+                    "patientId": str(patient_id),
+                    "assessedAt": now.isoformat().replace("+00:00", "Z"),
+                    "ageMonthsAtAssessment": 12,
+                    "grossMotorStatus": "expected",
+                    "fineMotorStatus": "expected",
+                    "languageHearingStatus": "expected",
+                    "socialAdaptiveStatus": "expected",
+                },
+                {"milestonesAchievedCodes": ["M01"]},
+                (
+                    "milestones_achieved_codes",
+                    "milestones_pending_codes",
+                    "executive_function_notes",
+                ),
+            )
+            print('{"ok": true}')
+        """, self.database_settings())
+        self.assertEqual(result, {"ok": True})
