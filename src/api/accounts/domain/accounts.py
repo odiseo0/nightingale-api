@@ -423,7 +423,7 @@ class MembershipStatusPayload(BaseModel):
 class AccountChange:
     entity_type: str
     entity_key: str | dict[str, str]
-    state: BaseModel | Mapping[str, object]
+    state: BaseModel | Mapping[str, object] | None
     version: int
     audience: Literal[
         "members",
@@ -447,6 +447,7 @@ class AccountChange:
     account_id: UUID | None = None
     previous_starts_at: datetime | None = None
     previous_ends_at: datetime | None = None
+    change_kind: Literal["upsert", "remove"] = "upsert"
 
 
 @dataclass(frozen=True, slots=True)
@@ -574,3 +575,8 @@ def has_pediatric_dentistry_module(context: AccountContext) -> bool:
     """Return whether pediatric dentistry is active standalone or via pediatrics + dentistry (D42)."""
     modules = enabled_specialty_modules(context)
     return "pediatric_dentistry" in modules or {"pediatrics", "dentistry"}.issubset(modules)
+
+
+def has_adolescent_medicine_module(context: AccountContext) -> bool:
+    """Return whether adolescent medicine submodule is active (D31/D52)."""
+    return "adolescent_medicine" in enabled_specialty_modules(context)

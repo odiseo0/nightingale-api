@@ -9,7 +9,12 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def snapshot_encounters(db: AsyncSession, account_id: UUID) -> list[SyncItem]:
+async def snapshot_encounters(
+    db: AsyncSession,
+    account_id: UUID,
+    *,
+    include_confidential: bool = True,
+) -> list[SyncItem]:
     return [
         SyncItem(
             entity_type="clinical_encounter",
@@ -17,5 +22,7 @@ async def snapshot_encounters(db: AsyncSession, account_id: UUID) -> list[SyncIt
             entity_version=row.version,
             state=encounter_response(row),
         )
-        for row in await dao_encounters.valid_snapshot(db, account_id)
+        for row in await dao_encounters.valid_snapshot(
+            db, account_id, include_confidential=include_confidential
+        )
     ]

@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -250,11 +250,20 @@ class PatientAllergyIntoleranceDAO(ClinicalEntryDAO[PatientAllergyIntolerance]):
 
 class PatientNoteDAO(DAO[PatientNote, BaseModel, BaseModel]):
     async def page(
-        self, db: AsyncSession, account_id: UUID, patient_id: UUID, query: NoteQuery
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        query: NoteQuery,
+        *,
+        include_confidential: bool = True,
     ) -> tuple[list[PatientNote], int]:
         statement = select(self.model).where(
             self.model.account_id == account_id, self.model.patient_id == patient_id
         )
+
+        if not include_confidential:
+            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
 
         if query.record_status is not None:
             statement = statement.where(self.model.record_status == query.record_status)
@@ -274,13 +283,18 @@ class PatientNoteDAO(DAO[PatientNote, BaseModel, BaseModel]):
         return list(rows), total
 
     async def valid_snapshot(
-        self, db: AsyncSession, account_id: UUID
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        *,
+        include_confidential: bool = True,
     ) -> list[PatientNote]:
-        rows = await db.scalars(
-            select(self.model).where(
-                self.model.account_id == account_id, self.model.record_status == "valid"
-            )
+        statement = select(self.model).where(
+            self.model.account_id == account_id, self.model.record_status == "valid"
         )
+        if not include_confidential:
+            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+        rows = await db.scalars(statement)
 
         return list(rows)
 
@@ -495,6 +509,9 @@ class PatientAntecedentDAO(DAO[PatientAntecedent, BaseModel, BaseModel]):
 
 
 class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseModel]):
+    @staticmethod
+    def _instant_sort_key(value: datetime) -> str:
+        return value.astimezone(UTC).isoformat(timespec="microseconds")
     async def page(
         self,
         db: AsyncSession,
@@ -502,12 +519,17 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
         patient_id: UUID,
         sections: list[str],
         query: ClinicalHistoryQuery,
+        *,
+        include_confidential: bool = True,
     ) -> tuple[list[PatientClinicalTimeline], int]:
         statement = select(self.model).where(
             self.model.account_id == account_id,
             self.model.patient_id == patient_id,
             self.model.source_section.in_(sections),
         )
+
+        if not include_confidential:
+            statement = statement.where(self.model.is_confidential.is_(False))
 
         if query.entry_types is not None:
             statement = statement.where(self.model.entry_type.in_(query.entry_types))
@@ -572,7 +594,7 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
             "occurred_at": entry.updated_at if day is None else None,
             "occurrence_date": day,
             "date_precision": precision,
-            "sort_key": day or entry.updated_at.isoformat(),
+            "sort_key": day or self._instant_sort_key(entry.updated_at),
             "accepted_at": entry.updated_at,
             "entity_version": entry.version,
             "record_status": status,
@@ -617,7 +639,7 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
             "occurred_at": antecedent.created_at if day is None else None,
             "occurrence_date": day,
             "date_precision": precision,
-            "sort_key": day or antecedent.created_at.isoformat(),
+            "sort_key": day or self._instant_sort_key(antecedent.created_at),
             "accepted_at": antecedent.updated_at,
             "entity_version": antecedent.version,
             "record_status": antecedent.record_status,
@@ -656,8 +678,9 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
         accepted_at,
         entity_version: int,
         record_status: str,
+        is_confidential: bool = False,
     ) -> PatientClinicalTimeline:
-        sort_key = occurrence_date or occurred_at.isoformat()
+        sort_key = occurrence_date or self._instant_sort_key(occurred_at)
         row = await self.get_by(
             db,
             where={
@@ -676,6 +699,7 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
             "accepted_at": accepted_at,
             "entity_version": entity_version,
             "record_status": record_status,
+            "is_confidential": is_confidential,
         }
 
         if row is Empty:
@@ -762,7 +786,7 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
             "occurred_at": measurement.measured_at,
             "occurrence_date": None,
             "date_precision": "instant",
-            "sort_key": measurement.measured_at.isoformat(),
+            "sort_key": self._instant_sort_key(measurement.measured_at),
             "accepted_at": measurement.updated_at,
             "entity_version": measurement.version,
             "record_status": measurement.record_status,
@@ -803,10 +827,11 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
             "occurred_at": note.created_at,
             "occurrence_date": None,
             "date_precision": "reference",
-            "sort_key": note.created_at.isoformat(),
+            "sort_key": self._instant_sort_key(note.created_at),
             "accepted_at": note.updated_at,
             "entity_version": note.version,
             "record_status": note.record_status,
+            "is_confidential": note.is_adolescent_confidential,
         }
 
         if row is Empty:
@@ -851,18 +876,20 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
                 occurred_at=encounter.occurred_at,
                 occurrence_date=None,
                 date_precision="instant",
-                sort_key=encounter.occurred_at.isoformat(),
+                sort_key=self._instant_sort_key(encounter.occurred_at),
                 accepted_at=encounter.updated_at,
                 entity_version=encounter.version,
                 record_status=encounter.record_status,
+                is_confidential=encounter.is_adolescent_confidential,
             )
             await self.add(db, row)
         else:
             row.occurred_at = encounter.occurred_at
-            row.sort_key = encounter.occurred_at.isoformat()
+            row.sort_key = self._instant_sort_key(encounter.occurred_at)
             row.accepted_at = encounter.updated_at
             row.entity_version = encounter.version
             row.record_status = encounter.record_status
+            row.is_confidential = encounter.is_adolescent_confidential
             await self.flush(db)
 
         return row

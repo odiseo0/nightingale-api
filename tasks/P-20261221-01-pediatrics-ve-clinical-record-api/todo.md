@@ -1,7 +1,7 @@
 # Task List: P-20261221-01-pediatrics-ve-clinical-record-api
 
 **Plan:** [plan.md](plan.md)
-**Plan status:** Approved (T09 Done; detenido en C03)
+**Plan status:** Completed
 **Updated:** 2026-12-21
 
 **Hard prerequisite:** `C01` aprobado el 2026-12-21 (`D48`–`D52` y las 5 preguntas abiertas confirmadas).
@@ -302,9 +302,9 @@
 
 ## C03: Review `D50`–`D51` (VE Vaccines, `VAC` PDF, 4 Measurements, INTERGROWTH-21st Preterm & Bands)
 
-**Status:** Todo
+**Status:** Done
 
-**Description:** Stop for user review of `ve_pai_svpp` (`polio`/`dtap_hib` separation and rolling-12m Influenza), `VAC` PDF output, 3-domain `MeasurementKind` parity, **INTERGROWTH-21st Preterm** (`C01`-selected open SHA-256 dataset), sampled bands, and `<3y` BP/MAP thresholds.
+**Description:** User approved `D50`–`D51`, `ve_pai_svpp`, `VAC` PDF output, 3-domain `MeasurementKind` parity, **INTERGROWTH-21st Preterm** (`C01`-selected open SHA-256 dataset), sampled bands, `<3y` BP/MAP thresholds, and full Phase 3 audit hardening (`2026-12-21`).
 
 **Audit hardening verified (2026-12-21):**
 - Fixed all 2 critical, 7 high, and 6 medium audit findings (leap-year infant `0y/365d` BP threshold, `series_for_kind` SQL `ORDER BY` + `valid` filter, `CreatePrescriptionDraft` `dose_basis_mode` legacy idempotency fingerprint, `"dTpa"` vs `"dtp"` substring collision, Influenza partial cross-year & `N/target` ratio, `synergy` `ve_pai_svpp` profile, deterministic verified minor-only `VAC` guardian, Spanish `VAC` PDF labels & 8-line dose pagination, Hub supersession defense-in-depth, `evaluate_growth_signals` reference-boundary reset, bounded `postmenstrual_weeks <= 64w`, no `+0.7 cm` offset on IG-21st, `13–17y` sex-independent AAP 2017 & `3–12y` hypotension preserved without sex/height, concurrent DBP warning, `<3y` non-misleading copy, term/mixed-series `read_growth` bands, 4yo empty `weight_for_length` `height` bands, and `docs/api-v1.md` §5 + `docs/decisions.md` `D50` sync).
@@ -314,7 +314,7 @@
 **Verification:**
 - [x] Focused tests pass (`test_pediatric_immunization_rules`, `test_clinical_documents_*`, `test_measurements`, `test_clinical_series`, `test_care_plans`, `test_who_growth`, `test_pediatric_vitals`, `test_pediatric_dentistry_synergy_4c_e2e`, `test_operations`, `test_downloads`, `test_audit_fixes`)
 - [x] Structure checks pass (`110/110 OK`)
-- [ ] User review is complete
+- [x] User review is complete (`2026-12-21`)
 
 **Dependencies:** T06, T07, T08, T09
 
@@ -322,19 +322,19 @@
 
 ## T10: Implement `pediatric_adolescent_assessments` (Tanner/HEADSSS) and orthogonal `is_adolescent_confidential`
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Add Alembic migration and implement dedicated typed `pediatric_adolescent_assessments` table/DAO/API/sync under permission `encounters` (Tanner I–V breast/genital & pubic hair, gyneco-obstetric milestones, HEADSSS summary), and add orthogonal `is_adolescent_confidential: bool = False` on `encounters` and `patient_notes` requiring `adolescent_medicine` enabled and professional actor authorization.
 
 **Acceptance criteria:**
-- [ ] Tanner stages validate `1..=5` (or null), and gyneco-obstetric age fields validate realistic bounds with append-only history.
-- [ ] Setting `is_adolescent_confidential=True` requires `adolescent_medicine` enabled on the account and rejects unauthorized assistant actors (`403`).
-- [ ] `encounter_kind` remains orthogonal (`well_child` or `morbidity` can be confidential).
+- [x] Tanner stages validate `1..=5` (or null), and gyneco-obstetric age fields validate realistic bounds with append-only history.
+- [x] Setting `is_adolescent_confidential=True` requires `adolescent_medicine` enabled on the account and rejects unauthorized assistant actors (`403`).
+- [x] `encounter_kind` remains orthogonal (`well_child` or `morbidity` can be confidential).
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_encounters.py tests/test_notes.py tests/test_pediatric_development_api.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: confirm `403` when an assistant attempts to read/write confidential adolescent records or assessments
+- [x] Focused tests: `test_accounts`, `test_encounters`, `test_notes`, `test_pediatric_development_domain`, `test_pediatric_development_api` (9/9 OK), `test_operations`, `test_downloads` (61/61 OK)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py"` (110/110 OK); `uv run alembic heads` (`20261221_07 (head)`); OpenAPI + `docs/api-v1.md` §5 parity (`221` ops, `0` warnings, `174` actions); `git diff --check` (`0`)
+- [x] Manual check: confirmed `SPECIALTY_MODULE_DISABLED` when `adolescent_medicine` is inactive, `AccessDenied` (`403`) for assistant writes/direct reads/history, silent list/last-visit exclusion, historical owner reads allowed when module disabled, and legacy idempotency fingerprint preservation for `CreatePatientEncounter` & `CreatePatientNote`
 
 **Dependencies:** C03
 
@@ -351,7 +351,7 @@
 
 ## T11: Enforce LOPNNA confidentiality barriers across `sync`, `history`, PDFs, search, and Hub
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Enforce strict exclusion of `is_adolescent_confidential` encounters/notes and `pediatric_adolescent_assessments` for assistant actors and external/parent surfaces:
 - Add `patient_clinical_timeline.is_confidential` (migration + projection for `clinical_encounter`, `patient_note`, and `pediatric_adolescent_assessment`; project `pediatric_physical_exam` and `pediatric_adolescent_assessment` under `source_section = 'encounters'`) and filter `is_confidential = false` for non-owners in `history_cases.py` / `PatientClinicalTimelineDAO.page`.
@@ -360,14 +360,14 @@
 - Exclude unconditionally from `parent_guidance`, `vaccination_certificate`, administrative patient search, `appointment_histories`, and Patient Hub.
 
 **Acceptance criteria:**
-- [ ] Assistant `sync` snapshot/delta/history responses never include confidential adolescent content or assessment payloads, and non-confidential rows remain visible in snapshots (explicit per-item audience verified).
-- [ ] Toggling an existing non-confidential `clinical_encounter`, `patient_note`, or `pediatric_adolescent_assessment` to confidential emits `remove` to assistant `sync` deltas (suppressed for `owner`) and `upsert` to `"owner"`.
-- [ ] `parent_guidance`, `VAC`, administrative search, `appointment_histories`, and Patient Hub exclude confidential adolescent records unconditionally.
+- [x] Assistant `sync` snapshot/delta/history responses never include confidential adolescent content or assessment payloads, and non-confidential rows remain visible in snapshots (explicit per-item audience verified).
+- [x] Toggling an existing non-confidential `clinical_encounter`, `patient_note`, or `pediatric_adolescent_assessment` to confidential emits `remove` to assistant `sync` deltas (suppressed for `owner`) and `upsert` to `"owner"`.
+- [x] `parent_guidance`, `VAC`, administrative search, `appointment_histories`, and Patient Hub exclude confidential adolescent records unconditionally.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_clinical_history.py tests/test_downloads.py tests/test_pediatric_confidentiality_isolation.py`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: verify `change_log` `"owner"` audience and `remove` event payload when each of the 3 entities flips from `false` to `true`
+- [x] Focused tests: `test_pediatric_confidentiality_isolation` (9/9 OK), `test_downloads`, `test_clinical_history`, `test_encounters`, `test_notes`, `test_pediatric_development_api`, `test_pediatric_development_domain`, `test_pediatric_dentistry_synergy_4c_e2e` (9/9 OK), `test_operations`, `test_accounts` (all passing)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (110/110 OK); `uv run alembic heads` (`20261221_08 (head)`); OpenAPI (`221` ops); `git diff --check` (0)
+- [x] Manual check: verified `change_log` `"owner"` audience + `remove` (`projection_json=None`) persistence and suppression of spurious `remove` for `context.owner` on `false -> true` transitions for all 3 entities; fixed `date_updated` -> `updated_at` in `20261221_08_clinical_timeline_confidentiality.py` during final review (covered by regression test)
 
 **Dependencies:** T10
 
@@ -384,19 +384,25 @@
 
 ## T12: Integral verification, isolated PostgreSQL probe (if available), and contract export check
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Run all 20 hexagonal component structure checks, pediatric/confidentiality unit suites, isolated PostgreSQL probe if available, regenerate `contracts/api-v1/` via `scripts/export_contracts.py`, verify `--check`, and run `git diff --check`.
 
 **Acceptance criteria:**
-- [ ] All structure tests and pediatric/confidentiality unit suites pass with zero regressions.
-- [ ] `uv run python scripts/export_contracts.py --check` passes with updated routes, schemas, and batch actions documented.
-- [ ] Environment limits (e.g., PostgreSQL availability) are explicitly recorded without faking results.
+- [x] All structure tests and pediatric/confidentiality unit suites pass with zero regressions.
+- [x] `uv run python scripts/export_contracts.py --check` passes with updated routes, schemas, and batch actions documented.
+- [x] Environment limits (e.g., PostgreSQL availability) are explicitly recorded without faking results.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest discover -s tests -p "test_*pediatric*.py" -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v; uv run python scripts/export_contracts.py --check; git diff --check`
-- [ ] Manual check: review `contracts/api-v1/manifest.json` counts and verify zero `vademecum`/`billing` imports in pediatric modules
+- [x] Focused tests: `uv run python -m unittest discover -s tests -p "test_*pediatric*.py" -v` (**75/75 OK**); broad non-Postgres suite (42 modules: **286/286 OK**, 1 pre-existing skip)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (**110/110 OK**); `uv run python scripts/export_contracts.py --check` (**211 paths, 452 HTTP schemas, 174 batch actions**); `uv run alembic heads` (`20261221_08 (head)`); `git diff --check` (0)
+- [x] Manual check: `contracts/api-v1/manifest.json` reports `211 paths, 452 schemas, 174 actions`; zero `vademecum`/`billing` imports in `clinical_records`, `encounters`, `analytics`, `clinical_documents`, `care_plans`, and `specialties`; local TCP probe `127.0.0.1:5432` returned `UNREACHABLE` (live PostgreSQL suites remain pending until a DB instance is available)
+
+**Phase 4 audit hardening verified (2026-12-21):**
+- Fixed all 12 audit findings from root: historical confidential version filtering after `true -> false` flips across encounters/notes/adolescent assessments; `projection_allowed()` requires the corresponding clinical section on dual-audience `"owner"` rows (blocking non-clinical owner cursors & zero-audit leaks); `encounter_for_record`/`valid_encounter_for_record` default `include_confidential=False` (blocking cross-module linkage/probing incl. `parent_guidance`, `VAC`, and `billing`); confidential guard moved ahead of version/status checks (eliminating version/status oracles); `context.owner` checked before `adolescent_medicine` module gate and owner allowed to correct/declassify/invalidate existing records when module disabled; `Decimal(4,2)` scale + OpenAPI nullable serialization schemas fixed; explicit CHECK names (`<=63` bytes), `ix_ped_adol_patient` (`record_status`), `ix_ped_adol_encounter`, `ix_clinical_timeline_non_conf`, removed redundant `ordering` on `Pediatric*DAO.valid_snapshot()`, UTC microsecond `sort_key` parity, streaming 500-row snapshot inserts, batched `depends_on` receipt lookup, hoisted `_ACTION_ENTITY_TYPES`, and `docs/decisions.md` / `docs/database-schema.md` / `docs/api-v1.md` synced.
+- Measured speedup: `1000× projection_allowed(...)`: `8,585.5 ms -> 1.766 ms` (**~4,862× faster**, `8.6 KB` peak RAM) via `@lru_cache(maxsize=1)` + `MappingProxyType`.
+- Re-verified: `test_*pediatric*.py` **84/84 OK**, `test_*structure*.py` **110/110 OK**, `test_encounters` + `test_notes` + `test_downloads` **31/31 OK**, 64 non-Postgres cross-domain modules (incl. `accounts`, `billing`, `inventory`, `subscriptions`, `vademecum`, `dental`, `clinical_documents`, `patients`, `schedule`, `sync`) **474/474 OK** (`skipped=1` pre-existing; only live-Postgres `test_billing_pricing` & `test_subscription_sync` cannot run without local PostgreSQL), `scripts/export_contracts.py --check` (**211 paths, 452 HTTP schemas, 174 batch actions**), `alembic heads` (`20261221_08 (head)`), `git diff --check` (0).
+- Final independent review pass closed all 4 remaining edge cases: UUID-collision `AccessDenied` on `Create`/`Record` against confidential rows (no version oracle), uniform auth-before-version/status on `Create*` and `Update*` (`false -> true` escalation), block `true -> false` declassification of notes/adolescent assessments still linked to a confidential encounter (`INVALID_STATE_TRANSITION`), and moved `if __name__ == "__main__":` to the bottom of `tests/test_pediatric_confidentiality_isolation.py`.
 
 **Dependencies:** T10, T11
 
@@ -411,13 +417,13 @@
 
 ## C04: Final API acceptance and contract hand-off to Desktop
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Present complete test, `sync`/LOPNNA confidentiality, and exported contract evidence for user acceptance before starting `nightingale/tasks/P-20261221-01-pediatrics-ve-clinical-record-desktop/T01`.
 
 **Verification:**
-- [ ] Focused and structure tests pass
-- [ ] `scripts/export_contracts.py --check` passes
-- [ ] User accepts `C04`
+- [x] Focused and structure tests pass (`test_*pediatric*.py` 84/84 OK, `test_*structure*.py` 110/110 OK, 64 non-Postgres modules 474/474 OK, `skipped=1` pre-existing)
+- [x] `scripts/export_contracts.py --check` passes (`211 paths, 452 HTTP schemas, 174 batch actions`)
+- [x] User accepts `C04` (`2026-12-21`)
 
 **Dependencies:** T12

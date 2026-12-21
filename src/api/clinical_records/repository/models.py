@@ -40,6 +40,7 @@ class PatientNote(Date, Base):
     encounter_id: Mapped[UUID | None]
     body: Mapped[str] = mapped_column(Text)
     captured_at_local: Mapped[datetime | None]
+    is_adolescent_confidential: Mapped[bool] = mapped_column(Boolean, server_default="false")
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[UUID]
@@ -54,6 +55,7 @@ class PatientNoteHistory(Base):
     encounter_id: Mapped[UUID | None]
     body: Mapped[str] = mapped_column(Text)
     captured_at_local: Mapped[datetime | None]
+    is_adolescent_confidential: Mapped[bool] = mapped_column(Boolean)
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)
     version: Mapped[int] = mapped_column(primary_key=True)
@@ -226,6 +228,9 @@ class PatientClinicalTimeline(Base):
     accepted_at: Mapped[datetime]
     entity_version: Mapped[int]
     record_status: Mapped[str] = mapped_column(Text)
+    is_confidential: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
 
 
 class PatientClinicalProfileHistory(Base):
@@ -421,6 +426,70 @@ class PediatricPhysicalExamHistory(Base):
     reflex_sucking_status: Mapped[str] = mapped_column(Text)
     reflex_moro_status: Mapped[str] = mapped_column(Text)
     reflex_palmar_grasp_status: Mapped[str] = mapped_column(Text)
+    summary_notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text)
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(Text)
+    actor_user_id: Mapped[UUID]
+    operation_id: Mapped[UUID]
+    changed_at: Mapped[datetime]
+
+
+class PediatricAdolescentAssessment(Date, Base):
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID]
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    assessed_at: Mapped[datetime]
+    captured_at_local: Mapped[datetime | None]
+    is_confidential: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    tanner_breast_genital: Mapped[int | None] = mapped_column(SmallInteger)
+    tanner_pubic_hair: Mapped[int | None] = mapped_column(SmallInteger)
+    tanner_testicular_volume_ml: Mapped[int | None] = mapped_column(SmallInteger)
+    thelarche_age_years: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    pubarche_age_years: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    menarche_age_years: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    last_menstrual_period_date: Mapped[str | None] = mapped_column(Text)
+    menstrual_cycle_notes: Mapped[str | None] = mapped_column(Text)
+    headsss_home: Mapped[str | None] = mapped_column(Text)
+    headsss_education: Mapped[str | None] = mapped_column(Text)
+    headsss_activities: Mapped[str | None] = mapped_column(Text)
+    headsss_drugs: Mapped[str | None] = mapped_column(Text)
+    headsss_sexuality: Mapped[str | None] = mapped_column(Text)
+    headsss_suicide_mood: Mapped[str | None] = mapped_column(Text)
+    headsss_safety: Mapped[str | None] = mapped_column(Text)
+    summary_notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text, server_default="valid")
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[UUID]
+    updated_by_user_id: Mapped[UUID]
+    version: Mapped[int] = mapped_column(server_default="1")
+
+
+class PediatricAdolescentAssessmentHistory(Base):
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    assessed_at: Mapped[datetime]
+    captured_at_local: Mapped[datetime | None]
+    is_confidential: Mapped[bool] = mapped_column(Boolean)
+    tanner_breast_genital: Mapped[int | None] = mapped_column(SmallInteger)
+    tanner_pubic_hair: Mapped[int | None] = mapped_column(SmallInteger)
+    tanner_testicular_volume_ml: Mapped[int | None] = mapped_column(SmallInteger)
+    thelarche_age_years: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    pubarche_age_years: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    menarche_age_years: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    last_menstrual_period_date: Mapped[str | None] = mapped_column(Text)
+    menstrual_cycle_notes: Mapped[str | None] = mapped_column(Text)
+    headsss_home: Mapped[str | None] = mapped_column(Text)
+    headsss_education: Mapped[str | None] = mapped_column(Text)
+    headsss_activities: Mapped[str | None] = mapped_column(Text)
+    headsss_drugs: Mapped[str | None] = mapped_column(Text)
+    headsss_sexuality: Mapped[str | None] = mapped_column(Text)
+    headsss_suicide_mood: Mapped[str | None] = mapped_column(Text)
+    headsss_safety: Mapped[str | None] = mapped_column(Text)
     summary_notes: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)

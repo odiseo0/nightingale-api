@@ -7,6 +7,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_adolescent_medicine_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.appointments.application.appointments_cases import encounter_appointment
@@ -70,6 +71,7 @@ def encounter_response(row: ClinicalEncounter) -> PatientEncounterResponse:
         ice_expectations=getattr(row, "ice_expectations", None),
         why_now_note=getattr(row, "why_now_note", None),
         socrates_summary=getattr(row, "socrates_summary", None),
+        is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         created_at=row.date_added,
@@ -103,6 +105,7 @@ def encounter_history_response(
         ice_expectations=getattr(row, "ice_expectations", None),
         why_now_note=getattr(row, "why_now_note", None),
         socrates_summary=getattr(row, "socrates_summary", None),
+        is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         action=row.action,
@@ -145,6 +148,7 @@ async def record_history(
             ice_expectations=row.ice_expectations,
             why_now_note=row.why_now_note,
             socrates_summary=row.socrates_summary,
+            is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
             record_status=row.record_status,
             correction_reason=row.correction_reason,
             version=row.version,
@@ -173,11 +177,27 @@ async def apply_encounter_operation(
         if not isinstance(payload, CreatePatientEncounterPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
 
+        if payload.is_adolescent_confidential:
+            if not context.owner:
+                return Err(AccessDenied())
+            if not has_adolescent_medicine_module(context):
+                return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED"))
+
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
-        if await dao_encounters.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
-            return Err(AccountRuleError("VERSION_CONFLICT", 1))
+        existing_row = await dao_encounters.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
+        if existing_row is not Empty:
+            if (
+                bool(getattr(existing_row, "is_adolescent_confidential", False))
+                and not context.owner
+            ):
+                return Err(AccessDenied())
+            return Err(AccountRuleError("VERSION_CONFLICT", getattr(existing_row, "version", 1)))
 
         if (
             await lock_clinical_patient(db, context.account.id, payload.patient_id)
@@ -230,6 +250,7 @@ async def apply_encounter_operation(
             ice_expectations=payload.ice_expectations,
             why_now_note=payload.why_now_note,
             socrates_summary=payload.socrates_summary,
+            is_adolescent_confidential=payload.is_adolescent_confidential,
             record_status="valid",
             correction_reason=None,
             created_by_user_id=context.actor.user_id,
@@ -239,12 +260,24 @@ async def apply_encounter_operation(
             version=1,
         )
         await dao_encounters.add(db, row)
+        was_confidential = False
         event = "created"
     else:
         row = await dao_encounters.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
 
         if row is Empty:
             return Err(AccountObjectNotFound())
+
+        was_confidential = bool(getattr(row, "is_adolescent_confidential", False))
+        if was_confidential and not context.owner:
+            return Err(AccessDenied())
+        if (
+            action == "UpdatePatientEncounter"
+            and isinstance(payload, UpdatePatientEncounterPayload)
+            and payload.is_adolescent_confidential is True
+            and not context.owner
+        ):
+            return Err(AccessDenied())
 
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
@@ -266,6 +299,11 @@ async def apply_encounter_operation(
                 return Err(AccountRuleError("VALIDATION_ERROR"))
 
             changes = payload.model_dump(exclude_unset=True)
+            if changes.get("is_adolescent_confidential") is True and not was_confidential:
+                if not context.owner:
+                    return Err(AccessDenied())
+                if not has_adolescent_medicine_module(context):
+                    return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED", row.version))
             occurred = changes.get("occurred_at", row.occurred_at)
             ended = changes.get("ended_at", row.ended_at)
 
@@ -300,37 +338,61 @@ async def apply_encounter_operation(
     state = encounter_response(row)
     await project_encounter(db, context.account.id, state)
 
-    return Ok(
-        AccountEffect(
+    effect_changes: list[AccountChange] = []
+    if event == "updated" and not was_confidential and state.is_adolescent_confidential:
+        effect_changes.append(
+            AccountChange(
+                "clinical_encounter",
+                str(row.id),
+                None,
+                state.version,
+                "clinical_encounters",
+                change_kind="remove",
+            )
+        )
+    effect_changes.append(
+        AccountChange(
+            "clinical_encounter",
+            str(row.id),
             state,
             state.version,
-            [
-                AccountChange(
-                    "clinical_encounter",
-                    str(row.id),
-                    state,
-                    state.version,
-                    "clinical_encounters",
-                )
-            ],
-            False,
+            "owner" if state.is_adolescent_confidential else "clinical_encounters",
         )
     )
 
+    return Ok(AccountEffect(state, state.version, effect_changes, False))
+
 
 async def encounter_for_record(
-    db: AsyncSession, account_id: UUID, patient_id: UUID, encounter_id: UUID | None
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    encounter_id: UUID | None,
+    *,
+    include_confidential: bool = False,
 ) -> bool:
     if encounter_id is None:
         return True
 
     row = await dao_encounters.get_by(db, where={"account_id": account_id, "id": encounter_id}, execution_options={"populate_existing": True})
 
-    return row is not Empty and row.patient_id == patient_id
+    return (
+        row is not Empty
+        and row.patient_id == patient_id
+        and (
+            include_confidential
+            or not bool(getattr(row, "is_adolescent_confidential", False))
+        )
+    )
 
 
 async def valid_encounter_for_record(
-    db: AsyncSession, account_id: UUID, patient_id: UUID, encounter_id: UUID | None
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    encounter_id: UUID | None,
+    *,
+    include_confidential: bool = False,
 ) -> bool:
     if encounter_id is None:
         return False
@@ -341,6 +403,10 @@ async def valid_encounter_for_record(
         row is not Empty
         and row.patient_id == patient_id
         and row.record_status == "valid"
+        and (
+            include_confidential
+            or not bool(getattr(row, "is_adolescent_confidential", False))
+        )
     )
 
 
@@ -365,7 +431,13 @@ async def read_encounters(
             if not isinstance(query, EncounterQuery):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
 
-            rows, total = await dao_encounters.page(db, account_id, patient_id, query)
+            rows, total = await dao_encounters.page(
+                db,
+                account_id,
+                patient_id,
+                query,
+                include_confidential=scope.value.owner,
+            )
             response = clinical_page(rows, total, encounter_response)
             action = "ReadPatientEncounters"
         else:
@@ -373,6 +445,9 @@ async def read_encounters(
 
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
+
+            if getattr(row, "is_adolescent_confidential", False) and not scope.value.owner:
+                return Err(AccessDenied())
 
             response = encounter_response(row)
             action = "ReadPatientEncounter"
@@ -407,9 +482,16 @@ async def read_encounter_history(
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
+        if getattr(row, "is_adolescent_confidential", False) and not scope.value.owner:
+            return Err(AccessDenied())
+
+        history_where: dict[str, object] = {"account_id": account_id, "id": encounter_id}
+        if not scope.value.owner:
+            history_where["is_adolescent_confidential"] = False
+
         rows, total = await dao_encounter_histories.get_multi(
             db,
-            where={"account_id": account_id, "id": encounter_id},
+            where=history_where,
             page=(query.page - 1) * query.shows,
             shows=query.shows,
             ordering=[("version", False)],
@@ -439,7 +521,12 @@ async def read_last_visit(
         if await clinical_patient(db, account_id, patient_id) is Empty:
             return Err(AccountObjectNotFound())
 
-        row = await dao_encounters.latest_valid(db, account_id, patient_id)
+        row = await dao_encounters.latest_valid(
+            db,
+            account_id,
+            patient_id,
+            include_confidential=scope.value.owner,
+        )
         response = LastVisitResponse(
             encounter_id=None if row is Empty else row.id,
             occurred_at=None if row is Empty else row.occurred_at,
@@ -456,6 +543,12 @@ async def read_last_visit(
 
 
 async def latest_valid_encounter_for_patient(
-    db: AsyncSession, account_id: UUID, patient_id: UUID
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    *,
+    include_confidential: bool = True,
 ):
-    return await dao_encounters.latest_valid(db, account_id, patient_id)
+    return await dao_encounters.latest_valid(
+        db, account_id, patient_id, include_confidential=include_confidential
+    )

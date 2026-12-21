@@ -72,6 +72,7 @@ from src.api.clinical_records.application.measurements_cases import (
 )
 from src.api.clinical_records.application.notes_cases import apply_note_operation
 from src.api.clinical_records.application.pediatric_cases import (
+    apply_pediatric_adolescent_operation,
     apply_pediatric_development_operation,
     apply_pediatric_physical_exam_operation,
     apply_pediatric_screening_operation,
@@ -82,6 +83,7 @@ from src.api.clinical_records.domain.allergies import (
 from src.api.clinical_records.domain.conditions import (
     SetPatientClinicalSectionReviewPayload,
 )
+from src.api.clinical_records.domain.notes import CreatePatientNotePayload
 from src.api.clinical_records.domain.pediatric_development import (
     RecordPediatricDevelopmentAssessmentPayload,
 )
@@ -143,6 +145,7 @@ from src.api.sync.domain.operations import (
     NOTE_SCHEMAS,
     OFFER_SCHEMAS,
     PEDIATRIC_DEVELOPMENT_SCHEMAS,
+    PEDIATRIC_ADOLESCENT_SCHEMAS,
     PEDIATRIC_PHYSICAL_EXAM_SCHEMAS,
     PEDIATRIC_SCREENING_SCHEMAS,
     RULE_SCHEMAS,
@@ -348,9 +351,15 @@ def _operation_fingerprint(
                 ("ice_expectations", None),
                 ("why_now_note", None),
                 ("socrates_summary", None),
+                ("is_adolescent_confidential", False),
             ):
                 if getattr(payload, field_name) == legacy_default:
                     exclude_fields[field_name] = True
+        elif (
+            isinstance(payload, CreatePatientNotePayload)
+            and payload.is_adolescent_confidential is False
+        ):
+            exclude_fields["is_adolescent_confidential"] = True
         elif isinstance(payload, RecordPediatricDevelopmentAssessmentPayload):
             for field_name, legacy_default in (
                 ("milestones_achieved_codes", []),
@@ -388,6 +397,137 @@ def _operation_fingerprint(
             allow_nan=False,
         ).encode("utf-8")
     ).digest()
+
+
+_ACTION_ENTITY_TYPES: dict[str, str] = {
+    "RegisterAccountDevice": "account_device",
+    "CreateInvitation": "invitation",
+    "RevokeInvitation": "invitation",
+    "SetMembershipStatus": "membership",
+    "SetMemberClinicalPermissions": "membership",
+    "SetMemberBillingPermissions": "membership",
+    "SetMemberClinicalDocumentPermissions": "membership",
+    "SetMemberInventoryPermissions": "membership",
+    "UpdateAccountDetails": "account",
+    "UpdateAccountPolicy": "account",
+    "UpdateAccountSpecialtyModules": "account",
+    "SetAccountStatus": "account",
+    "UpdateProfessionalProfile": "professional",
+    "RevokeAccountDevice": "account_device",
+    "RestoreAccountDevice": "account_device",
+    "RegisterPatient": "patient_profile",
+    "UpdatePatientProfile": "patient_profile",
+    "SetPatientProfileStatus": "patient_profile",
+    "SetPatientCompletion": "patient_profile",
+    "AddPatientIdentifier": "patient_identifier",
+    "SetPatientSexAtBirth": "patient_clinical_profile",
+    "SetPatientPerinatalProfile": "patient_clinical_profile",
+    "CreatePatientCondition": "patient_condition",
+    "UpdatePatientCondition": "patient_condition",
+    "InvalidatePatientCondition": "patient_condition",
+    "SetPatientClinicalSectionReview": "patient_clinical_section_review",
+    "CreatePatientAllergyIntolerance": "patient_allergy_intolerance",
+    "UpdatePatientAllergyIntolerance": "patient_allergy_intolerance",
+    "InvalidatePatientAllergyIntolerance": "patient_allergy_intolerance",
+    "CreatePatientEncounter": "clinical_encounter",
+    "UpdatePatientEncounter": "clinical_encounter",
+    "InvalidatePatientEncounter": "clinical_encounter",
+    "CreatePatientNote": "patient_note",
+    "UpdatePatientNote": "patient_note",
+    "InvalidatePatientNote": "patient_note",
+    "RecordPatientMeasurement": "patient_measurement",
+    "CorrectPatientMeasurement": "patient_measurement",
+    "InvalidatePatientMeasurement": "patient_measurement",
+    "RecordPatientImmunization": "patient_immunization",
+    "UpdatePatientImmunization": "patient_immunization",
+    "InvalidatePatientImmunization": "patient_immunization",
+    "CreatePatientAntecedent": "patient_antecedent",
+    "UpdatePatientAntecedent": "patient_antecedent",
+    "InvalidatePatientAntecedent": "patient_antecedent",
+    "DeclarePatientMedication": "declared_medication",
+    "CreatePatientCarePlan": "care_plan",
+    "UpdatePatientCarePlan": "care_plan",
+    "InvalidatePatientCarePlan": "care_plan",
+    "AddCarePlanGoal": "care_plan_goal",
+    "UpdateCarePlanGoal": "care_plan_goal",
+    "EvaluateCarePlanGoal": "care_plan_goal",
+    "InvalidateCarePlanGoal": "care_plan_goal",
+    "AddCarePlanAction": "care_plan_action",
+    "UpdateCarePlanAction": "care_plan_action",
+    "CompleteCarePlanAction": "care_plan_action",
+    "InvalidateCarePlanAction": "care_plan_action",
+    "AddCarePlanReview": "care_plan_review",
+    "InvalidateCarePlanReview": "care_plan_review",
+    "CreateDiagnosticReport": "diagnostic_report",
+    "UpdateDiagnosticReport": "diagnostic_report",
+    "CorrectDiagnosticReport": "diagnostic_report",
+    "AddDiagnosticReportResult": "diagnostic_report_result",
+    "UpdateDiagnosticReportResult": "diagnostic_report_result",
+    "InvalidateDiagnosticReportResult": "diagnostic_report_result",
+    "UploadReportAttachment": "report_attachment",
+    "InvalidateReportAttachment": "report_attachment",
+    "CreateSpecialtyTemplate": "specialty_template",
+    "UpdateSpecialtyTemplate": "specialty_template",
+    "RetireSpecialtyTemplate": "specialty_template",
+    "CaptureSpecialtyRecord": "specialty_record",
+    "UpdateSpecialtyRecord": "specialty_record",
+    "InvalidateSpecialtyRecord": "specialty_record",
+    "RecordDentalFinding": "dental_finding",
+    "UpdateDentalFinding": "dental_finding",
+    "ResolveDentalFinding": "dental_finding",
+    "InvalidateDentalFinding": "dental_finding",
+    "AddDentalTreatment": "dental_treatment",
+    "UpdateDentalTreatment": "dental_treatment",
+    "InvalidateDentalTreatment": "dental_treatment",
+    "UpdatePatientDeclaredMedication": "declared_medication",
+    "ReviewPatientDeclaredMedication": "declared_medication",
+    "InvalidatePatientDeclaredMedication": "declared_medication",
+    "RecordPediatricDevelopmentAssessment": "pediatric_development_assessment",
+    "UpdatePediatricDevelopmentAssessment": "pediatric_development_assessment",
+    "InvalidatePediatricDevelopmentAssessment": "pediatric_development_assessment",
+    "RecordPediatricScreening": "pediatric_screening",
+    "UpdatePediatricScreening": "pediatric_screening",
+    "InvalidatePediatricScreening": "pediatric_screening",
+    "RecordPediatricPhysicalExam": "pediatric_physical_exam",
+    "UpdatePediatricPhysicalExam": "pediatric_physical_exam",
+    "InvalidatePediatricPhysicalExam": "pediatric_physical_exam",
+    "RecordPediatricAdolescentAssessment": "pediatric_adolescent_assessment",
+    "UpdatePediatricAdolescentAssessment": "pediatric_adolescent_assessment",
+    "InvalidatePediatricAdolescentAssessment": "pediatric_adolescent_assessment",
+    "RecordDentalPeriodontalChart": "dental_periodontal_chart",
+    "UpdateDentalPeriodontalChart": "dental_periodontal_chart",
+    "InvalidateDentalPeriodontalChart": "dental_periodontal_chart",
+    "RecordDentalSessionNote": "dental_session_note",
+    "UpdateDentalSessionNote": "dental_session_note",
+    "InvalidateDentalSessionNote": "dental_session_note",
+    "CreateDentalLabOrder": "dental_lab_order",
+    "UpdateDentalLabOrder": "dental_lab_order",
+    "InvalidateDentalLabOrder": "dental_lab_order",
+    "RecordPediatricDentalPreventive": "pediatric_dental_preventive_record",
+    "UpdatePediatricDentalPreventive": "pediatric_dental_preventive_record",
+    "InvalidatePediatricDentalPreventive": "pediatric_dental_preventive_record",
+    "CreateInventoryLocation": "inventory_location",
+    "UpdateInventoryLocation": "inventory_location",
+    "SetInventoryLocationStatus": "inventory_location",
+    "CreateInventorySupplier": "inventory_supplier",
+    "UpdateInventorySupplier": "inventory_supplier",
+    "SetInventorySupplierStatus": "inventory_supplier",
+    "CreateInventoryItem": "inventory_item",
+    "UpdateInventoryItem": "inventory_item",
+    "SetInventoryItemStatus": "inventory_item",
+    "ApplyInventoryTemplate": "inventory_item",
+    "RecordInventoryUsage": "inventory_item",
+    "RecordInventoryWaste": "inventory_item",
+    "RecordInventoryRestockIn": "inventory_item",
+    "SubmitInventoryCycleCount": "inventory_item",
+    "UpdateInventoryInstrumentStatus": "inventory_item",
+    "SetInventoryBatchQuarantine": "inventory_batch",
+    "CreateInventoryRestockOrder": "inventory_restock_order",
+    "UpdateInventoryRestockOrder": "inventory_restock_order",
+    "MarkInventoryRestockOrderSent": "inventory_restock_order",
+    "ReceiveInventoryRestockOrder": "inventory_restock_order",
+    "CancelInventoryRestockOrder": "inventory_restock_order",
+}
 
 
 async def accept_operation(
@@ -549,152 +689,21 @@ async def accept_operation(
 
         result = None
 
-        for dependency in operation.depends_on:
-            previous = await dao_receipts.get_by(
-                db,
-                where={
-                    "account_id": account_id,
-                    "actor_user_id": actor.user_id,
-                    "operation_id": dependency,
-                },
-                execution_options={"populate_existing": True},
+        if operation.depends_on:
+            accepted = await dao_receipts.accepted_ids(
+                db, account_id, actor.user_id, list(operation.depends_on)
             )
-
-            if previous is Empty or previous.status != "accepted":
+            if any(dependency not in accepted for dependency in operation.depends_on):
                 result = operation_result(
                     operation.operation_id,
                     correlation_id,
                     "rejected",
                     "DEPENDENCY_FAILED",
                 )
-                break
 
-        entity_type = {
-            "RegisterAccountDevice": "account_device",
-            "CreateInvitation": "invitation",
-            "RevokeInvitation": "invitation",
-            "SetMembershipStatus": "membership",
-            "SetMemberClinicalPermissions": "membership",
-            "SetMemberBillingPermissions": "membership",
-            "SetMemberClinicalDocumentPermissions": "membership",
-            "SetMemberInventoryPermissions": "membership",
-            "UpdateAccountDetails": "account",
-            "UpdateAccountPolicy": "account",
-            "UpdateAccountSpecialtyModules": "account",
-            "SetAccountStatus": "account",
-            "UpdateProfessionalProfile": "professional",
-            "RevokeAccountDevice": "account_device",
-            "RestoreAccountDevice": "account_device",
-            "RegisterPatient": "patient_profile",
-            "UpdatePatientProfile": "patient_profile",
-            "SetPatientProfileStatus": "patient_profile",
-            "SetPatientCompletion": "patient_profile",
-            "AddPatientIdentifier": "patient_identifier",
-            "SetPatientSexAtBirth": "patient_clinical_profile",
-            "SetPatientPerinatalProfile": "patient_clinical_profile",
-            "CreatePatientCondition": "patient_condition",
-            "UpdatePatientCondition": "patient_condition",
-            "InvalidatePatientCondition": "patient_condition",
-            "SetPatientClinicalSectionReview": "patient_clinical_section_review",
-            "CreatePatientAllergyIntolerance": "patient_allergy_intolerance",
-            "UpdatePatientAllergyIntolerance": "patient_allergy_intolerance",
-            "InvalidatePatientAllergyIntolerance": "patient_allergy_intolerance",
-            "CreatePatientEncounter": "clinical_encounter",
-            "UpdatePatientEncounter": "clinical_encounter",
-            "InvalidatePatientEncounter": "clinical_encounter",
-            "CreatePatientNote": "patient_note",
-            "UpdatePatientNote": "patient_note",
-            "InvalidatePatientNote": "patient_note",
-            "RecordPatientMeasurement": "patient_measurement",
-            "CorrectPatientMeasurement": "patient_measurement",
-            "InvalidatePatientMeasurement": "patient_measurement",
-            "RecordPatientImmunization": "patient_immunization",
-            "UpdatePatientImmunization": "patient_immunization",
-            "InvalidatePatientImmunization": "patient_immunization",
-            "CreatePatientAntecedent": "patient_antecedent",
-            "UpdatePatientAntecedent": "patient_antecedent",
-            "InvalidatePatientAntecedent": "patient_antecedent",
-            "DeclarePatientMedication": "declared_medication",
-            "CreatePatientCarePlan": "care_plan",
-            "UpdatePatientCarePlan": "care_plan",
-            "InvalidatePatientCarePlan": "care_plan",
-            "AddCarePlanGoal": "care_plan_goal",
-            "UpdateCarePlanGoal": "care_plan_goal",
-            "EvaluateCarePlanGoal": "care_plan_goal",
-            "InvalidateCarePlanGoal": "care_plan_goal",
-            "AddCarePlanAction": "care_plan_action",
-            "UpdateCarePlanAction": "care_plan_action",
-            "CompleteCarePlanAction": "care_plan_action",
-            "InvalidateCarePlanAction": "care_plan_action",
-            "AddCarePlanReview": "care_plan_review",
-            "InvalidateCarePlanReview": "care_plan_review",
-            "CreateDiagnosticReport": "diagnostic_report",
-            "UpdateDiagnosticReport": "diagnostic_report",
-            "CorrectDiagnosticReport": "diagnostic_report",
-            "AddDiagnosticReportResult": "diagnostic_report_result",
-            "UpdateDiagnosticReportResult": "diagnostic_report_result",
-            "InvalidateDiagnosticReportResult": "diagnostic_report_result",
-            "UploadReportAttachment": "report_attachment",
-            "InvalidateReportAttachment": "report_attachment",
-            "CreateSpecialtyTemplate": "specialty_template",
-            "UpdateSpecialtyTemplate": "specialty_template",
-            "RetireSpecialtyTemplate": "specialty_template",
-            "CaptureSpecialtyRecord": "specialty_record",
-            "UpdateSpecialtyRecord": "specialty_record",
-            "InvalidateSpecialtyRecord": "specialty_record",
-            "RecordDentalFinding": "dental_finding",
-            "UpdateDentalFinding": "dental_finding",
-            "ResolveDentalFinding": "dental_finding",
-            "InvalidateDentalFinding": "dental_finding",
-            "AddDentalTreatment": "dental_treatment",
-            "UpdateDentalTreatment": "dental_treatment",
-            "InvalidateDentalTreatment": "dental_treatment",
-            "UpdatePatientDeclaredMedication": "declared_medication",
-            "ReviewPatientDeclaredMedication": "declared_medication",
-            "InvalidatePatientDeclaredMedication": "declared_medication",
-            "RecordPediatricDevelopmentAssessment": "pediatric_development_assessment",
-            "UpdatePediatricDevelopmentAssessment": "pediatric_development_assessment",
-            "InvalidatePediatricDevelopmentAssessment": "pediatric_development_assessment",
-            "RecordPediatricScreening": "pediatric_screening",
-            "UpdatePediatricScreening": "pediatric_screening",
-            "InvalidatePediatricScreening": "pediatric_screening",
-            "RecordPediatricPhysicalExam": "pediatric_physical_exam",
-            "UpdatePediatricPhysicalExam": "pediatric_physical_exam",
-            "InvalidatePediatricPhysicalExam": "pediatric_physical_exam",
-            "RecordDentalPeriodontalChart": "dental_periodontal_chart",
-            "UpdateDentalPeriodontalChart": "dental_periodontal_chart",
-            "InvalidateDentalPeriodontalChart": "dental_periodontal_chart",
-            "RecordDentalSessionNote": "dental_session_note",
-            "UpdateDentalSessionNote": "dental_session_note",
-            "InvalidateDentalSessionNote": "dental_session_note",
-            "CreateDentalLabOrder": "dental_lab_order",
-            "UpdateDentalLabOrder": "dental_lab_order",
-            "InvalidateDentalLabOrder": "dental_lab_order",
-            "RecordPediatricDentalPreventive": "pediatric_dental_preventive_record",
-            "UpdatePediatricDentalPreventive": "pediatric_dental_preventive_record",
-            "InvalidatePediatricDentalPreventive": "pediatric_dental_preventive_record",
-            "CreateInventoryLocation": "inventory_location",
-            "UpdateInventoryLocation": "inventory_location",
-            "SetInventoryLocationStatus": "inventory_location",
-            "CreateInventorySupplier": "inventory_supplier",
-            "UpdateInventorySupplier": "inventory_supplier",
-            "SetInventorySupplierStatus": "inventory_supplier",
-            "CreateInventoryItem": "inventory_item",
-            "UpdateInventoryItem": "inventory_item",
-            "SetInventoryItemStatus": "inventory_item",
-            "ApplyInventoryTemplate": "inventory_item",
-            "RecordInventoryUsage": "inventory_item",
-            "RecordInventoryWaste": "inventory_item",
-            "RecordInventoryRestockIn": "inventory_item",
-            "SubmitInventoryCycleCount": "inventory_item",
-            "UpdateInventoryInstrumentStatus": "inventory_item",
-            "SetInventoryBatchQuarantine": "inventory_batch",
-            "CreateInventoryRestockOrder": "inventory_restock_order",
-            "UpdateInventoryRestockOrder": "inventory_restock_order",
-            "MarkInventoryRestockOrderSent": "inventory_restock_order",
-            "ReceiveInventoryRestockOrder": "inventory_restock_order",
-            "CancelInventoryRestockOrder": "inventory_restock_order",
-        }.get(operation.action, "invitation" if internal_invitation else "unknown")
+        entity_type = _ACTION_ENTITY_TYPES.get(
+            operation.action, "invitation" if internal_invitation else "unknown"
+        )
         changes = []
         permission_changed = policy is not None and policy.changes_scope
 
@@ -744,6 +753,7 @@ async def accept_operation(
                 or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
                 or operation.action in PEDIATRIC_SCREENING_SCHEMAS
                 or operation.action in PEDIATRIC_PHYSICAL_EXAM_SCHEMAS
+                or operation.action in PEDIATRIC_ADOLESCENT_SCHEMAS
                 or operation.action in ANTECEDENT_SCHEMAS
                 or operation.action in MEDICATION_SCHEMAS
                 or operation.action in CARE_PLAN_SCHEMAS
@@ -792,6 +802,7 @@ async def accept_operation(
                     or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
                     or operation.action in PEDIATRIC_SCREENING_SCHEMAS
                     or operation.action in PEDIATRIC_PHYSICAL_EXAM_SCHEMAS
+                    or operation.action in PEDIATRIC_ADOLESCENT_SCHEMAS
                     or operation.action in ANTECEDENT_SCHEMAS
                     or operation.action in MEDICATION_SCHEMAS
                     or operation.action in CARE_PLAN_SCHEMAS
@@ -956,6 +967,18 @@ async def accept_operation(
                     (
                         PEDIATRIC_PHYSICAL_EXAM_SCHEMAS,
                         lambda: apply_pediatric_physical_exam_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation.operation_id,
+                        ),
+                    ),
+                    (
+                        PEDIATRIC_ADOLESCENT_SCHEMAS,
+                        lambda: apply_pediatric_adolescent_operation(
                             db,
                             context,
                             operation.action,
@@ -1255,7 +1278,7 @@ async def accept_operation(
                 "entity_type": entity_type,
                 "entity_key": canonical["entityKey"],
                 "request_hash": fingerprint,
-                "clinical_section": clinical_result_section(operation.action, payload),
+                "clinical_section": clinical_section,
                 "status": result.status,
                 "entity_version": result.entity_version,
                 "result_json": result.model_dump(
@@ -1308,14 +1331,21 @@ async def accept_operation(
 
                 change_rows: list[dict[str, object]] = []
                 for ordinal, change in enumerate(group, 1):
-                    try:
-                        projection = (
-                            ServiceOfferResponse.model_validate(change.state)
-                            if isinstance(change.state, Mapping)
-                            else change.state
-                        ).model_dump(mode="json", by_alias=True)
-                    except ValidationError as error:
-                        raise DAOError("La proyección no cumple su esquema") from error
+                    if change.change_kind == "remove":
+                        if change.state is not None:
+                            raise DAOError("La retirada no admite proyección")
+                        projection: dict[str, object] | None = None
+                    else:
+                        if change.state is None:
+                            raise DAOError("La proyección no cumple su esquema")
+                        try:
+                            projection = (
+                                ServiceOfferResponse.model_validate(change.state)
+                                if isinstance(change.state, Mapping)
+                                else change.state
+                            ).model_dump(mode="json", by_alias=True)
+                        except ValidationError as error:
+                            raise DAOError("La proyección no cumple su esquema") from error
 
                     change_rows.append(
                         {
@@ -1330,7 +1360,7 @@ async def accept_operation(
                             "entity_type": change.entity_type,
                             "entity_key": change.entity_key,
                             "entity_version": change.version,
-                            "change_kind": "upsert",
+                            "change_kind": change.change_kind,
                             "audience": change.audience,
                             "projection_json": projection,
                             "previous_starts_at": change.previous_starts_at,

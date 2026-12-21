@@ -46,6 +46,9 @@ from src.api.clinical_records.domain.pediatric_development import (
     PediatricDevelopmentAssessmentResponse,
     PediatricScreeningResponse,
 )
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    PediatricAdolescentAssessmentResponse,
+)
 from src.api.clinical_records.domain.pediatric_physical_exam import (
     PediatricPhysicalExamResponse,
 )
@@ -118,6 +121,7 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "pediatric_development_assessment": PediatricDevelopmentAssessmentResponse,
     "pediatric_screening": PediatricScreeningResponse,
     "pediatric_physical_exam": PediatricPhysicalExamResponse,
+    "pediatric_adolescent_assessment": PediatricAdolescentAssessmentResponse,
     "patient_antecedent": PatientAntecedentResponse,
     "declared_medication": DeclaredMedicationResponse,
     "care_plan": CarePlanResponse,

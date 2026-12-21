@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+import re
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -452,6 +453,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.add", side_effect=_add_exam),
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exams.flush", AsyncMock()),
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_physical_exam_histories.add", history_mock),
+            patch("src.api.clinical_records.application.pediatric_cases.project_pediatric_physical_exam", AsyncMock()),
         ):
             created = await apply_pediatric_physical_exam_operation(
                 SimpleNamespace(),
@@ -604,7 +606,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                         )
                         routes.append((dec.func.attr.upper(), path_arg))
                         op_ids.append(op_kw)
-        self.assertEqual(len(routes), 6)
+        self.assertEqual(len(routes), 8)
         self.assertEqual(len(routes), len(set(routes)))
         self.assertEqual(len(op_ids), len(set(op_ids)))
         self.assertIn("listPatientPediatricPhysicalExams", op_ids)
@@ -667,6 +669,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
 
         # Snapshot DAOs skip discarded COUNT(*) queries
         from src.api.clinical_records.repository.pediatric_dao import (
+            dao_pediatric_adolescent,
             dao_pediatric_development,
             dao_pediatric_physical_exams,
             dao_pediatric_screenings,
@@ -676,11 +679,13 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             dao_pediatric_development,
             dao_pediatric_screenings,
             dao_pediatric_physical_exams,
+            dao_pediatric_adolescent,
         ):
             mock_multi = AsyncMock(return_value=([], 0))
             with patch.object(dao, "get_multi", mock_multi):
                 await dao.valid_snapshot(SimpleNamespace(), ctx.account.id)
             self.assertFalse(mock_multi.await_args.kwargs["include_total"])
+            self.assertIsNone(mock_multi.await_args.kwargs["ordering"])
 
         # Migration invariants for 20261221_02, 20261221_03, and 20261221_04
         import re
@@ -728,3 +733,173 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsInstance(denied, Err)
             self.assertIsInstance(denied.error, AccessDenied)
+
+    async def test_pediatric_adolescent_assessment_domain_guards_and_audiences(self):
+        from src.api.accounts.domain.errors import AccountRuleError
+        from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
+        from src.api.clinical_records.application.pediatric_cases import (
+            apply_pediatric_adolescent_operation,
+            read_pediatric_adolescent,
+            read_pediatric_adolescent_history,
+        )
+        from src.api.clinical_records.domain.pediatric_adolescent import (
+            RecordPediatricAdolescentAssessmentPayload,
+            UpdatePediatricAdolescentAssessmentPayload,
+        )
+
+        patient_id = uuid7()
+        assessment_id = uuid7()
+        now = datetime(2026, 12, 21, 14, 0, tzinfo=UTC)
+
+        # Validation bounds
+        valid_payload = RecordPediatricAdolescentAssessmentPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "assessedAt": now.isoformat(),
+                "tannerBreastGenital": 3,
+                "tannerPubicHair": 3,
+                "tannerTesticularVolumeMl": 12,
+                "thelarcheAgeYears": "10.5",
+                "pubarcheAgeYears": "11.0",
+                "menarcheAgeYears": "12.5",
+                "lastMenstrualPeriodDate": "2026-12",
+                "headsssHome": "Apoyo familiar adecuado",
+                "headsssEducation": "Buen rendimiento",
+                "headsssActivities": "Deporte",
+                "headsssDrugs": "Niega",
+                "headsssSexuality": "Orientación preventiva",
+                "headsssSuicideMood": "Eutímico",
+                "headsssSafety": "Sin riesgos",
+            }
+        )
+        self.assertTrue(valid_payload.is_confidential)
+        for bad in (
+            {"tannerBreastGenital": 6},
+            {"tannerPubicHair": 0},
+            {"tannerTesticularVolumeMl": 31},
+            {"thelarcheAgeYears": "3.9"},
+            {"thelarcheAgeYears": "12.125"},
+            {"pubarcheAgeYears": "12.125"},
+            {"menarcheAgeYears": "6.5"},
+            {"menarcheAgeYears": "12.125"},
+            {"lastMenstrualPeriodDate": "not-a-date"},
+            {"headsssHome": ""},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValidationError):
+                RecordPediatricAdolescentAssessmentPayload.model_validate(
+                    {"patientId": str(patient_id), "assessedAt": now.isoformat(), **bad}
+                )
+        with self.assertRaises(ValidationError):
+            UpdatePediatricAdolescentAssessmentPayload.model_validate({"isConfidential": None})
+
+        # Migration checks
+        m7 = (
+            Path(__file__).resolve().parents[1]
+            / "migrations/versions/20261221_07_pediatric_adolescent_and_confidentiality.py"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "pediatric_adolescent_assessments",
+            "pediatric_adolescent_assessment_histories",
+            "is_adolescent_confidential",
+            "check_pediatric_adolescent_assessment",
+            "check_clinical_encounter",
+            "check_patient_note",
+            "ck_ped_adolh_cap_local",
+            "ix_ped_adol_encounter",
+            "(account_id, patient_id, record_status, assessed_at DESC, id)",
+            "REVOKE ALL ON FUNCTION nightingale.check_pediatric_adolescent_assessment() FROM PUBLIC",
+        ):
+            self.assertIn(token, m7)
+        self.assertIsNone(re.search(r"captured_at_local\s+timestamptz\s+CHECK\b", m7))
+        for name in re.findall(r"CONSTRAINT\s+([a-z0-9_]+)\s+(?:UNIQUE|FOREIGN KEY|CHECK)", m7):
+            self.assertLessEqual(len(name), 63, name)
+
+        # Disabled module -> SPECIALTY_MODULE_DISABLED
+        no_mod_owner = _context("read_write", modules=["pediatrics"])
+        no_mod_owner.owner = True
+        r_disabled = await apply_pediatric_adolescent_operation(
+            SimpleNamespace(), no_mod_owner, "RecordPediatricAdolescentAssessment", assessment_id, 0, valid_payload, uuid7()
+        )
+        self.assertIsInstance(r_disabled, Err)
+        self.assertIsInstance(r_disabled.error, AccountRuleError)
+        self.assertEqual(r_disabled.error.code, "SPECIALTY_MODULE_DISABLED")
+
+        # Assistant cannot write confidential assessment
+        asst_mod = _context("read_write", modules=["pediatrics", "adolescent_medicine"])
+        asst_mod.owner = False
+        r_asst = await apply_pediatric_adolescent_operation(
+            SimpleNamespace(), asst_mod, "RecordPediatricAdolescentAssessment", assessment_id, 0, valid_payload, uuid7()
+        )
+        self.assertIsInstance(r_asst, Err)
+        self.assertIsInstance(r_asst.error, AccessDenied)
+
+        # Owner with adolescent_medicine creates confidential -> audience='owner'
+        owner_mod = _context("read_write", modules=["pediatrics", "adolescent_medicine"])
+        owner_mod.owner = True
+        with (
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.get_by", AsyncMock(return_value=Empty)),
+            patch("src.api.clinical_records.application.pediatric_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.add", AsyncMock()),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent_histories.add", AsyncMock()),
+            patch("src.api.clinical_records.application.pediatric_cases.project_pediatric_adolescent_assessment", AsyncMock()),
+        ):
+            r_conf = await apply_pediatric_adolescent_operation(
+                SimpleNamespace(), owner_mod, "RecordPediatricAdolescentAssessment", assessment_id, 0, valid_payload, uuid7()
+            )
+        self.assertIsInstance(r_conf, Ok)
+        self.assertEqual(r_conf.value.changes[0].audience, "owner")
+
+        # Non-confidential -> audience='clinical_encounters'
+        non_conf_payload = valid_payload.model_copy(update={"is_confidential": False})
+        with (
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.get_by", AsyncMock(return_value=Empty)),
+            patch("src.api.clinical_records.application.pediatric_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.add", AsyncMock()),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent_histories.add", AsyncMock()),
+            patch("src.api.clinical_records.application.pediatric_cases.project_pediatric_adolescent_assessment", AsyncMock()),
+        ):
+            r_non_conf = await apply_pediatric_adolescent_operation(
+                SimpleNamespace(), asst_mod, "RecordPediatricAdolescentAssessment", uuid7(), 0, non_conf_payload, uuid7()
+            )
+        self.assertIsInstance(r_non_conf, Ok)
+        self.assertEqual(r_non_conf.value.changes[0].audience, "clinical_encounters")
+
+        # Historical reads allowed even when module disabled; assistant filtered & history 403
+        @asynccontextmanager
+        async def _fake_tx(_db):
+            yield
+
+        page_mock = AsyncMock(return_value=([], 0))
+        with (
+            patch("src.api.clinical_records.application.pediatric_cases.transaction", _fake_tx),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_read_scope", AsyncMock(return_value=Ok(no_mod_owner))),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.page", page_mock),
+            patch("src.api.clinical_records.application.pediatric_cases.record_clinical_read", AsyncMock()),
+        ):
+            hist_ok = await read_pediatric_adolescent(
+                SimpleNamespace(), "tok", no_mod_owner.account.id, patient_id, PediatricQuery()
+            )
+        self.assertIsInstance(hist_ok, Ok)
+        self.assertIs(page_mock.await_args.kwargs["include_confidential"], True)
+
+        conf_row = SimpleNamespace(id=assessment_id, patient_id=patient_id, is_confidential=True)
+        with (
+            patch("src.api.clinical_records.application.pediatric_cases.transaction", _fake_tx),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_read_scope", AsyncMock(return_value=Ok(asst_mod))),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.page", page_mock),
+            patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.get_by", AsyncMock(return_value=conf_row)),
+            patch("src.api.clinical_records.application.pediatric_cases.record_clinical_read", AsyncMock()),
+        ):
+            await read_pediatric_adolescent(
+                SimpleNamespace(), "tok", asst_mod.account.id, patient_id, PediatricQuery()
+            )
+            self.assertIs(page_mock.await_args.kwargs["include_confidential"], False)
+            hist_denied = await read_pediatric_adolescent_history(
+                SimpleNamespace(), "tok", asst_mod.account.id, patient_id, assessment_id, ClinicalHistoryQuery()
+            )
+        self.assertIsInstance(hist_denied, Err)
+        self.assertIsInstance(hist_denied.error, AccessDenied)

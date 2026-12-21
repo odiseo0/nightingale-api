@@ -20,10 +20,15 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         account_id: UUID,
         patient_id: UUID,
         query: EncounterQuery,
+        *,
+        include_confidential: bool = True,
     ) -> tuple[list[ClinicalEncounter], int]:
         statement = select(self.model).where(
             self.model.account_id == account_id, self.model.patient_id == patient_id
         )
+
+        if not include_confidential:
+            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
 
         if query.record_status is not None:
             statement = statement.where(self.model.record_status == query.record_status)
@@ -46,27 +51,38 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         return list(rows), total
 
     async def valid_snapshot(
-        self, db: AsyncSession, account_id: UUID
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        *,
+        include_confidential: bool = True,
     ) -> list[ClinicalEncounter]:
-        rows = await db.scalars(
-            select(self.model).where(
-                self.model.account_id == account_id, self.model.record_status == "valid"
-            )
+        statement = select(self.model).where(
+            self.model.account_id == account_id, self.model.record_status == "valid"
         )
+        if not include_confidential:
+            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+        rows = await db.scalars(statement)
 
         return list(rows)
 
     async def latest_valid(
-        self, db: AsyncSession, account_id: UUID, patient_id: UUID
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        *,
+        include_confidential: bool = True,
     ) -> ClinicalEncounter | EmptyType:
+        statement = select(self.model).where(
+            self.model.account_id == account_id,
+            self.model.patient_id == patient_id,
+            self.model.record_status == "valid",
+        )
+        if not include_confidential:
+            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
         row = await db.scalar(
-            select(self.model)
-            .where(
-                self.model.account_id == account_id,
-                self.model.patient_id == patient_id,
-                self.model.record_status == "valid",
-            )
-            .order_by(self.model.occurred_at.desc(), self.model.id.desc())
+            statement.order_by(self.model.occurred_at.desc(), self.model.id.desc())
             .limit(1)
         )
 

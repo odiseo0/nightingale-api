@@ -20,6 +20,8 @@ type ClinicalEntryType = Literal[
     "diagnostic_report",
     "specialty_record",
     "clinical_document",
+    "pediatric_physical_exam",
+    "pediatric_adolescent_assessment",
 ]
 type HistorySection = ClinicalSection | Literal["clinical_documents"]
 

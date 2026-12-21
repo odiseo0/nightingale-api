@@ -61,6 +61,7 @@ async def read_clinical_history(
                 patient_id,
                 [str(section) for section in selected],
                 query,
+                include_confidential=scope.value.owner,
             )
         else:
             rows, total = [], 0

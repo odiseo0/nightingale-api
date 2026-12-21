@@ -16,11 +16,13 @@ from src.api.clinical_records.application.immunizations_cases import (
 from src.api.clinical_records.application.measurements_cases import measurement_response
 from src.api.clinical_records.application.notes_cases import note_response
 from src.api.clinical_records.application.pediatric_cases import (
+    adolescent_assessment_response,
     development_response,
     physical_exam_response,
     screening_response,
 )
 from src.api.clinical_records.repository.pediatric_dao import (
+    dao_pediatric_adolescent,
     dao_pediatric_development,
     dao_pediatric_physical_exams,
     dao_pediatric_screenings,
@@ -39,15 +41,24 @@ from src.api.patients.application.patients_cases import clinical_patients, clini
 from src.api.sync.domain.downloads import SyncItem
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def snapshot_clinical(
-    db: AsyncSession, context: AccountContext, sections: list[ClinicalSection]
+    db: AsyncSession,
+    context: AccountContext,
+    sections: list[ClinicalSection],
+    *,
+    today: date | None = None,
 ) -> list[SyncItem]:
     items: list[SyncItem] = []
+    if not sections:
+        return items
     account_id = context.account.id
-    today = await clinical_today(db, context.account.time_zone)
+    if "profile" in sections and today is None:
+        today = await clinical_today(db, context.account.time_zone)
 
     profiles = (
         (
@@ -224,7 +235,9 @@ async def snapshot_clinical(
                 entity_version=note.version,
                 state=note_response(note),
             )
-            for note in await dao_notes.valid_snapshot(db, account_id)
+            for note in await dao_notes.valid_snapshot(
+                db, account_id, include_confidential=context.owner
+            )
         )
 
     if "encounters" in sections:
@@ -254,6 +267,17 @@ async def snapshot_clinical(
                 state=physical_exam_response(row),
             )
             for row in await dao_pediatric_physical_exams.valid_snapshot(db, account_id)
+        )
+        items.extend(
+            SyncItem(
+                entity_type="pediatric_adolescent_assessment",
+                entity_key=row.id,
+                entity_version=row.version,
+                state=adolescent_assessment_response(row),
+            )
+            for row in await dao_pediatric_adolescent.valid_snapshot(
+                db, account_id, include_confidential=context.owner
+            )
         )
 
     return items

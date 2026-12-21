@@ -3497,8 +3497,8 @@ Modelo físico aprobado en `C01` (2026-12-21) de [P-20261221-01-pediatrics-ve-cl
   - `encounter_kind` (`text`, `CHECK (encounter_kind IS NULL OR encounter_kind IN ('general', 'well_child', 'morbidity'))`, estrictamente ortogonal a `is_adolescent_confidential`).
   - `informant_contact_id` (`uuid`, FK compuesta opcional `(account_id, informant_contact_id)` -> `contact_people(account_id, id)`, `RESTRICT`; índice parcial B-tree `ix_clinical_encounters_informant` sobre `(account_id, informant_contact_id) WHERE informant_contact_id IS NOT NULL`). Apunta intencionalmente a `contact_people(account_id, id)` (clave única compuesta existente en la misma cuenta, no a `patient_contact_relationships`) para permitir documentar a un familiar acompañante registrado en la práctica sin obligarlo a tener condición de representante legal; la UI prioriza contactos vinculados en `patient_contact_relationships`.
   - `ice_ideas`, `ice_concerns`, `ice_expectations`, `why_now_note`, `socrates_summary` (`text` opcional, `CHECK (... IS NULL OR btrim(...) <> '')`).
-  - `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`).
-- **`patient_notes` y `patient_note_histories`:** añaden `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`).
+  - `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`; en `clinical_encounter_histories` se retira el `DEFAULT` tras el backfill con `DROP DEFAULT`).
+- **`patient_notes` y `patient_note_histories`:** añaden `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`; en `patient_note_histories` se retira el `DEFAULT` tras el backfill con `DROP DEFAULT`).
 
 ### 27.4 Examen físico pediátrico tipado (`pediatric_physical_exams` y `pediatric_physical_exam_histories` · `D49` parte 2)
 
@@ -3567,13 +3567,13 @@ Par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON 
   - Hitos gineco-obstétricos: `thelarche_age_years` (`numeric(4,2)`, `CHECK (... BETWEEN 4.0 AND 20.0)`), `pubarche_age_years` (`numeric(4,2)`, `CHECK (... BETWEEN 4.0 AND 20.0)`), `menarche_age_years` (`numeric(4,2)`, `CHECK (... BETWEEN 7.0 AND 20.0)`), `last_menstrual_period_date` (`text`, fecha clínica parcial válida `ClinicalDate`), `menstrual_cycle_notes` (`text` opcional no vacío).
   - Resumen estructurado **HEADSSS** (7 columnas `text` opcionales no vacías `CHECK (... IS NULL OR btrim(...) <> '')`): `headsss_home`, `headsss_education`, `headsss_activities`, `headsss_drugs`, `headsss_sexuality`, `headsss_suicide_mood`, `headsss_safety`.
   - Notas generales: `summary_notes` (`text` opcional no vacío).
-  - Ciclo de vida y concurrencia: `record_status`, `correction_reason`, `created_by_user_id`, `updated_by_user_id`, `created_at`, `updated_at`, `version` (`UNIQUE (account_id, id, version)` con FK diferida a historia).
-  - Índice de lectura: `(account_id, patient_id, assessed_at DESC, id)`.
+  - Ciclo de vida y concurrencia: `record_status`, `correction_reason`, `created_by_user_id`, `updated_by_user_id`, `created_at`, `updated_at`, `version` (`UNIQUE (account_id, id)` con FK diferida `(account_id, id, version)` a historia).
+  - Índices de lectura y FK: `ix_ped_adol_patient` sobre `(account_id, patient_id, record_status, assessed_at DESC, id)` e índice parcial `ix_ped_adol_encounter` sobre `(account_id, encounter_id, patient_id) WHERE encounter_id IS NOT NULL`.
 - **`pediatric_adolescent_assessment_histories`:** replica la instantánea completa más `action` (`'created' | 'updated' | 'invalidated'`), `actor_user_id`, `operation_id` y `changed_at`; PK `(account_id, id, version)`; protegida con `guard_history`.
 
 ### 27.9 `patient_clinical_timeline`, `change_log`, audiencias y proyecciones `sync`
 
-- **`patient_clinical_timeline`:** añade `is_confidential boolean NOT NULL DEFAULT false`, propagado desde `clinical_encounters.is_adolescent_confidential`, `patient_notes.is_adolescent_confidential` y `pediatric_adolescent_assessments.is_confidential` (y proyecta `pediatric_physical_exam` y `pediatric_adolescent_assessment` bajo `source_section = 'encounters'`). `PatientClinicalTimelineDAO.page` debe filtrar obligatoriamente `is_confidential = false` cuando `not context.owner`.
+- **`patient_clinical_timeline`:** añade `is_confidential boolean NOT NULL DEFAULT false` e índice parcial `ix_clinical_timeline_non_conf` sobre `(account_id, patient_id, record_status, sort_key, entry_type, entry_id) WHERE is_confidential = false`, propagado desde `clinical_encounters.is_adolescent_confidential`, `patient_notes.is_adolescent_confidential` y `pediatric_adolescent_assessments.is_confidential` (y proyecta `pediatric_physical_exam` y `pediatric_adolescent_assessment` bajo `source_section = 'encounters'`). `PatientClinicalTimelineDAO.page` debe filtrar obligatoriamente `is_confidential = false` cuando `not context.owner`.
 - **Nuevas entidades proyectadas:**
   - `pediatric_physical_exam`: audiencia clínica `clinical_encounters` (`encounters`).
   - `pediatric_adolescent_assessment`: registrada en `projection_audiences()` como `("clinical_encounters", "owner")`; audiencia **`owner`** cuando `is_confidential = true` y `clinical_encounters` si `is_confidential = false`.

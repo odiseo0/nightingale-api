@@ -19,6 +19,7 @@ class CreatePatientNotePayload(BaseModel):
     encounter_id: UUID7 | None = None
     body: str = Field(min_length=1)
     captured_at_local: AwareDatetime | None = None
+    is_adolescent_confidential: bool = False
 
     model_config = ConfigDict(extra="forbid")
 
@@ -26,6 +27,7 @@ class CreatePatientNotePayload(BaseModel):
 class UpdatePatientNotePayload(BaseModel):
     body: str | None = Field(default=None, min_length=1)
     captured_at_local: AwareDatetime | None = None
+    is_adolescent_confidential: bool | None = None
     correction_reason: str | None = Field(default=None, min_length=1)
 
     model_config = ConfigDict(extra="forbid")
@@ -37,6 +39,12 @@ class UpdatePatientNotePayload(BaseModel):
 
         if "body" in self.model_fields_set and self.body is None:
             raise ValueError("El cuerpo presente no puede ser nulo")
+
+        if (
+            "is_adolescent_confidential" in self.model_fields_set
+            and self.is_adolescent_confidential is None
+        ):
+            raise ValueError("La confidencialidad presente no puede ser nula")
 
         return self
 
@@ -53,6 +61,7 @@ class PatientNoteResponse(BaseModel):
     encounter_id: UUID7 | None
     body: str
     captured_at_local: AwareDatetime | None
+    is_adolescent_confidential: bool = False
     record_status: Literal["valid", "entered-in-error"]
     correction_reason: str | None
     created_at: AwareDatetime
@@ -72,6 +81,7 @@ class PatientNoteHistoryResponse(BaseModel):
     encounter_id: UUID7 | None
     body: str
     captured_at_local: AwareDatetime | None
+    is_adolescent_confidential: bool = False
     record_status: Literal["valid", "entered-in-error"]
     correction_reason: str | None
     action: Literal["created", "updated", "invalidated"]

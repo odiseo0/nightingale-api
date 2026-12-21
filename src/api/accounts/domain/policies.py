@@ -1,3 +1,6 @@
+from collections.abc import Mapping
+from functools import lru_cache
+from types import MappingProxyType
 from typing import Literal
 
 from src.api.accounts.domain.accounts import (
@@ -52,7 +55,8 @@ class OperationPolicy(BaseModel):
     publication: tuple[tuple[int, ClinicalSection | None], ...] = ()
 
 
-def operation_policies() -> dict[str, OperationPolicy]:
+@lru_cache(maxsize=1)
+def operation_policies() -> Mapping[str, OperationPolicy]:
     groups: tuple[tuple[str, bool, ClinicalSection | None, ObjectRule], ...] = (
         ("RegisterAccountDevice", False, None, "own_device"),
         (
@@ -123,7 +127,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
             "clinical_record",
         ),
         (
-            "RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment InvalidatePediatricDevelopmentAssessment RecordPediatricScreening UpdatePediatricScreening InvalidatePediatricScreening RecordPediatricPhysicalExam UpdatePediatricPhysicalExam InvalidatePediatricPhysicalExam",
+            "RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment InvalidatePediatricDevelopmentAssessment RecordPediatricScreening UpdatePediatricScreening InvalidatePediatricScreening RecordPediatricPhysicalExam UpdatePediatricPhysicalExam InvalidatePediatricPhysicalExam RecordPediatricAdolescentAssessment UpdatePediatricAdolescentAssessment InvalidatePediatricAdolescentAssessment",
             False,
             "encounters",
             "clinical_record",
@@ -278,7 +282,7 @@ def operation_policies() -> dict[str, OperationPolicy]:
         changes_scope=True,
     )
 
-    return policies
+    return MappingProxyType(policies)
 
 
 def policy_allows(
@@ -363,8 +367,9 @@ def clinical_section_for_action(
     return payload_section if payload_section in policy.sections else None
 
 
-def catalog_clinical_sections() -> list[ClinicalSection]:
-    return list(
+@lru_cache(maxsize=1)
+def catalog_clinical_sections() -> tuple[ClinicalSection, ...]:
+    return tuple(
         dict.fromkeys(
             section
             for policy in operation_policies().values()
@@ -389,11 +394,15 @@ def clinical_level_allows(
     return level != "none"
 
 
-def clinical_audiences() -> dict[str, ClinicalSection]:
-    return {"clinical_" + section: section for section in catalog_clinical_sections()}
+@lru_cache(maxsize=1)
+def clinical_audiences() -> Mapping[str, ClinicalSection]:
+    return MappingProxyType(
+        {"clinical_" + section: section for section in catalog_clinical_sections()}
+    )
 
 
-def projection_audiences() -> dict[str, tuple[str, ...]]:
+@lru_cache(maxsize=1)
+def projection_audiences() -> Mapping[str, tuple[str, ...]]:
     rules: dict[str, tuple[str, ...]] = {
         entity: ("members",)
         for entity in [
@@ -472,7 +481,11 @@ def projection_audiences() -> dict[str, tuple[str, ...]]:
             "clinical_" + section for section in policies[action].sections
         )
 
-    return rules
+    rules["clinical_encounter"] = ("clinical_encounters", "owner")
+    rules["patient_note"] = ("clinical_notes", "owner")
+    rules["pediatric_adolescent_assessment"] = ("clinical_encounters", "owner")
+
+    return MappingProxyType(rules)
 
 
 def projection_allowed(
@@ -504,7 +517,13 @@ def projection_allowed(
         return True
 
     if audience == "owner":
-        return owner
+        if not owner:
+            return False
+        clinical_map = clinical_audiences()
+        clinical_reqs = [clinical_map[a] for a in audiences if a in clinical_map]
+        if clinical_reqs:
+            return any(req in sections for req in clinical_reqs)
+        return True
 
     if audience == "billing":
         # Closed financial audience (D27/D28): never derived from clinical sections.

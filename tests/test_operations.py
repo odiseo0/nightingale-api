@@ -636,6 +636,7 @@ class AdministrativePolicyTests(unittest.TestCase):
                     "ice_expectations",
                     "why_now_note",
                     "socrates_summary",
+                    "is_adolescent_confidential",
                 ),
             )
             check_pair(

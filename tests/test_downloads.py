@@ -35,11 +35,11 @@ class DownloadSchemaTests(unittest.TestCase):
             self.assertTrue(projection_allowed(entity, None, True, []))
         for entity, section in (
             ("patient_clinical_profile", "profile"), ("patient_condition", "conditions"),
-            ("patient_allergy_intolerance", "allergies"), ("clinical_encounter", "encounters"),
+            ("patient_allergy_intolerance", "allergies"),
             ("pediatric_development_assessment", "encounters"),
             ("pediatric_screening", "encounters"),
             ("pediatric_physical_exam", "encounters"),
-            ("patient_note", "notes"), ("patient_measurement", "measurements"),
+            ("patient_measurement", "measurements"),
             ("patient_immunization", "immunizations"), ("patient_antecedent", "antecedents"),
             ("declared_medication", "declared_medications"),
             ("care_plan", "care_plans"), ("care_plan_goal", "care_plans"),
@@ -56,6 +56,21 @@ class DownloadSchemaTests(unittest.TestCase):
                 sections = [] if level == "none" else [section]
                 self.assertEqual(projection_allowed(entity, None, False, sections), level != "none")
                 self.assertEqual(projection_allowed(entity, "clinical_" + section, False, sections), level != "none")
+        for entity, section in (
+            ("clinical_encounter", "encounters"),
+            ("patient_note", "notes"),
+            ("pediatric_adolescent_assessment", "encounters"),
+        ):
+            self.assertFalse(projection_allowed(entity, None, True, [section]))
+            for level in ("none", "read", "read_write"):
+                sections = [] if level == "none" else [section]
+                self.assertEqual(
+                    projection_allowed(entity, "clinical_" + section, False, sections),
+                    level != "none",
+                )
+            self.assertFalse(projection_allowed(entity, "owner", False, [section]))
+            self.assertFalse(projection_allowed(entity, "owner", True, []))
+            self.assertTrue(projection_allowed(entity, "owner", True, [section]))
         for section in ("conditions", "allergies"):
             self.assertTrue(projection_allowed("patient_clinical_section_review", None, False, [section], section))
         self.assertFalse(projection_allowed("patient_clinical_section_review", None, True, ["conditions"]))

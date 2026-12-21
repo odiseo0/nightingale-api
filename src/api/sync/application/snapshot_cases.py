@@ -45,6 +45,9 @@ from src.api.clinical_records.domain.conditions import (
 from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
 from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
 from src.api.clinical_records.domain.notes import PatientNoteResponse
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    PediatricAdolescentAssessmentResponse,
+)
 from src.api.clinical_records.domain.pediatric_development import (
     PediatricDevelopmentAssessmentResponse,
     PediatricScreeningResponse,
@@ -118,6 +121,20 @@ type SnapshotError = (
     | AccountObjectNotFound
     | SyncReadError
 )
+
+
+def _snapshot_item_audience(item: SyncItem) -> str | None:
+    if isinstance(item.state, PatientEncounterResponse):
+        return (
+            "owner"
+            if item.state.is_adolescent_confidential
+            else "clinical_encounters"
+        )
+    if isinstance(item.state, PatientNoteResponse):
+        return "owner" if item.state.is_adolescent_confidential else "clinical_notes"
+    if isinstance(item.state, PediatricAdolescentAssessmentResponse):
+        return "owner" if item.state.is_confidential else "clinical_encounters"
+    return None
 
 
 def _sort_entity_key(key: UUID | dict[str, UUID | str]) -> str:
@@ -226,13 +243,17 @@ async def create_snapshot(
             else []
         )
         clinical_items = (
-            await snapshot_clinical(db, context, clinical_sections)
-            if has("patients")
+            await snapshot_clinical(db, context, clinical_sections, today=today)
+            if has("patients") and clinical_sections
             else []
         )
 
         if has("patients") and "encounters" in clinical_sections:
-            clinical_items.extend(await snapshot_encounters(db, account_id))
+            clinical_items.extend(
+                await snapshot_encounters(
+                    db, account_id, include_confidential=context.owner
+                )
+            )
 
         if has("patients") and "declared_medications" in clinical_sections:
             clinical_items.extend(await snapshot_declared_medications(db, context))
@@ -306,7 +327,8 @@ async def create_snapshot(
                     | PediatricDentalPreventiveResponse
                     | PediatricDevelopmentAssessmentResponse
                     | PediatricScreeningResponse
-                    | PediatricPhysicalExamResponse,
+                    | PediatricPhysicalExamResponse
+                    | PediatricAdolescentAssessmentResponse,
                 )
             }
             | {
@@ -351,7 +373,7 @@ async def create_snapshot(
             for item in items
             if projection_allowed(
                 item.entity_type,
-                None,
+                _snapshot_item_audience(item),
                 context.owner,
                 clinical_sections,
                 item.state.section
@@ -409,7 +431,11 @@ async def create_snapshot(
                     "state_json": value["state"],
                 }
             )
-        await dao_snapshot_items.record_many(db, snapshot_rows, commit=False)
+            if len(snapshot_rows) >= 500:
+                await dao_snapshot_items.record_many(db, snapshot_rows, commit=False)
+                snapshot_rows.clear()
+        if snapshot_rows:
+            await dao_snapshot_items.record_many(db, snapshot_rows, commit=False)
 
         if clinical_sections:
             await record_control(

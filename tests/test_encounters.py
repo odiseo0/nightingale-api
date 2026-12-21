@@ -188,6 +188,163 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dumped["socratesSummary"], "Inicio gradual, sin disnea")
         history_mock.assert_awaited_once()
 
+    async def test_is_adolescent_confidential_module_and_owner_guards(self):
+        from src.api.accounts.domain.errors import AccountRuleError
+        from src.api.authorization.domain.errors import AccessDenied
+        from src.api.encounters.application.encounters_cases import (
+            read_encounter_history,
+            read_encounters,
+            read_last_visit,
+        )
+        from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
+        from src.api.sync.application.operations_cases import _operation_fingerprint
+        from src.api.sync.domain.operations import OperationEnvelope
+
+        patient_id = uuid7()
+        encounter_id = uuid7()
+        now = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+        payload = CreatePatientEncounterPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "attendingProfessionalId": str(uuid7()),
+                "encounterKind": "well_child",
+                "isAdolescentConfidential": True,
+                "reason": "Control adolescente privado",
+            }
+        )
+        self.assertEqual(payload.encounter_kind, "well_child")
+        self.assertTrue(payload.is_adolescent_confidential)
+        with self.assertRaises(ValidationError):
+            UpdatePatientEncounterPayload.model_validate({"isAdolescentConfidential": None})
+
+        # Module disabled -> SPECIALTY_MODULE_DISABLED
+        no_mod_ctx = SimpleNamespace(
+            account=SimpleNamespace(
+                id=uuid7(),
+                status="active",
+                time_zone="America/Caracas",
+                enabled_specialty_modules=["pediatrics"],
+            ),
+            actor=SimpleNamespace(user_id=uuid7()),
+            owner=True,
+            clinical_permissions=SimpleNamespace(encounters="read_write"),
+        )
+        with patch(
+            "src.api.encounters.application.encounters_cases.dao_encounters.get_by",
+            AsyncMock(return_value=Empty),
+        ):
+            disabled_res = await apply_encounter_operation(
+                SimpleNamespace(), no_mod_ctx, "CreatePatientEncounter", encounter_id, 0, payload, uuid7(), None
+            )
+        self.assertIsInstance(disabled_res, Err)
+        self.assertIsInstance(disabled_res.error, AccountRuleError)
+        self.assertEqual(disabled_res.error.code, "SPECIALTY_MODULE_DISABLED")
+
+        # Assistant with module enabled -> AccessDenied
+        asst_ctx = SimpleNamespace(
+            account=SimpleNamespace(
+                id=uuid7(),
+                status="active",
+                time_zone="America/Caracas",
+                enabled_specialty_modules=["pediatrics", "adolescent_medicine"],
+            ),
+            actor=SimpleNamespace(user_id=uuid7()),
+            owner=False,
+            clinical_permissions=SimpleNamespace(encounters="read_write"),
+        )
+        with patch(
+            "src.api.encounters.application.encounters_cases.dao_encounters.get_by",
+            AsyncMock(return_value=Empty),
+        ):
+            asst_res = await apply_encounter_operation(
+                SimpleNamespace(), asst_ctx, "CreatePatientEncounter", encounter_id, 0, payload, uuid7(), None
+            )
+        self.assertIsInstance(asst_res, Err)
+        self.assertIsInstance(asst_res.error, AccessDenied)
+
+        # Direct read & history denied for assistant; list & last_visit pass include_confidential=False
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def fake_tx(_db):
+            yield
+
+        conf_row = SimpleNamespace(
+            id=encounter_id, patient_id=patient_id, is_adolescent_confidential=True
+        )
+        page_mock = AsyncMock(return_value=([], 0))
+        latest_mock = AsyncMock(return_value=Empty)
+        with (
+            patch("src.api.encounters.application.encounters_cases.transaction", fake_tx),
+            patch(
+                "src.api.encounters.application.encounters_cases.clinical_read_scope",
+                AsyncMock(return_value=Ok(asst_ctx)),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounters.get_by",
+                AsyncMock(return_value=conf_row),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounters.page",
+                page_mock,
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounters.latest_valid",
+                latest_mock,
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            self.assertIsInstance(
+                (await read_encounters(SimpleNamespace(), "tok", asst_ctx.account.id, patient_id, EncounterQuery(), encounter_id)).error,
+                AccessDenied,
+            )
+            self.assertIsInstance(
+                (await read_encounter_history(SimpleNamespace(), "tok", asst_ctx.account.id, patient_id, encounter_id, ClinicalHistoryQuery())).error,
+                AccessDenied,
+            )
+            await read_encounters(SimpleNamespace(), "tok", asst_ctx.account.id, patient_id, EncounterQuery())
+            await read_last_visit(SimpleNamespace(), "tok", asst_ctx.account.id, patient_id)
+        self.assertIs(page_mock.await_args.kwargs["include_confidential"], False)
+        self.assertIs(latest_mock.await_args.kwargs["include_confidential"], False)
+
+        # Legacy idempotency fingerprint ignores default isAdolescentConfidential=False
+        op_id = uuid7()
+        prof_id = uuid7()
+        env_base = {
+            "operationId": str(op_id),
+            "contractVersion": 1,
+            "action": "CreatePatientEncounter",
+            "entityKey": str(encounter_id),
+            "expectedVersion": 0,
+        }
+        p_leg = CreatePatientEncounterPayload.model_validate(
+            {"patientId": str(patient_id), "attendingProfessionalId": str(prof_id)}
+        )
+        p_def = CreatePatientEncounterPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "attendingProfessionalId": str(prof_id),
+                "isAdolescentConfidential": False,
+            }
+        )
+        self.assertEqual(
+            _operation_fingerprint(
+                OperationEnvelope.model_validate({**env_base, "payload": {"patientId": str(patient_id), "attendingProfessionalId": str(prof_id)}}),
+                p_leg,
+            ),
+            _operation_fingerprint(
+                OperationEnvelope.model_validate({**env_base, "payload": {"patientId": str(patient_id), "attendingProfessionalId": str(prof_id), "isAdolescentConfidential": False}}),
+                p_def,
+            ),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

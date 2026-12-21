@@ -30,6 +30,7 @@ class ClinicalEncounter(Date, Base):
     ice_expectations: Mapped[str | None] = mapped_column(Text)
     why_now_note: Mapped[str | None] = mapped_column(Text)
     socrates_summary: Mapped[str | None] = mapped_column(Text)
+    is_adolescent_confidential: Mapped[bool] = mapped_column(server_default="false")
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[UUID]
@@ -60,6 +61,7 @@ class ClinicalEncounterHistory(Base):
     ice_expectations: Mapped[str | None] = mapped_column(Text)
     why_now_note: Mapped[str | None] = mapped_column(Text)
     socrates_summary: Mapped[str | None] = mapped_column(Text)
+    is_adolescent_confidential: Mapped[bool]
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)
     version: Mapped[int] = mapped_column(primary_key=True)

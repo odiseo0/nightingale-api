@@ -5,6 +5,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_adolescent_medicine_module,
     has_pediatrics_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
@@ -14,7 +15,19 @@ from src.api.clinical_records.application.access_cases import (
     clinical_read_scope,
     record_clinical_read,
 )
+from src.api.clinical_records.application.timeline_cases import (
+    project_pediatric_adolescent_assessment,
+    project_pediatric_physical_exam,
+)
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    ADOLESCENT_ASSESSMENT_DATA_FIELDS,
+    InvalidatePediatricAdolescentAssessmentPayload,
+    PediatricAdolescentAssessmentHistoryResponse,
+    PediatricAdolescentAssessmentResponse,
+    RecordPediatricAdolescentAssessmentPayload,
+    UpdatePediatricAdolescentAssessmentPayload,
+)
 from src.api.clinical_records.domain.pediatric_development import (
     InvalidatePediatricDevelopmentAssessmentPayload,
     InvalidatePediatricScreeningPayload,
@@ -41,6 +54,8 @@ from src.api.clinical_records.domain.pediatric_physical_exam import (
     first_invalid_not_examined_system,
 )
 from src.api.clinical_records.repository.models import (
+    PediatricAdolescentAssessment,
+    PediatricAdolescentAssessmentHistory,
     PediatricDevelopmentAssessment,
     PediatricDevelopmentAssessmentHistory,
     PediatricPhysicalExam,
@@ -49,6 +64,8 @@ from src.api.clinical_records.repository.models import (
     PediatricScreeningHistory,
 )
 from src.api.clinical_records.repository.pediatric_dao import (
+    dao_pediatric_adolescent,
+    dao_pediatric_adolescent_histories,
     dao_pediatric_development,
     dao_pediatric_development_histories,
     dao_pediatric_physical_exam_histories,
@@ -56,7 +73,10 @@ from src.api.clinical_records.repository.pediatric_dao import (
     dao_pediatric_screening_histories,
     dao_pediatric_screenings,
 )
-from src.api.encounters.application.encounters_cases import valid_encounter_for_record
+from src.api.encounters.application.encounters_cases import (
+    encounter_for_record,
+    valid_encounter_for_record,
+)
 from src.api.patients.application.patients_cases import (
     clinical_patient,
     clinical_server_time,
@@ -768,6 +788,7 @@ async def apply_pediatric_physical_exam_operation(
         ),
     )
     state = physical_exam_response(row)
+    await project_pediatric_physical_exam(db, context.account.id, state)
     return Ok(
         AccountEffect(
             state,
@@ -847,5 +868,287 @@ async def read_pediatric_physical_exam_history(
             "ReadPediatricPhysicalExamHistory",
             "pediatric_physical_exam",
             str(exam_id),
+        )
+    return Ok(response)
+
+
+def adolescent_assessment_response(
+    row: PediatricAdolescentAssessment,
+) -> PediatricAdolescentAssessmentResponse:
+    return PediatricAdolescentAssessmentResponse(
+        assessment_id=row.id,
+        patient_id=row.patient_id,
+        encounter_id=row.encounter_id,
+        **{name: getattr(row, name) for name in ADOLESCENT_ASSESSMENT_DATA_FIELDS},
+        record_status=row.record_status,
+        correction_reason=row.correction_reason,
+        created_at=row.date_added,
+        updated_at=row.date_updated,
+        version=row.version,
+    )
+
+
+def adolescent_assessment_history_response(
+    row: PediatricAdolescentAssessmentHistory,
+) -> PediatricAdolescentAssessmentHistoryResponse:
+    return PediatricAdolescentAssessmentHistoryResponse(
+        assessment_id=row.id,
+        patient_id=row.patient_id,
+        encounter_id=row.encounter_id,
+        **{name: getattr(row, name) for name in ADOLESCENT_ASSESSMENT_DATA_FIELDS},
+        record_status=row.record_status,
+        correction_reason=row.correction_reason,
+        action=row.action,
+        actor_user_id=row.actor_user_id,
+        operation_id=row.operation_id,
+        changed_at=row.changed_at,
+        version=row.version,
+    )
+
+
+async def apply_pediatric_adolescent_operation(
+    db: AsyncSession,
+    context: AccountContext,
+    action: str,
+    entity_key: UUID,
+    expected_version: int,
+    payload: BaseModel | None,
+    operation_id: UUID,
+) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
+    if context.clinical_permissions.encounters != "read_write":
+        return Err(AccessDenied())
+
+    if action == "RecordPediatricAdolescentAssessment":
+        if not isinstance(payload, RecordPediatricAdolescentAssessmentPayload):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        if payload.is_confidential and not context.owner:
+            return Err(AccessDenied())
+        if not has_adolescent_medicine_module(context):
+            return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED"))
+        if expected_version != 0:
+            return Err(AccountRuleError("VERSION_CONFLICT"))
+        existing = await dao_pediatric_adolescent.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
+        if existing is not Empty:
+            if bool(getattr(existing, "is_confidential", False)) and not context.owner:
+                return Err(AccessDenied())
+            return Err(AccountRuleError("VERSION_CONFLICT", existing.version))
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
+            return Err(AccountObjectNotFound())
+        if payload.encounter_id is not None and not await valid_encounter_for_record(
+            db,
+            context.account.id,
+            payload.patient_id,
+            payload.encounter_id,
+            include_confidential=bool(context.owner and payload.is_confidential),
+        ):
+            return Err(AccountObjectNotFound())
+
+        now = await clinical_server_time(db)
+        row = PediatricAdolescentAssessment(
+            id=entity_key,
+            account_id=context.account.id,
+            patient_id=payload.patient_id,
+            encounter_id=payload.encounter_id,
+            **{name: getattr(payload, name) for name in ADOLESCENT_ASSESSMENT_DATA_FIELDS},
+            record_status="valid",
+            correction_reason=None,
+            created_by_user_id=context.actor.user_id,
+            updated_by_user_id=context.actor.user_id,
+            date_added=now,
+            date_updated=now,
+            version=1,
+        )
+        await dao_pediatric_adolescent.add(db, row)
+        was_confidential = False
+        event = "created"
+    else:
+        row = await dao_pediatric_adolescent.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
+        if row is Empty:
+            return Err(AccountObjectNotFound())
+        was_confidential = bool(row.is_confidential)
+        if was_confidential and not context.owner:
+            return Err(AccessDenied())
+        if (
+            action == "UpdatePediatricAdolescentAssessment"
+            and isinstance(payload, UpdatePediatricAdolescentAssessmentPayload)
+            and payload.is_confidential is True
+            and not context.owner
+        ):
+            return Err(AccessDenied())
+        if row.version != expected_version:
+            return Err(AccountRuleError("VERSION_CONFLICT", row.version))
+        if row.record_status != "valid":
+            return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+
+        if action == "InvalidatePediatricAdolescentAssessment":
+            if not isinstance(payload, InvalidatePediatricAdolescentAssessmentPayload):
+                return Err(AccountRuleError("VALIDATION_ERROR"))
+            row.record_status = "entered-in-error"
+            row.correction_reason = payload.correction_reason
+            event = "invalidated"
+        elif action == "UpdatePediatricAdolescentAssessment":
+            if not isinstance(payload, UpdatePediatricAdolescentAssessmentPayload):
+                return Err(AccountRuleError("VALIDATION_ERROR"))
+            changes = payload.model_dump(exclude_unset=True)
+            if changes.get("is_confidential") is True and not was_confidential:
+                if not context.owner:
+                    return Err(AccessDenied())
+                if not has_adolescent_medicine_module(context):
+                    return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED", row.version))
+            if (
+                was_confidential
+                and changes.get("is_confidential") is False
+                and row.encounter_id is not None
+                and not await encounter_for_record(
+                    db,
+                    context.account.id,
+                    row.patient_id,
+                    row.encounter_id,
+                    include_confidential=False,
+                )
+            ):
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+            if all(getattr(row, name) == value for name, value in changes.items()):
+                return Err(AccountRuleError("NO_CHANGES", row.version))
+            for name, value in changes.items():
+                setattr(row, name, value)
+            event = "updated"
+        else:
+            return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
+
+        row.updated_by_user_id = context.actor.user_id
+        row.date_updated = await clinical_server_time(db)
+        row.version += 1
+        await dao_pediatric_adolescent.flush(db)
+
+    await dao_pediatric_adolescent_histories.add(
+        db,
+        PediatricAdolescentAssessmentHistory(
+            account_id=row.account_id,
+            id=row.id,
+            patient_id=row.patient_id,
+            encounter_id=row.encounter_id,
+            **{name: getattr(row, name) for name in ADOLESCENT_ASSESSMENT_DATA_FIELDS},
+            record_status=row.record_status,
+            correction_reason=row.correction_reason,
+            version=row.version,
+            action=event,
+            actor_user_id=context.actor.user_id,
+            operation_id=operation_id,
+            changed_at=row.date_updated,
+        ),
+    )
+    state = adolescent_assessment_response(row)
+    await project_pediatric_adolescent_assessment(db, context.account.id, state)
+    effect_changes: list[AccountChange] = []
+    if event == "updated" and not was_confidential and state.is_confidential:
+        effect_changes.append(
+            AccountChange(
+                "pediatric_adolescent_assessment",
+                str(row.id),
+                None,
+                state.version,
+                "clinical_encounters",
+                change_kind="remove",
+            )
+        )
+    effect_changes.append(
+        AccountChange(
+            "pediatric_adolescent_assessment",
+            str(row.id),
+            state,
+            state.version,
+            "owner" if state.is_confidential else "clinical_encounters",
+        )
+    )
+    return Ok(AccountEffect(state, state.version, effect_changes, False))
+
+
+async def read_pediatric_adolescent(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    patient_id: UUID,
+    query: PediatricQuery,
+):
+    async with transaction(db):
+        scope = await clinical_read_scope(db, credential, account_id, "encounters")
+        if isinstance(scope, Err):
+            return scope
+        if await clinical_patient(db, account_id, patient_id) is Empty:
+            return Err(AccountObjectNotFound())
+        rows, total = await dao_pediatric_adolescent.page(
+            db,
+            account_id,
+            patient_id,
+            query,
+            include_confidential=scope.value.owner,
+        )
+        response = clinical_page(rows, total, adolescent_assessment_response)
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadPediatricAdolescentAssessments",
+            "pediatric_adolescent_assessment",
+            str(patient_id),
+        )
+    return Ok(response)
+
+
+async def read_pediatric_adolescent_history(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    patient_id: UUID,
+    assessment_id: UUID,
+    query: ClinicalHistoryQuery,
+):
+    async with transaction(db):
+        scope = await clinical_read_scope(db, credential, account_id, "encounters")
+        if isinstance(scope, Err):
+            return scope
+        row = await dao_pediatric_adolescent.get_by(
+            db,
+            where={"account_id": account_id, "id": assessment_id},
+            execution_options={"populate_existing": True},
+        )
+        if row is Empty or row.patient_id != patient_id:
+            return Err(AccountObjectNotFound())
+        if row.is_confidential and not scope.value.owner:
+            return Err(AccessDenied())
+        history_where: dict[str, object] = {
+            "account_id": account_id,
+            "id": assessment_id,
+        }
+        if not scope.value.owner:
+            history_where["is_confidential"] = False
+
+        rows, total = await dao_pediatric_adolescent_histories.get_multi(
+            db,
+            where=history_where,
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("version", False)],
+            after_version=query.after_version,
+        )
+        response = clinical_page(rows, total, adolescent_assessment_history_response)
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadPediatricAdolescentAssessmentHistory",
+            "pediatric_adolescent_assessment",
+            str(assessment_id),
         )
     return Ok(response)

@@ -1,6 +1,6 @@
 # P-20261221-01-pediatrics-ve-clinical-record-api: Historia Clínica Pediátrica Integral (Normativa Venezuela — MPPS / PAI-SVPP / LOPNNA)
 
-**Status:** Approved (T09 Done; detenido en C03)
+**Status:** Completed
 **Created:** 2026-12-21
 **Updated:** 2026-12-21
 **Task list:** [todo.md](todo.md)
@@ -113,15 +113,15 @@ T01 (D48–D52 en decisions.md, database-schema.md y api-v1.md + licencia Fenton
 - [x] T09: Incorporar Fenton Preterm `22–50` sem PMA SHA-256 (o INTERGROWTH-21st según compuerta de licencia `C01`) solo para Peso/Longitud/PC y bandas muestreadas (`40–60` pts) en `analytics` — **implementado INTERGROWTH-21st Preterm (`189..=448` d / `27–64` sem PMA) con verificación SHA-256**
 
 ### C03: Revisión `D50`–`D51` (Vacunas VE, `VAC` PDF y Fenton/Vitales)
-- [ ] Paridad `ve_pai_svpp`/`cdc_cdsi`, PDF `VAC` privado y exactitud matemática Fenton PMA/bandas muestreadas aprobadas por el usuario
+- [x] Paridad `ve_pai_svpp`/`cdc_cdsi`, PDF `VAC` privado y exactitud matemática INTERGROWTH-21st Preterm/bandas muestreadas aprobadas por el usuario (`2026-12-21`)
 
 ### Phase 4: Medicina del Adolescente, Confidencialidad LOPNNA (incl. `sync`) y Cierre (`D52`)
-- [ ] T10: Implementar `pediatric_adolescent_assessments` (Tanner I–V, gineco-obstétricos, HEADSSS) y `is_adolescent_confidential` ortogonal en `encounters`/`patient_notes`
-- [ ] T11: Implementar y probar barreras de confidencialidad LOPNNA en `sync` (snapshot, delta/downloads, `change_journal` + tombstone al reclasificar), `history`, `parent_guidance`, `VAC`, búsqueda administrativa y Patient Hub
-- [ ] T12: Ejecutar verificación integral (estructura de 20 componentes, suites focales, PostgreSQL aislado si disponible, `scripts/export_contracts.py --check`, `git diff --check`)
+- [x] T10: Implementar `pediatric_adolescent_assessments` (Tanner I–V, gineco-obstétricos, HEADSSS) y `is_adolescent_confidential` ortogonal en `encounters`/`patient_notes`
+- [x] T11: Implementar y probar barreras de confidencialidad LOPNNA en `sync` (snapshot, delta/downloads, `change_journal` + tombstone al reclasificar), `history`, `parent_guidance`, `VAC`, búsqueda administrativa y Patient Hub
+- [x] T12: Ejecutar verificación integral (estructura de 20 componentes, suites focales, PostgreSQL aislado si disponible, `scripts/export_contracts.py --check`, `git diff --check`)
 
 ### C04: Aceptación final API y exportación oficial del contrato `api-v1`
-- [ ] Pruebas, aislamiento y contrato exportado verificados sin regresiones; aceptación final del usuario para desbloquear el plan espejo en escritorio
+- [x] Pruebas, aislamiento y contrato exportado verificados sin regresiones; aceptación final del usuario para desbloquear el plan espejo en escritorio (`2026-12-21`)
 
 ## Risks and Mitigations
 

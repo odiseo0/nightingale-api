@@ -32,6 +32,7 @@ class EncounterFields(BaseModel):
     ice_expectations: str | None = Field(default=None, min_length=1)
     why_now_note: str | None = Field(default=None, min_length=1)
     socrates_summary: str | None = Field(default=None, min_length=1)
+    is_adolescent_confidential: bool = False
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
 
@@ -49,6 +50,7 @@ class CreatePatientEncounterPayload(EncounterFields):
 class UpdatePatientEncounterPayload(EncounterFields):
     reason_source_type: ClinicalSourceType | None = None
     encounter_kind: EncounterKind | None = None
+    is_adolescent_confidential: bool | None = None
     occurred_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
     captured_at_local: AwareDatetime | None = None
@@ -67,6 +69,12 @@ class UpdatePatientEncounterPayload(EncounterFields):
 
         if "encounter_kind" in self.model_fields_set and self.encounter_kind is None:
             raise ValueError("El tipo de consulta presente no puede ser nulo")
+
+        if (
+            "is_adolescent_confidential" in self.model_fields_set
+            and self.is_adolescent_confidential is None
+        ):
+            raise ValueError("La confidencialidad presente no puede ser nula")
 
         if "occurred_at" in self.model_fields_set and self.occurred_at is None:
             raise ValueError("El instante presente no puede ser nulo")

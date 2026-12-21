@@ -173,6 +173,12 @@ from src.api.clinical_records.domain.pediatric_development import (
     UpdatePediatricDevelopmentAssessmentPayload,
     UpdatePediatricScreeningPayload,
 )
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    InvalidatePediatricAdolescentAssessmentPayload,
+    PediatricAdolescentAssessmentResponse,
+    RecordPediatricAdolescentAssessmentPayload,
+    UpdatePediatricAdolescentAssessmentPayload,
+)
 from src.api.clinical_records.domain.pediatric_physical_exam import (
     InvalidatePediatricPhysicalExamPayload,
     PediatricPhysicalExamResponse,
@@ -388,6 +394,12 @@ PEDIATRIC_PHYSICAL_EXAM_SCHEMAS: dict[str, type[BaseModel]] = {
     "InvalidatePediatricPhysicalExam": InvalidatePediatricPhysicalExamPayload,
 }
 
+PEDIATRIC_ADOLESCENT_SCHEMAS: dict[str, type[BaseModel]] = {
+    "RecordPediatricAdolescentAssessment": RecordPediatricAdolescentAssessmentPayload,
+    "UpdatePediatricAdolescentAssessment": UpdatePediatricAdolescentAssessmentPayload,
+    "InvalidatePediatricAdolescentAssessment": InvalidatePediatricAdolescentAssessmentPayload,
+}
+
 
 CARE_PLAN_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreatePatientCarePlan": CreatePatientCarePlanPayload,
@@ -557,6 +569,7 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     **PEDIATRIC_DEVELOPMENT_SCHEMAS,
     **PEDIATRIC_SCREENING_SCHEMAS,
     **PEDIATRIC_PHYSICAL_EXAM_SCHEMAS,
+    **PEDIATRIC_ADOLESCENT_SCHEMAS,
     **ANTECEDENT_SCHEMAS,
     **MEDICATION_SCHEMAS,
     **CARE_PLAN_SCHEMAS,
@@ -676,6 +689,7 @@ type OperationState = (
     | PediatricDevelopmentAssessmentResponse
     | PediatricScreeningResponse
     | PediatricPhysicalExamResponse
+    | PediatricAdolescentAssessmentResponse
     | InvitationResponse
     | InvitationAcceptanceResult
     | MemberResponse

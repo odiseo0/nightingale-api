@@ -118,7 +118,9 @@ class AccessMatrixTests(unittest.TestCase):
                 InvalidatePatientImmunization RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment
                 InvalidatePediatricDevelopmentAssessment RecordPediatricScreening UpdatePediatricScreening
                 InvalidatePediatricScreening RecordPediatricPhysicalExam UpdatePediatricPhysicalExam
-                InvalidatePediatricPhysicalExam CreatePatientAntecedent UpdatePatientAntecedent
+                InvalidatePediatricPhysicalExam RecordPediatricAdolescentAssessment
+                UpdatePediatricAdolescentAssessment InvalidatePediatricAdolescentAssessment
+                CreatePatientAntecedent UpdatePatientAntecedent
                 InvalidatePatientAntecedent DeclarePatientMedication UpdatePatientDeclaredMedication
                 ReviewPatientDeclaredMedication InvalidatePatientDeclaredMedication CreatePatientCarePlan
                 UpdatePatientCarePlan InvalidatePatientCarePlan AddCarePlanGoal UpdateCarePlanGoal

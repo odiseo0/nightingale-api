@@ -7,6 +7,12 @@ from src.api.clinical_records.domain.conditions import PatientConditionResponse
 from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
 from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
 from src.api.clinical_records.domain.notes import PatientNoteResponse
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    PediatricAdolescentAssessmentResponse,
+)
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    PediatricPhysicalExamResponse,
+)
 from src.api.clinical_records.repository.dao import dao_clinical_timeline
 from src.api.encounters.domain.encounters import PatientEncounterResponse
 
@@ -66,6 +72,7 @@ async def project_stage3_entry(
     accepted_at,
     entity_version: int,
     record_status: str,
+    is_confidential: bool = False,
 ) -> None:
     await dao_clinical_timeline.project_generic(
         db,
@@ -80,6 +87,49 @@ async def project_stage3_entry(
         accepted_at=accepted_at,
         entity_version=entity_version,
         record_status=record_status,
+        is_confidential=is_confidential,
+    )
+
+
+async def project_pediatric_physical_exam(
+    db: AsyncSession, account_id: UUID, exam: PediatricPhysicalExamResponse
+) -> None:
+    await dao_clinical_timeline.project_generic(
+        db,
+        account_id,
+        patient_id=exam.patient_id,
+        entry_type="pediatric_physical_exam",
+        entry_id=exam.exam_id,
+        source_section="encounters",
+        occurrence_date=None,
+        occurred_at=exam.examined_at,
+        date_precision="instant",
+        accepted_at=exam.updated_at,
+        entity_version=exam.version,
+        record_status=exam.record_status,
+        is_confidential=False,
+    )
+
+
+async def project_pediatric_adolescent_assessment(
+    db: AsyncSession,
+    account_id: UUID,
+    assessment: PediatricAdolescentAssessmentResponse,
+) -> None:
+    await dao_clinical_timeline.project_generic(
+        db,
+        account_id,
+        patient_id=assessment.patient_id,
+        entry_type="pediatric_adolescent_assessment",
+        entry_id=assessment.assessment_id,
+        source_section="encounters",
+        occurrence_date=None,
+        occurred_at=assessment.assessed_at,
+        date_precision="instant",
+        accepted_at=assessment.updated_at,
+        entity_version=assessment.version,
+        record_status=assessment.record_status,
+        is_confidential=assessment.is_confidential,
     )
 
 def _date_precision(value: str | None) -> tuple[str | None, str]:

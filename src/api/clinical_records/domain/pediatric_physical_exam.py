@@ -192,10 +192,12 @@ class PediatricPhysicalExamResponse(PediatricPhysicalExamFields):
     updated_at: AwareDatetime
     version: int
 
-    @field_serializer(
-        "examined_at", "captured_at_local", "created_at", "updated_at", when_used="unless-none"
-    )
+    @field_serializer("examined_at", "created_at", "updated_at")
     def serialize_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+    @field_serializer("captured_at_local", when_used="unless-none")
+    def serialize_optional_instant(self, value: datetime) -> SerializedInstant | None:
         return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
@@ -211,6 +213,10 @@ class PediatricPhysicalExamHistoryResponse(PediatricPhysicalExamFields):
     changed_at: AwareDatetime
     version: int
 
-    @field_serializer("examined_at", "captured_at_local", "changed_at", when_used="unless-none")
+    @field_serializer("examined_at", "changed_at")
     def serialize_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+    @field_serializer("captured_at_local", when_used="unless-none")
+    def serialize_optional_instant(self, value: datetime) -> SerializedInstant | None:
         return value.astimezone(UTC).isoformat().replace("+00:00", "Z")

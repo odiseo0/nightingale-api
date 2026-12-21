@@ -95,7 +95,10 @@ async def read_clinical_follow_up_suggestions(
         last_encounter_date = None
         if clinical_level_allows(context, "encounters", "read"):
             latest_enc = await latest_valid_encounter_for_patient(
-                db, account_id, patient_id
+                db,
+                account_id,
+                patient_id,
+                include_confidential=context.owner,
             )
             if latest_enc is not Empty:
                 try:

@@ -261,11 +261,11 @@ Actor/dispositivo no se aceptan en payload. UUID de nuevas entidades procede del
 | UpdateAccountPolicy | accountId | noShowGraceMinutes requerido, entero 0–1440. | propietario; online | Margen se revalida al marcar ausencia; no cambia citas/historia anteriores. |
 | UpdateAccountSpecialtyModules | accountId | enabledSpecialtyModules: lista única de módulos/submódulos permitidos (submódulo exige padre). | propietario; online | Actualiza módulos habilitados en solo escritura sin ocultar históricos al desactivar. |
 | SetAccountStatus | accountId | status active / inactive. | propietario; online | Propietario activo puede reactivar aunque cuenta esté inactiva; no borra citas. |
-| CreatePatientEncounter | encounterId nuevo | patientId, appointmentId?, attendingProfessionalId, assistantUserId?, occurredAt?, endedAt?, capturedAtLocal?, motivo/fuente y contenido clínico opcional. | atenciones read_write | Atención real sin cierre; varias por cita; vínculos de la misma ficha. |
-| UpdatePatientEncounter | encounterId | Patch de tiempos/captura/contenido/fuente/correctionReason; versión actual. | atenciones read_write | No cambia ficha/cita/profesional; sin reasignación. |
-| InvalidatePatientEncounter | encounterId | correctionReason opcional; versión actual. | atenciones read_write | Anulación terminal entered-in-error. |
-| CreatePatientNote | noteId nuevo | patientId, encounterId?, body, capturedAtLocal?. | notas read_write | Nota independiente/vinculada; sin diagnóstico o última visita derivados. |
-| UpdatePatientNote | noteId | Patch de body, capturedAtLocal, correctionReason; versión actual. | notas read_write | Ausencia conserva; NO_CHANGES sin versión. |
+| CreatePatientEncounter | encounterId nuevo | patientId, appointmentId?, attendingProfessionalId, assistantUserId?, occurredAt?, endedAt?, capturedAtLocal?, encounterKind?, informantContactId?, iceIdeas?, iceConcerns?, iceExpectations?, whyNowNote?, socratesSummary?, isAdolescentConfidential?, motivo/fuente y contenido clínico opcional. | atenciones read_write | Atención real sin cierre; varias por cita; vínculos de la misma ficha; confidencial exige owner y `adolescent_medicine`. |
+| UpdatePatientEncounter | encounterId | Patch de tiempos/captura/contenido/fuente/encounterKind/informantContactId/ICE/SOCRATES/isAdolescentConfidential/correctionReason; versión actual. | atenciones read_write | No cambia ficha/cita/profesional; sin reasignación; confidencial exige owner. |
+| InvalidatePatientEncounter | encounterId | correctionReason opcional; versión actual. | atenciones read_write | Anulación terminal entered-in-error; confidencial exige owner. |
+| CreatePatientNote | noteId nuevo | patientId, encounterId?, body, capturedAtLocal?, isAdolescentConfidential?. | notas read_write | Nota independiente/vinculada; sin diagnóstico o última visita derivados; confidencial exige owner y `adolescent_medicine`. |
+| UpdatePatientNote | noteId | Patch de body, capturedAtLocal, isAdolescentConfidential, correctionReason; versión actual. | notas read_write | Ausencia conserva; NO_CHANGES sin versión; confidencial exige owner. |
 | InvalidatePatientNote | noteId | correctionReason opcional; versión actual. | notas read_write | Anulación terminal e historia conservada. |
 | RecordPatientMeasurement | measurementId nuevo | patientId, encounterId?, kind, measuredAt?, capturedAtLocal?, method?, bodySite?, valores según tipo, unit fija. | mediciones read_write | Nueva toma con ID nuevo; cinco formas y rangos cerrados. |
 | CorrectPatientMeasurement | measurementId | Patch de tiempos/captura/método/sitio/valores/correctionReason; versión actual. | mediciones read_write | No cambia tipo/unidad/ficha; conserva historia. |
@@ -282,6 +282,9 @@ Actor/dispositivo no se aceptan en payload. UUID de nuevas entidades procede del
 | RecordPediatricPhysicalExam | examId nuevo | patientId, encounterId?, examinedAt, ageStage?, sistemas y reflejos (default `not_examined`). | atenciones read_write | Máx. 1 examen activo por atención; módulos pediátricos (`D49`). |
 | UpdatePediatricPhysicalExam | examId | Patch de sistemas, hallazgos pediátricos, reflejos, notas y correctionReason; versión actual. | atenciones read_write | Conserva historia inmutable (`D49`). |
 | InvalidatePediatricPhysicalExam | examId | correctionReason opcional; versión actual. | atenciones read_write | Anulación terminal (`D49`). |
+| RecordPediatricAdolescentAssessment | assessmentId nuevo | patientId, encounterId?, assessedAt, isConfidential?, Tanner I–V, gineco-obstétricos, HEADSSS 7 campos, summaryNotes?. | atenciones read_write | Requiere `adolescent_medicine` activo; propietario si confidencial (`D52`). |
+| UpdatePediatricAdolescentAssessment | assessmentId | Patch de confidencialidad, Tanner, gineco-obstétricos, HEADSSS, notas y correctionReason; versión actual. | atenciones read_write | Conserva historia inmutable (`D52`). |
+| InvalidatePediatricAdolescentAssessment | assessmentId | correctionReason opcional; versión actual. | atenciones read_write | Anulación terminal (`D52`). |
 | CreatePatientAntecedent | antecedentId nuevo | patientId, encounterId?, category, content, relatedPersonDescription?, occurrenceDate?, sourceType, capturedAtLocal?. | antecedentes read_write | family exige persona relacionada; sin condición derivada. |
 | UpdatePatientAntecedent | antecedentId | Patch de contenido/persona/fecha/fuente/captura/correctionReason; versión actual. | antecedentes read_write | Conserva contexto e historia; valida estado combinado. |
 | InvalidatePatientAntecedent | antecedentId | correctionReason opcional; versión actual. | antecedentes read_write | Anulación terminal. |
@@ -1160,6 +1163,8 @@ Diseño HTTP, de sincronización y documental propuesto en `T01` de [P-20261213-
 | GET | `A/patients/{patient_id}/pediatric-screenings/{screening_id}/history` | `listPatientPediatricScreeningHistory` | atenciones read |
 | GET | `A/patients/{patient_id}/pediatric-physical-exams` | `listPatientPediatricPhysicalExams` | atenciones read |
 | GET | `A/patients/{patient_id}/pediatric-physical-exams/{exam_id}/history` | `listPatientPediatricPhysicalExamHistory` | atenciones read |
+| GET | `A/patients/{patient_id}/pediatric-adolescent` | `listPatientPediatricAdolescentAssessments` | atenciones read |
+| GET | `A/patients/{patient_id}/pediatric-adolescent/{assessment_id}/history` | `listPatientPediatricAdolescentAssessmentHistory` | atenciones read |
 
 ### 18.2 Inmunizaciones extendidas y evaluación de esquema (`2B` · `immunizations read/read_write`)
 
@@ -1338,9 +1343,9 @@ Contrato HTTP y de sincronización de `inventory` (`P-20261216-01-practice-inven
 
 ## 22. Historia Clínica Pediátrica Integral — Normativa Venezuela (MPPS / PAI-SVPP / LOPNNA · `D48`–`D52` · aprobado en `C01` 2026-12-21)
 
-Diseño HTTP, de operaciones por lote y de sincronización aprobado en `C01` (2026-12-21) de [P-20261221-01-pediatrics-ve-clinical-record-api](../tasks/P-20261221-01-pediatrics-ve-clinical-record-api/plan.md). Conserva `contractVersion=1`, `BaseModel` camelCase, `extra="forbid"`, paginación `page`/`shows` (`items`/`total`), los **12 permisos clínicos publicados**, y **no modifica `contracts/api-v1/` hasta la exportación oficial de `T12`**.
+Diseño HTTP, de operaciones por lote y de sincronización aprobado en `C01` (2026-12-21) de [P-20261221-01-pediatrics-ve-clinical-record-api](../tasks/P-20261221-01-pediatrics-ve-clinical-record-api/plan.md). Conserva `contractVersion=1`, `BaseModel` camelCase, `extra="forbid"`, paginación `page`/`shows` (`items`/`total`), los **12 permisos clínicos publicados** y contratos exportados en `contracts/api-v1/` (`T12`).
 
-Las 4 rutas GET propuestas siguientes se incorporarán al catálogo canónico de rutas cuando se implementen en `T05`/`T10` (y las 3 rutas GET ampliadas conservan sus filas vigentes en §§17–18):
+Las 4 rutas GET implementadas en `T05`/`T10` están publicadas en el catálogo canónico de §18.1 (y las 3 rutas GET ampliadas conservan sus filas vigentes en §§17–18):
 
 - `GET A/patients/{patient_id}/pediatric-physical-exams` (`listPatientPediatricPhysicalExams`, permiso `encounters read`).
 - `GET A/patients/{patient_id}/pediatric-physical-exams/{exam_id}/history` (`listPatientPediatricPhysicalExamHistory`, permiso `encounters read`).
@@ -1397,9 +1402,9 @@ Las 4 rutas GET propuestas siguientes se incorporarán al catálogo canónico de
   - Acciones batch: `RecordPediatricAdolescentAssessment`, `UpdatePediatricAdolescentAssessment`, `InvalidatePediatricAdolescentAssessment`.
   - Payload/Respuesta camelCase (`extra="forbid"`): `assessmentId`, `patientId`, `encounterId`, `assessedAt`, `capturedAtLocal`, `isConfidential` (`bool`, default `true`), `tannerBreastGenital` (`1..5 | null`), `tannerPubicHair` (`1..5 | null`), `tannerTesticularVolumeMl` (`1..30 | null`), `thelarcheAgeYears`, `pubarcheAgeYears`, `menarcheAgeYears`, `lastMenstrualPeriodDate`, `menstrualCycleNotes`, `headsssHome`, `headsssEducation`, `headsssActivities`, `headsssDrugs`, `headsssSexuality`, `headsssSuicideMood`, `headsssSafety`, `summaryNotes`, `recordStatus`, `correctionReason`, `createdAt`, `updatedAt`, `version`.
 - **Bandera `isAdolescentConfidential: bool = false` en `encounters` y `patient_notes`:**
-  - Exige módulo `adolescent_medicine` activo (`409 SPECIALTY_MODULE_DISABLED` si está inactivo), permiso `read_write` en la sección y actor propietario/profesional (`403` para asistentes).
+  - Exige actor propietario (`context.owner`; `403` para asistentes), permiso `read_write` en la sección y módulo `adolescent_medicine` activo (`SPECIALTY_MODULE_DISABLED`, `rejected` en lote al crear o escalar a `true`; correcciones/anulaciones existentes siguen permitidas para `context.owner`).
   - `isAdolescentConfidential` es estrictamente ortogonal a `encounterKind` (`"general" | "well_child" | "morbidity"`), permitiendo marcar como confidencial cualquier consulta de un adolescente.
-  - Exclusión incondicional en `/clinical-history` (`patient_clinical_timeline.is_confidential = false` para no-propietarios), lecturas directas, snapshots y deltas `sync`, `parent_guidance`, `vaccination_certificate`, búsqueda administrativa (`GET /patients`), `appointment_histories`, sugerencias `D43`, WhatsApp y Patient Hub público.
+  - Exclusión incondicional en `/clinical-history` (`patient_clinical_timeline.is_confidential = false` para no-propietarios), historiales (versiones previas confidenciales filtradas tras `true → false`), enlaces `encounter_id` entre módulos (`include_confidential=false` por defecto), lecturas directas, snapshots y deltas `sync` (la audiencia `"owner"` exige además la sección clínica correspondiente en el cursor), `parent_guidance`, `vaccination_certificate`, búsqueda administrativa (`GET /patients`), `appointment_histories`, sugerencias `D43`, WhatsApp y Patient Hub público.
 
 ### 22.6 Resumen de 8 nuevas acciones batch, proyecciones `sync` y permisos
 

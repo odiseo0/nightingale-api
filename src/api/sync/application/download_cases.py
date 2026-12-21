@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 from itertools import groupby
 from typing import TYPE_CHECKING
@@ -95,6 +96,12 @@ def clinical_change_allowed(audience: str, sections: list[ClinicalSection]) -> b
     section = CLINICAL_AUDIENCES.get(audience)
 
     return section is not None and section in sections
+
+
+def _change_key_token(key: object) -> str:
+    if isinstance(key, dict):
+        return json.dumps({str(k): str(v) for k, v in key.items()}, sort_keys=True)
+    return str(key)
 
 
 def visible_change(row: ChangeLog, window: SyncWindow) -> SyncChange | None:
@@ -204,22 +211,44 @@ async def read_changes(
 
         parsed_groups: list[tuple[list[ChangeLog], list[SyncChange]]] = []
         appointment_states: list[AppointmentResponse] = []
+        billing_allowed = context.billing_permissions.granted("billing_read")
+        docs_allowed = context.clinical_document_permissions.granted(
+            "clinical_documents_read"
+        )
+        inventory_allowed = context.inventory_permissions.granted("inventory_read")
 
         for _, entries in groupby(rows, key=lambda row: row.sequence):
             group = list(entries)
+            owner_upserts = (
+                {
+                    (row.entity_type, _change_key_token(row.entity_key))
+                    for row in group
+                    if row.audience == "owner" and row.change_kind == "upsert"
+                }
+                if context.owner and len(group) > 1
+                else set()
+            )
             changes: list[SyncChange] = []
 
             for row in group:
+                if (
+                    context.owner
+                    and owner_upserts
+                    and row.change_kind == "remove"
+                    and row.audience != "owner"
+                    and (row.entity_type, _change_key_token(row.entity_key))
+                    in owner_upserts
+                ):
+                    continue
+
                 if not projection_allowed(
                     row.entity_type,
                     row.audience,
                     context.owner,
                     position.clinical_sections,
-                    billing=context.billing_permissions.granted("billing_read"),
-                    clinical_documents=context.clinical_document_permissions.granted(
-                        "clinical_documents_read"
-                    ),
-                    inventory=context.inventory_permissions.granted("inventory_read"),
+                    billing=billing_allowed,
+                    clinical_documents=docs_allowed,
+                    inventory=inventory_allowed,
                 ):
                     continue
 

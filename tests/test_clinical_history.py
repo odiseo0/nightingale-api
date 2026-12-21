@@ -22,6 +22,19 @@ class ClinicalHistorySchemaTests(unittest.TestCase):
                 "from": "2026-11-02T00:00:00Z", "until": "2026-11-01T00:00:00Z",
             })
 
+    def test_pediatric_entry_types_are_accepted(self):
+        query = ClinicalHistoryQuery.model_validate({
+            "sections": ["encounters"],
+            "entryTypes": [
+                "pediatric_physical_exam",
+                "pediatric_adolescent_assessment",
+            ],
+        })
+        self.assertEqual(
+            query.entry_types,
+            ["pediatric_physical_exam", "pediatric_adolescent_assessment"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

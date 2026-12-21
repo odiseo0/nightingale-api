@@ -2,6 +2,9 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    PediatricAdolescentAssessmentResponse,
+)
 from src.api.clinical_records.domain.pediatric_development import (
     PediatricDevelopmentAssessmentResponse,
     PediatricQuery,
@@ -15,6 +18,8 @@ from src.core.schema import BaseModel
 from src.core.utils.utils import EmptyType
 
 from .models import (
+    PediatricAdolescentAssessment,
+    PediatricAdolescentAssessmentHistory,
     PediatricDevelopmentAssessment,
     PediatricDevelopmentAssessmentHistory,
     PediatricPhysicalExam,
@@ -58,7 +63,7 @@ class PediatricDevelopmentDAO(
         rows, _ = await self.get_multi(
             db,
             where={"account_id": account_id, "record_status": "valid"},
-            ordering=[("patient_id", False), ("assessed_at", False), ("id", False)],
+            ordering=None,
             shows=None,
             include_total=False,
         )
@@ -95,7 +100,7 @@ class PediatricScreeningDAO(
         rows, _ = await self.get_multi(
             db,
             where={"account_id": account_id, "record_status": "valid"},
-            ordering=[("patient_id", False), ("screened_at", False), ("id", False)],
+            ordering=None,
             shows=None,
             include_total=False,
         )
@@ -145,7 +150,62 @@ class PediatricPhysicalExamDAO(
         rows, _ = await self.get_multi(
             db,
             where={"account_id": account_id, "record_status": "valid"},
-            ordering=[("patient_id", False), ("examined_at", False), ("id", False)],
+            ordering=None,
+            shows=None,
+            include_total=False,
+        )
+        return rows
+
+
+class PediatricAdolescentDAO(
+    DAO[
+        PediatricAdolescentAssessment,
+        BaseModel,
+        PediatricAdolescentAssessmentResponse,
+    ]
+):
+    async def page(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        query: PediatricQuery,
+        *,
+        include_confidential: bool = True,
+    ) -> tuple[list[PediatricAdolescentAssessment], int]:
+        where: dict[str, object] = {
+            "account_id": account_id,
+            "patient_id": patient_id,
+        }
+        if not query.include_invalidated:
+            where["record_status"] = "valid"
+        if not include_confidential:
+            where["is_confidential"] = False
+        return await self.get_multi(
+            db,
+            where=where,
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("assessed_at", True), ("id", False)],
+        )
+
+    async def valid_snapshot(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        *,
+        include_confidential: bool = True,
+    ) -> list[PediatricAdolescentAssessment]:
+        where: dict[str, object] = {
+            "account_id": account_id,
+            "record_status": "valid",
+        }
+        if not include_confidential:
+            where["is_confidential"] = False
+        rows, _ = await self.get_multi(
+            db,
+            where=where,
+            ordering=None,
             shows=None,
             include_total=False,
         )
@@ -158,3 +218,5 @@ dao_pediatric_screenings = PediatricScreeningDAO(PediatricScreening)
 dao_pediatric_screening_histories = DAO(PediatricScreeningHistory)
 dao_pediatric_physical_exams = PediatricPhysicalExamDAO(PediatricPhysicalExam)
 dao_pediatric_physical_exam_histories = DAO(PediatricPhysicalExamHistory)
+dao_pediatric_adolescent = PediatricAdolescentDAO(PediatricAdolescentAssessment)
+dao_pediatric_adolescent_histories = DAO(PediatricAdolescentAssessmentHistory)

@@ -161,6 +161,25 @@ class OperationReceiptDAO(DAO[OperationReceipt, BaseModel, BaseModel]):
 
         return len(result.all())
 
+    async def accepted_ids(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        actor_user_id: UUID,
+        operation_ids: list[UUID],
+    ) -> set[UUID]:
+        if not operation_ids:
+            return set()
+        rows = await db.scalars(
+            select(self.model.operation_id).where(
+                self.model.account_id == account_id,
+                self.model.actor_user_id == actor_user_id,
+                self.model.operation_id.in_(operation_ids),
+                self.model.status == "accepted",
+            )
+        )
+        return set(rows)
+
     async def record(
         self, db: AsyncSession, values: dict[str, object], *, commit: bool = True
     ) -> OperationReceipt:

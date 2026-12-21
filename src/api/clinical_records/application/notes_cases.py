@@ -5,6 +5,7 @@ from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
+    has_adolescent_medicine_module,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
@@ -47,6 +48,7 @@ def note_response(row: PatientNote) -> PatientNoteResponse:
         encounter_id=row.encounter_id,
         body=row.body,
         captured_at_local=row.captured_at_local,
+        is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         created_at=row.date_added,
@@ -62,6 +64,7 @@ def history_response(row: PatientNoteHistory) -> PatientNoteHistoryResponse:
         encounter_id=row.encounter_id,
         body=row.body,
         captured_at_local=row.captured_at_local,
+        is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         action=row.action,
@@ -88,11 +91,27 @@ async def apply_note_operation(
         if not isinstance(payload, CreatePatientNotePayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
 
+        if payload.is_adolescent_confidential:
+            if not context.owner:
+                return Err(AccessDenied())
+            if not has_adolescent_medicine_module(context):
+                return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED"))
+
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
-        if await dao_notes.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
-            return Err(AccountRuleError("VERSION_CONFLICT", 1))
+        existing_row = await dao_notes.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
+        if existing_row is not Empty:
+            if (
+                bool(getattr(existing_row, "is_adolescent_confidential", False))
+                and not context.owner
+            ):
+                return Err(AccessDenied())
+            return Err(AccountRuleError("VERSION_CONFLICT", getattr(existing_row, "version", 1)))
 
         if (
             await lock_clinical_patient(db, context.account.id, payload.patient_id)
@@ -101,7 +120,11 @@ async def apply_note_operation(
             return Err(AccountObjectNotFound())
 
         if not await encounter_for_record(
-            db, context.account.id, payload.patient_id, payload.encounter_id
+            db,
+            context.account.id,
+            payload.patient_id,
+            payload.encounter_id,
+            include_confidential=bool(context.owner and payload.is_adolescent_confidential),
         ):
             return Err(AccountObjectNotFound())
 
@@ -113,6 +136,7 @@ async def apply_note_operation(
             encounter_id=payload.encounter_id,
             body=payload.body,
             captured_at_local=payload.captured_at_local,
+            is_adolescent_confidential=payload.is_adolescent_confidential,
             record_status="valid",
             correction_reason=None,
             created_by_user_id=context.actor.user_id,
@@ -122,12 +146,24 @@ async def apply_note_operation(
             version=1,
         )
         await dao_notes.add(db, row)
+        was_confidential = False
         event = "created"
     else:
         row = await dao_notes.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
 
         if row is Empty:
             return Err(AccountObjectNotFound())
+
+        was_confidential = bool(getattr(row, "is_adolescent_confidential", False))
+        if was_confidential and not context.owner:
+            return Err(AccessDenied())
+        if (
+            action == "UpdatePatientNote"
+            and isinstance(payload, UpdatePatientNotePayload)
+            and payload.is_adolescent_confidential is True
+            and not context.owner
+        ):
+            return Err(AccessDenied())
 
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
@@ -147,6 +183,24 @@ async def apply_note_operation(
                 return Err(AccountRuleError("VALIDATION_ERROR"))
 
             changes = payload.model_dump(exclude_unset=True)
+            if changes.get("is_adolescent_confidential") is True and not was_confidential:
+                if not context.owner:
+                    return Err(AccessDenied())
+                if not has_adolescent_medicine_module(context):
+                    return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED", row.version))
+            if (
+                was_confidential
+                and changes.get("is_adolescent_confidential") is False
+                and row.encounter_id is not None
+                and not await encounter_for_record(
+                    db,
+                    context.account.id,
+                    row.patient_id,
+                    row.encounter_id,
+                    include_confidential=False,
+                )
+            ):
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
 
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
@@ -172,6 +226,7 @@ async def apply_note_operation(
             encounter_id=row.encounter_id,
             body=row.body,
             captured_at_local=row.captured_at_local,
+            is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
             record_status=row.record_status,
             correction_reason=row.correction_reason,
             version=row.version,
@@ -184,18 +239,29 @@ async def apply_note_operation(
     state = note_response(row)
     await project_note(db, context.account.id, state)
 
-    return Ok(
-        AccountEffect(
+    effect_changes: list[AccountChange] = []
+    if event == "updated" and not was_confidential and state.is_adolescent_confidential:
+        effect_changes.append(
+            AccountChange(
+                "patient_note",
+                str(row.id),
+                None,
+                state.version,
+                "clinical_notes",
+                change_kind="remove",
+            )
+        )
+    effect_changes.append(
+        AccountChange(
+            "patient_note",
+            str(row.id),
             state,
             state.version,
-            [
-                AccountChange(
-                    "patient_note", str(row.id), state, state.version, "clinical_notes"
-                )
-            ],
-            False,
+            "owner" if state.is_adolescent_confidential else "clinical_notes",
         )
     )
+
+    return Ok(AccountEffect(state, state.version, effect_changes, False))
 
 
 async def read_notes(
@@ -219,7 +285,13 @@ async def read_notes(
             if not isinstance(query, NoteQuery):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
 
-            rows, total = await dao_notes.page(db, account_id, patient_id, query)
+            rows, total = await dao_notes.page(
+                db,
+                account_id,
+                patient_id,
+                query,
+                include_confidential=scope.value.owner,
+            )
             response = clinical_page(rows, total, note_response)
             action = "ReadPatientNotes"
         else:
@@ -227,6 +299,9 @@ async def read_notes(
 
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
+
+            if getattr(row, "is_adolescent_confidential", False) and not scope.value.owner:
+                return Err(AccessDenied())
 
             response = note_response(row)
             action = "ReadPatientNote"
@@ -257,9 +332,16 @@ async def read_note_history(
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
+        if getattr(row, "is_adolescent_confidential", False) and not scope.value.owner:
+            return Err(AccessDenied())
+
+        history_where: dict[str, object] = {"account_id": account_id, "id": note_id}
+        if not scope.value.owner:
+            history_where["is_adolescent_confidential"] = False
+
         rows, total = await dao_note_histories.get_multi(
             db,
-            where={"account_id": account_id, "id": note_id},
+            where=history_where,
             page=(query.page - 1) * query.shows,
             shows=query.shows,
             ordering=[("version", False)],
