@@ -209,24 +209,38 @@ async def create_snapshot(
         clinical_sections = (
             readable_clinical_sections(context) if request.include_clinical else []
         )
-        items = await snapshot_accounts(db, context)
-        items.extend(await snapshot_subscription(db, context))
-        appointments = await snapshot_appointments(db, context, window)
-        clinical_items = await snapshot_clinical(db, context, clinical_sections)
+        presence = await dao_snapshots.domain_presence(db, account_id)
 
-        if "encounters" in clinical_sections:
+        def has(key: str) -> bool:
+            return presence is None or bool(presence.get(key, True))
+
+        items = await snapshot_accounts(db, context)
+        if has("subscription"):
+            items.extend(await snapshot_subscription(db, context))
+        appointments = (
+            await snapshot_appointments(db, context, window)
+            if has("appointments")
+            else []
+        )
+        clinical_items = (
+            await snapshot_clinical(db, context, clinical_sections)
+            if has("patients")
+            else []
+        )
+
+        if has("patients") and "encounters" in clinical_sections:
             clinical_items.extend(await snapshot_encounters(db, account_id))
 
-        if "declared_medications" in clinical_sections:
+        if has("patients") and "declared_medications" in clinical_sections:
             clinical_items.extend(await snapshot_declared_medications(db, context))
 
-        if "care_plans" in clinical_sections:
+        if has("patients") and "care_plans" in clinical_sections:
             clinical_items.extend(await snapshot_care_plans(db, context))
 
-        if "diagnostic_reports" in clinical_sections:
+        if has("patients") and "diagnostic_reports" in clinical_sections:
             clinical_items.extend(await snapshot_diagnostic_reports(db, context))
 
-        if "specialty_templates" in clinical_sections:
+        if (has("patients") or has("specialty_templates")) and "specialty_templates" in clinical_sections:
             clinical_items.extend(await snapshot_specialty_templates(db, context))
 
         states = [
@@ -245,8 +259,12 @@ async def create_snapshot(
             for state in [*states, *histories]
             if state.responsible_contact_id is not None
         }
-        billing_items = await snapshot_billing(db, context)
-        clinical_doc_items = await snapshot_clinical_documents(db, context)
+        billing_items = await snapshot_billing(db, context) if has("billing") else []
+        clinical_doc_items = (
+            await snapshot_clinical_documents(db, context)
+            if has("clinical_documents")
+            else []
+        )
         required_patients = (
             {state.patient_id for state in states}
             | {
@@ -293,21 +311,30 @@ async def create_snapshot(
                 if isinstance(item.state, ClinicalDocumentResponse)
             }
         )
-        items.extend(
-            await snapshot_patients(db, context, required_patients, required_contacts)
-        )
+        if (
+            has("patients")
+            or has("contacts")
+            or bool(required_patients)
+            or bool(required_contacts)
+        ):
+            items.extend(
+                await snapshot_patients(db, context, required_patients, required_contacts)
+            )
         professionals = [
             item.state for item in items if isinstance(item.state, ProfessionalResponse)
         ]
-        items.extend(
-            await snapshot_services(
-                db, context, professionals, {state.service_id for state in states}
+        if has("services") or bool(states):
+            items.extend(
+                await snapshot_services(
+                    db, context, professionals, {state.service_id for state in states}
+                )
             )
-        )
-        items.extend(await snapshot_schedule(db, context, window))
+        if has("schedule"):
+            items.extend(await snapshot_schedule(db, context, window))
         items.extend(billing_items)
         items.extend(clinical_doc_items)
-        items.extend(await snapshot_inventory(db, context, today))
+        if has("inventory"):
+            items.extend(await snapshot_inventory(db, context, today))
         items.extend(appointments)
         items.extend(clinical_items)
         items = [

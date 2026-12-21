@@ -62,8 +62,12 @@ def main() -> int:
         print("La configuración OIDC no es válida", file=sys.stderr)
         return 2
 
-    if not oidc_settings.issuer or data.owner_issuer != oidc_settings.issuer:
-        print("El emisor debe coincidir exactamente con OIDC_ISSUER", file=sys.stderr)
+    expected_issuer = oidc_settings.effective_issuer
+    if not expected_issuer or data.owner_issuer != expected_issuer:
+        print(
+            "El emisor debe coincidir exactamente con OIDC_ISSUER o OIDC_AUTHENTIK_BASE_URL",
+            file=sys.stderr,
+        )
         return 2
 
     # This standalone process selects its administrative URI before loading the

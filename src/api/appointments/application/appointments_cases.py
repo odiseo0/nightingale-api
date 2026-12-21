@@ -173,7 +173,10 @@ async def apply_appointment_operation(
                 row.patient_id,
                 row.responsible_contact_id,
                 payload.starts_at,
-                required=patient.value.identification_basis == "minor_without_document",
+                required=(
+                    patient.value.identification_basis == "minor_without_document"
+                    or patient.value.phone is None
+                ),
             )
 
             if isinstance(responsible, Err):
@@ -312,7 +315,10 @@ async def apply_appointment_operation(
         payload.patient_id,
         payload.responsible_contact_id,
         payload.starts_at,
-        required=patient.value.identification_basis == "minor_without_document",
+        required=(
+            patient.value.identification_basis == "minor_without_document"
+            or patient.value.phone is None
+        ),
     )
 
     if isinstance(responsible, Err):

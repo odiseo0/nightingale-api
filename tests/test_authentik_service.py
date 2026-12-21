@@ -427,6 +427,52 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(res, Ok)
         self.assertIsInstance(res.value, self.authentik.AuthentikMfaPending)
 
+    async def test_authentik_base_url_alone_acts_as_issuer_without_oidc_provider(self):
+        base_only = self.Settings(
+            _env_file=None,
+            authentik_base_url="https://auth.example.invalid/",
+            authentik_flow_slug="default-authentication-flow",
+        )
+        self.assertIsNone(base_only.issuer)
+        self.assertIsNone(base_only.jwks_uri)
+        self.assertEqual(base_only.effective_issuer, "https://auth.example.invalid")
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if path == "/api/v3/flows/executor/default-authentication-flow/" and request.method == "GET":
+                return httpx.Response(
+                    200,
+                    json={"component": "ak-stage-identification", "password_fields": True},
+                )
+            if path == "/api/v3/flows/executor/default-authentication-flow/" and request.method == "POST":
+                return httpx.Response(
+                    200,
+                    json={"component": "xak-flow-redirect", "final_redirect": True},
+                )
+            if path == "/api/v3/core/users/me/":
+                return httpx.Response(
+                    200,
+                    json={"user": {"uid": "uid-base-only", "is_active": True, "name": "Dra. Ana"}},
+                )
+            if path == "/api/v3/flows/executor/default-invalidation-flow/":
+                return httpx.Response(200, json={"component": "xak-flow-redirect"})
+            raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+        self._install_transport(handler)
+        with patch.object(self.authentik, "oidc_settings", base_only):
+            res = await self.authentik.authenticate_credentials(
+                identifier="ana@example.invalid",
+                password="Fixture-only-2026!",
+                target_kind="device",
+                metadata={},
+                cache=self.cache,
+            )
+
+        self.assertIsInstance(res, Ok)
+        self.assertEqual(res.value.issuer, "https://auth.example.invalid")
+        self.assertEqual(res.value.subject, "uid-base-only")
+        self.assertEqual(res.value.display_name, "Dra. Ana")
+
 
 if __name__ == "__main__":
     unittest.main()

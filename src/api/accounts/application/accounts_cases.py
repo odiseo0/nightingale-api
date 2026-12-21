@@ -15,6 +15,7 @@ from src.api.accounts.domain.accounts import (
     BootstrapPracticeInput,
     ClinicalPermissions,
     ClinicalSection,
+    CreatePracticeRequest,
     InventoryPermissions,
     MeResponse,
     PracticeCreated,
@@ -63,6 +64,74 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
+async def _create_independent_practice(
+    db: AsyncSession,
+    *,
+    owner_user_id: UUID,
+    details: dict[str, object],
+    professional_name: str,
+    enabled_specialty_modules: list[str] | None = None,
+    now,
+) -> Result[tuple, AccessDenied | PracticeAlreadyExists | UnknownTimeZone]:
+    if not await dao_accounts.is_known_time_zone(db, str(details["time_zone"])):
+        return Err(UnknownTimeZone(str(details["time_zone"])))
+
+    existing = await dao_accounts.get_by(
+        db,
+        where={"owner_user_id": owner_user_id, "kind": "independent"},
+    )
+
+    if existing is not Empty:
+        return Err(PracticeAlreadyExists(owner_user_id))
+
+    professional = await dao_professionals.get_by(
+        db, where={"user_id": owner_user_id}
+    )
+
+    if professional is not Empty and professional.status != "active":
+        return Err(AccessDenied())
+
+    account_payload: dict[str, object] = {
+        **details,
+        "id": uuid7(),
+        "kind": "independent",
+        "owner_user_id": owner_user_id,
+        "date_added": now,
+        "date_updated": now,
+    }
+    if enabled_specialty_modules is not None:
+        account_payload["enabled_specialty_modules"] = enabled_specialty_modules
+
+    account = await dao_accounts.create(db, commit=False, obj_in=account_payload)
+    await dao_memberships.create_membership(
+        db, account.id, owner_user_id, now, commit=False
+    )
+
+    if professional is Empty:
+        professional = await dao_professionals.create(
+            db,
+            commit=False,
+            obj_in={
+                "id": uuid7(),
+                "user_id": owner_user_id,
+                "public_name": professional_name,
+                "date_added": now,
+                "date_updated": now,
+            },
+        )
+    await dao_account_professionals.link(
+        db,
+        account.id,
+        professional.id,
+        owner_user_id,
+        now,
+        commit=False,
+    )
+    await create_head(db, account.id, now)
+
+    return Ok((account, professional))
+
+
 async def bootstrap_practice(
     db: AsyncSession,
     obj_in: BootstrapPracticeInput,
@@ -70,9 +139,6 @@ async def bootstrap_practice(
     async with transaction(db):
         if not await dao_accounts.can_bootstrap(db):
             return Err(AccessDenied())
-
-        if not await dao_accounts.is_known_time_zone(db, obj_in.time_zone):
-            return Err(UnknownTimeZone(obj_in.time_zone))
 
         now = await dao_accounts.get_server_time(db)
         identity = ExternalIdentity(
@@ -86,57 +152,21 @@ async def bootstrap_practice(
             case Err(error):
                 return Err(error)
 
-        existing = await dao_accounts.get_by(
-            db,
-            where={"owner_user_id": user.id, "kind": "independent"},
-        )
-
-        if existing is not Empty:
-            return Err(PracticeAlreadyExists(user.id))
-
-        professional = await dao_professionals.get_by(db, where={"user_id": user.id})
-
-        if professional is not Empty and professional.status != "active":
-            return Err(AccessDenied())
-
         details = obj_in.model_dump(include=set(AccountDetails.model_fields))
-        account = await dao_accounts.create(
+        practice_result = await _create_independent_practice(
             db,
-            commit=False,
-            obj_in={
-                **details,
-                "id": uuid7(),
-                "kind": "independent",
-                "owner_user_id": user.id,
-                "date_added": now,
-                "date_updated": now,
-            },
-        )
-        await dao_memberships.create_membership(
-            db, account.id, user.id, now, commit=False
+            owner_user_id=user.id,
+            details=details,
+            professional_name=obj_in.professional_name,
+            now=now,
         )
 
-        if professional is Empty:
-            professional = await dao_professionals.create(
-                db,
-                commit=False,
-                obj_in={
-                    "id": uuid7(),
-                    "user_id": user.id,
-                    "public_name": obj_in.professional_name,
-                    "date_added": now,
-                    "date_updated": now,
-                },
-            )
-        await dao_account_professionals.link(
-            db,
-            account.id,
-            professional.id,
-            user.id,
-            now,
-            commit=False,
-        )
-        await create_head(db, account.id, now)
+        match practice_result:
+            case Ok((account, professional)):
+                pass
+            case Err(error):
+                return Err(error)
+
         await record_control(
             db,
             ControlAudit(
@@ -157,6 +187,61 @@ async def bootstrap_practice(
         )
 
     return Ok(created)
+
+
+async def create_own_practice(
+    db: AsyncSession,
+    credential: str | None,
+    obj_in: CreatePracticeRequest,
+    correlation_id: UUID | None = None,
+) -> Result[
+    AccountResponse,
+    InvalidCredential | AccessDenied | PracticeAlreadyExists | UnknownTimeZone,
+]:
+    """Self-service creation of the authenticated user's single independent practice."""
+    async with transaction(db):
+        auth = await authenticate(db, credential, lock_for_update=True)
+
+        match auth:
+            case Ok(actor):
+                pass
+            case Err(error):
+                return Err(error)
+
+        now = await dao_accounts.get_server_time(db)
+        details = obj_in.model_dump(include=set(AccountDetails.model_fields))
+        practice_result = await _create_independent_practice(
+            db,
+            owner_user_id=actor.user_id,
+            details=details,
+            professional_name=obj_in.professional_name,
+            enabled_specialty_modules=list(obj_in.enabled_specialty_modules),
+            now=now,
+        )
+
+        match practice_result:
+            case Ok((account, _)):
+                pass
+            case Err(error):
+                return Err(error)
+
+        await record_control(
+            db,
+            ControlAudit(
+                account_id=account.id,
+                actor_user_id=actor.user_id,
+                actor_device_id=actor.device_id,
+                action="CreatePractice",
+                object_type="account",
+                object_key=str(account.id),
+                outcome="accepted",
+                correlation_id=correlation_id or uuid7(),
+                occurred_at=now,
+            ),
+        )
+        response = AccountResponse.model_validate(account)
+
+    return Ok(response)
 
 
 async def account_page(

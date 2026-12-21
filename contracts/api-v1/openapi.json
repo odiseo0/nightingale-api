@@ -5250,6 +5250,70 @@
         ],
         "type": "string"
       },
+      "CreatePracticeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "minLength": 1,
+            "title": "Displayname",
+            "type": "string"
+          },
+          "enabledSpecialtyModules": {
+            "items": {
+              "$ref": "#/components/schemas/SpecialtyModule"
+            },
+            "title": "Enabledspecialtymodules",
+            "type": "array"
+          },
+          "locationAddress": {
+            "minLength": 1,
+            "title": "Locationaddress",
+            "type": "string"
+          },
+          "locationCity": {
+            "minLength": 1,
+            "title": "Locationcity",
+            "type": "string"
+          },
+          "locationCountry": {
+            "default": "VE",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Locationcountry",
+            "type": "string"
+          },
+          "locationName": {
+            "minLength": 1,
+            "title": "Locationname",
+            "type": "string"
+          },
+          "locationState": {
+            "minLength": 1,
+            "title": "Locationstate",
+            "type": "string"
+          },
+          "professionalName": {
+            "minLength": 1,
+            "title": "Professionalname",
+            "type": "string"
+          },
+          "timeZone": {
+            "minLength": 1,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName",
+          "timeZone",
+          "locationName",
+          "locationAddress",
+          "locationState",
+          "locationCity",
+          "professionalName"
+        ],
+        "title": "CreatePracticeRequest",
+        "type": "object"
+      },
       "CurrencyAmount": {
         "properties": {
           "amount": {
@@ -24675,6 +24739,90 @@
           }
         ],
         "summary": "Read Accounts",
+        "tags": [
+          "accounts"
+        ]
+      },
+      "post": {
+        "operationId": "createPractice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePracticeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Practice Route",
         "tags": [
           "accounts"
         ]
@@ -50633,7 +50781,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "a3c60fb192df0c560ad876cb34aa3d2f04fd03e8",
-    "sourceSha256": "59e7ef9f0ee28c1abdc44e9eb0420ef8f6b6881badd112b8b3fa80806b8fc143"
+    "sourceHead": "bb40f7cab70198a765f8c171c9bee57e17ad3157",
+    "sourceSha256": "491becc4cefee60d390afba4d2a129aaa34fff65e4780b8eb5819b0c01797168"
   }
 }

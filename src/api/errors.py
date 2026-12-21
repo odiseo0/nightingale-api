@@ -210,6 +210,7 @@ async def http_error(request: Request, error: HTTPException):
             "CHARGE_NOT_ISSUED",
             "PAYMENT_ALREADY_ANNULLED",
             "SUBSCRIPTION_SUSPENDED",
+            "ALREADY_EXISTS",
             "IDEMPOTENCY_CONFLICT",
             "VERSION_CONFLICT",
             "CURSOR_EXPIRED",

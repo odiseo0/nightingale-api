@@ -47,6 +47,10 @@ class OIDCSettings(BaseSettings):
     authentik_mfa_ttl_seconds: int = Field(default=300, ge=30, le=900)
     authentik_timeout_seconds: float = Field(default=10.0, gt=0, le=30.0)
 
+    @property
+    def effective_issuer(self) -> str | None:
+        return self.issuer or self.authentik_base_url
+
     @field_validator("issuer", "jwks_uri")
     @classmethod
     def validate_endpoint(cls, value: str | None) -> str | None:

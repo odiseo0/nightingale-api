@@ -1,11 +1,14 @@
 from typing import Annotated, assert_never
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import UUID7
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.accounts.application.accounts_cases import (
+    create_own_practice,
     get_access,
     get_account,
     get_accounts,
@@ -23,6 +26,7 @@ from src.api.accounts.domain.accounts import (
     AccountDeviceResponse,
     AccountResponse,
     AccountSummary,
+    CreatePracticeRequest,
     MemberClinicalPermissionsResponse,
     MemberInventoryPermissionsResponse,
     MemberResponse,
@@ -33,10 +37,12 @@ from src.api.accounts.domain.accounts import (
 from src.api.accounts.domain.errors import (
     AccountNotFound,
     AccountObjectNotFound,
+    PracticeAlreadyExists,
     ProfessionalNotFound,
+    UnknownTimeZone,
 )
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
-from src.api.errors import no_query_parameters
+from src.api.errors import no_query_parameters, request_correlation_id
 from src.core import Err, Ok
 from src.core.db import get_db
 from src.core.schema import ApiError, PageQuery, PaginatedResponse
@@ -239,6 +245,41 @@ async def read_accounts(
             return response
         case Err(InvalidCredential()):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.post(
+    "/accounts",
+    operation_id="createPractice",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(no_query_parameters)],
+    responses={403: {"model": ApiError}, 409: {"model": ApiError}},
+)
+async def create_practice_route(
+    payload: CreatePracticeRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    correlation_id: Annotated[UUID, Depends(request_correlation_id)],
+) -> AccountResponse:
+    result = await create_own_practice(
+        db,
+        authorization.credentials if authorization else None,
+        payload,
+        correlation_id=correlation_id,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+        case Err(AccessDenied()):
+            raise HTTPException(status.HTTP_403_FORBIDDEN)
+        case Err(PracticeAlreadyExists()):
+            raise HTTPException(status.HTTP_409_CONFLICT, detail="ALREADY_EXISTS")
+        case Err(UnknownTimeZone()):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY)
         case unexpected:
             assert_never(unexpected)
 

@@ -232,7 +232,8 @@ async def authenticate_credentials(
     metadata: dict[str, str | int],
     cache: Cache | None = None,
 ) -> Result[AuthentikLoginOutcome, AuthentikError]:
-    if not oidc_settings.authentik_base_url or not oidc_settings.issuer:
+    issuer = oidc_settings.effective_issuer
+    if not oidc_settings.authentik_base_url or not issuer:
         return Err(AuthentikError.UNAVAILABLE)
 
     clean_identifier = identifier.strip()
@@ -290,7 +291,7 @@ async def authenticate_credentials(
 
             if component == "xak-flow-redirect" and stage.get("final_redirect") is True:
                 return await _complete_authenticated_flow(
-                    client, base_url, oidc_settings.issuer
+                    client, base_url, issuer
                 )
 
             if component == "ak-stage-authenticator-validate":
@@ -340,7 +341,8 @@ async def complete_mfa(
     expected_target_kind: TargetKind,
     cache: Cache | None = None,
 ) -> Result[tuple[AuthentikAuthenticated, dict[str, str | int]], AuthentikError]:
-    if not oidc_settings.authentik_base_url or not oidc_settings.issuer:
+    issuer = oidc_settings.effective_issuer
+    if not oidc_settings.authentik_base_url or not issuer:
         return Err(AuthentikError.UNAVAILABLE)
 
     clean_challenge = challenge_id.strip()
@@ -427,7 +429,7 @@ async def complete_mfa(
                 return Err(AuthentikError.INVALID_CREDENTIALS)
 
             identity_result = await _complete_authenticated_flow(
-                client, base_url, oidc_settings.issuer
+                client, base_url, issuer
             )
             match identity_result:
                 case Ok(identity):

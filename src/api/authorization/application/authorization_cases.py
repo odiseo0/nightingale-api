@@ -44,12 +44,13 @@ if TYPE_CHECKING:
 
 
 def get_config() -> Result[AuthConfigResponse, IdentityProviderUnavailable]:
-    if not oidc_settings.issuer or not oidc_settings.jwks_uri:
+    issuer = oidc_settings.effective_issuer
+    if not issuer or (not oidc_settings.authentik_base_url and not oidc_settings.jwks_uri):
         return Err(IdentityProviderUnavailable())
 
     return Ok(
         AuthConfigResponse(
-            issuer=oidc_settings.issuer,
+            issuer=issuer,
             public_client_id=oidc_settings.public_client_id,
             audience=oidc_settings.audience,
         )

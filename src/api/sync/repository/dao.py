@@ -362,6 +362,60 @@ class SyncSnapshotDAO(DAO[SyncSnapshot, BaseModel, BaseModel]):
     async def release(self, db: AsyncSession, snapshot_id: UUID) -> None:
         await db.execute(delete(self.model).where(self.model.id == snapshot_id))
 
+    async def domain_presence(
+        self, db: AsyncSession, account_id: UUID
+    ) -> dict[str, bool] | None:
+        if not hasattr(db, "execute"):
+            return None
+
+        row = (
+            await db.execute(
+                text("""
+                SELECT
+                    EXISTS(SELECT 1 FROM nightingale.account_subscriptions WHERE account_id = :aid) AS subscription,
+                    EXISTS(SELECT 1 FROM nightingale.appointments WHERE account_id = :aid) AS appointments,
+                    EXISTS(SELECT 1 FROM nightingale.account_patients WHERE account_id = :aid) AS patients,
+                    EXISTS(SELECT 1 FROM nightingale.contact_people WHERE account_id = :aid) AS contacts,
+                    (
+                        EXISTS(SELECT 1 FROM nightingale.professional_services WHERE account_id = :aid)
+                        OR EXISTS(
+                            SELECT 1 FROM nightingale.services s
+                            JOIN nightingale.account_professionals ap ON ap.professional_id = s.professional_id
+                            WHERE ap.account_id = :aid
+                        )
+                    ) AS services,
+                    (
+                        EXISTS(SELECT 1 FROM nightingale.schedule_rules WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.schedule_exceptions WHERE account_id = :aid)
+                        OR EXISTS(
+                            SELECT 1 FROM nightingale.schedule_blocks sb
+                            WHERE sb.account_id = :aid
+                               OR (
+                                   sb.account_id IS NULL
+                                   AND sb.professional_id IN (
+                                       SELECT professional_id FROM nightingale.account_professionals WHERE account_id = :aid
+                                   )
+                               )
+                        )
+                    ) AS schedule,
+                    (
+                        EXISTS(SELECT 1 FROM nightingale.patient_charges WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.patient_payments WHERE account_id = :aid)
+                    ) AS billing,
+                    EXISTS(SELECT 1 FROM nightingale.clinical_documents WHERE account_id = :aid) AS clinical_documents,
+                    (
+                        EXISTS(SELECT 1 FROM nightingale.inventory_locations WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.inventory_suppliers WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.inventory_items WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.inventory_restock_orders WHERE account_id = :aid)
+                    ) AS inventory,
+                    EXISTS(SELECT 1 FROM nightingale.specialty_templates WHERE account_id = :aid) AS specialty_templates
+                """),
+                {"aid": account_id},
+            )
+        ).mappings().one()
+        return {key: bool(value) for key, value in row.items()}
+
 
 class SyncSnapshotItemDAO(DAO[SyncSnapshotItem, BaseModel, BaseModel]):
     async def record(

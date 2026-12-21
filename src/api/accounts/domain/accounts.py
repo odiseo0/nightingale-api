@@ -48,6 +48,23 @@ class AccountDetails(BaseModel):
         return value
 
 
+def _validate_specialty_modules(modules: list[SpecialtyModule]) -> list[SpecialtyModule]:
+    if len(set(modules)) != len(modules):
+        raise ValueError("Los módulos de especialidad no admiten duplicados")
+
+    enabled = set(modules)
+
+    for module in enabled:
+        parent = SPECIALTY_SUBMODULE_PARENTS.get(module)
+
+        if parent is not None and parent not in enabled:
+            raise ValueError(
+                f"La sub-especialidad '{module}' requiere activar '{parent}'"
+            )
+
+    return modules
+
+
 class BootstrapPracticeInput(AccountDetails):
     owner_issuer: Annotated[
         str, StringConstraints(strip_whitespace=False, min_length=1)
@@ -65,6 +82,16 @@ class BootstrapPracticeInput(AccountDetails):
             raise ValueError("La identidad externa no puede estar vacía")
 
         return value
+
+
+class CreatePracticeRequest(AccountDetails):
+    professional_name: str = Field(min_length=1)
+    enabled_specialty_modules: list[SpecialtyModule] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_modules(self) -> "CreatePracticeRequest":
+        _validate_specialty_modules(self.enabled_specialty_modules)
+        return self
 
 
 class PracticeCreated(BaseModel):
@@ -494,21 +521,7 @@ class AccountSpecialtyModulesPayload(BaseModel):
 
     @model_validator(mode="after")
     def validate_modules(self) -> "AccountSpecialtyModulesPayload":
-        if len(set(self.enabled_specialty_modules)) != len(
-            self.enabled_specialty_modules
-        ):
-            raise ValueError("Los módulos de especialidad no admiten duplicados")
-
-        enabled = set(self.enabled_specialty_modules)
-
-        for module in enabled:
-            parent = SPECIALTY_SUBMODULE_PARENTS.get(module)
-
-            if parent is not None and parent not in enabled:
-                raise ValueError(
-                    f"La sub-especialidad '{module}' requiere activar '{parent}'"
-                )
-
+        _validate_specialty_modules(self.enabled_specialty_modules)
         return self
 
 

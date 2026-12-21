@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def profile_satisfies(
+async def _has_valid_responsible(
     db: AsyncSession,
     context: AccountContext,
     profile: PatientProfileResponse,
@@ -56,11 +56,6 @@ async def profile_satisfies(
     contact_change=None,
     relationship_change=None,
 ) -> bool:
-    if not profile.full_name or profile.identification_basis is None:
-        return False
-
-    responsible = False
-
     for relationship, contact in await dao_relationships.candidates(
         db, context.account.id, profile.patient_id
     ):
@@ -89,8 +84,31 @@ async def profile_satisfies(
             and contact_values.get("phone_code", contact.phone_code) is not None
             and contact_values.get("phone", contact.phone) is not None
         ):
-            responsible = True
-            break
+            return True
+
+    return False
+
+
+async def profile_satisfies(
+    db: AsyncSession,
+    context: AccountContext,
+    profile: PatientProfileResponse,
+    instant: datetime,
+    *,
+    contact_change=None,
+    relationship_change=None,
+) -> bool:
+    if not profile.full_name or profile.identification_basis is None:
+        return False
+
+    responsible = await _has_valid_responsible(
+        db,
+        context,
+        profile,
+        instant,
+        contact_change=contact_change,
+        relationship_change=relationship_change,
+    )
 
     if profile.identification_basis == "own_document":
         return await dao_identifiers.has_document(db, profile.patient_id) and (
@@ -101,6 +119,31 @@ async def profile_satisfies(
     day = await dao_patients.local_date(db, context.account.time_zone, instant)
 
     return responsible and profile.is_minor_on(day)
+
+
+async def profile_bookable(
+    db: AsyncSession,
+    context: AccountContext,
+    profile: PatientProfileResponse,
+    instant: datetime,
+) -> bool:
+    """Booking eligibility allows active draft patients with name + reachable phone."""
+    if not profile.full_name or not profile.full_name.strip():
+        return False
+
+    responsible = await _has_valid_responsible(db, context, profile, instant)
+
+    if profile.identification_basis == "minor_without_document":
+        if not responsible:
+            return False
+        if profile.birth_date is not None:
+            day = await dao_patients.local_date(db, context.account.time_zone, instant)
+            return profile.is_minor_on(day)
+        return True
+
+    return responsible or (
+        profile.phone_code is not None and profile.phone is not None
+    )
 
 
 async def booking_patient(
@@ -120,8 +163,7 @@ async def booking_patient(
     if (
         context.account.status != "active"
         or row.status != "active"
-        or row.completion_status != "complete"
-        or not await profile_satisfies(db, context, profile, starts_at)
+        or not await profile_bookable(db, context, profile, starts_at)
     ):
         return Err(AccountRuleError("COMPLETENESS_CONFLICT", row.version))
 

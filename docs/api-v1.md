@@ -62,6 +62,7 @@ A equivale exactamente a /v1/accounts/{account_id}. Parámetros de ruta y filtro
 | GET | `/v1/me/invitations` | token | PaginatedResponse<InvitationResponse> | solo invitaciones dirigidas al usuario; filtro status |
 | POST | `/v1/me/invitations/{invitation_id}/accept` | token destinatario | InvitationAcceptanceResult | InvitationAcceptRequest; 200; idempotencia con operationId |
 | GET | `/v1/accounts` | token | PaginatedResponse<AccountSummary> | cuentas del usuario, incluidas inactivas para administrar su reactivación |
+| POST | `/v1/accounts` | token | AccountResponse | CreatePracticeRequest; 201; crea la consulta independiente del usuario autenticado (409 si ya posee una) |
 | GET | `A` | miembro activo | AccountResponse | propietario conserva acceso administrativo mínimo para reactivar cuenta inactiva |
 | GET | `A/access` | miembro | AccessResponse | rol, acciones efectivas, estado y permissionEpoch; funciona antes de registrar instalación en la cuenta |
 | GET | `A/members` | propietario | PaginatedResponse<MemberResponse> | userId, displayName, rol derivado y estado; sin claims OIDC |
@@ -336,7 +337,7 @@ Actor/dispositivo no se aceptan en payload. UUID de nuevas entidades procede del
 | CreateScheduleBlock | blockId nuevo | professionalId,accountId (cuenta de ruta o nulo),startsAt,endsAt,reasonCode. | miembro; global solo profesional propio | reasonCode vacation/administrative/unavailable; sin motivo libre o clínico; intervalo finito. |
 | UpdateScheduleBlock | blockId | Patch de startsAt,endsAt,reasonCode. | miembro; global solo profesional propio | Cuenta/profesional/alcance estables; no transforma un bloqueo limitado en global. |
 | SetScheduleBlockStatus | blockId | status active / inactive. | miembro; global solo profesional propio | Coordina por profesional; no cancela reservas. |
-| CreateAppointment | appointmentId nuevo | patientId,professionalId,serviceId,responsibleContactId?,startsAt,endsAt. | miembro | 1–1440 minutos enteros; ficha complete; snapshots/estado/actor se obtienen en servidor. |
+| CreateAppointment | appointmentId nuevo | patientId,professionalId,serviceId,responsibleContactId?,startsAt,endsAt. | miembro | 1–1440 minutos enteros; ficha activa con nombre y teléfono propio o responsable vigente; snapshots/estado/actor se obtienen en servidor. |
 | ConfirmAppointment | appointmentId | Objeto vacío. | miembro | scheduled a confirmed; instante del servidor; versión esperada. |
 | RescheduleAppointment | appointmentId | startsAt,endsAt. | miembro | scheduled/confirmed a scheduled; conserva duración efectiva y referencias/snapshots; confirmedAt nulo. |
 | CancelAppointment | appointmentId | changeReason? administrativo. | miembro | scheduled/confirmed a cancelled; conserva intervalo e historia y libera ocupación. |
