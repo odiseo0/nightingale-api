@@ -102,7 +102,8 @@ from src.api.sync.domain.downloads import (
 from src.api.sync.domain.errors import SyncReadError
 from src.api.sync.repository.dao import dao_heads, dao_snapshot_items, dao_snapshots
 from src.core import Err, Ok, Result
-from src.core.db import DAOError, transaction
+from collections.abc import Awaitable, Callable
+from src.core.db import DAOError, parallel_snapshot_reads, transaction
 from src.core.schema import PageQuery, PaginatedResponse
 from src.core.services.sync_signatures import sign_position
 from src.core.utils.utils import Empty
@@ -234,38 +235,93 @@ async def create_snapshot(
         def has(key: str) -> bool:
             return presence is None or bool(presence.get(key, True))
 
-        items = await snapshot_accounts(db, context)
+        wave1: list[tuple[str, Callable[[AsyncSession], Awaitable[list[SyncItem]]]]] = [
+            ("accounts", lambda sub: snapshot_accounts(sub, context)),
+        ]
         if has("subscription"):
-            items.extend(await snapshot_subscription(db, context))
-        appointments = (
-            await snapshot_appointments(db, context, window)
-            if has("appointments")
-            else []
-        )
-        clinical_items = (
-            await snapshot_clinical(db, context, clinical_sections, today=today)
-            if has("patients") and clinical_sections
-            else []
-        )
-
-        if has("patients") and "encounters" in clinical_sections:
-            clinical_items.extend(
-                await snapshot_encounters(
-                    db, account_id, include_confidential=context.owner
+            wave1.append(("subscription", lambda sub: snapshot_subscription(sub, context)))
+        if has("appointments"):
+            wave1.append(("appointments", lambda sub: snapshot_appointments(sub, context, window)))
+        if has("patients") and clinical_sections:
+            wave1.append(
+                (
+                    "clinical",
+                    lambda sub: snapshot_clinical(
+                        sub, context, clinical_sections, today=today, presence=presence
+                    ),
                 )
             )
+        if has("patients") and "encounters" in clinical_sections and has("clinical_encounters"):
+            wave1.append(
+                (
+                    "clinical",
+                    lambda sub: snapshot_encounters(
+                        sub, account_id, include_confidential=context.owner
+                    ),
+                )
+            )
+        if (
+            has("patients")
+            and "declared_medications" in clinical_sections
+            and has("declared_medications")
+        ):
+            wave1.append(
+                ("clinical", lambda sub: snapshot_declared_medications(sub, context))
+            )
+        if has("patients") and "care_plans" in clinical_sections and has("care_plans"):
+            wave1.append(("clinical", lambda sub: snapshot_care_plans(sub, context)))
+        if (
+            has("patients")
+            and "diagnostic_reports" in clinical_sections
+            and has("diagnostic_reports")
+        ):
+            wave1.append(
+                ("clinical", lambda sub: snapshot_diagnostic_reports(sub, context))
+            )
+        if (
+            has("specialty_templates")
+            or (
+                has("patients")
+                and (has("specialty_records") or has("dental_records"))
+            )
+        ) and "specialty_templates" in clinical_sections:
+            wave1.append(
+                ("clinical", lambda sub: snapshot_specialty_templates(sub, context))
+            )
+        if has("billing"):
+            wave1.append(("billing", lambda sub: snapshot_billing(sub, context)))
+        if has("clinical_documents"):
+            wave1.append(
+                ("clinical_documents", lambda sub: snapshot_clinical_documents(sub, context))
+            )
+        if has("schedule"):
+            wave1.append(("schedule", lambda sub: snapshot_schedule(sub, context, window)))
+        if has("inventory"):
+            wave1.append(("inventory", lambda sub: snapshot_inventory(sub, context, today)))
 
-        if has("patients") and "declared_medications" in clinical_sections:
-            clinical_items.extend(await snapshot_declared_medications(db, context))
-
-        if has("patients") and "care_plans" in clinical_sections:
-            clinical_items.extend(await snapshot_care_plans(db, context))
-
-        if has("patients") and "diagnostic_reports" in clinical_sections:
-            clinical_items.extend(await snapshot_diagnostic_reports(db, context))
-
-        if (has("patients") or has("specialty_templates")) and "specialty_templates" in clinical_sections:
-            clinical_items.extend(await snapshot_specialty_templates(db, context))
+        wave1_results = await parallel_snapshot_reads(db, [fn for _, fn in wave1])
+        items: list[SyncItem] = []
+        appointments: list[SyncItem] = []
+        clinical_items: list[SyncItem] = []
+        billing_items: list[SyncItem] = []
+        clinical_doc_items: list[SyncItem] = []
+        schedule_items: list[SyncItem] = []
+        inventory_items: list[SyncItem] = []
+        for (bucket, _), result_items in zip(wave1, wave1_results, strict=True):
+            if bucket == "accounts" or bucket == "subscription":
+                items.extend(result_items)
+            elif bucket == "appointments":
+                appointments.extend(result_items)
+            elif bucket == "clinical":
+                clinical_items.extend(result_items)
+            elif bucket == "billing":
+                billing_items.extend(result_items)
+            elif bucket == "clinical_documents":
+                clinical_doc_items.extend(result_items)
+            elif bucket == "schedule":
+                schedule_items.extend(result_items)
+            elif bucket == "inventory":
+                inventory_items.extend(result_items)
 
         states = [
             item.state
@@ -288,12 +344,6 @@ async def create_snapshot(
             if isinstance(item.state, PatientEncounterResponse)
             and item.state.informant_contact_id is not None
         }
-        billing_items = await snapshot_billing(db, context) if has("billing") else []
-        clinical_doc_items = (
-            await snapshot_clinical_documents(db, context)
-            if has("clinical_documents")
-            else []
-        )
         required_patients = (
             {state.patient_id for state in states}
             | {
@@ -342,30 +392,32 @@ async def create_snapshot(
                 if isinstance(item.state, ClinicalDocumentResponse)
             }
         )
+        professionals = [
+            item.state for item in items if isinstance(item.state, ProfessionalResponse)
+        ]
+        service_ids = {state.service_id for state in states}
+        wave2: list[Callable[[AsyncSession], Awaitable[list[SyncItem]]]] = []
         if (
             has("patients")
             or has("contacts")
             or bool(required_patients)
             or bool(required_contacts)
         ):
-            items.extend(
-                await snapshot_patients(db, context, required_patients, required_contacts)
-            )
-        professionals = [
-            item.state for item in items if isinstance(item.state, ProfessionalResponse)
-        ]
-        if has("services") or bool(states):
-            items.extend(
-                await snapshot_services(
-                    db, context, professionals, {state.service_id for state in states}
+            wave2.append(
+                lambda sub: snapshot_patients(
+                    sub, context, required_patients, required_contacts
                 )
             )
-        if has("schedule"):
-            items.extend(await snapshot_schedule(db, context, window))
+        if has("services") or bool(states):
+            wave2.append(
+                lambda sub: snapshot_services(sub, context, professionals, service_ids)
+            )
+        for wave2_items in await parallel_snapshot_reads(db, wave2):
+            items.extend(wave2_items)
+        items.extend(schedule_items)
         items.extend(billing_items)
         items.extend(clinical_doc_items)
-        if has("inventory"):
-            items.extend(await snapshot_inventory(db, context, today))
+        items.extend(inventory_items)
         items.extend(appointments)
         items.extend(clinical_items)
         items = [

@@ -52,12 +52,17 @@ async def snapshot_clinical(
     sections: list[ClinicalSection],
     *,
     today: date | None = None,
+    presence: dict[str, bool] | None = None,
 ) -> list[SyncItem]:
     items: list[SyncItem] = []
     if not sections:
         return items
+
+    def has(key: str) -> bool:
+        return presence is None or bool(presence.get(key, True))
+
     account_id = context.account.id
-    if "profile" in sections and today is None:
+    if "profile" in sections and has("clinical_profiles") and today is None:
         today = await clinical_today(db, context.account.time_zone)
 
     profiles = (
@@ -70,12 +75,12 @@ async def snapshot_clinical(
                 include_total=False,
             )
         )[0]
-        if "profile" in sections
+        if "profile" in sections and has("clinical_profiles")
         else []
     )
     measurements = (
         await dao_measurements.valid_snapshot(db, account_id)
-        if "measurements" in sections
+        if "measurements" in sections and has("clinical_measurements")
         else []
     )
     needed_patients = {
@@ -102,95 +107,99 @@ async def snapshot_clinical(
             )
 
     if "conditions" in sections:
-        conditions, _ = await dao_conditions.get_multi(
-            db,
-            where={"account_id": account_id},
-            ordering=[("patient_id", False), ("id", False)],
-            shows=None,
-            include_total=False,
-        )
-        items.extend(
-            SyncItem(
-                entity_type="patient_condition",
-                entity_key=condition.id,
-                entity_version=condition.version,
-                state=condition_response(condition),
+        if has("clinical_conditions"):
+            conditions, _ = await dao_conditions.get_multi(
+                db,
+                where={"account_id": account_id},
+                ordering=[("patient_id", False), ("id", False)],
+                shows=None,
+                include_total=False,
             )
-            for condition in conditions
-        )
-        reviews, _ = await dao_section_reviews.get_multi(
-            db,
-            where={"account_id": account_id, "section": "conditions"},
-            ordering=[("patient_id", False)],
-            shows=None,
-            include_total=False,
-        )
-        active_condition_counts = await dao_conditions.active_counts_by_patient(
-            db, account_id, [review.patient_id for review in reviews]
-        )
-
-        for review in reviews:
-            items.append(
+            items.extend(
                 SyncItem(
-                    entity_type="patient_clinical_section_review",
-                    entity_key={
-                        "patientId": review.patient_id,
-                        "section": "conditions",
-                    },
-                    entity_version=review.version,
-                    state=section_review_response(
-                        "conditions",
-                        review.patient_id,
-                        review,
-                        active_condition_counts.get(review.patient_id, 0),
-                    ),
+                    entity_type="patient_condition",
+                    entity_key=condition.id,
+                    entity_version=condition.version,
+                    state=condition_response(condition),
                 )
+                for condition in conditions
             )
+        if has("clinical_section_reviews"):
+            reviews, _ = await dao_section_reviews.get_multi(
+                db,
+                where={"account_id": account_id, "section": "conditions"},
+                ordering=[("patient_id", False)],
+                shows=None,
+                include_total=False,
+            )
+            active_condition_counts = await dao_conditions.active_counts_by_patient(
+                db, account_id, [review.patient_id for review in reviews]
+            )
+
+            for review in reviews:
+                items.append(
+                    SyncItem(
+                        entity_type="patient_clinical_section_review",
+                        entity_key={
+                            "patientId": review.patient_id,
+                            "section": "conditions",
+                        },
+                        entity_version=review.version,
+                        state=section_review_response(
+                            "conditions",
+                            review.patient_id,
+                            review,
+                            active_condition_counts.get(review.patient_id, 0),
+                        ),
+                    )
+                )
 
     if "allergies" in sections:
-        allergies, _ = await dao_allergies.get_multi(
-            db,
-            where={"account_id": account_id},
-            ordering=[("patient_id", False), ("id", False)],
-            shows=None,
-            include_total=False,
-        )
-        items.extend(
-            SyncItem(
-                entity_type="patient_allergy_intolerance",
-                entity_key=allergy.id,
-                entity_version=allergy.version,
-                state=allergy_response(allergy),
+        if has("clinical_allergies"):
+            allergies, _ = await dao_allergies.get_multi(
+                db,
+                where={"account_id": account_id},
+                ordering=[("patient_id", False), ("id", False)],
+                shows=None,
+                include_total=False,
             )
-            for allergy in allergies
-        )
-        reviews, _ = await dao_section_reviews.get_multi(
-            db,
-            where={"account_id": account_id, "section": "allergies"},
-            ordering=[("patient_id", False)],
-            shows=None,
-            include_total=False,
-        )
-        active_allergy_counts = await dao_allergies.active_counts_by_patient(
-            db, account_id, [review.patient_id for review in reviews]
-        )
-
-        for review in reviews:
-            items.append(
+            items.extend(
                 SyncItem(
-                    entity_type="patient_clinical_section_review",
-                    entity_key={"patientId": review.patient_id, "section": "allergies"},
-                    entity_version=review.version,
-                    state=section_review_response(
-                        "allergies",
-                        review.patient_id,
-                        review,
-                        active_allergy_counts.get(review.patient_id, 0),
-                    ),
+                    entity_type="patient_allergy_intolerance",
+                    entity_key=allergy.id,
+                    entity_version=allergy.version,
+                    state=allergy_response(allergy),
                 )
+                for allergy in allergies
+            )
+        if has("clinical_section_reviews"):
+            reviews, _ = await dao_section_reviews.get_multi(
+                db,
+                where={"account_id": account_id, "section": "allergies"},
+                ordering=[("patient_id", False)],
+                shows=None,
+                include_total=False,
+            )
+            active_allergy_counts = await dao_allergies.active_counts_by_patient(
+                db, account_id, [review.patient_id for review in reviews]
             )
 
-    if "antecedents" in sections:
+            for review in reviews:
+                items.append(
+                    SyncItem(
+                        entity_type="patient_clinical_section_review",
+                        entity_key={"patientId": review.patient_id, "section": "allergies"},
+                        entity_version=review.version,
+                        state=section_review_response(
+                            "allergies",
+                            review.patient_id,
+                            review,
+                            active_allergy_counts.get(review.patient_id, 0),
+                        ),
+                    )
+                )
+
+    if "antecedents" in sections and has("clinical_antecedents"):
         items.extend(
             SyncItem(
                 entity_type="patient_antecedent",
@@ -201,7 +210,7 @@ async def snapshot_clinical(
             for antecedent in await dao_antecedents.valid_snapshot(db, account_id)
         )
 
-    if "immunizations" in sections:
+    if "immunizations" in sections and has("clinical_immunizations"):
         items.extend(
             SyncItem(
                 entity_type="patient_immunization",
@@ -227,7 +236,7 @@ async def snapshot_clinical(
             )
         )
 
-    if "notes" in sections:
+    if "notes" in sections and has("clinical_notes"):
         items.extend(
             SyncItem(
                 entity_type="patient_note",
@@ -241,43 +250,47 @@ async def snapshot_clinical(
         )
 
     if "encounters" in sections:
-        items.extend(
-            SyncItem(
-                entity_type="pediatric_development_assessment",
-                entity_key=row.id,
-                entity_version=row.version,
-                state=development_response(row),
+        if has("clinical_pediatric_development"):
+            items.extend(
+                SyncItem(
+                    entity_type="pediatric_development_assessment",
+                    entity_key=row.id,
+                    entity_version=row.version,
+                    state=development_response(row),
+                )
+                for row in await dao_pediatric_development.valid_snapshot(db, account_id)
             )
-            for row in await dao_pediatric_development.valid_snapshot(db, account_id)
-        )
-        items.extend(
-            SyncItem(
-                entity_type="pediatric_screening",
-                entity_key=row.id,
-                entity_version=row.version,
-                state=screening_response(row),
+        if has("clinical_pediatric_screenings"):
+            items.extend(
+                SyncItem(
+                    entity_type="pediatric_screening",
+                    entity_key=row.id,
+                    entity_version=row.version,
+                    state=screening_response(row),
+                )
+                for row in await dao_pediatric_screenings.valid_snapshot(db, account_id)
             )
-            for row in await dao_pediatric_screenings.valid_snapshot(db, account_id)
-        )
-        items.extend(
-            SyncItem(
-                entity_type="pediatric_physical_exam",
-                entity_key=row.id,
-                entity_version=row.version,
-                state=physical_exam_response(row),
+        if has("clinical_pediatric_physical_exams"):
+            items.extend(
+                SyncItem(
+                    entity_type="pediatric_physical_exam",
+                    entity_key=row.id,
+                    entity_version=row.version,
+                    state=physical_exam_response(row),
+                )
+                for row in await dao_pediatric_physical_exams.valid_snapshot(db, account_id)
             )
-            for row in await dao_pediatric_physical_exams.valid_snapshot(db, account_id)
-        )
-        items.extend(
-            SyncItem(
-                entity_type="pediatric_adolescent_assessment",
-                entity_key=row.id,
-                entity_version=row.version,
-                state=adolescent_assessment_response(row),
+        if has("clinical_pediatric_adolescent"):
+            items.extend(
+                SyncItem(
+                    entity_type="pediatric_adolescent_assessment",
+                    entity_key=row.id,
+                    entity_version=row.version,
+                    state=adolescent_assessment_response(row),
+                )
+                for row in await dao_pediatric_adolescent.valid_snapshot(
+                    db, account_id, include_confidential=context.owner
+                )
             )
-            for row in await dao_pediatric_adolescent.valid_snapshot(
-                db, account_id, include_confidential=context.owner
-            )
-        )
 
     return items

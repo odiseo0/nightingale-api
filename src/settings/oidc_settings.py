@@ -46,10 +46,25 @@ class OIDCSettings(BaseSettings):
     authentik_invalidation_flow_slug: str = "default-invalidation-flow"
     authentik_mfa_ttl_seconds: int = Field(default=300, ge=30, le=900)
     authentik_timeout_seconds: float = Field(default=10.0, gt=0, le=30.0)
+    authentik_api_token: str | None = Field(default=None, repr=False)
+    authentik_register_rate_limit: int = Field(default=10, ge=1, le=1000)
+    authentik_register_rate_window_seconds: int = Field(default=600, ge=10, le=86400)
 
     @property
     def effective_issuer(self) -> str | None:
         return self.issuer or self.authentik_base_url
+
+    @field_validator("authentik_api_token")
+    @classmethod
+    def normalize_authentik_api_token(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            return None
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in stripped):
+            raise ValueError("El token de API de Authentik no es válido")
+        return stripped
 
     @field_validator("issuer", "jwks_uri")
     @classmethod

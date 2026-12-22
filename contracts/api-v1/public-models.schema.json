@@ -1389,6 +1389,11 @@
         "publicClientId": {
           "title": "Publicclientid",
           "type": "string"
+        },
+        "registrationSupported": {
+          "default": false,
+          "title": "Registrationsupported",
+          "type": "boolean"
         }
       },
       "required": [
@@ -11592,6 +11597,17 @@
           ],
           "title": "Acceptedat"
         },
+        "accountDisplayName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accountdisplayname"
+        },
         "accountId": {
           "format": "uuid7",
           "title": "Accountid",
@@ -13002,6 +13018,65 @@
         "code"
       ],
       "title": "NativeMfaRequest",
+      "type": "object"
+    },
+    "NativeRegisterRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "clientVersion": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Clientversion",
+          "type": "string"
+        },
+        "deviceName": {
+          "maxLength": 150,
+          "minLength": 1,
+          "title": "Devicename",
+          "type": "string"
+        },
+        "email": {
+          "maxLength": 254,
+          "minLength": 3,
+          "title": "Email",
+          "type": "string"
+        },
+        "fullName": {
+          "maxLength": 150,
+          "minLength": 1,
+          "title": "Fullname",
+          "type": "string"
+        },
+        "localSchemaVersion": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 2147483647.0,
+          "title": "Localschemaversion",
+          "type": "integer"
+        },
+        "password": {
+          "maxLength": 1024,
+          "minLength": 8,
+          "title": "Password",
+          "type": "string"
+        },
+        "username": {
+          "maxLength": 150,
+          "minLength": 3,
+          "pattern": "^[A-Za-z0-9._@+-]+$",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fullName",
+        "email",
+        "username",
+        "password",
+        "deviceName",
+        "clientVersion",
+        "localSchemaVersion"
+      ],
+      "title": "NativeRegisterRequest",
       "type": "object"
     },
     "OperationBatch": {
@@ -27037,7 +27112,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "d2f38ebfce2ea903d9537492d0ca7138b40d0428",
-    "sourceSha256": "464a43b1a8da8979483c86d9ed5e564d79dc418e6a08ef50c4540be352d7b653"
+    "sourceHead": "fc86241bb2ad19cabef063a71bb613fd155b25c1",
+    "sourceSha256": "8a2e85060f393fd6a25e260dca1c320bec656f03e9b5e31c952eb365140a65c6"
   }
 }

@@ -1,8 +1,9 @@
+import asyncio
 from asyncio import current_task
 from datetime import datetime
 from typing import Any, cast
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.engine.url import URL
 from sqlalchemy.ext.asyncio import (
     async_scoped_session,
@@ -58,3 +59,16 @@ def _sqla_on_connect(dbapi_connection: Any, _: Any) -> Any:  # pragma: no cover
             decoder=lambda x: datetime.fromisoformat(x).astimezone(TZ),
         ),
     )
+
+
+async def warm_pool(count: int = 4) -> None:
+    """Pre-open a few DB connections at startup to avoid first-request TLS/auth latency."""
+
+    async def _ping() -> None:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+
+    try:
+        await asyncio.gather(*(_ping() for _ in range(max(1, count))), return_exceptions=True)
+    except Exception:
+        pass

@@ -212,8 +212,13 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
         if shows is not None:
             paginated = paginated.limit(shows)
 
-        count = await self.count(db, statement) if include_total else 0
         results = (await db.execute(paginated, **kwargs)).unique().scalars().all()
+        if not include_total:
+            count = 0
+        elif shows is None and page == 0:
+            count = len(results)
+        else:
+            count = await self.count(db, statement)
 
         return results, count
 

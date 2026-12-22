@@ -16,6 +16,13 @@ class Cache(Protocol):
         ttl_seconds: int | None = None,
     ) -> None: ...
 
+    async def increment(
+        self,
+        key: str,
+        *,
+        ttl_seconds: int,
+    ) -> int: ...
+
     async def delete(self, key: str) -> None: ...
 
     async def delete_prefix(self, prefix: str) -> None: ...

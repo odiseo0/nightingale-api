@@ -1,6 +1,6 @@
 # Contrato de diseño HTTP v1 para escritorio
 
-**Versión de diseño:** 1.3. **Fecha:** 2026-12-18. **Estado:** Implementados los 20 componentes hexagonales en `src/api/` (`207` rutas HTTP, `423` esquemas, `166` acciones por lote, migración `20261216_02 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
+**Versión de diseño:** 1.3. **Fecha:** 2026-12-21. **Estado:** Implementados los 20 componentes hexagonales en `src/api/` (`212` rutas HTTP, `453` esquemas, `174` acciones por lote, migración `20261221_08 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
 
 Este documento conserva explicación de transporte, permisos y recuperación. [contracts.md](contracts.md) fija propiedad y principios; [database-schema.md](database-schema.md) posee columnas, tipos y restricciones físicas. Los esquemas Pydantic de domain, derivados del BaseModel del proyecto, son la fuente de OpenAPI/JSON Schema exportados por scripts/export_contracts.py. Los generados identifican origen/versión/huella y no se editan a mano. La [guía Rust](rust-api-guide.md) explica su uso y enlaza ejemplos comprobados. Los casos de uso no dependen de FastAPI ni acceden directamente a SQLAlchemy.
 
@@ -27,6 +27,13 @@ Cerrar sesión o desactivar en Keycloak no revoca automáticamente el token API.
   - Errores uniformes (`src/api/errors.py`): **`401`** `AUTHENTICATION_REQUIRED` (credenciales inválidas, usuario inexistente/deshabilitado o reto MFA expirado/usado), **`403`** `PERMISSION_DENIED` (usuario `inactive` en `app_users`), **`422`** `VALIDATION_ERROR`, **`503`** `DEPENDENCY_UNAVAILABLE` (Authentik no disponible).
 - **Login nativo de operadores (`D23`):** `POST /v1/operator/login` y `POST /v1/operator/login/mfa` reutilizan el adaptador Flow Executor con `target_kind="operator"` y devuelven `OperatorLoginResponse` (`OperatorLoginAuthenticated` en `201` con `OperatorTokenIssued`, u `OperatorLoginMfaRequired` en `202`), manteniendo aislamiento estricto frente a personal y cuentas.
 
+### Actualización `D53` (aprobada en `C01` · 2026-12-21): Registro autoservicio vía Authentik Admin API e invitaciones
+
+- **Descubrimiento en `GET /v1/auth/config`:** `AuthConfigResponse` incorpora `registrationSupported: bool`, calculado a partir de la presencia de `authentik_base_url` y `authentik_api_token`, sin exponer credenciales ni URLs internas.
+- **Registro nativo (`POST /v1/auth/register`):** recibe `NativeRegisterRequest` (`fullName`, `email`, `username`, `password` marcado `repr=False`, `deviceName`, `clientVersion`, `localSchemaVersion`, `extra="forbid"`). Normaliza `email` y `username` a minúsculas y ejecuta fuera de `transaction(db)` la verificación *case-insensitive* de unicidad y ambigüedad cruzada (`email`/`username` vía `GET /api/v3/core/users/?search=<término>&page_size=100` con paginación y comparación exacta en Python, ya que `?email=` es *case-sensitive* en Authentik `2026.11.0`), el alta con `is_active: true` (`POST /api/v3/core/users/`), el desempate post-creación TOCTOU (`other_pk < pk` → compensación `DELETE` y `409 ALREADY_EXISTS`) y la asignación de contraseña (`POST /api/v3/core/users/{pk}/set_password/`) usando `OIDC_AUTHENTIK_API_TOKEN`. Tras ello, confirma `AppUser`, `Device`, token opaco `ngt_...` y `ControlAudit` en una única `transaction(db)` y responde **`201`** con `NativeLoginAuthenticated`.
+- **Compensación y códigos HTTP (`src/api/errors.py`):** ante fallo de `set_password` o del commit PostgreSQL se ejecuta compensación *best-effort* `DELETE /api/v3/core/users/{pk}/` (warning solo con `pk` si falla). Errores: **`409`** `ALREADY_EXISTS` (`username` o `email` duplicado), **`422`** `VALIDATION_ERROR` (entrada, formato estricto de `email`, límites/controles en `deviceName`/`clientVersion` o política de contraseña inválida), **`429`** `CONNECTION_LIMIT` (rate-limit atómico por cliente en `Cache.increment` con cabecera `Retry-After`) y **`503`** `DEPENDENCY_UNAVAILABLE` (Authentik o `OIDC_AUTHENTIK_API_TOKEN` no disponibles). La verificación de correo queda diferida a `D46` y el correo nunca enlaza cuentas existentes automáticamente (`D06`).
+- **Nombre de consulta en invitaciones:** `InvitationResponse` añade `accountDisplayName: str | None = None` (retrocompatible) para que los asistentes recién registrados visualicen el nombre de la consulta invitante en `GET /v1/me/invitations` sin modificar recibos de `AcceptInvitation` ni proyecciones de `sync`.
+
 ## 2. Reglas de transporte
 
 - JSON público y filtros compuestos en camelCase; atributos Python y nombres SQL en snake_case. Los parámetros de ruta conservan sus nombres internos. Estados, acciones, códigos de error, claims OIDC y valores de protocolos externos conservan su forma exacta. No alterar credenciales ni issuer/subject al validar. Los ejemplos de JSON describen campos públicos, no columnas SQL.
@@ -51,9 +58,10 @@ A equivale exactamente a /v1/accounts/{account_id}. Parámetros de ruta y filtro
 | GET | `/health/live` | público | LiveResponse | vida del proceso |
 | GET | `/health/ready` | público | ReadyResponse | 200 preparado; 503 con dependencia esencial no lista, sin detalles de conexión |
 | GET | `/v1/capabilities` | público | CapabilitiesResponse | versión 1, acciones y límites; sin información de cuentas |
-| GET | `/v1/auth/config` | público | AuthConfigResponse | issuer, publicClientId, audience, authenticationMode y mfaSupported; nunca secreto |
+| GET | `/v1/auth/config` | público | AuthConfigResponse | issuer, publicClientId, audience, authenticationMode, mfaSupported y registrationSupported; nunca secreto |
 | POST | `/v1/auth/login` | credenciales | NativeLoginAuthenticated / NativeLoginMfaRequired | NativeLoginRequest; 201 directo o 202 reto MFA TOTP via Flow Executor de Authentik; nunca guarda contraseña |
 | POST | `/v1/auth/login/mfa` | reto MFA | NativeLoginAuthenticated | NativeMfaRequest; 201; uso único y TTL acotado en cache (`target_kind="device"`) |
+| POST | `/v1/auth/register` | público | NativeLoginAuthenticated | NativeRegisterRequest; 201; alta en Authentik vía Admin API (RBAC mínimo), 409 ALREADY_EXISTS, 422, 429, 503; nunca guarda contraseña |
 | POST | `/v1/auth/device-tokens` | OIDC | DeviceTokenIssued | DeviceRegistrationRequest; 201; solo acepta access token OIDC destinado a API |
 | GET | `/v1/me` | token | MeResponse | identidad propia y resumen de cuentas; no registra permisos |
 | GET | `/v1/me/devices` | token | PaginatedResponse<DeviceResponse> | dispositivos del mismo usuario, incluidos revocados |
@@ -207,7 +215,8 @@ GET /openapi.json, GET /docs y GET /redoc se habilitan solo en desarrollo/prueba
 | DeviceTokenIssued | tokenType=Bearer, accessToken, tokenId, deviceId, userId, issuedAt; sin fecha de vencimiento. Nunca se guarda accessToken en recibos o auditoría. |
 | InvitationAcceptRequest | operationId; identidad destinataria procede de token. |
 | InvitationAcceptanceResult | operationId,status accepted/duplicate,invitationId,accountId,membershipVersion; respuesta perdida recuperable bajo misma identidad sin nueva pertenencia. Rechazo definitivo: 409 con ApiError; no crear pertenencia para guardar un rechazo inicial. |
-| AuthConfigResponse | issuer,publicClientId,audience,authorizationFlow=authorization_code,pkceMethod=S256. Sin clientSecret. |
+| AuthConfigResponse | issuer, publicClientId, audience, authorizationFlow=authorization_code, pkceMethod=S256, authenticationMode=native_credentials, mfaSupported, registrationSupported. Sin clientSecret. |
+| NativeRegisterRequest | fullName (máx. 150, sin controles), email (validación estricta y normalizado a minúsculas), username (normalizado a minúsculas), password (`repr=False`, mín. 8 caracteres, nunca solo espacios), deviceName (máx. 150, sin controles), clientVersion (máx. 64, sin controles), localSchemaVersion. `extra="forbid"`. |
 | CapabilitiesResponse | contractVersion=1,modelRevision,operationCatalog,onlineOnlyActions,maxBatchOperations,maxBodyBytes,maxOperationBytes,maxPageSize,syncRetentionDays=90,snapshotTtlSeconds=900,recoveryRequiredCodes,defaultAppointmentWindow. Solo capacidades implementadas al publicar versión. |
 | MeResponse | userId,displayName,status,oidcIssuer,oidcSubject propios y resumen de pertenencias; nunca token o credenciales. |
 | AccessResponse | accountId,userId,deviceId,role owner/assistant,status,permissionEpoch,allowedActions,clinicalPermissions; origen remoto, no editable offline. |

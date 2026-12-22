@@ -310,6 +310,20 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["issuer"], ISSUER)
         self.assertEqual(body["authenticationMode"], "native_credentials")
         self.assertIs(body["mfaSupported"], True)
+        self.assertIs(body["registrationSupported"], False)
+
+        with_token = OIDCSettings(
+            _env_file=None,
+            issuer=ISSUER,
+            jwks_uri=f"{ISSUER}jwks/",
+            authentik_base_url=AUTHENTIK_BASE,
+            authentik_api_token="fixture-secret-config-token",
+        )
+        with patch.object(self.authorization_cases, "oidc_settings", with_token):
+            enabled = await self.client.get("/v1/auth/config")
+        self.assertEqual(enabled.status_code, 200)
+        self.assertIs(enabled.json()["registrationSupported"], True)
+        self.assertNotIn("fixture-secret-config-token", enabled.text)
 
     async def test_direct_login_issues_device_token_audit_and_authenticates_me(self):
         self._install_authentik_transport(self._flow_handler())

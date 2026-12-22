@@ -22,6 +22,12 @@ async def request_correlation_id(request: Request):
     return request.state.correlation_id
 
 
+async def request_client_key(request: Request) -> str:
+    if request.client is not None and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
 def error_response(
     request: Request,
     status: int,

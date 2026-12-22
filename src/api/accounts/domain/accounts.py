@@ -365,6 +365,7 @@ class AccountDeviceResponse(AdministrativeResponse):
 class InvitationResponse(AdministrativeResponse):
     id: UUID7
     account_id: UUID7
+    account_display_name: str | None = None
     invitee_user_id: UUID7
     created_by_user_id: UUID7
     status: Literal["pending", "accepted", "revoked", "expired"]

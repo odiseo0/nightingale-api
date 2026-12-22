@@ -1,6 +1,6 @@
 from typing import Annotated, assert_never
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import UUID7
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from src.api.authorization.application.authorization_cases import (
     get_devices,
     login_with_credentials,
     register_device,
+    register_with_credentials,
     revoke_device,
     rotate_token,
 )
@@ -24,15 +25,19 @@ from src.api.authorization.domain.authorization import (
     NativeLoginRequest,
     NativeLoginResponse,
     NativeMfaRequest,
+    NativeRegisterRequest,
     TokenRotationRequest,
 )
 from src.api.authorization.domain.errors import (
     AccessDenied,
     DeviceNotFound,
+    IdentityAlreadyExists,
     IdentityProviderUnavailable,
     InvalidCredential,
+    RegistrationInputInvalid,
+    RegistrationRateLimited,
 )
-from src.api.errors import no_query_parameters, request_correlation_id
+from src.api.errors import no_query_parameters, request_client_key, request_correlation_id
 from src.core import Err, Ok
 from src.core.db import get_db
 from src.core.schema import ApiError, PageQuery, PaginatedResponse
@@ -82,10 +87,16 @@ async def auth_config() -> AuthConfigResponse:
 async def login(
     obj_in: NativeLoginRequest,
     response: Response,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     correlation_id: Annotated[UUID7, Depends(request_correlation_id)],
 ) -> NativeLoginResponse:
-    result = await login_with_credentials(db, obj_in=obj_in, correlation_id=correlation_id)
+    result = await login_with_credentials(
+        db,
+        obj_in=obj_in,
+        correlation_id=correlation_id,
+        schedule_cleanup=background_tasks.add_task,
+    )
 
     match result:
         case Ok(NativeLoginMfaRequired() as pending):
@@ -118,16 +129,71 @@ async def login(
 )
 async def login_mfa(
     obj_in: NativeMfaRequest,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     correlation_id: Annotated[UUID7, Depends(request_correlation_id)],
 ) -> NativeLoginAuthenticated:
-    result = await complete_login_mfa(db, obj_in=obj_in, correlation_id=correlation_id)
+    result = await complete_login_mfa(
+        db,
+        obj_in=obj_in,
+        correlation_id=correlation_id,
+        schedule_cleanup=background_tasks.add_task,
+    )
 
     match result:
         case Ok(authenticated):
             return authenticated
         case Err(InvalidCredential()):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+        case Err(AccessDenied()):
+            raise HTTPException(status.HTTP_403_FORBIDDEN)
+        case Err(IdentityProviderUnavailable()):
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.post(
+    "/auth/register",
+    dependencies=[Depends(no_query_parameters)],
+    status_code=status.HTTP_201_CREATED,
+    operation_id="registerWithCredentials",
+    summary="Registrar usuario y emitir credencial de dispositivo",
+    description="Crea un usuario activo en Authentik vía Admin REST API y emite un token opaco revocable de dispositivo.",
+    responses={
+        403: {"model": ApiError},
+        409: {"model": ApiError},
+        429: {"model": ApiError},
+        503: {"model": ApiError},
+    },
+)
+async def register(
+    obj_in: NativeRegisterRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    correlation_id: Annotated[UUID7, Depends(request_correlation_id)],
+    client_key: Annotated[str, Depends(request_client_key)],
+) -> NativeLoginAuthenticated:
+    result = await register_with_credentials(
+        db,
+        obj_in=obj_in,
+        correlation_id=correlation_id,
+        client_key=client_key,
+    )
+
+    match result:
+        case Ok(authenticated):
+            return authenticated
+        case Err(IdentityAlreadyExists()):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, detail="ALREADY_EXISTS"
+            )
+        case Err(RegistrationInputInvalid()):
+            raise HTTPException(422)
+        case Err(RegistrationRateLimited(retry_after_seconds=retry_after)):
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={"Retry-After": str(retry_after)},
+            )
         case Err(AccessDenied()):
             raise HTTPException(status.HTTP_403_FORBIDDEN)
         case Err(IdentityProviderUnavailable()):

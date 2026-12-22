@@ -19,6 +19,12 @@ class AsyncValkeyClient(Protocol):
         ex: int | None = None,
     ) -> bool: ...
 
+    async def incr(self, key: str) -> int: ...
+
+    async def expire(self, key: str, time: int) -> bool: ...
+
+    async def ttl(self, key: str) -> int: ...
+
     async def delete(self, *keys: str | bytes) -> int: ...
 
     def scan_iter(
@@ -97,6 +103,21 @@ class ValkeyCache:
         ttl_seconds: int | None = None,
     ) -> None:
         await self._client.set(self._key(key), value, ex=ttl_seconds)
+
+    async def increment(
+        self,
+        key: str,
+        *,
+        ttl_seconds: int,
+    ) -> int:
+        prefixed = self._key(key)
+        safe_ttl = max(1, ttl_seconds)
+        count = await self._client.incr(prefixed)
+
+        if count == 1 or await self._client.ttl(prefixed) < 0:
+            await self._client.expire(prefixed, safe_ttl)
+
+        return count
 
     async def delete(self, key: str) -> None:
         await self._client.delete(self._key(key))

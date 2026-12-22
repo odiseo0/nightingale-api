@@ -20,3 +20,18 @@ class IdentityProviderUnavailable:
 @dataclass(frozen=True, slots=True)
 class DeviceNotFound:
     device_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class IdentityAlreadyExists:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class RegistrationInputInvalid:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class RegistrationRateLimited:
+    retry_after_seconds: int = 60

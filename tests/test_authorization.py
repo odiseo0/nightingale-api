@@ -115,9 +115,9 @@ class AuthorizationEndpointTests(unittest.TestCase):
             "AUTHENTICATION_REQUIRED", "AUTHENTICATION_REQUIRED",
         ])
         self.assertEqual(set(result["paths"]), {
-            "/v1/auth/config", "/v1/auth/login", "/v1/auth/login/mfa", "/v1/auth/device-tokens",
-            "/v1/me/devices/{device_id}/rotate-token", "/v1/me/devices/{device_id}/revoke",
-            "/v1/me/devices",
+            "/v1/auth/config", "/v1/auth/login", "/v1/auth/login/mfa", "/v1/auth/register",
+            "/v1/auth/device-tokens", "/v1/me/devices/{device_id}/rotate-token",
+            "/v1/me/devices/{device_id}/revoke", "/v1/me/devices",
         })
         self.assertEqual(set(result["input_fields"]), {"deviceName", "clientVersion", "localSchemaVersion"})
         self.assertEqual(set(result["output_fields"]), {

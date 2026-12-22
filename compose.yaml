@@ -149,6 +149,7 @@ services:
       OIDC_AUDIENCE: nightingale-api
       OIDC_AUTHENTIK_BASE_URL: https://authentik-server:9443
       OIDC_AUTHENTIK_FLOW_SLUG: default-authentication-flow
+      OIDC_AUTHENTIK_API_TOKEN: ${OIDC_AUTHENTIK_API_TOKEN:-Fixture-authentik-registrar-token-only-2026!}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:

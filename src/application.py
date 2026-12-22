@@ -20,6 +20,7 @@ from src.api.errors import (
 )
 from src.core.constants import MAX_BODY_BYTES, MAX_EVIDENCE_BODY_BYTES
 from src.core.db import DAOError
+from src.core.db.session import warm_pool
 from src.core.services.cache import close_cache, get_cache
 from src.core.services.pg_notifications import notifications
 from src.settings.api_settings import api_settings
@@ -35,6 +36,7 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     try:
         if uri is not None:
             await notifications.start(uri)
+            await warm_pool(4)
         yield
     finally:
         await notifications.stop()

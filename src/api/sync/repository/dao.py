@@ -19,22 +19,24 @@ from .models import (
 )
 
 
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 class AccountSyncHeadDAO(DAO[AccountSyncHead, BaseModel, BaseModel]):
     async def local_date(self, db: AsyncSession, zone: str, instant: datetime) -> date:
-        return (
-            await db.execute(
-                text(
-                    "SELECT CAST(timezone(:zone,CAST(:instant AS timestamptz)) AS date)"
-                ),
-                {"zone": zone, "instant": instant},
-            )
-        ).scalar_one()
+        return instant.astimezone(ZoneInfo(zone)).date()
 
     async def window_bounds(
         self, db: AsyncSession, start: date, end: date, zone: str
     ) -> tuple[datetime, datetime]:
-        # Use the same ambiguous/nonexistent local-time rule as the table CHECK.
-        # https://www.postgresql.org/docs/18/datetime-invalid-input.html
+        try:
+            tz = ZoneInfo(zone)
+            return (
+                datetime(start.year, start.month, start.day, tzinfo=tz),
+                datetime(end.year, end.month, end.day, tzinfo=tz),
+            )
+        except ZoneInfoNotFoundError:
+            pass
+        # Fallback to PostgreSQL for any zone unknown to local tzdata.
         row = (
             await db.execute(
                 text("""
@@ -428,7 +430,32 @@ class SyncSnapshotDAO(DAO[SyncSnapshot, BaseModel, BaseModel]):
                         OR EXISTS(SELECT 1 FROM nightingale.inventory_items WHERE account_id = :aid)
                         OR EXISTS(SELECT 1 FROM nightingale.inventory_restock_orders WHERE account_id = :aid)
                     ) AS inventory,
-                    EXISTS(SELECT 1 FROM nightingale.specialty_templates WHERE account_id = :aid) AS specialty_templates
+                    EXISTS(SELECT 1 FROM nightingale.specialty_templates WHERE account_id = :aid) AS specialty_templates,
+                    EXISTS(SELECT 1 FROM nightingale.patient_clinical_profiles WHERE account_id = :aid) AS clinical_profiles,
+                    EXISTS(SELECT 1 FROM nightingale.patient_conditions WHERE account_id = :aid) AS clinical_conditions,
+                    EXISTS(SELECT 1 FROM nightingale.patient_clinical_section_reviews WHERE account_id = :aid) AS clinical_section_reviews,
+                    EXISTS(SELECT 1 FROM nightingale.patient_allergy_intolerances WHERE account_id = :aid) AS clinical_allergies,
+                    EXISTS(SELECT 1 FROM nightingale.patient_antecedents WHERE account_id = :aid) AS clinical_antecedents,
+                    EXISTS(SELECT 1 FROM nightingale.patient_immunizations WHERE account_id = :aid) AS clinical_immunizations,
+                    EXISTS(SELECT 1 FROM nightingale.patient_measurements WHERE account_id = :aid) AS clinical_measurements,
+                    EXISTS(SELECT 1 FROM nightingale.patient_notes WHERE account_id = :aid) AS clinical_notes,
+                    EXISTS(SELECT 1 FROM nightingale.clinical_encounters WHERE account_id = :aid) AS clinical_encounters,
+                    EXISTS(SELECT 1 FROM nightingale.pediatric_development_assessments WHERE account_id = :aid) AS clinical_pediatric_development,
+                    EXISTS(SELECT 1 FROM nightingale.pediatric_screenings WHERE account_id = :aid) AS clinical_pediatric_screenings,
+                    EXISTS(SELECT 1 FROM nightingale.pediatric_physical_exams WHERE account_id = :aid) AS clinical_pediatric_physical_exams,
+                    EXISTS(SELECT 1 FROM nightingale.pediatric_adolescent_assessments WHERE account_id = :aid) AS clinical_pediatric_adolescent,
+                    EXISTS(SELECT 1 FROM nightingale.declared_medications WHERE account_id = :aid) AS declared_medications,
+                    EXISTS(SELECT 1 FROM nightingale.care_plans WHERE account_id = :aid) AS care_plans,
+                    EXISTS(SELECT 1 FROM nightingale.diagnostic_reports WHERE account_id = :aid) AS diagnostic_reports,
+                    EXISTS(SELECT 1 FROM nightingale.specialty_records WHERE account_id = :aid) AS specialty_records,
+                    (
+                        EXISTS(SELECT 1 FROM nightingale.dental_findings WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.dental_treatments WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.dental_periodontal_charts WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.dental_session_notes WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.dental_lab_orders WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.pediatric_dental_preventive_records WHERE account_id = :aid)
+                    ) AS dental_records
                 """),
                 {"aid": account_id},
             )

@@ -16,7 +16,7 @@ class DBSettings(BaseSettings):
     pool_timeout: int = 30
     pool_recycle: int = 1800
     pool_overflow: int = 20
-    pool_pre_ping: bool = True
+    pool_pre_ping: bool = False
 
     @field_validator("SQLALCHEMY_DATABASE_URI", mode="before")
     def assemble_db_connection(cls, v: str | None, info: ValidationInfo) -> str | None:

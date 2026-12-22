@@ -52,6 +52,29 @@ class InMemoryCache:
 
         self._entries[key] = _CacheEntry(value=value, expires_at=expires_at)
 
+    async def increment(
+        self,
+        key: str,
+        *,
+        ttl_seconds: int,
+    ) -> int:
+        safe_ttl = max(1, ttl_seconds)
+        now = monotonic()
+        entry = self._entries.get(key)
+
+        if (
+            entry is None
+            or (entry.expires_at is not None and entry.expires_at <= now)
+            or not entry.value.isdigit()
+        ):
+            self._entries[key] = _CacheEntry(value="1", expires_at=now + safe_ttl)
+            return 1
+
+        next_value = int(entry.value) + 1
+        expires_at = entry.expires_at if entry.expires_at is not None else now + safe_ttl
+        self._entries[key] = _CacheEntry(value=str(next_value), expires_at=expires_at)
+        return next_value
+
     async def delete(self, key: str) -> None:
         self._entries.pop(key, None)
 

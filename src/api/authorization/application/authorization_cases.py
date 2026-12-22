@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import hmac
-from datetime import datetime
+import logging
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, assert_never
 from uuid import UUID, uuid7
 
@@ -18,13 +21,17 @@ from src.api.authorization.domain.authorization import (
     NativeLoginMfaRequired,
     NativeLoginRequest,
     NativeMfaRequest,
+    NativeRegisterRequest,
     UserIdentity,
 )
 from src.api.authorization.domain.errors import (
     AccessDenied,
     DeviceNotFound,
+    IdentityAlreadyExists,
     IdentityProviderUnavailable,
     InvalidCredential,
+    RegistrationInputInvalid,
+    RegistrationRateLimited,
 )
 from src.api.authorization.repository.dao import (
     dao_device_tokens,
@@ -35,12 +42,15 @@ from src.core import Err, Ok, Result
 from src.core.db import transaction
 from src.core.schema import PageQuery, PaginatedResponse
 from src.core.services import authentik, oidc
+from src.core.services.cache import deps as cache_deps
 from src.core.services.device_tokens import issue_token, parse_token
 from src.core.utils.utils import Empty
 from src.settings.oidc_settings import oidc_settings
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
 
 
 def get_config() -> Result[AuthConfigResponse, IdentityProviderUnavailable]:
@@ -53,6 +63,9 @@ def get_config() -> Result[AuthConfigResponse, IdentityProviderUnavailable]:
             issuer=issuer,
             public_client_id=oidc_settings.public_client_id,
             audience=oidc_settings.audience,
+            registration_supported=bool(
+                oidc_settings.authentik_base_url and oidc_settings.authentik_api_token
+            ),
         )
     )
 
@@ -260,6 +273,8 @@ async def login_with_credentials(
     db: AsyncSession,
     obj_in: NativeLoginRequest,
     correlation_id: UUID | None = None,
+    *,
+    schedule_cleanup: Callable[[Callable[[], Awaitable[None]]], None] | None = None,
 ) -> Result[
     NativeLoginAuthenticated | NativeLoginMfaRequired,
     InvalidCredential | IdentityProviderUnavailable | AccessDenied,
@@ -274,6 +289,7 @@ async def login_with_credentials(
             "client_version": obj_in.client_version,
             "local_schema_version": obj_in.local_schema_version,
         },
+        schedule_cleanup=schedule_cleanup,
     )
 
     match result:
@@ -300,10 +316,105 @@ async def login_with_credentials(
             assert_never(unexpected)
 
 
+async def _consume_registration_rate_limit(
+    client_key: str,
+) -> Result[None, RegistrationRateLimited | IdentityProviderUnavailable]:
+    limit = oidc_settings.authentik_register_rate_limit
+    window = oidc_settings.authentik_register_rate_window_seconds
+    now_ts = int(datetime.now(UTC).timestamp())
+    bucket = now_ts // window
+    remaining_ttl = max(1, window - (now_ts % window))
+    client_hash = hashlib.sha256(client_key.encode("utf-8")).hexdigest()[:16]
+    key = f"auth:register:rl:{client_hash}:{bucket}"
+    cache = cache_deps.get_cache()
+
+    try:
+        count = await cache.increment(key, ttl_seconds=remaining_ttl)
+        if count > limit:
+            return Err(RegistrationRateLimited(retry_after_seconds=remaining_ttl))
+    except Exception:
+        return Err(IdentityProviderUnavailable())
+
+    return Ok(None)
+
+
+async def register_with_credentials(
+    db: AsyncSession,
+    obj_in: NativeRegisterRequest,
+    correlation_id: UUID | None = None,
+    *,
+    client_key: str = "global",
+) -> Result[
+    NativeLoginAuthenticated,
+    IdentityAlreadyExists
+    | RegistrationInputInvalid
+    | RegistrationRateLimited
+    | IdentityProviderUnavailable
+    | AccessDenied,
+]:
+    if not oidc_settings.authentik_base_url or not oidc_settings.authentik_api_token:
+        return Err(IdentityProviderUnavailable())
+
+    rate_result = await _consume_registration_rate_limit(client_key)
+    match rate_result:
+        case Ok(None):
+            pass
+        case Err(error):
+            return Err(error)
+
+    # Authentik Admin REST API calls run strictly outside any database transaction.
+    result = await authentik.register_user(
+        full_name=obj_in.full_name,
+        email=obj_in.email,
+        username=obj_in.username,
+        password=obj_in.password,
+    )
+
+    match result:
+        case Ok((authentik_pk, auth)):
+            device_request = DeviceRegistrationRequest(
+                device_name=obj_in.device_name,
+                client_version=obj_in.client_version,
+                local_schema_version=obj_in.local_schema_version,
+            )
+            try:
+                issued = await _issue_native_login(
+                    db, auth, device_request, correlation_id
+                )
+            except Exception:
+                deleted = await authentik.delete_user(authentik_pk)
+                if not deleted:
+                    logger.warning(
+                        "Failed to compensate Authentik user after persistence failure (pk=%d)",
+                        authentik_pk,
+                    )
+                raise
+
+            if isinstance(issued, Err):
+                deleted = await authentik.delete_user(authentik_pk)
+                if not deleted:
+                    logger.warning(
+                        "Failed to compensate Authentik user after persistence failure (pk=%d)",
+                        authentik_pk,
+                    )
+
+            return issued
+        case Err(authentik.AuthentikRegistrationError.EMAIL_OR_USERNAME_TAKEN):
+            return Err(IdentityAlreadyExists())
+        case Err(authentik.AuthentikRegistrationError.INVALID_INPUT):
+            return Err(RegistrationInputInvalid())
+        case Err(authentik.AuthentikRegistrationError.UNAVAILABLE):
+            return Err(IdentityProviderUnavailable())
+        case unexpected:
+            assert_never(unexpected)
+
+
 async def complete_login_mfa(
     db: AsyncSession,
     obj_in: NativeMfaRequest,
     correlation_id: UUID | None = None,
+    *,
+    schedule_cleanup: Callable[[Callable[[], Awaitable[None]]], None] | None = None,
 ) -> Result[
     NativeLoginAuthenticated,
     InvalidCredential | IdentityProviderUnavailable | AccessDenied,
@@ -313,6 +424,7 @@ async def complete_login_mfa(
         challenge_id=obj_in.challenge_id,
         code=obj_in.code,
         expected_target_kind="device",
+        schedule_cleanup=schedule_cleanup,
     )
 
     match result:

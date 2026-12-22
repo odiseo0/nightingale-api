@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 postgres = SimpleNamespace(**runpy.run_path(str(ROOT / "test-support/persistence/check.py")))
 oidc = SimpleNamespace(**runpy.run_path(str(ROOT / "test-support/oidc/check.py")))
 CERTIFICATE = oidc.resolve_certificate()
+REGISTRAR_API_TOKEN = os.environ.get(
+    "OIDC_AUTHENTIK_API_TOKEN", "Fixture-authentik-registrar-token-only-2026!"
+)
 
 
 def expect(response, status):
@@ -52,6 +55,7 @@ def oidc_env():
         "OIDC_TLS_CA_FILE": str(CERTIFICATE),
         "OIDC_AUTHENTIK_BASE_URL": oidc.BASE_URL,
         "OIDC_AUTHENTIK_FLOW_SLUG": oidc.FLOW_SLUG,
+        "OIDC_AUTHENTIK_API_TOKEN": REGISTRAR_API_TOKEN,
     }
 
 
@@ -90,10 +94,12 @@ async def check_access(client, factory, tokens):
         "pkceMethod",
         "authenticationMode",
         "mfaSupported",
+        "registrationSupported",
     }
     assert response.json()["authorizationFlow"] == "authorization_code"
     assert response.json()["authenticationMode"] == "native_credentials"
     assert response.json()["mfaSupported"] is True
+    assert response.json()["registrationSupported"] is True
     expect(await client.get("/v1/auth/config?unexpected=fixture"), 422)
     expect(await client.post("/v1/auth/device-tokens", json=registration), 401)
     expect(await client.post(
@@ -140,39 +146,6 @@ async def check_access(client, factory, tokens):
         f"/v1/me/devices/{device_id}/rotate-token", json={}, headers=authorization(primary),
     ), 401)
 
-    # Native login probe against live Authentik Flow Executor.
-    bad_native = await client.post(
-        "/v1/auth/login",
-        json={
-            "identifier": oidc.FIXTURE_USERS[0]["username"],
-            "password": "Wrong-password!",
-            **registration,
-        },
-    )
-    expect(bad_native, 401)
-    assert bad_native.json()["code"] == "AUTHENTICATION_REQUIRED"
-
-    good_native = await client.post(
-        "/v1/auth/login",
-        json={
-            "identifier": oidc.FIXTURE_USERS[0]["username"],
-            "password": oidc.FIXTURE_USERS[0]["password"],
-            **registration,
-        },
-    )
-    expect(good_native, 201)
-    native_body = good_native.json()
-    assert native_body["status"] == "authenticated"
-    assert native_body["oidcIssuer"] == oidc.ISSUER
-    native_cred = native_body["credential"]
-    expect(await client.get("/v1/me", headers=authorization(native_cred)), 200)
-    expect(
-        await client.post(
-            f"/v1/me/devices/{native_cred['deviceId']}/revoke",
-            headers=authorization(native_cred),
-        ),
-        204,
-    )
     primary = winner
 
     # Force a real CHECK failure after revoking the old credential. Both writes
@@ -288,6 +261,177 @@ async def check_access(client, factory, tokens):
         204,
     )
 
+    # Live self-registration probe (validation -> create -> set_password -> login -> 409 dup -> live compensation -> cleanup).
+    from src.core.services import authentik
+
+    probe_suffix = uuid7().hex[:8]
+    probe_username = f"probe.reg.{probe_suffix}"
+    probe_email = f"Probe.Reg.{probe_suffix}@Example.Invalid"
+    comp_username = f"probe.comp.{probe_suffix}"
+    comp_email = f"Probe.Comp.{probe_suffix}@Example.Invalid"
+    probe_usernames = [probe_username, comp_username]
+    probe_password = "Probe-Register-Strong-2026!"
+    tls = ssl.create_default_context(cafile=str(CERTIFICATE))
+    admin_headers = {"Authorization": f"Bearer {REGISTRAR_API_TOKEN}"}
+    try:
+        expect(
+            await client.post(
+                "/v1/auth/register?unexpected=fixture",
+                json={
+                    "fullName": "Probe Query Reject",
+                    "email": probe_email,
+                    "username": probe_username,
+                    "password": probe_password,
+                    **registration,
+                },
+            ),
+            422,
+        )
+        forged_user_id = f"fixture-untrusted-register-{uuid7()}"
+        forged_resp = await client.post(
+            "/v1/auth/register",
+            json={
+                "fullName": "Probe Extra Reject",
+                "email": probe_email,
+                "username": probe_username,
+                "password": probe_password,
+                "userId": forged_user_id,
+                **registration,
+            },
+        )
+        expect(forged_resp, 422)
+        assert forged_user_id not in forged_resp.text
+
+        reg_resp = await client.post(
+            "/v1/auth/register",
+            json={
+                "fullName": "Probe Registrar",
+                "email": probe_email,
+                "username": probe_username,
+                "password": probe_password,
+                **registration,
+            },
+        )
+        expect(reg_resp, 201)
+        reg_body = reg_resp.json()
+        assert reg_body["status"] == "authenticated"
+        assert reg_body["oidcIssuer"] == oidc.ISSUER
+        assert reg_body["credential"]["accessToken"].startswith("ngt_")
+        expect(await client.get("/v1/me", headers=authorization(reg_body["credential"])), 200)
+
+        for login_identifier in (probe_email.upper(), probe_username):
+            login_resp = await client.post(
+                "/v1/auth/login",
+                json={
+                    "identifier": login_identifier,
+                    "password": probe_password,
+                    **registration,
+                },
+            )
+            expect(login_resp, 201)
+            assert login_resp.json()["oidcSubject"] == reg_body["oidcSubject"]
+            login_cred = login_resp.json()["credential"]
+            expect(
+                await client.post(
+                    f"/v1/me/devices/{login_cred['deviceId']}/revoke",
+                    headers=authorization(login_cred),
+                ),
+                204,
+            )
+
+        dup_email_resp = await client.post(
+            "/v1/auth/register",
+            json={
+                "fullName": "Probe Duplicate Email",
+                "email": probe_email.upper(),
+                "username": f"other.{probe_suffix}",
+                "password": probe_password,
+                **registration,
+            },
+        )
+        expect(dup_email_resp, 409)
+        assert dup_email_resp.json()["code"] == "ALREADY_EXISTS"
+
+        dup_user_resp = await client.post(
+            "/v1/auth/register",
+            json={
+                "fullName": "Probe Duplicate User",
+                "email": f"other.{probe_suffix}@example.invalid",
+                "username": probe_username.upper(),
+                "password": probe_password,
+                **registration,
+            },
+        )
+        expect(dup_user_resp, 409)
+        assert dup_user_resp.json()["code"] == "ALREADY_EXISTS"
+
+        # Live compensation probe: real Authentik create + set_password followed by
+        # real PostgreSQL CHECK failure must roll back DB and DELETE user in Authentik.
+        async with factory() as db:
+            before_users = await db.scalar(select(func.count()).select_from(AppUser))
+            before_devices = await db.scalar(select(func.count()).select_from(Device))
+        with patch.object(cases, "issue_token", return_value=(uuid7(), "fixture-not-issued", b"x" * 31)):
+            comp_resp = await client.post(
+                "/v1/auth/register",
+                json={
+                    "fullName": "Probe Compensation",
+                    "email": comp_email,
+                    "username": comp_username,
+                    "password": probe_password,
+                    **registration,
+                },
+            )
+            expect(comp_resp, 503)
+            assert comp_resp.json()["code"] == "DEPENDENCY_UNAVAILABLE"
+        async with factory() as db:
+            assert await db.scalar(select(func.count()).select_from(AppUser)) == before_users
+            assert await db.scalar(select(func.count()).select_from(Device)) == before_devices
+        async with httpx.AsyncClient(
+            base_url=oidc.BASE_URL,
+            timeout=15,
+            trust_env=False,
+            verify=tls,
+            follow_redirects=False,
+        ) as check_client:
+            comp_lookup = await check_client.get(
+                "/api/v3/core/users/",
+                params={"search": comp_username, "page_size": 100},
+                headers=admin_headers,
+            )
+            assert comp_lookup.status_code == 200
+            assert not any(
+                item.get("username") == comp_username
+                for item in comp_lookup.json().get("results", [])
+            ), "Compensation DELETE failed to remove user from live Authentik"
+    finally:
+        async with httpx.AsyncClient(
+            base_url=oidc.BASE_URL,
+            timeout=15,
+            trust_env=False,
+            verify=tls,
+            follow_redirects=False,
+        ) as admin_client:
+            for target_username in probe_usernames:
+                found = await admin_client.get(
+                    "/api/v3/core/users/",
+                    params={"search": target_username, "page_size": 100},
+                    headers=admin_headers,
+                )
+                assert found.status_code == 200, f"Cleanup lookup failed: {found.status_code}"
+                for item in found.json().get("results", []):
+                    if item.get("username") == target_username:
+                        assert await authentik.delete_user(item["pk"]) is True
+                after = await admin_client.get(
+                    "/api/v3/core/users/",
+                    params={"search": target_username, "page_size": 100},
+                    headers=admin_headers,
+                )
+                assert after.status_code == 200
+                assert not any(
+                    item.get("username") == target_username
+                    for item in after.json().get("results", [])
+                )
+
 
 async def main():
     tokens = fixture_tokens()
@@ -328,7 +472,7 @@ async def main():
         finally:
             await admin.close()
 
-    print("Access checks passed: real Authentik and PostgreSQL, native login, hash-only storage, isolated devices, atomic rotation/revocation, concurrent rotation and rollback.")
+    print("Access checks passed: real Authentik and PostgreSQL, native login, native registration, hash-only storage, isolated devices, atomic rotation/revocation, concurrent rotation and rollback.")
 
 
 if __name__ == "__main__":

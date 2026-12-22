@@ -58,8 +58,13 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
-def invitation_view(row, now) -> InvitationResponse:
+def invitation_view(
+    row, now, *, account_display_name: str | None = None
+) -> InvitationResponse:
     response = InvitationResponse.model_validate(row)
+
+    if account_display_name is not None:
+        response.account_display_name = account_display_name
 
     if response.status == "pending" and response.expires_at <= now:
         response.status = "expired"
@@ -550,6 +555,8 @@ async def get_invitations(
 
         actor = identity.value
 
+        account_names: dict[UUID, str] = {}
+
         if account_id is not None:
             scope = await account_context(db, actor, account_id, require_device=True)
 
@@ -558,6 +565,8 @@ async def get_invitations(
 
             if not scope.value.owner or scope.value.account.status != "active":
                 return Err(AccessDenied())
+
+            account_names[account_id] = scope.value.account.display_name
 
         now = await dao_accounts.get_server_time(db)
         rows, total = await dao_invitations.page(
@@ -569,8 +578,27 @@ async def get_invitations(
             offset=(query.page - 1) * query.shows,
             shows=query.shows,
         )
+
+        if account_id is None and rows:
+            accounts, _ = await dao_accounts.get_multi(
+                db,
+                where={"id": list({row.account_id for row in rows})},
+                ordering=[("id", False)],
+                shows=None,
+                include_total=False,
+            )
+            account_names = {account.id: account.display_name for account in accounts}
+
         response = PaginatedResponse[InvitationResponse](
-            items=[invitation_view(row, now) for row in rows], total=total
+            items=[
+                invitation_view(
+                    row,
+                    now,
+                    account_display_name=account_names.get(row.account_id),
+                )
+                for row in rows
+            ],
+            total=total,
         )
 
     return Ok(response)
