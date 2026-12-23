@@ -353,3 +353,14 @@ async def read_note_history(
         )
 
     return Ok(response)
+
+
+async def is_note_confidential(
+    db: AsyncSession, account_id: UUID, note_id: UUID
+) -> bool:
+    row = await dao_notes.get_by(
+        db,
+        where={"account_id": account_id, "id": note_id},
+        execution_options={"populate_existing": True},
+    )
+    return row is not Empty and bool(getattr(row, "is_adolescent_confidential", False))

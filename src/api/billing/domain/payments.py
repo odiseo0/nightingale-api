@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import UUID7, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from src.api.billing.domain.money import (
     BalanceState,
@@ -34,10 +34,10 @@ class DeclaredPayment(PaymentModel):
     paid_on: date
     amount: Annotated[Decimal, Field(gt=0, le=Decimal("9999999999.99"))]
     currency: Currency
-    method: Annotated[str, Field(min_length=1)]
+    method: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     # Optional and always partial; never full bank numbers (D26).
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
-    note: Annotated[str, Field(min_length=1)] | None = None
+    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
 
     @field_validator("amount")
     @classmethod
@@ -84,8 +84,8 @@ def resubmission(
     report: PatientPaymentReport, new_report_id: UUID, declared: DeclaredPayment
 ) -> PatientPaymentReport:
     """New presentation linked to the rejected one; the original keeps its history."""
-    if report.status == "pending":
-        raise ReportNotPendingError("a pending report cannot be resubmitted")
+    if report.status != "rejected":
+        raise ReportNotPendingError("only a rejected report can be resubmitted")
 
     return PatientPaymentReport(
         report_id=new_report_id,
@@ -105,15 +105,16 @@ class VerifiedPayment(PaymentModel):
     paid_on: date
     amount: Annotated[Decimal, Field(gt=0, le=Decimal("9999999999.99"))]
     currency: Currency
-    method: Annotated[str, Field(min_length=1)]
+    method: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
-    internal_note: Annotated[str, Field(min_length=1)] | None = None
+    internal_note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
 
 
 class Conversion(PaymentModel):
     """Explicit prior conversion snapshot for a payment in another currency (D25)."""
 
     amount_usd: Annotated[Decimal, Field(gt=0)]
+    source_amount: Annotated[Decimal, Field(gt=0)]
     exchange_rate: Annotated[Decimal, Field(gt=0)]
     exchange_rate_date: date
     exchange_rate_source: Annotated[str, Field(min_length=1)]
@@ -135,20 +136,22 @@ def convert_verified(
     if verified.currency == charge_currency:
         return verified.amount, None
 
+    if charge_currency != "USD":
+        raise CurrencyMismatchError("only USD charges support VES conversion")
+
     if rate is None:
         raise CurrencyMismatchError(
             "a payment in another currency requires the BCV rate"
         )
 
-    if charge_currency == "USD":
-        applied = ves_to_usd(verified.amount, rate)
-        usd_amount = applied
-    else:
-        applied = usd_to_ves(verified.amount, rate)
-        usd_amount = verified.amount
+    applied = ves_to_usd(verified.amount, rate)
+    if applied <= Decimal("0.00"):
+        raise CurrencyMismatchError("converted amount rounds to zero")
+    usd_amount = applied
 
     conversion = Conversion(
         amount_usd=usd_amount,
+        source_amount=verified.amount,
         exchange_rate=rate.rate_ves_per_usd,
         exchange_rate_date=rate.rate_date,
         exchange_rate_source=rate.source,
@@ -266,7 +269,7 @@ class GrantCreateRequest(PaymentModel):
     """Staff request for a limited patient link; the client operationId becomes
     the grant id, so a retry never creates a second grant."""
 
-    operation_id: UUID
+    operation_id: UUID7
     patient_id: UUID
     appointment_id: UUID | None = None
     charge_id: UUID | None = None
@@ -330,10 +333,11 @@ class BillingPaymentProjection(PaymentModel):
     paid_on: date
     registered_by: UUID
     updated_at: datetime
+    version: Annotated[int, Field(ge=1)]
 
 
 class BillingRateCreateRequest(PaymentModel):
-    operation_id: UUID
+    operation_id: UUID7
     rate_date: date
     rate_ves_per_usd: Annotated[
         Decimal,
@@ -344,7 +348,7 @@ class BillingRateCreateRequest(PaymentModel):
             allow_inf_nan=False,
         ),
     ]
-    source: Annotated[str, Field(min_length=1)]
+    source: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class BillingRateResponse(BaseModel):
@@ -373,9 +377,20 @@ class PriceResolutionResponse(BaseModel):
     resolved_at: datetime
 
 
+class PatientPriceEstimate(PaymentModel):
+    """Non-binding estimate before a charge is issued (D25 / api-v1 §15.3)."""
+
+    service_name: str
+    amount: Decimal
+    currency: Currency
+    source: Literal["offer", "base"]
+    non_binding: Literal[True] = True
+
+
 class PatientChargePage(BaseModel):
     items: list[PatientChargeView]
     total: int
+    estimate: PatientPriceEstimate | None = None
 
 
 class PatientReportView(PaymentModel):

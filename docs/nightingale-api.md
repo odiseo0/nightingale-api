@@ -1,8 +1,8 @@
 # Especificación técnica breve: Nightingale API
 
 **Versión:** 1.3 (núcleo compartido, historia clínica Etapas 1–3, especialidades Fases 1–4, vademécum, suscripciones, facturación, documentos clínicos e inventario implementados).
-**Fecha:** 2026-12-21
-**Estado:** Implementados los 20 componentes hexagonales (`212` rutas HTTP, `453` esquemas, `174` acciones batch, migración `20261221_08 (head)`). Permanecen pendientes fuera de entrega: Patient Hub (`D11`: micrositios públicos y gestión limitada de citas), componente `communications` (workers, WhatsApp y `n8n`), `waitlist`, PostgreSQL analítico separado/ETL en worker, despliegue/producción y revisión jurídica (`CD-O01`/`CD-O02`/`CD-O12`) / revisión profesional del vademécum.
+**Fecha:** 2026-12-23
+**Estado:** Implementados los 20 componentes hexagonales (`214` rutas HTTP, `458` esquemas, `174` acciones batch, migración `20261223_04 (head)`). Permanecen pendientes fuera de entrega: Patient Hub (`D11`: micrositios públicos y gestión limitada de citas), componente `communications` (workers, WhatsApp y `n8n`), `waitlist`, PostgreSQL analítico separado/ETL en worker, despliegue/producción y revisión jurídica (`CD-O01`/`CD-O02`/`CD-O12`) / revisión profesional del vademécum.
 **Decisiones:** [Tres proyectos y API transaccional](decisions.md#d01--tres-proyectos-y-api-transaccional), con el reparto del Hub sustituido por [D11](decisions.md#d11--interfaz-del-hub-y-servidor-en-nightingale-api).
 
 ## 1. Propósito y tecnología

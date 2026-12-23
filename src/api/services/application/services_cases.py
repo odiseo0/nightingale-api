@@ -230,11 +230,24 @@ async def resolve_service_price(
 ) -> ResolvedPrice | None:
     """Effective price of a service in one account for billing charges (D25).
 
-    Public case consumed by billing; the offer price replaces the professional
-    base when present. None means «no price defined» — distinct from a valid
-    zero (free) price. The result never reserves the price: the charge freezes
-    its own snapshot.
+    Public case consumed by billing; verifies the offer belongs to the account
+    first so callers never leak base prices from another account (uniform 404).
     """
+    service_offer = await dao_offers.get_by(
+        db,
+        where={
+            "account_id": account_id,
+            "professional_id": professional_id,
+            "service_id": service_id,
+        },
+    )
+    if service_offer is Empty or service_offer.status != "active":
+        return None
+
+    service = await dao_services.get(db, service_id)
+    if service is Empty or service.status != "active":
+        return None
+
     offer = await dao_offer_prices.by_offer(db, account_id, professional_id, service_id)
     base = await dao_service_prices.by_service(db, professional_id, service_id)
 
@@ -252,12 +265,19 @@ async def charge_service_reference(
     does not offer the service."""
     row = await dao_offers.for_account_service(db, account_id, service_id)
 
-    if row is Empty:
+    if row is Empty or row.status != "active":
         return None
 
     service = await dao_services.get(db, service_id)
 
-    if service is Empty:
+    if service is Empty or service.status != "active":
         return None
 
     return {"professional_id": row.professional_id, "name": service.name}
+
+
+async def service_ids_of_professional(
+    db: AsyncSession, account_id: UUID, professional_id: UUID
+) -> list[UUID]:
+    """Public lookup of services offered by a professional in an account."""
+    return await dao_offers.service_ids_of_professional(db, account_id, professional_id)

@@ -1,9 +1,9 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, assert_never
+from typing import Annotated, Literal, assert_never
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import UUID7
+from pydantic import UUID7, AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.accounts.domain.errors import AccountNotFound
@@ -33,8 +33,12 @@ async def get_billing_metrics(
     account_id: UUID7,
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    from_: Annotated[datetime | None, Query(alias="from")] = None,
-    until: Annotated[datetime | None, Query()] = None,
+    from_: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    until: Annotated[AwareDatetime | None, Query()] = None,
+    professional_id: Annotated[UUID7 | None, Query(alias="professionalId")] = None,
+    service_id: Annotated[UUID7 | None, Query(alias="serviceId")] = None,
+    patient_id: Annotated[UUID7 | None, Query(alias="patientId")] = None,
+    currency: Annotated[Literal["USD", "VES"] | None, Query()] = None,
 ) -> BillingMetricsResponse:
     window_until = until or datetime.now(UTC)
     window_from = from_ or window_until - timedelta(days=30)
@@ -50,7 +54,16 @@ async def get_billing_metrics(
             raise HTTPException(422)
         else:
             result = Ok(
-                await billing_metrics(db, account_id, window_from, window_until)
+                await billing_metrics(
+                    db,
+                    account_id,
+                    window_from,
+                    window_until,
+                    professional_id=professional_id,
+                    service_id=service_id,
+                    patient_id=patient_id,
+                    currency=currency,
+                )
             )
 
     match result:

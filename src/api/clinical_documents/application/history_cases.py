@@ -57,6 +57,18 @@ async def _load_full_response(
     return _to_response(doc, rx_items, order_items, artifacts)
 
 
+async def _invalidate_document_artifacts(
+    db: AsyncSession, account_id: UUID, document_id: UUID, now: datetime
+) -> None:
+    for art in await dao_artifacts.list_for_document(db, account_id, document_id):
+        art.status = "pending"
+        art.storage_key = None
+        art.sha256 = None
+        art.byte_size = None
+        art.updated_at = now
+    await dao_artifacts.flush(db)
+
+
 async def supersede_clinical_document(
     db: AsyncSession,
     context: AccountContext,
@@ -136,6 +148,8 @@ async def supersede_clinical_document(
     replacement.version += 1
 
     await dao_documents.flush(db)
+    # AUD-20: invalidate cached PDF artifacts so next download renders "SUSTITUIDO" watermark.
+    await _invalidate_document_artifacts(db, context.account.id, original.id, now)
 
     original_state = await _load_full_response(db, context.account.id, original)
     replacement_state = await _load_full_response(db, context.account.id, replacement)
@@ -223,6 +237,8 @@ async def void_clinical_document(
     doc.updated_at = now
     doc.version += 1
     await dao_documents.flush(db)
+    # AUD-20: invalidate cached PDF artifacts so next download renders "ANULADO" watermark.
+    await _invalidate_document_artifacts(db, context.account.id, doc.id, now)
 
     state = await _load_full_response(db, context.account.id, doc)
     await _record_history(

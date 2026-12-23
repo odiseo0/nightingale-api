@@ -1,8 +1,8 @@
-from typing import Annotated, assert_never
+from typing import Annotated, Literal, assert_never
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import UUID7
+from pydantic import UUID7, AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
@@ -19,13 +19,17 @@ from src.api.billing.application.review_cases import (
     ReviewItem,
     VersionConflictError,
     approve_report,
+    download_review_evidence,
     reject_report,
     review_detail,
-    review_evidence,
     review_inbox,
 )
 from src.api.billing.domain.charges import ChargeNotIssuedError
 from src.api.billing.domain.payments import CurrencyMismatchError
+from src.api.subscriptions.application.access_cases import (
+    CommerciallySuspended,
+    ensure_commercially_available,
+)
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
 from src.core.schema import ApiError, PageQuery, PaginatedResponse
@@ -47,14 +51,16 @@ async def list_billing_reports(
     query: Annotated[PageQuery, Query()],
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    status: Annotated[str | None, Query()] = "pending",
+    status: Annotated[Literal["pending", "approved", "rejected", "all"] | None, Query()] = "pending",
     charge_id: Annotated[UUID7 | None, Query(alias="chargeId")] = None,
     patient_id: Annotated[UUID7 | None, Query(alias="patientId")] = None,
-) -> dict[str, object]:
+    from_: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    until: Annotated[AwareDatetime | None, Query()] = None,
+) -> PaginatedResponse[ReviewItem]:
     async with transaction(db):
         scope = await billing_scope(
             db, authorization.credentials if authorization else None,
-            account_id, "billing_review",
+            account_id, ("billing_read", "billing_review"),
         )
 
         if isinstance(scope, Err):
@@ -62,8 +68,15 @@ async def list_billing_reports(
         else:
             result = Ok(
                 await review_inbox(
-                    db, account_id, query.page, query.shows,
-                    status=status, charge_id=charge_id, patient_id=patient_id,
+                    db,
+                    account_id,
+                    query.page,
+                    query.shows,
+                    status=None if status == "all" else status,
+                    charge_id=charge_id,
+                    patient_id=patient_id,
+                    created_from=from_,
+                    created_until=until,
                 )
             )
 
@@ -94,7 +107,7 @@ async def get_billing_report(
     async with transaction(db):
         scope = await billing_scope(
             db, authorization.credentials if authorization else None,
-            account_id, "billing_review",
+            account_id, ("billing_read", "billing_review"),
         )
 
         if isinstance(scope, Err):
@@ -125,16 +138,12 @@ async def download_billing_report_evidence(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> Response:
-    async with transaction(db):
-        scope = await billing_scope(
-            db, authorization.credentials if authorization else None,
-            account_id, "billing_review",
-        )
-
-        if isinstance(scope, Err):
-            result = scope
-        else:
-            result = await review_evidence(db, account_id, report_id)
+    result = await download_review_evidence(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        report_id,
+    )
 
     match result:
         case Ok((content_type, content)):
@@ -152,6 +161,8 @@ async def download_billing_report_evidence(
             raise HTTPException(403)
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
+        case Err(_):
+            raise HTTPException(503)
         case unexpected:
             assert_never(unexpected)
 
@@ -177,7 +188,11 @@ async def approve_billing_report(
         if isinstance(scope, Err):
             result = scope
         else:
-            result = await approve_report(db, scope.value, report_id, payload)
+            available = await ensure_commercially_available(db, account_id)
+            if isinstance(available, Err):
+                result = available
+            else:
+                result = await approve_report(db, scope.value, report_id, payload)
 
     match result:
         case Ok(response):
@@ -186,6 +201,8 @@ async def approve_billing_report(
             raise HTTPException(401)
         case Err(AccessDenied()):
             raise HTTPException(403)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
         case Err(ReportNotPendingError()):
@@ -225,7 +242,11 @@ async def reject_billing_report(
         if isinstance(scope, Err):
             result = scope
         else:
-            result = await reject_report(db, scope.value, report_id, payload)
+            available = await ensure_commercially_available(db, account_id)
+            if isinstance(available, Err):
+                result = available
+            else:
+                result = await reject_report(db, scope.value, report_id, payload)
 
     match result:
         case Ok(response):
@@ -234,6 +255,8 @@ async def reject_billing_report(
             raise HTTPException(401)
         case Err(AccessDenied()):
             raise HTTPException(403)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
         case Err(ReportNotPendingError()):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
@@ -21,8 +22,12 @@ from src.api.billing.domain.charges import (
     BalanceView,
     CancelPatientChargePayload,
     Charge,
+    ChargeDetailResponse,
     ChargeHasActivePaymentsError,
+    ChargeHistoryEntry,
     ChargeNotDraftError,
+    ChargeNotIssuedError,
+    ChargePaymentEntry,
     ChargeResponse,
     CreatePatientChargePayload,
     IssuePatientChargePayload,
@@ -38,7 +43,7 @@ from src.api.billing.repository.dao import (
     dao_charges,
     dao_payments,
 )
-from src.api.encounters.application.encounters_cases import encounter_for_record
+from src.api.encounters.application.encounters_cases import encounter_matches_charge
 from src.api.patients.application.patients_cases import clinical_patient
 from src.api.services.application.services_cases import (
     charge_service_reference,
@@ -46,7 +51,7 @@ from src.api.services.application.services_cases import (
 )
 from src.core import Err, Ok, Result
 from src.core.db import transaction
-from src.core.schema import BaseModel
+from src.core.schema import BaseModel, PaginatedResponse
 from src.core.utils.utils import Empty, datetime_now
 
 if TYPE_CHECKING:
@@ -78,16 +83,16 @@ def charge_projection(row: PatientCharge, paid, outstanding, state) -> ChargeRes
 async def charge_effect(
     db: AsyncSession, row: PatientCharge, account_id: UUID
 ) -> AccountEffect:
-    """Projection with the current balance; drafts stay invisible to the patient,
-    so the audience is the closed financial one (§16.1)."""
+    """Projection with the current balance. Drafts are never emitted to the
+    change_log or projected in snapshots (§16.1); only issued/cancelled charges
+    reach the closed billing audience."""
     amounts = await dao_payments.active_amounts_of(db, row.id, account_id)
     balance = charge_balance(row.amount, amounts)
     state = charge_projection(row, balance.paid, balance.outstanding, balance.state)
-
-    return AccountEffect(
-        state,
-        state.version,
-        [
+    changes = (
+        []
+        if row.status == "draft"
+        else [
             AccountChange(
                 "billing_charge",
                 str(row.id),
@@ -96,9 +101,10 @@ async def charge_effect(
                 "billing",
                 account_id,
             )
-        ],
-        False,
+        ]
     )
+
+    return AccountEffect(state, state.version, changes, False)
 
 
 def _domain_charge(row: PatientCharge) -> Charge:
@@ -158,6 +164,12 @@ async def apply_charge_operation(
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
+        existing_charge = await dao_charges.get(db, entity_key)
+        if existing_charge is not Empty:
+            if existing_charge.account_id != account_id:
+                return Err(AccountObjectNotFound())
+            return Err(AccountRuleError("ALREADY_EXISTS"))
+
         if await clinical_patient(db, account_id, data.patient_id) is Empty:
             return Err(AccountObjectNotFound())
 
@@ -166,23 +178,27 @@ async def apply_charge_operation(
         ):
             return Err(AccountObjectNotFound())
 
-        if not await encounter_for_record(
-            db, account_id, data.patient_id, data.encounter_id
+        if not await encounter_matches_charge(
+            db, account_id, data.patient_id, data.encounter_id, data.appointment_id
         ):
             return Err(AccountObjectNotFound())
 
         description = data.description
         price_source = "manual"
+        reference = None
+        if data.service_id is not None:
+            # Always validate service ownership and allow defaulting description
+            # even when a manual amount is supplied.
+            reference = await charge_service_reference(db, account_id, data.service_id)
+            if reference is None:
+                return Err(AccountObjectNotFound())
+            description = description or reference["name"]
+
         if data.amount is not None:
             amount, currency = data.amount, data.currency
         else:
             # Price resolved through the public services case; the charge freezes
             # its own snapshot and later catalog changes never rewrite it (D25).
-            reference = await charge_service_reference(db, account_id, data.service_id)
-
-            if reference is None:
-                return Err(AccountObjectNotFound())
-
             resolved = await resolve_service_price(
                 db, account_id, reference["professional_id"], data.service_id
             )
@@ -192,7 +208,6 @@ async def apply_charge_operation(
 
             amount, currency = resolved.amount, resolved.currency
             price_source = resolved.source
-            description = description or reference["name"]
 
         row = await dao_charges.create(
             db,
@@ -252,7 +267,7 @@ async def apply_charge_operation(
             }
             history_action = (
                 "amount_adjusted"
-                if "amount" in data.model_fields_set
+                if data.amount is not None
                 else "draft_updated"
             )
             reason = data.adjust_reason
@@ -278,6 +293,8 @@ async def apply_charge_operation(
         return Err(AccountRuleError("CHARGE_HAS_ACTIVE_PAYMENTS", row.version))
     except ChargeNotDraftError:
         return Err(AccountRuleError("CHARGE_NOT_DRAFT", row.version))
+    except ChargeNotIssuedError:
+        return Err(AccountRuleError("CHARGE_NOT_ISSUED", row.version))
 
     applied = await dao_charges.apply_update(
         db, row.id, account_id, row.version, values
@@ -310,7 +327,14 @@ async def read_charges(
     shows: int,
     patient_id: UUID | None = None,
     status: str | None = None,
-) -> Result[dict[str, object], InvalidCredential | AccessDenied | AccountNotFound]:
+    currency: str | None = None,
+    issued_from: datetime | None = None,
+    issued_until: datetime | None = None,
+    appointment_id: UUID | None = None,
+) -> Result[
+    PaginatedResponse[ChargeResponse],
+    InvalidCredential | AccessDenied | AccountNotFound,
+]:
     """Financial list; authorization precedes counting and paging (§15.2)."""
     async with transaction(db):
         scope = await billing_scope(db, credential, account_id)
@@ -319,7 +343,16 @@ async def read_charges(
             return scope
 
         rows, total = await dao_charges.page_list(
-            db, account_id, page, shows, patient_id=patient_id, status=status
+            db,
+            account_id,
+            page,
+            shows,
+            patient_id=patient_id,
+            status=status,
+            currency=currency,
+            issued_from=issued_from,
+            issued_until=issued_until,
+            appointment_id=appointment_id,
         )
         amounts_by_charge = await dao_payments.active_amounts_by_charges(
             db, [row.id for row in rows], account_id
@@ -331,16 +364,21 @@ async def read_charges(
             items.append(
                 charge_projection(row, balance.paid, balance.outstanding, balance.state)
             )
-        response: dict[str, object] = {"items": items, "total": total}
+        response = PaginatedResponse[ChargeResponse](items=items, total=total)
 
     return Ok(response)
 
 
 async def read_charge_detail(
     db: AsyncSession, credential: str | None, account_id: UUID, charge_id: UUID
-) -> Result[ChargeResponse, InvalidCredential | AccessDenied | AccountObjectNotFound]:
+) -> Result[
+    ChargeDetailResponse,
+    InvalidCredential | AccessDenied | AccountNotFound | AccountObjectNotFound,
+]:
     async with transaction(db):
-        scope = await billing_scope(db, credential, account_id)
+        scope = await billing_scope(
+            db, credential, account_id, ("billing_read", "billing_review")
+        )
 
         if isinstance(scope, Err):
             return scope
@@ -350,10 +388,47 @@ async def read_charge_detail(
         if row is Empty:
             return Err(AccountObjectNotFound())
 
-        amounts = await dao_payments.active_amounts_of(db, row.id, account_id)
+        payments = await dao_payments.of_charge(db, row.id, account_id)
+        history = await dao_charge_histories.of_charge(db, row.id, account_id)
+        amounts = [p.amount for p in payments if p.status == "active"]
         balance = charge_balance(row.amount, amounts)
-        response = charge_projection(
-            row, balance.paid, balance.outstanding, balance.state
+        base = charge_projection(row, balance.paid, balance.outstanding, balance.state)
+        response = ChargeDetailResponse(
+            **base.model_dump(),
+            history=[
+                ChargeHistoryEntry(
+                    entry_id=entry.id,
+                    action=entry.action,
+                    charge_version=entry.charge_version,
+                    actor_id=entry.actor_id,
+                    reason=entry.reason,
+                    created_at=entry.created_at,
+                )
+                for entry in history
+            ],
+            payments=[
+                ChargePaymentEntry(
+                    payment_id=p.id,
+                    origin=p.origin,
+                    amount=p.amount,
+                    currency=p.currency,
+                    source_amount=p.source_amount,
+                    exchange_rate=p.exchange_rate,
+                    exchange_rate_date=p.exchange_rate_date,
+                    exchange_rate_source=p.exchange_rate_source,
+                    paid_on=p.paid_on,
+                    method=p.method,
+                    reference_last4=p.reference_last4,
+                    evidence_note=p.evidence_note,
+                    status=p.status,
+                    annulled_at=p.annulled_at,
+                    annulment_reason=p.annulment_reason,
+                    registered_by=p.registered_by,
+                    created_at=p.created_at,
+                    version=p.version,
+                )
+                for p in payments
+            ],
         )
 
     return Ok(response)
@@ -363,10 +438,10 @@ async def billing_scope(
     db: AsyncSession,
     credential: str | None,
     account_id: UUID,
-    action: str = "billing_read",
+    action: str | tuple[str, ...] = "billing_read",
 ) -> Result[AccountContext, InvalidCredential | AccessDenied | AccountNotFound]:
     """Financial routes re-authorize on every request; the owner always passes
-    and assistants need the explicit D27 grant."""
+    and assistants need at least one of the specified D27 grants."""
     identity = await authenticate(db, credential)
 
     if isinstance(identity, Err):
@@ -379,7 +454,23 @@ async def billing_scope(
 
     context = scope.value
 
-    if not context.owner and not context.billing_permissions.granted(action):
+    if context.account.status != "active":
+        return Err(AccessDenied())
+
+    allowed = (action,) if isinstance(action, str) else action
+    if not context.owner and not any(
+        context.billing_permissions.granted(perm) for perm in allowed
+    ):
         return Err(AccessDenied())
 
     return Ok(context)
+
+
+async def has_active_charge_for_encounter(
+    db: AsyncSession,
+    account_id: UUID,
+    encounter_id: UUID,
+) -> bool:
+    """Boolean-only check used by sync orchestration for D58/O5 confidentiality
+    escalation without exposing billing rows or amounts to clinical modules."""
+    return await dao_charges.has_active_for_encounter(db, account_id, encounter_id)

@@ -130,6 +130,8 @@ class VaccinationDoseSnapshot(BaseModel):
     route: str | None = None
     body_site: str | None = None
     funding_source: str = "unknown"
+    product_name: str | None = None
+    administrator_name: str | None = None
 
 
 class VaccinationSeriesSummarySnapshot(BaseModel):
@@ -441,7 +443,7 @@ class CreateVaccinationCertificateDraftPayload(BaseModel):
     patient_id: UUID7
     appointment_id: UUID7 | None = None
     encounter_id: UUID7 | None = None
-    schedule_profile: ScheduleProfile = "ve_pai_svpp"
+    schedule_profile: ScheduleProfile | None = None
     general_instructions: str | None = Field(default=None, max_length=1000)
 
     model_config = ConfigDict(extra="forbid")
@@ -618,8 +620,6 @@ class PatientClinicalDocumentView(BaseModel):
     professional_public_name: str
     clinical_reason: str | None = None
     general_instructions: str | None = None
-    safety_netting_notes: str | None = None
-    anticipatory_guidance_notes: str | None = None
     prescription_items: list[PrescriptionItemResponse] = Field(default_factory=list)
     diagnostic_order_items: list[DiagnosticOrderItemResponse] = Field(
         default_factory=list

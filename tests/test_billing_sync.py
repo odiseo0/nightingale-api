@@ -127,6 +127,10 @@ class BillingSnapshotTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(charge.state.balance.paid, 40)
             self.assertEqual(charge.state.balance.state, "partially_paid")
+            payment = next(
+                item for item in items if item.entity_type == "billing_payment"
+            )
+            self.assertEqual(payment.state.version, payment.entity_version)
 
     async def test_snapshot_is_empty_without_the_financial_grant(self):
         from src.api.accounts.domain.accounts import BillingPermissions

@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from src.api.accounts.domain.errors import AccountObjectNotFound
 from src.api.analytics.domain.queries import (
@@ -48,12 +49,17 @@ async def read_series(
             (query.page - 1) * query.shows,
             query.shows,
         )
+        raw_tz = getattr(getattr(scope.value, "account", None), "time_zone", None)
+        try:
+            tz = ZoneInfo(raw_tz or "America/Caracas")
+        except ZoneInfoNotFoundError:
+            tz = ZoneInfo("America/Caracas")
         entries = [
             SeriesEntry(
                 measurement_id=str(row.id),
                 source_version=row.version,
                 kind=row.kind,
-                measured_at=row.measured_at.date(),
+                measured_at=row.measured_at.astimezone(tz).date(),
                 value=row.value,
                 systolic_value=row.systolic_value,
                 diastolic_value=row.diastolic_value,

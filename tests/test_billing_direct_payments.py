@@ -196,14 +196,34 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
             paid = await register_direct_payment(db, context(), CHARGE_ID, direct())
             self.assertIsInstance(paid, Ok)
             self.assertEqual(paid.value.origin, "staff_entry")
+            self.assertEqual(paid.value.evidence_note, "recibo interno ficticio 12")
             self.assertEqual(paid.value.balance.paid, Decimal("25.00"))
             self.assertEqual(paid.value.balance.state, "partially_paid")
 
-            origin = await db.scalar(
-                text("SELECT origin FROM nightingale.patient_payments "
+            row = await db.execute(
+                text("SELECT origin, evidence_note FROM nightingale.patient_payments "
                      f"WHERE id='{paid.value.payment_id}'")
             )
-            self.assertEqual(origin, "staff_entry")
+            origin, evidence_note = row.one()
+            self.assertEqual((origin, evidence_note), ("staff_entry", "recibo interno ficticio 12"))
+
+            # Idempotent replay with same operationId & payload returns same payment;
+            # mismatched evidence_note returns IdempotencyConflictError.
+            from src.api.billing.application.review_cases import IdempotencyConflictError
+
+            replay = await register_direct_payment(
+                db, context(), CHARGE_ID, direct(operationId=str(paid.value.payment_id))
+            )
+            self.assertIsInstance(replay, Ok)
+            self.assertEqual(replay.value.payment_id, paid.value.payment_id)
+            conflict = await register_direct_payment(
+                db,
+                context(),
+                CHARGE_ID,
+                direct(operationId=str(paid.value.payment_id), evidenceNote="otra nota"),
+            )
+            self.assertIsInstance(conflict, Err)
+            self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
             # A VES direct payment converts with the frozen BCV snapshot (D25).
             ves = await register_direct_payment(

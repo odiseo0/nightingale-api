@@ -630,3 +630,17 @@ async def audit_scope(db: AsyncSession, user_id: UUID, account_id: UUID) -> bool
     )
 
     return membership is not Empty
+
+
+async def account_display_name(db: AsyncSession, account_id: UUID) -> str | None:
+    """Administrative practice display name for billing receipts (§11.3)."""
+    account = await dao_accounts.get(db, account_id)
+
+    return None if account is Empty else account.display_name
+
+
+async def account_is_active(db: AsyncSession, account_id: UUID) -> bool:
+    """True only when the account exists and is active."""
+    account = await dao_accounts.get(db, account_id)
+
+    return account is not Empty and account.status == "active"

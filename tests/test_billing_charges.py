@@ -19,7 +19,10 @@ from src.api.accounts.domain.accounts import (
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.authorization import AuthenticatedActor
 from src.api.authorization.domain.errors import AccessDenied
-from src.api.billing.application.charge_cases import apply_charge_operation
+from src.api.billing.application.charge_cases import (
+    apply_charge_operation,
+    read_charge_detail,
+)
 from src.api.billing.domain.charges import (
     CancelPatientChargePayload,
     CreatePatientChargePayload,
@@ -181,8 +184,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state.description, "Consulta ficticia")
             self.assertEqual(state.status, "draft")
             self.assertEqual(state.balance.state, "unpaid")
-            change = result.value.changes[0]
-            self.assertEqual((change.entity_type, change.audience), ("billing_charge", "billing"))
+            # Drafts are never emitted to the change_log (§16.1).
+            self.assertEqual(result.value.changes, [])
             history = await db.scalar(
                 text("SELECT action FROM nightingale.charge_histories "
                      "WHERE charge_id=:id"),
@@ -246,6 +249,11 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 IssuePatientChargePayload(),
             )
             self.assertEqual(issued.value.state.status, "issued")
+            self.assertEqual(len(issued.value.changes), 1)
+            self.assertEqual(
+                (issued.value.changes[0].entity_type, issued.value.changes[0].audience),
+                ("billing_charge", "billing"),
+            )
             # The snapshot is frozen: edits after issue are rejected.
             frozen = await apply_charge_operation(
                 db, context(), "UpdatePatientCharge", charge_id, 2,
@@ -272,6 +280,14 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancel_without_payments_keeps_history(self):
         async with self.sessions() as db, db.begin():
             charge_id, _ = await self.create_charge(db, context(), serviceId=str(SERVICE_ID))
+            # Cancelling a draft is rejected cleanly with CHARGE_NOT_ISSUED.
+            draft_cancel = await apply_charge_operation(
+                db, context(), "CancelPatientCharge", charge_id, 1,
+                CancelPatientChargePayload(reason="borrador descartado"),
+            )
+            self.assertIsInstance(draft_cancel, Err)
+            self.assertEqual(draft_cancel.error.code, "CHARGE_NOT_ISSUED")
+
             await apply_charge_operation(
                 db, context(), "IssuePatientCharge", charge_id, 1,
                 IssuePatientChargePayload(),
@@ -281,6 +297,7 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 CancelPatientChargePayload(reason="cita cancelada ficticia"),
             )
             self.assertEqual(cancelled.value.state.status, "cancelled")
+            self.assertEqual(len(cancelled.value.changes), 1)
             stale = await apply_charge_operation(
                 db, context(), "CancelPatientCharge", charge_id, 2,
                 CancelPatientChargePayload(reason="otra"),
@@ -309,6 +326,96 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
             _, result = await self.create_charge(db, context(), serviceId=str(SERVICE_ID))
             self.assertIsInstance(result, Err)
             self.assertEqual(result.error.code, "PRICE_NOT_DEFINED")
+
+    async def test_encounter_from_another_appointment_is_rejected(self):
+        appt_a = uuid7()
+        appt_b = uuid7()
+        enc_a = uuid7()
+        op_id = uuid7()
+        dev_id = uuid7()
+        async with self.sessions() as db, db.begin():
+            for appt_id, start, end in (
+                (appt_a, "2026-12-01T13:00:00Z", "2026-12-01T13:30:00Z"),
+                (appt_b, "2026-12-01T14:00:00Z", "2026-12-01T14:30:00Z"),
+            ):
+                await self.admin.execute(f"""
+                    INSERT INTO nightingale.appointments
+                        (id,account_id,patient_id,professional_id,service_id,starts_at,ends_at,status,
+                         version,service_name_snapshot,offered_duration_minutes_snapshot,
+                         professional_name_snapshot,location_name_snapshot,location_address_snapshot,
+                         location_country_snapshot,location_state_snapshot,location_city_snapshot,
+                         time_zone_snapshot)
+                    VALUES ('{appt_id}','{ACCOUNT_ID}','{PATIENT_ID}','{PROFESSIONAL_ID}','{SERVICE_ID}',
+                            '{start}','{end}','scheduled',1,'Consulta ficticia',30,'Profesional ficticio',
+                            'Fixture','Fixture','VE','Fixture','Fixture','America/Caracas');
+                    INSERT INTO nightingale.appointment_histories
+                        (appointment_id,account_id,starts_at,ends_at,status,version,
+                         service_name_snapshot,offered_duration_minutes_snapshot,
+                         professional_name_snapshot,location_name_snapshot,location_address_snapshot,
+                         location_country_snapshot,location_state_snapshot,location_city_snapshot,
+                         time_zone_snapshot,action,actor_kind,actor_user_id,changed_at)
+                    VALUES ('{appt_id}','{ACCOUNT_ID}','{start}','{end}','scheduled',1,
+                            'Consulta ficticia',30,'Profesional ficticio','Fixture','Fixture','VE',
+                            'Fixture','Fixture','America/Caracas','created','staff','{USER_ID}',
+                            CURRENT_TIMESTAMP);
+                """)
+            await self.admin.execute(f"""
+                INSERT INTO nightingale.devices
+                    (id,user_id,display_name,client_version,local_schema_version)
+                VALUES ('{dev_id}','{USER_ID}','Fixture Device','0.1.0',1);
+                INSERT INTO nightingale.operation_receipts
+                    (account_id,actor_user_id,operation_id,source_device_id,contract_version,
+                     action,entity_type,entity_key,request_hash,status,entity_version,
+                     result_json,completed_at,result_expires_at)
+                VALUES ('{ACCOUNT_ID}','{USER_ID}','{op_id}','{dev_id}',1,
+                        'CreatePatientEncounter','clinical_encounter','"{enc_a}"'::jsonb,
+                        decode(repeat('00',32),'hex'),'accepted',1,
+                        '{{}}'::jsonb,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP + interval '90 days');
+                INSERT INTO nightingale.audit_events
+                    (id,account_id,actor_kind,actor_user_id,actor_device_id,action,object_type,
+                     object_key,outcome,operation_id,correlation_id,occurred_at)
+                VALUES ('{uuid7()}','{ACCOUNT_ID}','staff','{USER_ID}','{dev_id}',
+                        'CreatePatientEncounter','clinical_encounter','"{enc_a}"'::jsonb,
+                        'accepted','{op_id}','{uuid7()}',CURRENT_TIMESTAMP);
+                INSERT INTO nightingale.change_log
+                    (account_id,sequence,ordinal,group_id,group_size,source_account_id,actor_user_id,
+                     operation_id,entity_type,entity_key,entity_version,change_kind,audience,
+                     projection_json,accepted_at)
+                VALUES ('{ACCOUNT_ID}',1,1,'{uuid7()}',1,'{ACCOUNT_ID}','{USER_ID}','{op_id}',
+                        'clinical_encounter','"{enc_a}"'::jsonb,1,'upsert','members',
+                        '{{}}'::jsonb,CURRENT_TIMESTAMP);
+                UPDATE nightingale.account_sync_heads SET last_sequence=1 WHERE account_id='{ACCOUNT_ID}';
+                INSERT INTO nightingale.clinical_encounters
+                    (id,account_id,patient_id,appointment_id,attending_professional_id,
+                     occurred_at,captured_at_local,reason,reason_source_type,record_status,
+                     created_by_user_id,updated_by_user_id,version)
+                VALUES ('{enc_a}','{ACCOUNT_ID}','{PATIENT_ID}','{appt_a}','{PROFESSIONAL_ID}',
+                        '2026-12-01T13:05:00Z','2026-12-01T09:05:00','Control','patient',
+                        'valid','{USER_ID}','{USER_ID}',1);
+                INSERT INTO nightingale.clinical_encounter_histories
+                    (id,account_id,patient_id,appointment_id,attending_professional_id,
+                     occurred_at,captured_at_local,reason,reason_source_type,record_status,
+                     is_adolescent_confidential,version,action,actor_user_id,operation_id,changed_at)
+                VALUES ('{enc_a}','{ACCOUNT_ID}','{PATIENT_ID}','{appt_a}','{PROFESSIONAL_ID}',
+                        '2026-12-01T13:05:00Z','2026-12-01T09:05:00','Control','patient',
+                        'valid',false,1,'created','{USER_ID}','{op_id}',CURRENT_TIMESTAMP);
+            """)
+            _, mismatch = await self.create_charge(
+                db, context(),
+                serviceId=str(SERVICE_ID),
+                appointmentId=str(appt_b),
+                encounterId=str(enc_a),
+            )
+            self.assertIsInstance(mismatch, Err)
+            self.assertIsInstance(mismatch.error, AccountObjectNotFound)
+
+            _, matched = await self.create_charge(
+                db, context(),
+                serviceId=str(SERVICE_ID),
+                appointmentId=str(appt_a),
+                encounterId=str(enc_a),
+            )
+            self.assertIsInstance(matched, Ok)
 
 
 if __name__ == "__main__":

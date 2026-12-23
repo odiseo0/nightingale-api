@@ -266,6 +266,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
             patch("src.api.encounters.application.encounters_cases.dao_encounters.flush", AsyncMock()),
             patch("src.api.encounters.application.encounters_cases.record_history", AsyncMock()),
             patch("src.api.encounters.application.encounters_cases.project_encounter", AsyncMock()),
+            patch("src.api.encounters.application.encounters_cases.dao_encounters.linked_non_confidential_child_types", AsyncMock(return_value=[])),
         ):
             # 1. Create non-confidential -> clinical_encounters upsert only
             c1 = await apply_encounter_operation(
@@ -411,6 +412,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.get_by", side_effect=_get),
             patch("src.api.clinical_records.application.pediatric_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
             patch("src.api.clinical_records.application.pediatric_cases.clinical_server_time", AsyncMock(return_value=now)),
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.add", side_effect=_add),
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.flush", AsyncMock()),
@@ -1093,6 +1095,7 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
         )
         with (
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.get_by", AsyncMock(return_value=existing_adol)),
+            patch("src.api.clinical_records.application.pediatric_cases.clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
             patch("src.api.clinical_records.application.pediatric_cases.clinical_server_time", AsyncMock(return_value=now)),
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.flush", AsyncMock()),
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent_histories.add", AsyncMock()),
@@ -1373,6 +1376,186 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(d_note_ok, Ok)
+
+    async def test_t14_escalation_o5_profile_bookable_assistant_guard_and_receipt(self):
+        from src.api.accounts.domain.errors import AccountRuleError
+        from src.api.authorization.domain.errors import AccessDenied
+        from src.api.patients.application.patients_cases import profile_bookable
+        from src.api.sync.application.operations_cases import get_operation
+        from src.api.sync.domain.operations import OperationResult
+
+        now = datetime(2025, 6, 15, 12, 0, tzinfo=UTC)
+        patient_id = uuid7()
+        enc_id = uuid7()
+        adol_id = uuid7()
+        op_id = uuid7()
+        owner = _context(owner=True)
+        asst_no_adol = _context(owner=False, modules=["pediatrics"])
+
+        # 1. D58 / O5: escalating encounter false -> true with linked non-confidential children -> 409 INVALID_STATE_TRANSITION
+        pub_enc = SimpleNamespace(
+            id=enc_id, account_id=owner.account.id, patient_id=patient_id,
+            appointment_id=None, attending_professional_id=uuid7(),
+            assistant_user_id=None,
+            occurred_at=now, ended_at=None, captured_at_local=None,
+            reason="Control", reason_source_type="professional",
+            history_present_illness=None, findings=None, assessment=None, indications=None,
+            encounter_kind="general", informant_contact_id=None,
+            ice_ideas=None, ice_concerns=None, ice_expectations=None,
+            why_now_note=None, socrates_summary=None,
+            is_adolescent_confidential=False,
+            record_status="valid", correction_reason=None,
+            created_by_user_id=owner.actor.user_id, updated_by_user_id=owner.actor.user_id,
+            date_added=now, date_updated=now, version=1,
+        )
+        with (
+            patch("src.api.encounters.application.encounters_cases.dao_encounters.get_by", AsyncMock(return_value=pub_enc)),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounters.linked_non_confidential_child_types",
+                AsyncMock(return_value=["patient_notes", "patient_immunizations", "clinical_documents"]),
+            ),
+        ):
+            esc_blocked = await apply_encounter_operation(
+                SimpleNamespace(), owner, "UpdatePatientEncounter", enc_id, 1,
+                UpdatePatientEncounterPayload(is_adolescent_confidential=True),
+                uuid7(), None,
+                extra_linked_child_checker=AsyncMock(return_value=["patient_charges"]),
+            )
+        self.assertIsInstance(esc_blocked.error, AccountRuleError)
+        self.assertEqual(esc_blocked.error.code, "INVALID_STATE_TRANSITION")
+        self.assertEqual(esc_blocked.error.version, 1)
+        self.assertEqual(
+            esc_blocked.error.details,
+            (
+                ("linkedChildren", "patient_notes"),
+                ("linkedChildren", "patient_immunizations"),
+                ("linkedChildren", "clinical_documents"),
+                ("linkedChildren", "patient_charges"),
+            ),
+        )
+        # Verify operation_result forwards details into ApiError.details
+        from src.api.sync.application.operations_cases import operation_result
+
+        res_err = operation_result(
+            uuid7(), uuid7(), "rejected", esc_blocked.error.code,
+            version=esc_blocked.error.version, details=esc_blocked.error.details,
+        )
+        self.assertEqual(
+            [d.code for d in res_err.error.details],
+            ["patient_notes", "patient_immunizations", "clinical_documents", "patient_charges"],
+        )
+
+        # Succeeds when zero linked non-confidential children remain
+        with (
+            patch("src.api.encounters.application.encounters_cases.dao_encounters.get_by", AsyncMock(return_value=pub_enc)),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounters.linked_non_confidential_child_types",
+                AsyncMock(return_value=[]),
+            ),
+            patch("src.api.encounters.application.encounters_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch("src.api.encounters.application.encounters_cases.dao_encounters.flush", AsyncMock()),
+            patch("src.api.encounters.application.encounters_cases.record_history", AsyncMock()),
+            patch("src.api.encounters.application.encounters_cases.project_encounter", AsyncMock()),
+        ):
+            esc_ok = await apply_encounter_operation(
+                SimpleNamespace(), owner, "UpdatePatientEncounter", enc_id, 1,
+                UpdatePatientEncounterPayload(is_adolescent_confidential=True),
+                uuid7(), None,
+            )
+        self.assertIsInstance(esc_ok, Ok)
+
+        # 2. AUD-31: minor (<18) with own_document and NO responsible guardian is NOT bookable
+        minor_profile = SimpleNamespace(
+            full_name="Adolescente Demo",
+            birth_date=date(2010, 1, 1),
+            identification_basis="own_document",
+            phone="4121234567",
+            phone_code="+58",
+            is_minor_on=lambda today: (today - date(2010, 1, 1)).days < 18 * 365,
+        )
+        with (
+            patch("src.api.patients.application.patients_cases._has_valid_responsible", AsyncMock(return_value=False)),
+            patch("src.api.patients.application.patients_cases.dao_patients.local_date", AsyncMock(return_value=date(2025, 6, 15))),
+        ):
+            bookable = await profile_bookable(SimpleNamespace(), owner, minor_profile, now)
+        self.assertFalse(bookable)
+
+        # 3. AUD-33: assistant blocked from updating/invalidating non-confidential adolescent assessment when module disabled
+        pub_adol = SimpleNamespace(
+            id=adol_id, account_id=asst_no_adol.account.id, patient_id=patient_id,
+            encounter_id=None, is_confidential=False, version=1, record_status="valid",
+        )
+        with patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_adolescent.get_by", AsyncMock(return_value=pub_adol)):
+            asst_blocked = await apply_pediatric_adolescent_operation(
+                SimpleNamespace(), asst_no_adol, "UpdatePediatricAdolescentAssessment", adol_id, 1,
+                UpdatePediatricAdolescentAssessmentPayload(summary_notes="edit"),
+                uuid7(),
+            )
+            asst_inv_blocked = await apply_pediatric_adolescent_operation(
+                SimpleNamespace(), asst_no_adol, "InvalidatePediatricAdolescentAssessment", adol_id, 1,
+                InvalidatePediatricAdolescentAssessmentPayload(correction_reason="err"),
+                uuid7(),
+            )
+        self.assertIsInstance(asst_blocked.error, AccountRuleError)
+        self.assertEqual(asst_blocked.error.code, "SPECIALTY_MODULE_DISABLED")
+        self.assertIsInstance(asst_inv_blocked.error, AccountRuleError)
+        self.assertEqual(asst_inv_blocked.error.code, "SPECIALTY_MODULE_DISABLED")
+
+        # 4. AUD-63: get_operation denies non-owner access to a confidential receipt
+        conf_state = PatientEncounterResponse(
+            encounter_id=enc_id,
+            patient_id=patient_id,
+            appointment_id=None,
+            attending_professional_id=pub_enc.attending_professional_id,
+            assistant_user_id=None,
+            occurred_at=now,
+            ended_at=None,
+            captured_at_local=None,
+            reason="Control confidencial",
+            reason_source_type="professional",
+            history_present_illness=None,
+            findings=None,
+            assessment=None,
+            indications=None,
+            encounter_kind="general",
+            informant_contact_id=None,
+            ice_ideas=None,
+            ice_concerns=None,
+            ice_expectations=None,
+            why_now_note=None,
+            socrates_summary=None,
+            is_adolescent_confidential=True,
+            record_status="valid",
+            correction_reason=None,
+            created_at=now,
+            updated_at=now,
+            version=1,
+        )
+        conf_receipt = SimpleNamespace(
+            entity_key=str(enc_id),
+            result_expires_at=now + timedelta(days=30),
+            result_json=OperationResult(
+                operation_id=op_id,
+                contract_version=1,
+                action="CreatePatientEncounter",
+                entity_key=str(enc_id),
+                status="accepted",
+                entity_version=1,
+                sequence=1,
+                accepted_at=now,
+                state=conf_state,
+                error=None,
+            ).model_dump(mode="json", by_alias=True),
+        )
+        with (
+            patch("src.api.sync.application.operations_cases.transaction", _fake_tx),
+            patch("src.api.sync.application.operations_cases.authorized_context", AsyncMock(return_value=Ok((asst_no_adol, SimpleNamespace())))),
+            patch("src.api.sync.application.operations_cases.dao_receipts.get_scope", AsyncMock(return_value=("CreatePatientEncounter", "encounters"))),
+            patch("src.api.sync.application.operations_cases.dao_receipts.get_by", AsyncMock(return_value=conf_receipt)),
+            patch("src.api.sync.application.operations_cases.dao_heads.get_server_time", AsyncMock(return_value=now)),
+        ):
+            rec_res = await get_operation(SimpleNamespace(), "tok", asst_no_adol.account.id, op_id)
+        self.assertIsInstance(rec_res.error, AccessDenied)
 
 
 if __name__ == "__main__":

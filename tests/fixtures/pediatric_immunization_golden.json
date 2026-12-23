@@ -1,0 +1,360 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared Python <-> Rust golden test cases for pediatric immunization evaluation (AUD-03/09/10/11/12/57/62/68).",
+  "cases": [
+    {
+      "id": "hepb_no_cvx_no_hepa_collision",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2025-01-01",
+      "evaluatedOn": "2025-06-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Hepatitis B",
+          "cvxCode": null,
+          "occurrenceDate": "2025-01-02"
+        }
+      ],
+      "expectSeries": {
+        "hepb": { "validDosesRecorded": 1 },
+        "hepa": { "validDosesRecorded": 0 }
+      }
+    },
+    {
+      "id": "hib_no_cvx_no_influenza_collision",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2025-01-01",
+      "evaluatedOn": "2025-06-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Haemophilus influenzae tipo b",
+          "cvxCode": null,
+          "occurrenceDate": "2025-03-05"
+        }
+      ],
+      "expectSeries": {
+        "hib": { "validDosesRecorded": 1 },
+        "influenza": { "validDosesRecorded": 0 }
+      }
+    },
+    {
+      "id": "menb_never_credits_menacwy_ve",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2024-01-01",
+      "evaluatedOn": "2025-06-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Bexsero (Meningococo B)",
+          "cvxCode": "162",
+          "occurrenceDate": "2024-06-01"
+        },
+        {
+          "immunizationId": "r2",
+          "vaccineName": "Trumenba",
+          "cvxCode": null,
+          "occurrenceDate": "2024-09-01"
+        }
+      ],
+      "expectSeries": {
+        "meningococcal": { "validDosesRecorded": 0 }
+      }
+    },
+    {
+      "id": "cvx_110_pediarix_excludes_hib_ve",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2025-01-01",
+      "evaluatedOn": "2025-05-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Pediarix",
+          "cvxCode": "110",
+          "occurrenceDate": "2025-03-05"
+        }
+      ],
+      "expectSeries": {
+        "dtap_hib": { "validDosesRecorded": 1 },
+        "hepb": { "validDosesRecorded": 1 },
+        "polio": { "validDosesRecorded": 1 },
+        "hib": { "validDosesRecorded": 0 }
+      }
+    },
+    {
+      "id": "cvx_102_198_include_hib_hepb_ve",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2025-01-01",
+      "evaluatedOn": "2025-08-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "DTP-Hib-HepB",
+          "cvxCode": "102",
+          "occurrenceDate": "2025-03-05"
+        },
+        {
+          "immunizationId": "r2",
+          "vaccineName": "Pentavalente",
+          "cvxCode": "198",
+          "occurrenceDate": "2025-05-05"
+        }
+      ],
+      "expectSeries": {
+        "dtap_hib": { "validDosesRecorded": 2 },
+        "hepb": { "validDosesRecorded": 2 },
+        "hib": { "validDosesRecorded": 2 },
+        "polio": { "validDosesRecorded": 0 }
+      }
+    },
+    {
+      "id": "standalone_hib_and_dtap_same_day_ve",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2025-01-01",
+      "evaluatedOn": "2025-05-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "DTaP",
+          "cvxCode": "20",
+          "occurrenceDate": "2025-03-05"
+        },
+        {
+          "immunizationId": "r2",
+          "vaccineName": "ActHIB",
+          "cvxCode": "48",
+          "occurrenceDate": "2025-03-05"
+        }
+      ],
+      "expectSeries": {
+        "dtap_hib": { "validDosesRecorded": 1 },
+        "hib": { "validDosesRecorded": 1 }
+      }
+    },
+    {
+      "id": "ve_aliases_prevenar_priorix_havrix_dtpa",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2014-01-01",
+      "evaluatedOn": "2025-06-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Prevenar 13",
+          "cvxCode": null,
+          "occurrenceDate": "2014-03-10"
+        },
+        {
+          "immunizationId": "r2",
+          "vaccineName": "Priorix",
+          "cvxCode": null,
+          "occurrenceDate": "2015-02-01"
+        },
+        {
+          "immunizationId": "r3",
+          "vaccineName": "Havrix",
+          "cvxCode": null,
+          "occurrenceDate": "2015-03-01"
+        },
+        {
+          "immunizationId": "r4",
+          "vaccineName": "dTpa refuerzo",
+          "cvxCode": null,
+          "occurrenceDate": "2025-02-01"
+        }
+      ],
+      "expectSeries": {
+        "pcv": { "validDosesRecorded": 1 },
+        "mmr": { "validDosesRecorded": 1 },
+        "hepa": { "validDosesRecorded": 1 },
+        "tdap": { "validDosesRecorded": 1, "status": "complete" }
+      }
+    },
+    {
+      "id": "cdc_influenza_rolling_12m_expired",
+      "scheduleProfile": "cdc_cdsi",
+      "birthDate": "2020-01-01",
+      "evaluatedOn": "2025-06-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Influenza",
+          "cvxCode": "140",
+          "occurrenceDate": "2024-05-01"
+        }
+      ],
+      "expectSeries": {
+        "influenza": { "status": "due_now" }
+      }
+    },
+    {
+      "id": "cdc_influenza_rolling_12m_current",
+      "scheduleProfile": "cdc_cdsi",
+      "birthDate": "2020-01-01",
+      "evaluatedOn": "2025-06-01",
+      "records": [
+        {
+          "immunizationId": "r0",
+          "vaccineName": "Influenza",
+          "cvxCode": "140",
+          "occurrenceDate": "2023-10-15"
+        },
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Influenza",
+          "cvxCode": "140",
+          "occurrenceDate": "2023-11-20"
+        },
+        {
+          "immunizationId": "r2",
+          "vaccineName": "Influenza",
+          "cvxCode": "140",
+          "occurrenceDate": "2024-11-15"
+        }
+      ],
+      "expectSeries": {
+        "influenza": { "status": "complete" }
+      }
+    },
+    {
+      "id": "ve_future_dose_does_not_mark_influenza_complete",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2020-01-01",
+      "evaluatedOn": "2025-06-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Influenza",
+          "cvxCode": "140",
+          "occurrenceDate": "2025-09-01"
+        }
+      ],
+      "expectSeries": {
+        "influenza": { "status": "due_now" }
+      }
+    },
+    {
+      "id": "catch_up_upcoming_reports_real_interval_not_zero",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2024-01-01",
+      "evaluatedOn": "2025-06-10",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Hexavalente",
+          "cvxCode": "146",
+          "occurrenceDate": "2025-06-01"
+        }
+      ],
+      "expectSeries": {
+        "dtap_hib": { "status": "upcoming", "noteContains": "28 días" }
+      }
+    },
+    {
+      "id": "whitespace_notes_produce_no_spurious_signals",
+      "scheduleProfile": "ve_pai_svpp",
+      "birthDate": "2025-01-01",
+      "evaluatedOn": "2025-03-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "BCG",
+          "cvxCode": "19",
+          "occurrenceDate": "2025-01-02",
+          "adverseEventNote": "   ",
+          "contraindicationNote": "   "
+        }
+      ],
+      "expectSeries": {
+        "bcg": { "status": "complete" }
+      },
+      "expectForbiddenSignals": ["adverse_event_recorded", "contraindication_recorded"]
+    },
+    {
+      "id": "varicella_13y_28d_interval_cdc",
+      "scheduleProfile": "cdc_cdsi",
+      "birthDate": "2010-01-01",
+      "evaluatedOn": "2025-02-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "Varicela",
+          "cvxCode": "21",
+          "occurrenceDate": "2024-12-01"
+        },
+        {
+          "immunizationId": "r2",
+          "vaccineName": "Varicela",
+          "cvxCode": "21",
+          "occurrenceDate": "2025-01-05"
+        }
+      ],
+      "expectSeries": {
+        "varicella": { "validDosesRecorded": 2, "status": "complete" }
+      }
+    },
+    {
+      "id": "hpv_15y_requires_3_doses_cdc",
+      "scheduleProfile": "cdc_cdsi",
+      "birthDate": "2009-01-01",
+      "evaluatedOn": "2025-06-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "HPV",
+          "cvxCode": "165",
+          "occurrenceDate": "2024-06-01"
+        },
+        {
+          "immunizationId": "r2",
+          "vaccineName": "HPV",
+          "cvxCode": "165",
+          "occurrenceDate": "2024-09-01"
+        }
+      ],
+      "expectSeries": {
+        "hpv": { "validDosesRecorded": 2, "targetDoses": 3, "status": "catch_up_due" }
+      }
+    },
+    {
+      "id": "cdc_cdsi_dtap_and_ipv_same_day_no_collision",
+      "scheduleProfile": "cdc_cdsi",
+      "birthDate": "2025-01-01",
+      "evaluatedOn": "2025-05-01",
+      "records": [
+        {
+          "immunizationId": "r1",
+          "vaccineName": "DTaP",
+          "cvxCode": "20",
+          "occurrenceDate": "2025-03-05"
+        },
+        {
+          "immunizationId": "r2",
+          "vaccineName": "IPV",
+          "cvxCode": "10",
+          "occurrenceDate": "2025-03-05"
+        }
+      ],
+      "expectSeries": {
+        "dtap_hib_polio": { "validDosesRecorded": 1 },
+        "polio": { "validDosesRecorded": 1 }
+      },
+      "expectForbiddenSignals": ["min_interval_not_met"]
+    },
+    {
+      "id": "cdc_cdsi_polio_dose4_at_18m_invalid_min_age",
+      "scheduleProfile": "cdc_cdsi",
+      "birthDate": "2020-01-01",
+      "evaluatedOn": "2025-01-01",
+      "records": [
+        { "immunizationId": "p1", "vaccineName": "IPV", "cvxCode": "10", "occurrenceDate": "2020-03-01" },
+        { "immunizationId": "p2", "vaccineName": "IPV", "cvxCode": "10", "occurrenceDate": "2020-05-01" },
+        { "immunizationId": "p3", "vaccineName": "IPV", "cvxCode": "10", "occurrenceDate": "2020-07-01" },
+        { "immunizationId": "p4", "vaccineName": "IPV", "cvxCode": "10", "occurrenceDate": "2021-07-01" }
+      ],
+      "expectSeries": {
+        "polio": { "validDosesRecorded": 3, "status": "catch_up_due" }
+      },
+      "expectSignals": ["min_age_not_met"]
+    }
+  ]
+}

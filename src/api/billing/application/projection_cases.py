@@ -49,6 +49,7 @@ async def snapshot_billing(db: AsyncSession, context: AccountContext) -> list[Sy
                     paid_on=row.paid_on,
                     registered_by=row.registered_by,
                     updated_at=row.updated_at,
+                    version=row.version,
                 ),
             )
         )

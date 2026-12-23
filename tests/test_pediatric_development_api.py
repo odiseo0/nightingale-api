@@ -126,6 +126,10 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 "src.api.clinical_records.application.pediatric_cases.dao_pediatric_development_histories.add",
                 AsyncMock(),
             ),
+            patch(
+                "src.api.clinical_records.application.pediatric_cases.project_pediatric_development_assessment",
+                AsyncMock(),
+            ),
         ):
             created = await apply_pediatric_development_operation(
                 SimpleNamespace(),
@@ -202,6 +206,10 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "src.api.clinical_records.application.pediatric_cases.dao_pediatric_screening_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_records.application.pediatric_cases.project_pediatric_screening",
                 AsyncMock(),
             ),
         ):
@@ -330,6 +338,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_development.add", side_effect=_add_dev),
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_development.flush", AsyncMock()),
             patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_development_histories.add", AsyncMock()),
+            patch("src.api.clinical_records.application.pediatric_cases.project_pediatric_development_assessment", AsyncMock()),
         ):
             created = await apply_pediatric_development_operation(
                 SimpleNamespace(),
@@ -372,6 +381,25 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(overlap, Err)
             self.assertEqual(overlap.error.code, "VALIDATION_ERROR")
 
+        # D55: pediatrics alone cannot write rop_screening without neonatology
+        rop_denied = await apply_pediatric_screening_operation(
+            SimpleNamespace(),
+            ctx,
+            "RecordPediatricScreening",
+            uuid7(),
+            0,
+            RecordPediatricScreeningPayload(
+                patient_id=patient_id,
+                instrument_code="rop_screening",
+                screened_at=now,
+                risk_band="pass",
+            ),
+            uuid7(),
+        )
+        self.assertIsInstance(rop_denied, Err)
+        self.assertIsInstance(rop_denied.error, AccessDenied)
+
+        ctx_neo = _context("read_write", modules=["pediatrics", "neonatology"])
         for inst in ("rop_screening", "headsss"):
             with (
                 patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_screenings.get_by", AsyncMock(return_value=Empty)),
@@ -379,10 +407,11 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 patch("src.api.clinical_records.application.pediatric_cases.clinical_server_time", AsyncMock(return_value=now)),
                 patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_screenings.add", AsyncMock()),
                 patch("src.api.clinical_records.application.pediatric_cases.dao_pediatric_screening_histories.add", AsyncMock()),
+                patch("src.api.clinical_records.application.pediatric_cases.project_pediatric_screening", AsyncMock()),
             ):
                 res = await apply_pediatric_screening_operation(
                     SimpleNamespace(),
-                    ctx,
+                    ctx_neo if inst == "rop_screening" else ctx,
                     "RecordPediatricScreening",
                     uuid7(),
                     0,
@@ -651,7 +680,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
         ):
             dup_scr = await apply_pediatric_screening_operation(
                 SimpleNamespace(),
-                ctx,
+                _context("read_write", modules=["pediatrics", "neonatology"]),
                 "RecordPediatricScreening",
                 uuid7(),
                 0,
@@ -773,11 +802,20 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             }
         )
         self.assertTrue(valid_payload.is_confidential)
+        # AUD-29: precocious puberty allowed down to 1.0y
+        precocious = RecordPediatricAdolescentAssessmentPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "assessedAt": now.isoformat(),
+                "thelarcheAgeYears": "2.5",
+            }
+        )
+        self.assertEqual(precocious.thelarche_age_years, Decimal("2.5"))
         for bad in (
             {"tannerBreastGenital": 6},
             {"tannerPubicHair": 0},
             {"tannerTesticularVolumeMl": 31},
-            {"thelarcheAgeYears": "3.9"},
+            {"thelarcheAgeYears": "0.9"},
             {"thelarcheAgeYears": "12.125"},
             {"pubarcheAgeYears": "12.125"},
             {"menarcheAgeYears": "6.5"},

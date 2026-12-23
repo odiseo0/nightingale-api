@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -169,6 +170,11 @@ async def apply_encounter_operation(
     payload: BaseModel | None,
     operation_id: UUID,
     occurred_at_local: datetime | None,
+    *,
+    extra_linked_child_checker: Callable[
+        [AsyncSession, UUID, UUID], Awaitable[list[str]]
+    ]
+    | None = None,
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
     if context.clinical_permissions.encounters != "read_write":
         return Err(AccessDenied())
@@ -304,6 +310,27 @@ async def apply_encounter_operation(
                     return Err(AccessDenied())
                 if not has_adolescent_medicine_module(context):
                     return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED", row.version))
+                # D58 (O5): reject escalation while active non-confidential children remain linked.
+                linked_children = await dao_encounters.linked_non_confidential_child_types(
+                    db, context.account.id, row.id
+                )
+                if extra_linked_child_checker is not None:
+                    extra_children = await extra_linked_child_checker(
+                        db, context.account.id, row.id
+                    )
+                    for label in extra_children:
+                        if label not in linked_children:
+                            linked_children.append(label)
+                if linked_children:
+                    return Err(
+                        AccountRuleError(
+                            "INVALID_STATE_TRANSITION",
+                            row.version,
+                            details=tuple(
+                                ("linkedChildren", label) for label in linked_children
+                            ),
+                        )
+                    )
             occurred = changes.get("occurred_at", row.occurred_at)
             ended = changes.get("ended_at", row.ended_at)
 
@@ -384,6 +411,48 @@ async def encounter_for_record(
             or not bool(getattr(row, "is_adolescent_confidential", False))
         )
     )
+
+
+async def encounter_matches_charge(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    encounter_id: UUID | None,
+    appointment_id: UUID | None,
+) -> bool:
+    """Validate encounter ownership and appointment compatibility for charges (§8.2)."""
+    if encounter_id is None:
+        return True
+
+    row = await dao_encounters.get_by(
+        db,
+        where={"account_id": account_id, "id": encounter_id},
+        execution_options={"populate_existing": True},
+    )
+
+    if (
+        row is Empty
+        or row.patient_id != patient_id
+        or row.record_status != "valid"
+        or bool(getattr(row, "is_adolescent_confidential", False))
+    ):
+        return False
+
+    if appointment_id is not None and row.appointment_id is not None:
+        return row.appointment_id == appointment_id
+
+    return True
+
+
+async def is_encounter_confidential(
+    db: AsyncSession, account_id: UUID, encounter_id: UUID
+) -> bool:
+    row = await dao_encounters.get_by(
+        db,
+        where={"account_id": account_id, "id": encounter_id},
+        execution_options={"populate_existing": True},
+    )
+    return row is not Empty and bool(getattr(row, "is_adolescent_confidential", False))
 
 
 async def valid_encounter_for_record(
@@ -547,7 +616,7 @@ async def latest_valid_encounter_for_patient(
     account_id: UUID,
     patient_id: UUID,
     *,
-    include_confidential: bool = True,
+    include_confidential: bool = False,
 ):
     return await dao_encounters.latest_valid(
         db, account_id, patient_id, include_confidential=include_confidential

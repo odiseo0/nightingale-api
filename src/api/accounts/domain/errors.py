@@ -41,3 +41,4 @@ class AccountObjectNotFound:
 class AccountRuleError:
     code: str
     version: int | None = None
+    details: tuple[tuple[str, str], ...] = ()

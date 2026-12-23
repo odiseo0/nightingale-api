@@ -22,6 +22,8 @@ type ClinicalEntryType = Literal[
     "clinical_document",
     "pediatric_physical_exam",
     "pediatric_adolescent_assessment",
+    "pediatric_development_assessment",
+    "pediatric_screening",
 ]
 type HistorySection = ClinicalSection | Literal["clinical_documents"]
 

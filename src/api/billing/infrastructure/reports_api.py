@@ -6,16 +6,18 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import ValidationError
+from pydantic import UUID7, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.billing.application.patient_cases import GrantNotUsable
+from src.api.billing.application.review_cases import IdempotencyConflictError
 from src.api.billing.application.report_cases import (
     PatientReportDetail,
     PatientReportSubmit,
     PatientReportView,
     ReportNotFound,
     ReportRejected,
+    StorageUnavailableError,
     list_own_reports,
     read_own_report,
     submit_report,
@@ -27,7 +29,7 @@ from src.core.schema import ApiError
 
 router = APIRouter(
     tags=["patient-billing"],
-    responses={code: {"model": ApiError} for code in (404, 422, 503)},
+    responses={code: {"model": ApiError} for code in (404, 409, 422, 503)},
 )
 bearer = HTTPBearer(auto_error=False)
 
@@ -41,7 +43,7 @@ bearer = HTTPBearer(auto_error=False)
 async def submit_patient_payment_report(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    operation_id: Annotated[UUID, Form(alias="operationId")],
+    operation_id: Annotated[UUID7, Form(alias="operationId")],
     charge_id: Annotated[UUID, Form(alias="chargeId")],
     paid_on: Annotated[date, Form(alias="paidOn")],
     amount: Annotated[Decimal, Form()],
@@ -79,8 +81,12 @@ async def submit_patient_payment_report(
         case Err(GrantNotUsable() | ReportNotFound()):
             # Invalid links and out-of-scope charges never confirm existence.
             raise HTTPException(404)
+        case Err(IdempotencyConflictError()):
+            raise HTTPException(409, detail="IDEMPOTENCY_CONFLICT")
         case Err(ReportRejected(reason=reason)):
             raise HTTPException(422, detail=reason)
+        case Err(StorageUnavailableError()):
+            raise HTTPException(503)
         case unexpected:
             assert_never(unexpected)
 

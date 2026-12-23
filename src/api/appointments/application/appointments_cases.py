@@ -60,17 +60,41 @@ async def grant_anchor_appointment(
     db: AsyncSession, account_id: UUID, patient_id: UUID, appointment_id: UUID
 ):
     """Appointment end instant for a billing grant anchored to it (D28); None
-    when the appointment does not belong to that account and patient."""
+    when the appointment does not belong to that account and patient or is cancelled."""
     appointment = await dao_appointments.get(db, appointment_id)
 
     if (
         appointment is Empty
         or appointment.account_id != account_id
         or appointment.patient_id != patient_id
+        or appointment.status == "cancelled"
     ):
         return None
 
     return appointment.ends_at
+
+
+async def grant_anchor_service(
+    db: AsyncSession, account_id: UUID, patient_id: UUID, appointment_id: UUID
+) -> tuple[UUID, UUID, str] | None:
+    """Professional, service, and snapshot name of a non-cancelled appointment
+    for a non-binding patient billing estimate (D25); None when absent or cancelled."""
+    appointment = await dao_appointments.get(db, appointment_id)
+
+    if (
+        appointment is Empty
+        or appointment.account_id != account_id
+        or appointment.patient_id != patient_id
+        or appointment.status == "cancelled"
+        or appointment.service_id is None
+    ):
+        return None
+
+    return (
+        appointment.professional_id,
+        appointment.service_id,
+        appointment.service_name_snapshot,
+    )
 
 
 async def encounter_appointment(

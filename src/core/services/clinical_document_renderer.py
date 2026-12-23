@@ -299,8 +299,26 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
     return modules
 
 
+_UNICODE_FALLBACKS: tuple[tuple[str, str], ...] = (
+    ("≥", ">="),
+    ("≤", "<="),
+    ("→", "->"),
+    ("←", "<-"),
+    ("↔", "<->"),
+    ("≠", "!="),
+    ("−", "-"),
+    ("\u2011", "-"),
+    ("\u00a0", " "),
+    ("•", "-"),
+)
+
+
 def _pdf_escape(text: str) -> str:
-    raw = text.encode("cp1252", errors="replace")
+    normalized = text
+    for src, dst in _UNICODE_FALLBACKS:
+        if src in normalized:
+            normalized = normalized.replace(src, dst)
+    raw = normalized.encode("cp1252", errors="replace")
     parts: list[str] = []
     for byte in raw:
         if byte == 0x5C:  # backslash
@@ -409,7 +427,11 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
     line_height = 13.0
 
     # Compute top height consumed by header + optional banner + metadata on page 1 vs page >= 2
-    header_lines_count = max(len(layout.account_lines), 2)
+    # Wrap account header lines so long practice names/addresses never collide with right_x.
+    wrapped_account_lines: list[str] = [
+        sub for acc_line in layout.account_lines for sub in _wrap_text(acc_line, 52)
+    ]
+    header_lines_count = max(len(wrapped_account_lines), 2)
     banner_height = 22.0 if layout.watermark_text else 0.0
     page1_meta_lines: list[str] = []
     for meta in layout.metadata_lines:
@@ -471,7 +493,7 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
             bold=False,
             size=8,
         )
-        for acc_line in layout.account_lines:
+        for acc_line in wrapped_account_lines:
             draw_text(margin, y, acc_line, bold=False, size=9)
             y -= 12.0
 

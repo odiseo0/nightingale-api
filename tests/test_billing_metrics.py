@@ -108,9 +108,62 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_panel_separates_currencies_and_states(self):
         paid_on = self.now.date().isoformat()
+        before_window = self.window_from - timedelta(days=2)
+        after_window = self.window_until + timedelta(days=2)
+        prior_charge = uuid7()
+        cancelled_charge = uuid7()
+        free_charge = uuid7()
+        future_paid_charge = uuid7()
+        service_a = uuid7()
+        service_b = uuid7()
+        prof_a = uuid7()
+        await self.admin.execute(f"""
+            INSERT INTO nightingale.professionals (id,user_id,public_name)
+            VALUES ('{prof_a}','{USER_ID}','Dr Metrics');
+            INSERT INTO nightingale.account_professionals (account_id,professional_id,user_id)
+            VALUES ('{ACCOUNT_ID}','{prof_a}','{USER_ID}');
+            INSERT INTO nightingale.services (id,professional_id,name,default_duration_minutes)
+            VALUES ('{service_a}','{prof_a}','Consulta A',30),
+                   ('{service_b}','{prof_a}','Consulta B',30);
+            INSERT INTO nightingale.professional_services (account_id,professional_id,service_id)
+            VALUES ('{ACCOUNT_ID}','{prof_a}','{service_a}'),
+                   ('{ACCOUNT_ID}','{prof_a}','{service_b}');
+            INSERT INTO nightingale.patient_charges
+                (id,account_id,patient_id,service_id,description,amount,currency,price_source,
+                 status,issued_at,cancelled_at,cancellation_reason,created_by)
+            VALUES
+                ('{prior_charge}','{ACCOUNT_ID}','{PATIENT_ID}','{service_a}',
+                 'Cargo mes anterior',50.00,'USD','base','issued',
+                 '{before_window.isoformat()}',NULL,NULL,'{USER_ID}'),
+                ('{cancelled_charge}','{ACCOUNT_ID}','{PATIENT_ID}','{service_a}',
+                 'Cargo cancelado',77.00,'USD','base','cancelled',
+                 '{self.now.isoformat()}','{self.now.isoformat()}','error','{USER_ID}'),
+                ('{free_charge}','{ACCOUNT_ID}','{PATIENT_ID}','{service_b}',
+                 'Cargo gratuito',0.00,'USD','manual','issued',
+                 '{self.now.isoformat()}',NULL,NULL,'{USER_ID}'),
+                ('{future_paid_charge}','{ACCOUNT_ID}','{PATIENT_ID}','{service_a}',
+                 'Cargo pagado luego',30.00,'USD','base','issued',
+                 '{self.now.isoformat()}',NULL,NULL,'{USER_ID}');
+            INSERT INTO nightingale.patient_billing_grants
+                (id,account_id,patient_id,charge_id,token_hash,actions,expires_at,created_by)
+            VALUES ('{uuid7()}','{ACCOUNT_ID}','{PATIENT_ID}','{CHARGE_ID}',
+                    '{"e" * 64}',ARRAY['read_charge','submit_report'],
+                    '{after_window.isoformat()}','{USER_ID}');
+            INSERT INTO nightingale.patient_payment_reports
+                (id,account_id,charge_id,patient_id,grant_id,declared_paid_on,
+                 declared_amount,declared_currency,declared_method,status)
+            SELECT '{uuid7()}','{ACCOUNT_ID}','{CHARGE_ID}','{PATIENT_ID}',id,
+                   '{paid_on}',20.00,'USD','pago movil','pending'
+            FROM nightingale.patient_billing_grants
+            WHERE charge_id='{CHARGE_ID}' LIMIT 1;
+        """)
         async with self.sessions() as db, db.begin():
-            partial = await register_direct_payment(
+            await register_direct_payment(
                 db, context(), CHARGE_ID, direct("40.00", paid_on=paid_on)
+            )
+            # Payment inside window for a charge issued BEFORE the window.
+            await register_direct_payment(
+                db, context(), prior_charge, direct("50.00", paid_on=paid_on)
             )
             await register_direct_payment(
                 db, context(), "019ca000-0000-7000-8000-000000000032",
@@ -131,19 +184,50 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
 
             panel = await billing_metrics(db, ACCOUNT_ID, self.window_from, self.window_until)
             charged = {a.currency: a.amount for a in panel.charged}
-            self.assertEqual(charged, {"USD": Decimal("100.00"), "VES": Decimal("7204.50")})
+            # Cancelled (77.00) and draft (50.00) excluded; issued window charges: 100 + 0 + 30 = 130 USD, 7204.50 VES.
+            self.assertEqual(charged, {"USD": Decimal("130.00"), "VES": Decimal("7204.50")})
             collected = {a.currency: a.amount for a in panel.collected}
-            # Annulled payments never count as collected; currencies never mix.
-            self.assertEqual(collected, {"USD": Decimal("40.00"), "VES": Decimal("7204.50")})
+            # Annulled (10) excluded; prior_charge payment (50) IS collected in window!
+            self.assertEqual(collected, {"USD": Decimal("90.00"), "VES": Decimal("7204.50")})
             outstanding = {a.currency: a.amount for a in panel.outstanding}
-            self.assertEqual(outstanding, {"USD": Decimal("60.00"), "VES": Decimal("0.00")})
+            # Outstanding is strictly per-charge from window-issued charges: (100-40) + 0 + 30 = 90 USD, 0 VES.
+            self.assertEqual(outstanding, {"USD": Decimal("90.00"), "VES": Decimal("0.00")})
             annulments = {a.currency: a.amount for a in panel.annulments}
             self.assertEqual(annulments, {"USD": Decimal("10.00")})
             self.assertEqual(panel.partially_paid, 1)
-            self.assertEqual(panel.paid_charges, 1)
-            self.assertEqual(panel.pending_review, 0)
+            # Paid charges: VES charge (7204.50) + free USD charge (0.00) = 2.
+            self.assertEqual(panel.paid_charges, 2)
+            self.assertEqual(panel.pending_review, 1)
             self.assertEqual(panel.basis_charged_by, "issueDate")
             self.assertEqual(panel.basis_collected_by, "approvalDate")
+
+            # Filter by currency.
+            only_ves = await billing_metrics(
+                db, ACCOUNT_ID, self.window_from, self.window_until, currency="VES"
+            )
+            self.assertEqual(
+                {a.currency: a.amount for a in only_ves.charged},
+                {"VES": Decimal("7204.50")},
+            )
+            self.assertEqual(only_ves.pending_review, 0)
+
+            # Filter by serviceId / professionalId.
+            only_service_b = await billing_metrics(
+                db, ACCOUNT_ID, self.window_from, self.window_until, service_id=service_b
+            )
+            self.assertEqual(
+                {a.currency: a.amount for a in only_service_b.charged},
+                {"USD": Decimal("0.00")},
+            )
+            self.assertEqual(only_service_b.paid_charges, 1)
+
+            by_prof = await billing_metrics(
+                db, ACCOUNT_ID, self.window_from, self.window_until, professional_id=prof_a
+            )
+            self.assertEqual(
+                {a.currency: a.amount for a in by_prof.charged},
+                {"USD": Decimal("30.00")},
+            )
 
             empty = await billing_metrics(
                 db, ACCOUNT_ID, self.window_until, self.window_until + timedelta(days=30)

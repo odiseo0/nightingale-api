@@ -1,5 +1,16 @@
 # Desarrollo de la base de proceso
 
+## Pruebas unitarias locales y `API_SYNC_SIGNING_KEY`
+
+Al ejecutar suites de pruebas que importan `src/settings/api_settings.py` (o al levantar la API en local), es obligatorio exportar `API_SYNC_SIGNING_KEY` con al menos **32 caracteres**:
+
+```powershell
+$env:API_SYNC_SIGNING_KEY = "test-sync-signing-key-32-bytes-minimum-len"
+uv run python -m unittest discover -s tests -p "test_*structure*.py" -v
+```
+
+Sin esta variable (o con una clave más corta), la carga de configuración o los endpoints de sincronización/QR que dependen de la firma HMAC fallarán de forma explícita.
+
 ## Entorno local con Authentik · D45 (2026-12-18)
 
 El stack local en [compose.yaml](../../compose.yaml) sustituye a Keycloak por **Authentik** (`authentik-server`, `authentik-worker` y `authentik-certs` respaldados por `postgres` 18) mediante un Blueprint YAML declarativo ([test-support/oidc/authentik-blueprint.yaml](../../test-support/oidc/authentik-blueprint.yaml)):

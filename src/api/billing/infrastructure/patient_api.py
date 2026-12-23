@@ -6,9 +6,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.billing.application.patient_cases import (
+    GrantNotUsable,
     read_patient_charges,
     read_patient_receipt,
 )
+from src.api.billing.application.report_cases import StorageUnavailableError
 from src.api.billing.domain.payments import PatientChargePage
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
@@ -30,7 +32,7 @@ async def read_patient_billing_charge(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> dict[str, object]:
-    async with db.begin():
+    async with transaction(db):
         result = await read_patient_charges(
             db, authorization.credentials if authorization else None
         )
@@ -55,10 +57,9 @@ async def read_patient_payment_receipt(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> Response:
-    async with transaction(db):
-        result = await read_patient_receipt(
-            db, authorization.credentials if authorization else None, payment_id
-        )
+    result = await read_patient_receipt(
+        db, authorization.credentials if authorization else None, payment_id
+    )
 
     match result:
         case Ok((content_type, content)):
@@ -69,7 +70,9 @@ async def read_patient_payment_receipt(
                     "Content-Disposition": f'attachment; filename="receipt-{payment_id}.pdf"'
                 },
             )
-        case Err(_):
+        case Err(GrantNotUsable()):
             raise HTTPException(404)
+        case Err(StorageUnavailableError()):
+            raise HTTPException(503)
         case unexpected:
             assert_never(unexpected)

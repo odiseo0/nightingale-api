@@ -424,7 +424,6 @@ async def update_prescription_draft(
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
     if doc.version != expected_version:
         return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
-
     fields = payload.model_fields_set
     new_appointment_id = (
         payload.appointment_id if "appointment_id" in fields else doc.appointment_id
@@ -615,7 +614,6 @@ async def update_diagnostic_order_draft(
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
     if doc.version != expected_version:
         return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
-
     fields = payload.model_fields_set
     new_appointment_id = (
         payload.appointment_id if "appointment_id" in fields else doc.appointment_id
@@ -768,7 +766,6 @@ async def update_informed_consent_draft(
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
     if doc.version != expected_version:
         return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
-
     fields = payload.model_fields_set
     new_appointment_id = (
         payload.appointment_id if "appointment_id" in fields else doc.appointment_id
@@ -925,7 +922,6 @@ async def update_parent_guidance_draft(
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
     if doc.version != expected_version:
         return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
-
     fields = payload.model_fields_set
     new_appointment_id = (
         payload.appointment_id if "appointment_id" in fields else doc.appointment_id
@@ -1028,7 +1024,8 @@ async def create_vaccination_certificate_draft(
         appointment_id=payload.appointment_id,
         encounter_id=payload.encounter_id,
         draft_author_user_id=context.actor.user_id,
-        schedule_profile=payload.schedule_profile,
+        schedule_profile=payload.schedule_profile
+        or default_schedule_profile_for_account(context.account),
         general_instructions=payload.general_instructions,
         template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         created_at=now,
@@ -1070,7 +1067,6 @@ async def update_vaccination_certificate_draft(
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
     if doc.version != expected_version:
         return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
-
     fields = payload.model_fields_set
     new_appointment_id = (
         payload.appointment_id if "appointment_id" in fields else doc.appointment_id
@@ -1146,6 +1142,11 @@ async def emit_clinical_document(
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EMITTABLE", doc.version))
     if doc.version != expected_version:
         return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+    # AUD-05 / D58: re-verify linked encounter has not escalated to confidential since draft creation.
+    if doc.encounter_id is not None and not await encounter_for_record(
+        db, context.account.id, doc.patient_id, doc.encounter_id, include_confidential=False
+    ):
+        return Err(ClinicalDocumentRuleError("INVALID_ENCOUNTER_LINK", doc.version))
 
     professional_result = await own_professional(db, context.actor.user_id)
     if isinstance(professional_result, Err):
@@ -1232,8 +1233,11 @@ async def emit_clinical_document(
             qr_token
             if qr_token is not None
             else derive_document_qr_token(context.account.id, doc.id, now)
-            or secrets.token_urlsafe(32)
         )
+        if raw_qr_token is None:
+            return Err(
+                ClinicalDocumentRuleError("QR_SIGNING_KEY_NOT_CONFIGURED", doc.version)
+            )
         qr_token_hash = hashlib.sha256(raw_qr_token.encode("ascii")).hexdigest()
 
     doc.status = "issued"

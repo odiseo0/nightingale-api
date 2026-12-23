@@ -3,6 +3,7 @@ import runpy
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 from uuid import UUID, uuid7
 
 import asyncpg
@@ -22,8 +23,11 @@ from src.api.billing.application.direct_payment_cases import (
     DirectPaymentRequest,
     register_direct_payment,
 )
+from src.api.audit.application.audit_cases import find_control_event as real_find_control_event
+from src.api.billing.application.review_cases import IdempotencyConflictError
 from src.api.billing.domain.charges import CancelPatientChargePayload
 from src.core import Err, Ok
+from src.core.utils.utils import Empty
 
 ROOT = Path(__file__).resolve().parents[1]
 support = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
@@ -186,6 +190,71 @@ class BillingCorrectionTests(unittest.IsolatedAsyncioTestCase):
                      f"WHERE charge_id='{CHARGE_ID}'")
             )
             self.assertEqual(kept, 1)
+
+    async def test_annul_payment_savepoint_rolls_back_on_unique_operation_id_race(self):
+        charge_2_id = uuid7()
+        await self.admin.execute(f"""
+            INSERT INTO nightingale.patient_charges
+                (id,account_id,patient_id,description,amount,currency,price_source,
+                 status,issued_at,created_by)
+            VALUES ('{charge_2_id}','{ACCOUNT_ID}','{PATIENT_ID}','Consulta 2 ficticia',
+                    100.00,'USD','base','issued','2026-11-27T15:00:00Z','{USER_ID}');
+        """)
+        shared_op_id = uuid7()
+        async with self.sessions() as db, db.begin():
+            p1 = await register_direct_payment(db, context(), CHARGE_ID, direct("40.00"))
+            p2 = await register_direct_payment(db, context(), charge_2_id, direct("40.00"))
+            p1_id = p1.value.payment_id
+            p2_id = p2.value.payment_id
+
+        async with self.sessions() as db, db.begin():
+            first_annul = await annul_payment(
+                db,
+                context(),
+                p1_id,
+                PaymentAnnulmentRequest.model_validate({
+                    "operationId": str(shared_op_id),
+                    "expectedVersion": 1,
+                    "reason": "error original",
+                }),
+            )
+            self.assertIsInstance(first_annul, Ok)
+
+        calls = 0
+
+        async def racing_find_control(db, account_id, action, correlation_id):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return Empty
+            return await real_find_control_event(db, account_id, action, correlation_id)
+
+        with patch(
+            "src.api.billing.application.correction_cases.find_control_event",
+            side_effect=racing_find_control,
+        ):
+            async with self.sessions() as db, db.begin():
+                raced = await annul_payment(
+                    db,
+                    context(),
+                    p2_id,
+                    PaymentAnnulmentRequest.model_validate({
+                        "operationId": str(shared_op_id),
+                        "expectedVersion": 1,
+                        "reason": "carrera",
+                    }),
+                )
+                self.assertEqual(calls, 2)
+                self.assertIsInstance(raced, Err)
+                self.assertIsInstance(raced.error, IdempotencyConflictError)
+
+        row = await self.admin.fetchrow(
+            "SELECT status, version, annulled_at FROM nightingale.patient_payments WHERE id=$1",
+            p2_id,
+        )
+        self.assertEqual(row["status"], "active")
+        self.assertEqual(row["version"], 1)
+        self.assertIsNone(row["annulled_at"])
 
 
 if __name__ == "__main__":

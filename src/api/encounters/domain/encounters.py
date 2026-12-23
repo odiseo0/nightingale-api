@@ -32,7 +32,7 @@ class EncounterFields(BaseModel):
     ice_expectations: str | None = Field(default=None, min_length=1)
     why_now_note: str | None = Field(default=None, min_length=1)
     socrates_summary: str | None = Field(default=None, min_length=1)
-    is_adolescent_confidential: bool = False
+    is_adolescent_confidential: bool = Field(default=False, strict=True)
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
 
@@ -50,7 +50,7 @@ class CreatePatientEncounterPayload(EncounterFields):
 class UpdatePatientEncounterPayload(EncounterFields):
     reason_source_type: ClinicalSourceType | None = None
     encounter_kind: EncounterKind | None = None
-    is_adolescent_confidential: bool | None = None
+    is_adolescent_confidential: bool | None = Field(default=None, strict=True)
     occurred_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
     captured_at_local: AwareDatetime | None = None

@@ -10,6 +10,10 @@ from src.api.clinical_records.domain.notes import PatientNoteResponse
 from src.api.clinical_records.domain.pediatric_adolescent import (
     PediatricAdolescentAssessmentResponse,
 )
+from src.api.clinical_records.domain.pediatric_development import (
+    PediatricDevelopmentAssessmentResponse,
+    PediatricScreeningResponse,
+)
 from src.api.clinical_records.domain.pediatric_physical_exam import (
     PediatricPhysicalExamResponse,
 )
@@ -131,6 +135,51 @@ async def project_pediatric_adolescent_assessment(
         record_status=assessment.record_status,
         is_confidential=assessment.is_confidential,
     )
+
+
+async def project_pediatric_development_assessment(
+    db: AsyncSession,
+    account_id: UUID,
+    assessment: PediatricDevelopmentAssessmentResponse,
+) -> None:
+    await dao_clinical_timeline.project_generic(
+        db,
+        account_id,
+        patient_id=assessment.patient_id,
+        entry_type="pediatric_development_assessment",
+        entry_id=assessment.assessment_id,
+        source_section="encounters",
+        occurrence_date=None,
+        occurred_at=assessment.assessed_at,
+        date_precision="instant",
+        accepted_at=assessment.updated_at,
+        entity_version=assessment.version,
+        record_status=assessment.record_status,
+        is_confidential=False,
+    )
+
+
+async def project_pediatric_screening(
+    db: AsyncSession,
+    account_id: UUID,
+    screening: PediatricScreeningResponse,
+) -> None:
+    await dao_clinical_timeline.project_generic(
+        db,
+        account_id,
+        patient_id=screening.patient_id,
+        entry_type="pediatric_screening",
+        entry_id=screening.screening_id,
+        source_section="encounters",
+        occurrence_date=None,
+        occurred_at=screening.screened_at,
+        date_precision="instant",
+        accepted_at=screening.updated_at,
+        entity_version=screening.version,
+        record_status=screening.record_status,
+        is_confidential=False,
+    )
+
 
 def _date_precision(value: str | None) -> tuple[str | None, str]:
     if value is None:

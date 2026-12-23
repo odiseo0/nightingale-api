@@ -1,16 +1,15 @@
 import unittest
-from decimal import Decimal
 from uuid import uuid7
 
 from pydantic import ValidationError
 
 from src.api.accounts.domain.accounts import BillingPermissions
 from src.api.billing.domain.charges import CreatePatientChargePayload
+from src.api.sync.application.capabilities_cases import get_capabilities
 
 # The offline policy of D28: only charge drafts are prepared offline as typed
 # operations; API revalidates price, object, permission and version at
-# acceptance. These tests pin the payload/permission side; the probe exercises
-# the batch path end to end (tests use the shared billing fixtures).
+# acceptance. These tests pin the payload/permission side and capabilities.
 
 
 class OfflineIntentTests(unittest.TestCase):
@@ -36,6 +35,18 @@ class OfflineIntentTests(unittest.TestCase):
         self.assertTrue(
             BillingPermissions(billing_charges="granted").granted("billing_charges")
         )
+
+    def test_capabilities_mark_non_draft_billing_actions_online_only(self):
+        caps = get_capabilities().value
+        online = set(caps.online_only_actions)
+        for action in (
+            "SetMemberBillingPermissions",
+            "IssuePatientCharge",
+            "CancelPatientCharge",
+        ):
+            self.assertIn(action, online)
+        for draft_action in ("CreatePatientCharge", "UpdatePatientCharge"):
+            self.assertNotIn(draft_action, online)
 
 
 if __name__ == "__main__":

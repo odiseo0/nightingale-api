@@ -73,7 +73,9 @@ class ServiceResponse(AdministrativeResponse):
 
 class SetServicePricePayload(BaseModel):
     # Zero is a valid free price; «no price» is the absence of the row (D25).
-    amount: Decimal = Field(ge=0, decimal_places=2, allow_inf_nan=False)
+    amount: Decimal = Field(
+        ge=0, le=Decimal("9999999999.99"), decimal_places=2, allow_inf_nan=False
+    )
     currency: Currency
 
     model_config = ConfigDict(extra="forbid")

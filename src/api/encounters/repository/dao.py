@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.encounters.domain.encounters import EncounterQuery
@@ -21,7 +21,7 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         patient_id: UUID,
         query: EncounterQuery,
         *,
-        include_confidential: bool = True,
+        include_confidential: bool = False,
     ) -> tuple[list[ClinicalEncounter], int]:
         statement = select(self.model).where(
             self.model.account_id == account_id, self.model.patient_id == patient_id
@@ -55,7 +55,7 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         db: AsyncSession,
         account_id: UUID,
         *,
-        include_confidential: bool = True,
+        include_confidential: bool = False,
     ) -> list[ClinicalEncounter]:
         statement = select(self.model).where(
             self.model.account_id == account_id, self.model.record_status == "valid"
@@ -72,7 +72,7 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         account_id: UUID,
         patient_id: UUID,
         *,
-        include_confidential: bool = True,
+        include_confidential: bool = False,
     ) -> ClinicalEncounter | EmptyType:
         statement = select(self.model).where(
             self.model.account_id == account_id,
@@ -90,6 +90,94 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
             return Empty
 
         return row
+
+
+    async def linked_non_confidential_child_types(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        encounter_id: UUID,
+    ) -> list[str]:
+        """Return active/non-confidential child record types linked to encounter_id (D58/O5)."""
+        checks: tuple[tuple[str, str], ...] = (
+            (
+                "patient_notes",
+                "SELECT 1 FROM nightingale.patient_notes WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_adolescent_confidential = false LIMIT 1",
+            ),
+            (
+                "pediatric_adolescent_assessments",
+                "SELECT 1 FROM nightingale.pediatric_adolescent_assessments WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_confidential = false LIMIT 1",
+            ),
+            (
+                "pediatric_physical_exams",
+                "SELECT 1 FROM nightingale.pediatric_physical_exams WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "pediatric_development_assessments",
+                "SELECT 1 FROM nightingale.pediatric_development_assessments WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "pediatric_screenings",
+                "SELECT 1 FROM nightingale.pediatric_screenings WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "patient_measurements",
+                "SELECT 1 FROM nightingale.patient_measurements WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "patient_antecedents",
+                "SELECT 1 FROM nightingale.patient_antecedents WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "patient_immunizations",
+                "SELECT 1 FROM nightingale.patient_immunizations WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "declared_medications",
+                "SELECT 1 FROM nightingale.declared_medications WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "clinical_documents",
+                "SELECT 1 FROM nightingale.clinical_documents WHERE account_id = :aid AND encounter_id = :eid AND status <> 'voided' LIMIT 1",
+            ),
+            (
+                "care_plans",
+                "SELECT 1 FROM nightingale.care_plans WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "diagnostic_reports",
+                "SELECT 1 FROM nightingale.diagnostic_reports WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "specialty_records",
+                "SELECT 1 FROM nightingale.specialty_records WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "dental_findings",
+                "SELECT 1 FROM nightingale.dental_findings WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "dental_periodontal_charts",
+                "SELECT 1 FROM nightingale.dental_periodontal_charts WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "dental_session_notes",
+                "SELECT 1 FROM nightingale.dental_session_notes WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "dental_lab_orders",
+                "SELECT 1 FROM nightingale.dental_lab_orders WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+            (
+                "pediatric_dental_preventive_records",
+                "SELECT 1 FROM nightingale.pediatric_dental_preventive_records WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
+        )
+        found: list[str] = []
+        for label, sql in checks:
+            if await db.scalar(text(sql), {"aid": account_id, "eid": encounter_id}) is not None:
+                found.append(label)
+        return found
 
 
 dao_encounters = ClinicalEncounterDAO(ClinicalEncounter)

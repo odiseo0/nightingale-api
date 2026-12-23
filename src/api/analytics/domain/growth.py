@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import math
 from statistics import NormalDist
 from typing import Literal
@@ -144,6 +144,7 @@ class GrowthResponse(BaseModel):
     reference_version: str | None = None
     reference_sha256: str | None = None
     uses_corrected_age: bool = False
+    neonatology_module_active: bool | None = None
     velocity_g_per_day: str | None = None
     signals: list[GrowthSignal] = Field(default_factory=list)
     reference_bands: list[GrowthReferenceBandPoint] = Field(default_factory=list)
@@ -159,6 +160,10 @@ def compute_pma_days(
     if gestational_age_weeks is None or gestational_age_weeks >= 37:
         return None
     return gestational_age_weeks * 7 + (gestational_age_days or 0) + age_days
+
+
+def format_pma_weeks(pma_days: int | None) -> str | None:
+    return _format_pma_weeks(pma_days)
 
 
 def _format_pma_weeks(pma_days: int | None) -> str | None:
@@ -435,7 +440,7 @@ def compute_growth(input: GrowthInput) -> GrowthResult | GrowthLimit:
                 ),
                 adjustment_cm,
             )
-        x_value = str(measured_lenhei)
+        x_value = f"{measured_lenhei.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP):.1f}"
         x_unit: Literal["days", "cm"] = "cm"
     else:
         if input.indicator == "length_height_for_age" and input.measurement_kind in (
@@ -556,6 +561,13 @@ def value_from_lms_z(row: LmsParams | LmsRow, z: float) -> Decimal:
     return Decimal(str(raw)).quantize(_Z_QUANT)
 
 
+def _round_half_away_int(value: float) -> int:
+    # Parity rule #2 (AUD-41): half-away-from-zero integer rounding (matches Rust f64::round).
+    if value >= 0.0:
+        return math.floor(value + 0.5)
+    return math.ceil(value - 0.5)
+
+
 def _sample_int_grid(
     domain_min: int,
     domain_max: int,
@@ -563,13 +575,15 @@ def _sample_int_grid(
     win_max: int | None,
     pad: int,
     target_points: int,
+    *,
+    min_target: int = 40,
 ) -> list[int]:
-    n = max(40, min(60, target_points))
+    n = max(min_target, min(60, target_points))
     if win_min is None or win_max is None:
         lo, hi = domain_min, domain_max
     else:
         span = max(win_max - win_min, 0)
-        margin = max(pad, int(round(span * 0.1)))
+        margin = max(pad, _round_half_away_int(span * 0.1))
         lo = max(domain_min, win_min - margin)
         hi = min(domain_max, win_max + margin)
 
@@ -585,7 +599,7 @@ def _sample_int_grid(
 
     grid = sorted(
         {
-            lo + round((hi - lo) * i / (n - 1))
+            lo + _round_half_away_int((hi - lo) * i / (n - 1))
             for i in range(n)
         }
     )
@@ -608,6 +622,7 @@ def sample_growth_reference_bands(
     window_max_x: Decimal | None = None,
     lenhei_mode: LenHeiMode = "length",
     target_points: int = 50,
+    min_target: int = 40,
 ) -> list[GrowthReferenceBandPoint]:
     """Sample deterministic 40-60 point percentile and SD reference bands from verified LMS."""
     rows: list[tuple[str, Literal["days", "cm"], RawLms | None]]
@@ -625,6 +640,7 @@ def sample_growth_reference_bands(
             int(window_max_x) if window_max_x is not None else None,
             pad=28,
             target_points=target_points,
+            min_target=min_target,
         )
         rows = [
             (str(d), "days", lookup_intergrowth21_preterm_pma_lms_raw(indicator, sex, d))
@@ -639,6 +655,7 @@ def sample_growth_reference_bands(
             math.ceil(float(window_max_x) * 10.0) if window_max_x is not None else None,
             pad=100,
             target_points=target_points,
+            min_target=min_target,
         )
         rows = [
             (
@@ -658,6 +675,7 @@ def sample_growth_reference_bands(
             int(window_max_x) if window_max_x is not None else None,
             pad=90,
             target_points=target_points,
+            min_target=min_target,
         )
         rows = [
             (str(d), "days", lookup_who2006_day_lms_raw(indicator, sex, d))
@@ -676,6 +694,7 @@ def sample_growth_reference_bands(
             int(window_max_x) if window_max_x is not None else None,
             pad=90,
             target_points=target_points,
+            min_target=min_target,
         )
         days_per_month = float(WHO_DAYS_PER_MONTH)
         rows = [
@@ -714,6 +733,39 @@ def sample_growth_reference_bands(
             )
         )
     return bands
+
+
+def sample_mixed_who_reference_bands(
+    indicator: Indicator,
+    sex: Sex,
+    who2006_min_x: Decimal,
+    who2007_max_x: Decimal,
+) -> list[GrowthReferenceBandPoint]:
+    """Sample combined who2006 + who2007 reference bands spanning the 5-year handoff (AUD-16)."""
+    if indicator not in ("weight_for_age", "length_height_for_age", "bmi_for_age"):
+        return []
+    first = sample_growth_reference_bands(
+        reference_code="who2006",
+        indicator=indicator,
+        sex=sex,
+        window_min_x=who2006_min_x,
+        window_max_x=Decimal(WHO2006_MAX_AGE_DAYS),
+        target_points=25,
+        min_target=20,
+    )
+    second = sample_growth_reference_bands(
+        reference_code="who2007",
+        indicator=indicator,
+        sex=sex,
+        window_min_x=Decimal(_WHO2007_MIN_DAY),
+        window_max_x=who2007_max_x,
+        target_points=25,
+        min_target=20,
+    )
+    dedup: dict[int, GrowthReferenceBandPoint] = {}
+    for band in [*first, *second]:
+        dedup[int(band.x_value)] = band
+    return [dedup[k] for k in sorted(dedup)]
 
 
 _MAJOR_PERCENTILE_LANES: tuple[Decimal, ...] = (
@@ -755,7 +807,10 @@ def evaluate_growth_signals(
         if prev is not None:
             delta_days = last.age_days - prev.age_days
             delta_g = (Decimal(last.value) - Decimal(prev.value)) * Decimal("1000")
-            vel = (delta_g / Decimal(delta_days)).quantize(Decimal("0.1"))
+            # Parity rule #1 (AUD-41): ROUND_HALF_UP to 0.1 g/day before comparing < 20.0.
+            vel = (delta_g / Decimal(delta_days)).quantize(
+                Decimal("0.1"), rounding=ROUND_HALF_UP
+            )
             velocity_g_per_day = str(vel)
             if 15 <= last.age_days <= 90 and delta_days >= 3 and vel < Decimal("20.0"):
                 signals.append(
@@ -776,7 +831,7 @@ def evaluate_growth_signals(
                     signals.append(
                         GrowthSignal(
                             code="neonatal_excessive_weight_loss",
-                            message=f"Pérdida ponderal neonatal de {loss_pct.quantize(Decimal('0.1'))}% respecto al peso al nacer (>10%).",
+                            message=f"Pérdida ponderal neonatal de {loss_pct.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}% respecto al peso al nacer (>10%).",
                             measured_at=pt.measured_at,
                         )
                     )
@@ -798,13 +853,18 @@ def evaluate_growth_signals(
         trough_lane = peak_lane
         for curr_pt in valid_pct_points[1:]:
             curr_lane = _percentile_lane_index(Decimal(curr_pt.percentile))  # type: ignore[arg-type]
-            if curr_pt.reference_code != prev_ref:
+            # AUD-40: keep percentile-lane tracking across who2006 <-> who2007 handoff;
+            # only reset when entering or leaving intergrowth21_preterm.
+            if (prev_ref == "intergrowth21_preterm") != (
+                curr_pt.reference_code == "intergrowth21_preterm"
+            ):
                 prev_ref = curr_pt.reference_code
                 peak_pt = curr_pt
                 peak_lane = curr_lane
                 trough_pt = curr_pt
                 trough_lane = curr_lane
                 continue
+            prev_ref = curr_pt.reference_code
             drop = curr_lane - peak_lane
             rise = curr_lane - trough_lane
             if drop <= -2:

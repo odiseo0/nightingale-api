@@ -19,7 +19,7 @@ class CreatePatientNotePayload(BaseModel):
     encounter_id: UUID7 | None = None
     body: str = Field(min_length=1)
     captured_at_local: AwareDatetime | None = None
-    is_adolescent_confidential: bool = False
+    is_adolescent_confidential: bool = Field(default=False, strict=True)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -27,7 +27,7 @@ class CreatePatientNotePayload(BaseModel):
 class UpdatePatientNotePayload(BaseModel):
     body: str | None = Field(default=None, min_length=1)
     captured_at_local: AwareDatetime | None = None
-    is_adolescent_confidential: bool | None = None
+    is_adolescent_confidential: bool | None = Field(default=None, strict=True)
     correction_reason: str | None = Field(default=None, min_length=1)
 
     model_config = ConfigDict(extra="forbid")
@@ -61,7 +61,7 @@ class PatientNoteResponse(BaseModel):
     encounter_id: UUID7 | None
     body: str
     captured_at_local: AwareDatetime | None
-    is_adolescent_confidential: bool = False
+    is_adolescent_confidential: bool = Field(default=False, strict=True)
     record_status: Literal["valid", "entered-in-error"]
     correction_reason: str | None
     created_at: AwareDatetime
@@ -81,7 +81,7 @@ class PatientNoteHistoryResponse(BaseModel):
     encounter_id: UUID7 | None
     body: str
     captured_at_local: AwareDatetime | None
-    is_adolescent_confidential: bool = False
+    is_adolescent_confidential: bool = Field(default=False, strict=True)
     record_status: Literal["valid", "entered-in-error"]
     correction_reason: str | None
     action: Literal["created", "updated", "invalidated"]

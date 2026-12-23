@@ -7,20 +7,26 @@ def render_receipt_pdf(lines: list[str]) -> bytes:
     """
 
     def escape(value: str) -> str:
-        return value.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
+        return (
+            value.replace("\r", " ")
+            .replace("\n", " ")
+            .replace("\\", r"\\")
+            .replace("(", r"\(")
+            .replace(")", r"\)")
+        )
 
-    content_lines = ["BT /F1 11 Tf 56 780 Td 16 TL"]
+    content_lines = ["BT /F1 11 Tf 56 756 Td 16 TL"]
     for line in lines:
         content_lines.append(f"({escape(line)}) Tj T*")
     content_lines.append("ET")
-    stream = "\n".join(content_lines).encode("latin-1", errors="replace")
+    stream = "\n".join(content_lines).encode("cp1252", errors="replace")
 
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
         b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
         b"<< /Length "
         + str(len(stream)).encode()
         + b" >>\nstream\n"

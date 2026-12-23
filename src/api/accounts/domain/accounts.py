@@ -559,7 +559,8 @@ class AccountContext:
 
 def enabled_specialty_modules(context: AccountContext) -> set[str]:
     """Return the normalized set of enabled specialty modules on the account context."""
-    return set(getattr(context.account, "enabled_specialty_modules", ()) or ())
+    account = getattr(context, "account", None)
+    return set(getattr(account, "enabled_specialty_modules", ()) or ())
 
 
 def has_dentistry_module(context: AccountContext) -> bool:
@@ -581,3 +582,8 @@ def has_pediatric_dentistry_module(context: AccountContext) -> bool:
 def has_adolescent_medicine_module(context: AccountContext) -> bool:
     """Return whether adolescent medicine submodule is active (D31/D52)."""
     return "adolescent_medicine" in enabled_specialty_modules(context)
+
+
+def has_neonatology_module(context: AccountContext) -> bool:
+    """Return whether neonatology submodule is active (D31/D55)."""
+    return "neonatology" in enabled_specialty_modules(context)

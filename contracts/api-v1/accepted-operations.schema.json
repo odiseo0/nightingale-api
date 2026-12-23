@@ -3703,8 +3703,15 @@
           "type": "string"
         },
         "scheduleProfile": {
-          "$ref": "#/$defs/ScheduleProfile",
-          "default": "ve_pai_svpp"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScheduleProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -5168,6 +5175,7 @@
           "anyOf": [
             {
               "exclusiveMinimum": 0.0,
+              "maximum": 99999.999,
               "type": "number"
             },
             {
@@ -6761,7 +6769,7 @@
           "anyOf": [
             {
               "maximum": 20.0,
-              "minimum": 4.0,
+              "minimum": 1.0,
               "type": "number"
             },
             {
@@ -6834,7 +6842,7 @@
           "anyOf": [
             {
               "maximum": 20.0,
-              "minimum": 4.0,
+              "minimum": 1.0,
               "type": "number"
             },
             {
@@ -7382,6 +7390,76 @@
     "RecordPediatricScreeningPayload": {
       "additionalProperties": false,
       "properties": {
+        "asq3CommunicationScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Communicationscore"
+        },
+        "asq3FineMotorScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Finemotorscore"
+        },
+        "asq3GrossMotorScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Grossmotorscore"
+        },
+        "asq3PersonalSocialScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Personalsocialscore"
+        },
+        "asq3ProblemSolvingScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Problemsolvingscore"
+        },
         "domainSummary": {
           "anyOf": [
             {
@@ -7455,6 +7533,18 @@
           "format": "date-time",
           "title": "Screenedat",
           "type": "string"
+        },
+        "selfHarmIdeationPositive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selfharmideationpositive"
         }
       },
       "required": [
@@ -7957,7 +8047,9 @@
         "audiometry",
         "hemoglobin_12m",
         "rop_screening",
-        "headsss"
+        "headsss",
+        "denver_ii",
+        "peds"
       ],
       "type": "string"
     },
@@ -8317,6 +8409,7 @@
         "amount": {
           "anyOf": [
             {
+              "maximum": 9999999999.99,
               "minimum": 0.0,
               "type": "number"
             },
@@ -8348,6 +8441,7 @@
         "amount": {
           "anyOf": [
             {
+              "maximum": 9999999999.99,
               "minimum": 0.0,
               "type": "number"
             },
@@ -12185,7 +12279,7 @@
           "anyOf": [
             {
               "maximum": 20.0,
-              "minimum": 4.0,
+              "minimum": 1.0,
               "type": "number"
             },
             {
@@ -12258,7 +12352,7 @@
           "anyOf": [
             {
               "maximum": 20.0,
-              "minimum": 4.0,
+              "minimum": 1.0,
               "type": "number"
             },
             {
@@ -13023,6 +13117,76 @@
     "UpdatePediatricScreeningPayload": {
       "additionalProperties": false,
       "properties": {
+        "asq3CommunicationScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Communicationscore"
+        },
+        "asq3FineMotorScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Finemotorscore"
+        },
+        "asq3GrossMotorScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Grossmotorscore"
+        },
+        "asq3PersonalSocialScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Personalsocialscore"
+        },
+        "asq3ProblemSolvingScore": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asq3Problemsolvingscore"
+        },
         "correctionReason": {
           "anyOf": [
             {
@@ -13116,6 +13280,18 @@
           ],
           "default": null,
           "title": "Screenedat"
+        },
+        "selfHarmIdeationPositive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selfharmideationpositive"
         }
       },
       "title": "UpdatePediatricScreeningPayload",
@@ -16112,7 +16288,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "fc86241bb2ad19cabef063a71bb613fd155b25c1",
-    "sourceSha256": "8a2e85060f393fd6a25e260dca1c320bec656f03e9b5e31c952eb365140a65c6"
+    "sourceHead": "a88f3f60632f56af8eef8b25dc62ba0a301fe540",
+    "sourceSha256": "89a5fa708fe1901e934c74b376170be0722278f60bfbf74076a6191f59ac9f35"
   }
 }

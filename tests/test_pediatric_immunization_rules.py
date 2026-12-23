@@ -177,7 +177,7 @@ class ImmunizationScheduleUseCaseTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsInstance(denied, Err)
 
-        scope = SimpleNamespace(account_id=account_id, user_id=uuid7(), device_id=uuid7())
+        scope = SimpleNamespace(account_id=account_id, user_id=uuid7(), device_id=uuid7(), owner=True)
         patient = SimpleNamespace(id=patient_id, birth_date=date(2026, 1, 1))
         rows = [
             SimpleNamespace(
@@ -633,7 +633,8 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             ("CO", "ve_pai_svpp", "ve_pai_svpp"),
         ):
             scope = SimpleNamespace(
-                account=SimpleNamespace(location_country=country, time_zone="America/Caracas")
+                account=SimpleNamespace(location_country=country, time_zone="America/Caracas"),
+                owner=True,
             )
             with (
                 patch("src.api.clinical_records.application.immunizations_cases.transaction", fake_tx),
@@ -765,3 +766,96 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             default_schedule_profile_for_account(SimpleNamespace(location_country="ve ")),
             "ve_pai_svpp",
         )
+
+    def test_shared_golden_json_fixture_cases(self):
+        import json
+        from pathlib import Path
+
+        fixture_path = (
+            Path(__file__).resolve().parent
+            / "fixtures"
+            / "pediatric_immunization_golden.json"
+        )
+        raw_bytes = fixture_path.read_bytes()
+        self.assertNotIn(b"\r\n", raw_bytes, "Golden fixture must use LF line endings")
+        doc = json.loads(raw_bytes.decode("utf-8"))
+        self.assertEqual(doc["schemaVersion"], 1)
+        self.assertGreaterEqual(len(doc["cases"]), 12)
+        for case in doc["cases"]:
+            with self.subTest(case=case["id"]):
+                records = [
+                    ImmunizationRecordInput(
+                        immunization_id=r["immunizationId"],
+                        vaccine_name=r["vaccineName"],
+                        cvx_code=r.get("cvxCode"),
+                        occurrence_date=r["occurrenceDate"],
+                        record_status=r.get("recordStatus", "valid"),
+                        adverse_event_note=r.get("adverseEventNote"),
+                        contraindication_note=r.get("contraindicationNote"),
+                    )
+                    for r in case["records"]
+                ]
+                res = evaluate_immunization_schedule(
+                    patient_id=f"golden-{case['id']}",
+                    birth_date=date.fromisoformat(case["birthDate"]),
+                    evaluated_on=date.fromisoformat(case["evaluatedOn"]),
+                    records=records,
+                    schedule_profile=case["scheduleProfile"],
+                )
+                by_antigen = {s.antigen: s for s in res.series}
+                for antigen, exp in case.get("expectSeries", {}).items():
+                    self.assertIn(antigen, by_antigen)
+                    actual = by_antigen[antigen]
+                    if "validDosesRecorded" in exp:
+                        self.assertEqual(
+                            actual.valid_doses_recorded, exp["validDosesRecorded"]
+                        )
+                    if "targetDoses" in exp:
+                        self.assertEqual(actual.target_doses, exp["targetDoses"])
+                    if "status" in exp:
+                        self.assertEqual(actual.status, exp["status"])
+                    if "noteContains" in exp:
+                        self.assertIn(exp["noteContains"], actual.note)
+                sig_codes = {s.code for s in res.signals}
+                for expected_sig in case.get("expectSignals", []):
+                    self.assertIn(expected_sig, sig_codes)
+                for forbidden_sig in case.get("expectForbiddenSignals", []):
+                    self.assertNotIn(forbidden_sig, sig_codes)
+
+    def test_future_live_vaccine_and_future_partial_date_are_ignored(self):
+        res = evaluate_immunization_schedule(
+            patient_id="future-guard",
+            birth_date=date(2024, 1, 1),
+            evaluated_on=date(2025, 6, 15),
+            records=[
+                ImmunizationRecordInput(
+                    immunization_id="mmr-1",
+                    vaccine_name="SRP",
+                    cvx_code="03",
+                    occurrence_date="2025-05-01",
+                ),
+                ImmunizationRecordInput(
+                    immunization_id="var-future",
+                    vaccine_name="Varicela",
+                    cvx_code="21",
+                    occurrence_date="2025-06-20",
+                ),
+                ImmunizationRecordInput(
+                    immunization_id="hepb-future-partial",
+                    vaccine_name="Hepatitis B",
+                    cvx_code="08",
+                    occurrence_date="2099",
+                ),
+                ImmunizationRecordInput(
+                    immunization_id="hepb-future-ym",
+                    vaccine_name="Hepatitis B",
+                    cvx_code="08",
+                    occurrence_date="2025-07",
+                ),
+            ],
+            schedule_profile="cdc_cdsi",
+        )
+        sig_codes = {s.code for s in res.signals}
+        self.assertNotIn("live_vaccine_28d_spacing", sig_codes)
+        by_ag = {s.antigen: s for s in res.series}
+        self.assertEqual(by_ag["hepb"].valid_doses_recorded, 0)

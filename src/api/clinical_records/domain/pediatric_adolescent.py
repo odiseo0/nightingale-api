@@ -49,20 +49,20 @@ def _serialize_age_years(value: Decimal) -> int | float:
 class PediatricAdolescentAssessmentFields(BaseModel):
     assessed_at: AwareDatetime
     captured_at_local: AwareDatetime | None = None
-    is_confidential: bool = True
-    tanner_breast_genital: int | None = Field(default=None, ge=1, le=5)
-    tanner_pubic_hair: int | None = Field(default=None, ge=1, le=5)
-    tanner_testicular_volume_ml: int | None = Field(default=None, ge=1, le=30)
+    is_confidential: bool = Field(default=True, strict=True)
+    tanner_breast_genital: int | None = Field(default=None, ge=1, le=5, strict=True)
+    tanner_pubic_hair: int | None = Field(default=None, ge=1, le=5, strict=True)
+    tanner_testicular_volume_ml: int | None = Field(default=None, ge=1, le=30, strict=True)
     thelarche_age_years: Decimal | None = Field(
         default=None,
-        ge=Decimal("4.0"),
+        ge=Decimal("1.0"),
         le=Decimal("20.0"),
         max_digits=4,
         decimal_places=2,
     )
     pubarche_age_years: Decimal | None = Field(
         default=None,
-        ge=Decimal("4.0"),
+        ge=Decimal("1.0"),
         le=Decimal("20.0"),
         max_digits=4,
         decimal_places=2,
@@ -96,6 +96,18 @@ class PediatricAdolescentAssessmentFields(BaseModel):
     def serialize_decimal_ages(self, value: Decimal) -> int | float | None:
         return _serialize_age_years(value)
 
+    @model_validator(mode="after")
+    def check_chronology(self) -> Self:
+        if (
+            self.thelarche_age_years is not None
+            and self.menarche_age_years is not None
+            and self.menarche_age_years < self.thelarche_age_years
+        ):
+            raise ValueError(
+                "La edad de menarquia no puede ser anterior a la edad de telarquia"
+            )
+        return self
+
 
 class RecordPediatricAdolescentAssessmentPayload(PediatricAdolescentAssessmentFields):
     patient_id: UUID7
@@ -105,20 +117,20 @@ class RecordPediatricAdolescentAssessmentPayload(PediatricAdolescentAssessmentFi
 class UpdatePediatricAdolescentAssessmentPayload(BaseModel):
     assessed_at: AwareDatetime | None = None
     captured_at_local: AwareDatetime | None = None
-    is_confidential: bool | None = None
-    tanner_breast_genital: int | None = Field(default=None, ge=1, le=5)
-    tanner_pubic_hair: int | None = Field(default=None, ge=1, le=5)
-    tanner_testicular_volume_ml: int | None = Field(default=None, ge=1, le=30)
+    is_confidential: bool | None = Field(default=None, strict=True)
+    tanner_breast_genital: int | None = Field(default=None, ge=1, le=5, strict=True)
+    tanner_pubic_hair: int | None = Field(default=None, ge=1, le=5, strict=True)
+    tanner_testicular_volume_ml: int | None = Field(default=None, ge=1, le=30, strict=True)
     thelarche_age_years: Decimal | None = Field(
         default=None,
-        ge=Decimal("4.0"),
+        ge=Decimal("1.0"),
         le=Decimal("20.0"),
         max_digits=4,
         decimal_places=2,
     )
     pubarche_age_years: Decimal | None = Field(
         default=None,
-        ge=Decimal("4.0"),
+        ge=Decimal("1.0"),
         le=Decimal("20.0"),
         max_digits=4,
         decimal_places=2,
@@ -151,6 +163,14 @@ class UpdatePediatricAdolescentAssessmentPayload(BaseModel):
         for name in ("assessed_at", "is_confidential"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
+        if (
+            self.thelarche_age_years is not None
+            and self.menarche_age_years is not None
+            and self.menarche_age_years < self.thelarche_age_years
+        ):
+            raise ValueError(
+                "La edad de menarquia no puede ser anterior a la edad de telarquia"
+            )
         return self
 
 

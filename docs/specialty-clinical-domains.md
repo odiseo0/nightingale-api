@@ -203,7 +203,7 @@ Composición natural de ambos módulos cuando la cuenta habilita Odontopediatrí
 
 | Dataset / Catálogo | Alcance | Fuente oficial | Requisitos antes de implementar |
 |---|---|---|---|
-| **OMS Child Growth Standards (0–5 años)** | LMS por **días** (`0–1856`) para P/E, L/T-E, P/L-T, IMC/E, PC/E + ajuste `\|Z\|>3` | [WHO Child Growth Standards](https://www.who.int/tools/child-growth-standards/standards) | Descarga oficial, verificación de licencia, versión y SHA-256 (`SC-O06`) |
+| **OMS Child Growth Standards (0–5 años)** | LMS por **días** (`0–1826`) para P/E, L/T-E, P/L-T, IMC/E, PC/E + ajuste `\|Z\|>3` | [WHO Child Growth Standards](https://www.who.int/tools/child-growth-standards/standards) | Descarga oficial, verificación de licencia, versión y SHA-256 (`SC-O06`) |
 | **OMS 5–19 años y CDC 2–20 años** | LMS para talla/edad, IMC/edad y P/E (5–10 años OMS; 2–20 CDC) | [WHO 5–19](https://www.who.int/tools/growth-reference-data-for-5to19-years/) · [CDC Data Files](https://www.cdc.gov/growthcharts/cdc-data-files.htm) | Descarga oficial, corte exacto y SHA-256 (`SC-O06`) |
 | **Fenton Preterm Growth** | Curvas para prematuros (`22–50 semanas`) | [Fenton UCalgary](https://ucalgary.ca/resource/preterm-growth-chart/preterm-growth-chart) | Revisión de términos de uso y versión |
 | **AAP 2017 Pediatric BP** | Percentiles de presión arterial por edad, sexo y percentil de talla | *Pediatrics* 2017 (Flynn et al.) | Tabla normativa verificada con rango $\ge 3\text{ años}$ |

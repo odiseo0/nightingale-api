@@ -15,13 +15,16 @@ def get_capabilities() -> Result[CapabilitiesResponse, Never]:
             online_only_actions=sorted(
                 {
                     "AcceptInvitation",
+                    "CancelPatientCharge",
                     "CreateInvitation",
                     "EmitClinicalDocument",
+                    "IssuePatientCharge",
                     "RegisterAccountDevice",
                     "RestoreAccountDevice",
                     "RevokeAccountDevice",
                     "RevokeInvitation",
                     "SetAccountStatus",
+                    "SetMemberBillingPermissions",
                     "SetMembershipStatus",
                     "SetMemberClinicalDocumentPermissions",
                     "SetMemberClinicalPermissions",

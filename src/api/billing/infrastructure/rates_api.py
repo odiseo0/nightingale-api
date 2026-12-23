@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, assert_never
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,17 +9,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.charge_cases import billing_scope
+from src.api.billing.application.rates_cases import (
+    RateDateExistsError,
+    list_exchange_rates,
+    register_exchange_rate,
+)
+from src.api.billing.application.review_cases import IdempotencyConflictError
 from src.api.billing.domain.payments import (
     BillingRateCreateRequest,
     BillingRateResponse,
     PriceResolutionResponse,
 )
-from src.api.billing.repository.dao import dao_exchange_rates
 from src.api.services.application.services_cases import resolve_service_price
+from src.api.subscriptions.application.access_cases import CommerciallySuspended
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
 from src.core.schema import ApiError, PageQuery, PaginatedResponse
-from src.core.utils.utils import Empty
 
 router = APIRouter(
     tags=["billing"],
@@ -42,7 +47,10 @@ async def resolve_billing_price(
 ) -> PriceResolutionResponse:
     async with transaction(db):
         scope = await billing_scope(
-            db, authorization.credentials if authorization else None, account_id
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            ("billing_read", "billing_charges"),
         )
 
         if isinstance(scope, Err):
@@ -73,7 +81,9 @@ async def resolve_billing_price(
             raise HTTPException(401)
         case Err(AccessDenied()):
             raise HTTPException(403)
-        case Err(AccountNotFound() | AccountObjectNotFound()):
+        case Err(AccountNotFound()):
+            raise HTTPException(404)
+        case Err(AccountObjectNotFound()):
             raise HTTPException(404, detail="PRICE_NOT_DEFINED")
         case unexpected:
             assert_never(unexpected)
@@ -89,27 +99,18 @@ async def list_billing_exchange_rates(
     query: Annotated[PageQuery, Query()],
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> dict[str, object]:
-    async with transaction(db):
-        scope = await billing_scope(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            "billing_review",
-        )
-
-        if isinstance(scope, Err):
-            result = scope
-        else:
-            rows, total = await dao_exchange_rates.page_rates(
-                db, account_id, query.page, query.shows
-            )
-            result = Ok(
-                {
-                    "items": [BillingRateResponse.from_row(row) for row in rows],
-                    "total": total,
-                }
-            )
+    from_: Annotated[date | None, Query(alias="from")] = None,
+    until: Annotated[date | None, Query()] = None,
+) -> PaginatedResponse[BillingRateResponse]:
+    result = await list_exchange_rates(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        query.page,
+        query.shows,
+        date_from=from_,
+        date_until=until,
+    )
 
     match result:
         case Ok(response):
@@ -136,34 +137,9 @@ async def register_billing_exchange_rate(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> BillingRateResponse:
-    async with transaction(db):
-        scope = await billing_scope(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            "billing_review",
-        )
-
-        if isinstance(scope, Err):
-            result = scope
-        elif (
-            await dao_exchange_rates.by_date(db, account_id, payload.rate_date)
-            is not Empty
-        ):
-            result = Err("RATE_DATE_EXISTS")
-        else:
-            rate_id = payload.operation_id
-            await dao_exchange_rates.insert_rate(
-                db,
-                rate_id,
-                account_id,
-                payload.rate_date,
-                payload.rate_ves_per_usd,
-                payload.source,
-                scope.value.actor.user_id,
-            )
-            row = await dao_exchange_rates.by_date(db, account_id, payload.rate_date)
-            result = Ok(BillingRateResponse.from_row(row))
+    result = await register_exchange_rate(
+        db, authorization.credentials if authorization else None, account_id, payload
+    )
 
     match result:
         case Ok(response):
@@ -172,9 +148,13 @@ async def register_billing_exchange_rate(
             raise HTTPException(401)
         case Err(AccessDenied()):
             raise HTTPException(403)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(AccountNotFound()):
             raise HTTPException(404)
-        case Err("RATE_DATE_EXISTS"):
+        case Err(IdempotencyConflictError()):
+            raise HTTPException(409, detail="IDEMPOTENCY_CONFLICT")
+        case Err(RateDateExistsError()):
             raise HTTPException(409, detail="RATE_DATE_EXISTS")
         case unexpected:
             assert_never(unexpected)

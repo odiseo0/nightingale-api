@@ -83,6 +83,7 @@ class ProfessionalServiceDAO(DAO[ProfessionalService, BaseModel, BaseModel]):
             .where(
                 self.model.account_id == account_id,
                 self.model.service_id == service_id,
+                self.model.status == "active",
             )
             .order_by(self.model.professional_id)
             .limit(1)
@@ -104,6 +105,18 @@ class ProfessionalServiceDAO(DAO[ProfessionalService, BaseModel, BaseModel]):
         )
 
         return list((await db.scalars(statement)).all())
+
+    async def service_ids_of_professional(
+        self, db: AsyncSession, account_id: UUID, professional_id: UUID
+    ) -> list[UUID]:
+        rows = await db.scalars(
+            select(self.model.service_id).where(
+                self.model.account_id == account_id,
+                self.model.professional_id == professional_id,
+            )
+        )
+
+        return list(rows)
 
     async def page(
         self, db: AsyncSession, account_id: UUID, query: ServiceOfferQuery

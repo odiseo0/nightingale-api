@@ -426,6 +426,7 @@
         "hepb",
         "dtap_hib_polio",
         "dtap_hib",
+        "hib",
         "polio",
         "pcv",
         "rotavirus",
@@ -1136,7 +1137,12 @@
           "type": "string"
         },
         "balance": {
-          "title": "Balance"
+          "$ref": "#/$defs/BalanceView"
+        },
+        "chargeId": {
+          "format": "uuid",
+          "title": "Chargeid",
+          "type": "string"
         },
         "currency": {
           "title": "Currency",
@@ -1151,23 +1157,73 @@
           "title": "Duplicate",
           "type": "boolean"
         },
+        "paidOn": {
+          "format": "date",
+          "title": "Paidon",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid",
+          "title": "Patientid",
+          "type": "string"
+        },
         "paymentId": {
           "format": "uuid",
           "title": "Paymentid",
+          "type": "string"
+        },
+        "registeredBy": {
+          "format": "uuid",
+          "title": "Registeredby",
           "type": "string"
         },
         "reportId": {
           "format": "uuid",
           "title": "Reportid",
           "type": "string"
+        },
+        "sourceAmount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sourceamount"
+        },
+        "status": {
+          "default": "active",
+          "enum": [
+            "active",
+            "annulled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
         }
       },
       "required": [
         "reportId",
         "decision",
         "paymentId",
+        "chargeId",
+        "patientId",
         "amount",
         "currency",
+        "paidOn",
+        "registeredBy",
+        "updatedAt",
+        "version",
         "balance"
       ],
       "title": "ApprovalResult",
@@ -1710,7 +1766,7 @@
           "title": "Collected",
           "type": "array"
         },
-        "from_": {
+        "from": {
           "format": "date-time",
           "title": "From",
           "type": "string"
@@ -1748,7 +1804,7 @@
         "partiallyPaid",
         "paidCharges",
         "annulments",
-        "from_",
+        "from",
         "until"
       ],
       "title": "BillingMetricsResponse",
@@ -1811,6 +1867,11 @@
           "format": "date-time",
           "title": "Updatedat",
           "type": "string"
+        },
+        "version": {
+          "minimum": 1.0,
+          "title": "Version",
+          "type": "integer"
         }
       },
       "required": [
@@ -1823,7 +1884,8 @@
         "status",
         "paidOn",
         "registeredBy",
-        "updatedAt"
+        "updatedAt",
+        "version"
       ],
       "title": "BillingPaymentProjection",
       "type": "object"
@@ -1851,7 +1913,7 @@
       "additionalProperties": false,
       "properties": {
         "operationId": {
-          "format": "uuid",
+          "format": "uuid7",
           "title": "Operationid",
           "type": "string"
         },
@@ -2024,7 +2086,7 @@
           "title": "Note"
         },
         "operationId": {
-          "format": "uuid",
+          "format": "uuid7",
           "title": "Operationid",
           "type": "string"
         },
@@ -3784,6 +3846,363 @@
       "title": "ChangePage",
       "type": "object"
     },
+    "ChargeDetailResponse": {
+      "additionalProperties": false,
+      "description": "Full staff charge view including audit history and all payments (§15.4).",
+      "properties": {
+        "amount": {
+          "title": "Amount",
+          "type": "string"
+        },
+        "appointmentId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Appointmentid"
+        },
+        "balance": {
+          "$ref": "#/$defs/BalanceView"
+        },
+        "cancelledAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cancelledat"
+        },
+        "chargeId": {
+          "format": "uuid",
+          "title": "Chargeid",
+          "type": "string"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Encounterid"
+        },
+        "history": {
+          "items": {
+            "$ref": "#/$defs/ChargeHistoryEntry"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "issuedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Issuedat"
+        },
+        "patientId": {
+          "format": "uuid",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "payments": {
+          "items": {
+            "$ref": "#/$defs/ChargePaymentEntry"
+          },
+          "title": "Payments",
+          "type": "array"
+        },
+        "priceSource": {
+          "enum": [
+            "offer",
+            "base",
+            "manual"
+          ],
+          "title": "Pricesource",
+          "type": "string"
+        },
+        "serviceId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Serviceid"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "issued",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "chargeId",
+        "patientId",
+        "description",
+        "amount",
+        "currency",
+        "priceSource",
+        "status",
+        "balance",
+        "createdAt",
+        "version",
+        "history",
+        "payments"
+      ],
+      "title": "ChargeDetailResponse",
+      "type": "object"
+    },
+    "ChargeHistoryEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "actorId": {
+          "format": "uuid",
+          "title": "Actorid",
+          "type": "string"
+        },
+        "chargeVersion": {
+          "title": "Chargeversion",
+          "type": "integer"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "entryId": {
+          "format": "uuid",
+          "title": "Entryid",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "entryId",
+        "action",
+        "chargeVersion",
+        "actorId",
+        "createdAt"
+      ],
+      "title": "ChargeHistoryEntry",
+      "type": "object"
+    },
+    "ChargePaymentEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "title": "Amount",
+          "type": "string"
+        },
+        "annulledAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Annulledat"
+        },
+        "annulmentReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Annulmentreason"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "evidenceNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Evidencenote"
+        },
+        "exchangeRate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Exchangerate"
+        },
+        "exchangeRateDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Exchangeratedate"
+        },
+        "exchangeRateSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Exchangeratesource"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "patient_report",
+            "staff_entry"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "paidOn": {
+          "format": "date",
+          "title": "Paidon",
+          "type": "string"
+        },
+        "paymentId": {
+          "format": "uuid",
+          "title": "Paymentid",
+          "type": "string"
+        },
+        "referenceLast4": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Referencelast4"
+        },
+        "registeredBy": {
+          "format": "uuid",
+          "title": "Registeredby",
+          "type": "string"
+        },
+        "sourceAmount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sourceamount"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "annulled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "paymentId",
+        "origin",
+        "amount",
+        "currency",
+        "paidOn",
+        "method",
+        "status",
+        "registeredBy",
+        "createdAt",
+        "version"
+      ],
+      "title": "ChargePaymentEntry",
+      "type": "object"
+    },
     "ChargeResponse": {
       "additionalProperties": false,
       "description": "Authorized projection of a charge; drafts never reach the patient (§15.4).",
@@ -4469,7 +4888,9 @@
         "specialty_record",
         "clinical_document",
         "pediatric_physical_exam",
-        "pediatric_adolescent_assessment"
+        "pediatric_adolescent_assessment",
+        "pediatric_development_assessment",
+        "pediatric_screening"
       ],
       "type": "string"
     },
@@ -10012,7 +10433,7 @@
           "title": "Chargeid"
         },
         "operationId": {
-          "format": "uuid",
+          "format": "uuid7",
           "title": "Operationid",
           "type": "string"
         },
@@ -10463,6 +10884,17 @@
           ],
           "title": "Indicator",
           "type": "string"
+        },
+        "neonatologyModuleActive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Neonatologymoduleactive"
         },
         "patientId": {
           "title": "Patientid",
@@ -15638,6 +16070,28 @@
       "title": "PaginatedResponse[PaymentReportResponse]",
       "type": "object"
     },
+    "PaginatedResponse_PaymentResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PaymentResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[PaymentResponse]",
+      "type": "object"
+    },
     "PaginatedResponse_PediatricAdolescentAssessmentHistoryResponse_": {
       "properties": {
         "items": {
@@ -16723,6 +17177,16 @@
     },
     "PatientChargePage": {
       "properties": {
+        "estimate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatientPriceEstimate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "items": {
           "items": {
             "$ref": "#/$defs/PatientChargeView"
@@ -16817,17 +17281,6 @@
           "title": "Accountdisplayname",
           "type": "string"
         },
-        "anticipatoryGuidanceNotes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Anticipatoryguidancenotes"
-        },
         "availableCopies": {
           "items": {
             "$ref": "#/$defs/CopyKind"
@@ -16891,17 +17344,6 @@
         "professionalPublicName": {
           "title": "Professionalpublicname",
           "type": "string"
-        },
-        "safetyNettingNotes": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Safetynettingnotes"
         },
         "status": {
           "enum": [
@@ -19020,6 +19462,50 @@
       "title": "PatientNoteResponse",
       "type": "object"
     },
+    "PatientPriceEstimate": {
+      "additionalProperties": false,
+      "description": "Non-binding estimate before a charge is issued (D25 / api-v1 §15.3).",
+      "properties": {
+        "amount": {
+          "title": "Amount",
+          "type": "string"
+        },
+        "currency": {
+          "enum": [
+            "USD",
+            "VES"
+          ],
+          "title": "Currency",
+          "type": "string"
+        },
+        "nonBinding": {
+          "const": true,
+          "default": true,
+          "title": "Nonbinding",
+          "type": "boolean"
+        },
+        "serviceName": {
+          "title": "Servicename",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "offer",
+            "base"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serviceName",
+        "amount",
+        "currency",
+        "source"
+      ],
+      "title": "PatientPriceEstimate",
+      "type": "object"
+    },
     "PatientProfileResponse": {
       "properties": {
         "accountId": {
@@ -19783,6 +20269,17 @@
           "title": "Currency",
           "type": "string"
         },
+        "evidenceNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Evidencenote"
+        },
         "exchangeRate": {
           "anyOf": [
             {
@@ -19834,6 +20331,11 @@
           "title": "Paidon",
           "type": "string"
         },
+        "patientId": {
+          "format": "uuid",
+          "title": "Patientid",
+          "type": "string"
+        },
         "paymentId": {
           "format": "uuid",
           "title": "Paymentid",
@@ -19855,8 +20357,24 @@
           "title": "Registeredby",
           "type": "string"
         },
+        "sourceAmount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sourceamount"
+        },
         "status": {
           "title": "Status",
+          "type": "string"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
           "type": "string"
         },
         "version": {
@@ -19867,6 +20385,7 @@
       "required": [
         "paymentId",
         "chargeId",
+        "patientId",
         "origin",
         "amount",
         "currency",
@@ -19875,6 +20394,7 @@
         "status",
         "registeredBy",
         "createdAt",
+        "updatedAt",
         "version"
       ],
       "title": "PaymentResponse",
@@ -20519,6 +21039,21 @@
           ],
           "title": "Diastolicmmhg"
         },
+        "heightPercentileReference": {
+          "anyOf": [
+            {
+              "enum": [
+                "who2006",
+                "who2007"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Heightpercentilereference"
+        },
         "heightPercentileUsed": {
           "anyOf": [
             {
@@ -20630,6 +21165,17 @@
             }
           ],
           "title": "P95Sbp"
+        },
+        "referenceNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Referencenote"
         },
         "referenceSource": {
           "anyOf": [
@@ -22025,6 +22571,71 @@
           "title": "Actoruserid",
           "type": "string"
         },
+        "asq3CommunicationScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Communicationscore"
+        },
+        "asq3FineMotorScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Finemotorscore"
+        },
+        "asq3GrossMotorScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Grossmotorscore"
+        },
+        "asq3PersonalSocialScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Personalsocialscore"
+        },
+        "asq3ProblemSolvingScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Problemsolvingscore"
+        },
         "changedAt": {
           "format": "date-time",
           "title": "Changedat",
@@ -22124,6 +22735,17 @@
           "title": "Screeningid",
           "type": "string"
         },
+        "selfHarmIdeationPositive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Selfharmideationpositive"
+        },
         "version": {
           "title": "Version",
           "type": "integer"
@@ -22150,6 +22772,71 @@
     "PediatricScreeningResponse": {
       "additionalProperties": false,
       "properties": {
+        "asq3CommunicationScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Communicationscore"
+        },
+        "asq3FineMotorScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Finemotorscore"
+        },
+        "asq3GrossMotorScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Grossmotorscore"
+        },
+        "asq3PersonalSocialScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Personalsocialscore"
+        },
+        "asq3ProblemSolvingScore": {
+          "anyOf": [
+            {
+              "maximum": 60.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Asq3Problemsolvingscore"
+        },
         "correctionReason": {
           "anyOf": [
             {
@@ -22243,6 +22930,17 @@
           "format": "uuid7",
           "title": "Screeningid",
           "type": "string"
+        },
+        "selfHarmIdeationPositive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Selfharmideationpositive"
         },
         "updatedAt": {
           "format": "date-time",
@@ -24612,7 +25310,9 @@
         "audiometry",
         "hemoglobin_12m",
         "rop_screening",
-        "headsss"
+        "headsss",
+        "denver_ii",
+        "peds"
       ],
       "type": "string"
     },
@@ -26254,6 +26954,17 @@
     },
     "VaccinationDoseSnapshot": {
       "properties": {
+        "administratorName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Administratorname"
+        },
         "bodySite": {
           "anyOf": [
             {
@@ -26323,6 +27034,17 @@
         "occurrenceDate": {
           "title": "Occurrencedate",
           "type": "string"
+        },
+        "productName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Productname"
         },
         "recordKind": {
           "title": "Recordkind",
@@ -27112,7 +27834,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "fc86241bb2ad19cabef063a71bb613fd155b25c1",
-    "sourceSha256": "8a2e85060f393fd6a25e260dca1c320bec656f03e9b5e31c952eb365140a65c6"
+    "sourceHead": "a88f3f60632f56af8eef8b25dc62ba0a301fe540",
+    "sourceSha256": "89a5fa708fe1901e934c74b376170be0722278f60bfbf74076a6191f59ac9f35"
   }
 }

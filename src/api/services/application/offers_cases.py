@@ -171,6 +171,25 @@ async def apply_offer_operation(
                 db, context.account.id, professional_id, service_id
             )
             state = ServiceOfferPriceResponse.model_validate(removed)
+            public_key = {name: str(value) for name, value in entity_key.items()}
+
+            return Ok(
+                AccountEffect(
+                    state,
+                    state.version,
+                    [
+                        AccountChange(
+                            "service_offer_price",
+                            public_key,
+                            None,
+                            state.version,
+                            "members",
+                            change_kind="remove",
+                        )
+                    ],
+                    False,
+                )
+            )
         else:
             if price is Empty:
                 if expected_version != 0:

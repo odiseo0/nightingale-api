@@ -66,6 +66,16 @@ def _patient_item_block(item: PrescriptionItemResponse) -> DocumentTextBlock:
     summary = " | ".join(f"{label}: {val}" for label, val in optional_parts if val)
     if summary:
         lines.append(summary)
+    if item.weight_kg_basis is not None or item.mg_per_kg_basis is not None:
+        mode_label = (
+            "mg/kg/dosis" if item.dose_basis_mode == "per_dose" else "mg/kg/día"
+        )
+        basis_parts: list[str] = []
+        if item.weight_kg_basis is not None:
+            basis_parts.append(f"{item.weight_kg_basis:g} kg")
+        if item.mg_per_kg_basis is not None:
+            basis_parts.append(f"{item.mg_per_kg_basis:g} {mode_label}")
+        lines.append(f"Base ponderal: {' · '.join(basis_parts)}")
     if item.schedule_kind == "conditional" and item.condition_text:
         lines.append(f"Condicional (solo si): {item.condition_text}")
     if item.bottles_count is not None:

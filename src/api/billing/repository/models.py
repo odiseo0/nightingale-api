@@ -12,6 +12,7 @@ from sqlalchemy import (
     Numeric,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
@@ -300,6 +301,14 @@ class PatientPaymentReport(Base):
         Index("uq_patient_payment_reports_id_account", "id", "account_id", unique=True),
         Index("ix_patient_payment_reports_inbox", "account_id", "status", "created_at"),
         Index("ix_patient_payment_reports_charge", "charge_id", "created_at"),
+        Index(
+            "ix_patient_payment_reports_account_ref",
+            "account_id",
+            "declared_reference_last4",
+            text("created_at DESC"),
+            text("id DESC"),
+            postgresql_where=text("declared_reference_last4 IS NOT NULL"),
+        ),
         {"schema": "nightingale"},
     )
 
@@ -469,11 +478,23 @@ class PatientPayment(Base):
             "AND btrim(exchange_rate_source)<>'' AND currency='USD')",
             name="conversion_coherence",
         ),
+        CheckConstraint(
+            "source_amount IS NULL OR (source_amount > 0 AND exchange_rate IS NOT NULL)",
+            name="source_amount",
+        ),
         CheckConstraint("isfinite(paid_on)", name="paid_on_finite"),
         CheckConstraint("btrim(method)<>''", name="method"),
         CheckConstraint(
             "reference_last4 IS NULL OR reference_last4 ~ '^[0-9]{4}$'",
             name="reference_last4",
+        ),
+        CheckConstraint(
+            "evidence_note IS NULL OR btrim(evidence_note)<>''",
+            name="evidence_note_nonempty",
+        ),
+        CheckConstraint(
+            "origin='staff_entry' OR evidence_note IS NULL",
+            name="evidence_note_origin",
         ),
         CheckConstraint("status IN ('active','annulled')", name="status"),
         CheckConstraint(
@@ -505,12 +526,14 @@ class PatientPayment(Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     currency: Mapped[str] = mapped_column(Text)
     amount_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    source_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     exchange_rate_date: Mapped[date | None] = mapped_column(Date)
     exchange_rate_source: Mapped[str | None] = mapped_column(Text)
     paid_on: Mapped[date] = mapped_column(Date)
     method: Mapped[str] = mapped_column(Text)
     reference_last4: Mapped[str | None] = mapped_column(Text)
+    evidence_note: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="active")
     annulled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     annulled_by: Mapped[UUID | None] = mapped_column()

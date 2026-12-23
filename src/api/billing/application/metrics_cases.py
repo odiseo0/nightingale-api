@@ -3,12 +3,15 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from pydantic import Field
+
 from src.core.schema import BaseModel
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.billing.repository.dao import dao_metrics
+from src.api.services.application.services_cases import service_ids_of_professional
 
 
 class CurrencyAmount(BaseModel):
@@ -29,7 +32,7 @@ class BillingMetricsResponse(BaseModel):
     annulments: list[CurrencyAmount]
     basis_charged_by: str = "issueDate"
     basis_collected_by: str = "approvalDate"
-    from_: datetime
+    from_: datetime = Field(alias="from")
     until: datetime
 
 
@@ -41,9 +44,35 @@ def _amounts(values: dict) -> list[CurrencyAmount]:
 
 
 async def billing_metrics(
-    db: AsyncSession, account_id: UUID, since: datetime, until: datetime
+    db: AsyncSession,
+    account_id: UUID,
+    since: datetime,
+    until: datetime,
+    *,
+    professional_id: UUID | None = None,
+    service_id: UUID | None = None,
+    patient_id: UUID | None = None,
+    currency: str | None = None,
 ) -> BillingMetricsResponse:
-    panel = await dao_metrics.panel(db, account_id, since, until)
+    service_ids: list[UUID] | None = None
+    if professional_id is not None:
+        offered = await service_ids_of_professional(db, account_id, professional_id)
+        if service_id is not None:
+            service_ids = [sid for sid in offered if sid == service_id]
+        else:
+            service_ids = offered
+    elif service_id is not None:
+        service_ids = [service_id]
+
+    panel = await dao_metrics.panel(
+        db,
+        account_id,
+        since,
+        until,
+        patient_id=patient_id,
+        service_ids=service_ids,
+        currency=currency,
+    )
 
     return BillingMetricsResponse(
         charged=_amounts(panel["charged"]),

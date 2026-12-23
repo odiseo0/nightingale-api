@@ -1,9 +1,15 @@
-import unittest
-from datetime import date
+from contextlib import asynccontextmanager
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
+from src.api.analytics.application.clinical_cases import read_series
 from src.api.analytics.domain.dependencies import DerivedInputs
+from src.api.analytics.domain.queries import SeriesQuery
+from src.core import Ok
 from src.api.analytics.domain.series import (
     SeriesEntry,
     SeriesSelection,
@@ -120,6 +126,63 @@ class ClinicalSeriesTests(unittest.TestCase):
             selection = select_valid_series([item], kind)
             self.assertEqual(len(selection.points), 1)
             self.assertEqual(selection.points[0].measurement_kind, kind)
+
+
+class ReadSeriesTimezoneTests(unittest.IsolatedAsyncioTestCase):
+    async def test_read_series_uses_account_time_zone_instead_of_utc(self):
+        account_id = uuid7()
+        patient_id = uuid7()
+        # 2026-12-21T23:30:00-04:00 == 2026-12-22T03:30:00Z
+        late_vet = datetime(2026, 12, 22, 3, 30, tzinfo=UTC)
+        row = SimpleNamespace(
+            id=uuid7(),
+            version=1,
+            kind="weight",
+            measured_at=late_vet,
+            value=Decimal("14.2"),
+            systolic_value=None,
+            diastolic_value=None,
+            unit="kg",
+            record_status="valid",
+        )
+        scope = SimpleNamespace(
+            account=SimpleNamespace(id=account_id, time_zone="America/Caracas"),
+            actor=SimpleNamespace(user_id=uuid7()),
+        )
+
+        @asynccontextmanager
+        async def fake_tx(_db):
+            yield
+
+        with (
+            patch("src.api.analytics.application.clinical_cases.transaction", fake_tx),
+            patch(
+                "src.api.analytics.application.clinical_cases.clinical_read_scope",
+                AsyncMock(return_value=Ok(scope)),
+            ),
+            patch(
+                "src.api.analytics.application.clinical_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(patient_id=patient_id)),
+            ),
+            patch(
+                "src.api.analytics.application.clinical_cases.read_patient_measurements_page",
+                AsyncMock(return_value=([row], 1)),
+            ),
+            patch(
+                "src.api.analytics.application.clinical_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            res = await read_series(
+                SimpleNamespace(),
+                "tok",
+                account_id,
+                patient_id,
+                SeriesQuery(kind="weight"),
+            )
+
+        self.assertIsInstance(res, Ok)
+        self.assertEqual(res.value.points[0].measured_at, date(2026, 12, 21))
 
 
 if __name__ == "__main__":

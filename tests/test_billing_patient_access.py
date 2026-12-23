@@ -198,6 +198,16 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             retry = await issue_grant(db, context(), data)
             self.assertTrue(retry.value.duplicate)
             self.assertIsNone(retry.value.secret)
+
+            # Mismatched payload with same operationId returns IdempotencyConflictError.
+            from src.api.billing.application.review_cases import IdempotencyConflictError
+
+            conflict = await issue_grant(
+                db, context(), grant_request(operationId=str(data.operation_id), actions=["read_charge"])
+            )
+            self.assertIsInstance(conflict, Err)
+            self.assertIsInstance(conflict.error, IdempotencyConflictError)
+
             count = await db.scalar(
                 text("SELECT count(*) FROM nightingale.patient_billing_grants")
             )
@@ -227,6 +237,22 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             appointment_grant = await issue_grant(
                 db, context(),
                 grant_request(chargeId=None, appointmentId=str(APPOINTMENT_ID)),
+            )
+            # Cancelled charge must not appear in patient grant view (AUD-H4).
+            cancelled_id = uuid7()
+            await self.admin.execute(
+                """
+                INSERT INTO nightingale.patient_charges
+                    (id,account_id,patient_id,appointment_id,description,amount,currency,
+                     price_source,status,issued_at,cancelled_at,cancellation_reason,created_by)
+                VALUES ($1,$2,$3,$4,'Cancelado',40.00,'USD','base','cancelled',
+                        '2026-12-01T14:00:00Z','2026-12-01T15:00:00Z','error',$5)
+                """,
+                cancelled_id,
+                ACCOUNT_ID,
+                PATIENT_ID,
+                APPOINTMENT_ID,
+                USER_ID,
             )
             listed = await read_patient_charges(db, appointment_grant.value.secret)
             ids = [item.charge_id for item in listed.value["items"]]
@@ -259,12 +285,19 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(kept, 1)
 
-            await self.admin.execute(
-                "UPDATE nightingale.patient_billing_grants "
-                "SET expires_at='2026-01-01T00:00:00Z' "
-                f"WHERE id='{issued.value.grant_id}'"
+            # Expiry check on a NON-revoked grant (avoids false positive from revoked_at).
+            unrevoked = await issue_grant(db, context(), grant_request())
+            updated = await db.execute(
+                text(
+                    "UPDATE nightingale.patient_billing_grants "
+                    "SET expires_at='2026-01-01T00:00:00Z' "
+                    "WHERE id=:id AND revoked_at IS NULL"
+                ),
+                {"id": unrevoked.value.grant_id},
             )
-            expired = await usable_grant(db, secret, "read_charge")
+            self.assertEqual(updated.rowcount, 1)
+            expired = await usable_grant(db, unrevoked.value.secret, "read_charge")
+            self.assertIsInstance(expired, Err)
             self.assertIsInstance(expired.error, GrantNotUsable)
 
     async def test_cancelling_the_appointment_revokes_its_grants(self):
@@ -301,6 +334,36 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
                 db, context(), grant_request(chargeId=str(uuid7()))
             )
             self.assertIsInstance(unknown.error, AccountObjectNotFound)
+
+            # Issuing a grant directly against a draft charge is rejected cleanly.
+            from src.api.accounts.domain.errors import AccountRuleError
+
+            draft_grant = await issue_grant(
+                db, context(), grant_request(chargeId=str(DRAFT_ID))
+            )
+            self.assertIsInstance(draft_grant, Err)
+            self.assertIsInstance(draft_grant.error, AccountRuleError)
+            self.assertEqual(draft_grant.error.code, "CHARGE_NOT_ISSUED")
+
+            # Issuing with both appointmentId and a mismatched chargeId is rejected.
+            other_appt_charge = uuid7()
+            await self.admin.execute(f"""
+                INSERT INTO nightingale.patient_charges
+                    (id,account_id,patient_id,description,amount,currency,price_source,
+                     status,issued_at,created_by)
+                VALUES ('{other_appt_charge}','{ACCOUNT_ID}','{PATIENT_ID}','Libre',
+                        25.00,'USD','base','issued','2026-12-01T14:00:00Z','{USER_ID}');
+            """)
+            mismatch = await issue_grant(
+                db,
+                context(),
+                grant_request(
+                    appointmentId=str(APPOINTMENT_ID),
+                    chargeId=str(other_appt_charge),
+                ),
+            )
+            self.assertIsInstance(mismatch, Err)
+            self.assertIsInstance(mismatch.error, AccountObjectNotFound)
 
 
 if __name__ == "__main__":

@@ -97,10 +97,10 @@ async def store_report_evidence(
     return Ok(evidence_id)
 
 
-async def read_report_evidence(
+async def read_report_evidence_location(
     db: AsyncSession, account_id: UUID, report_id: UUID
-) -> Result[tuple[str, bytes], ReportNotFound | EvidenceNotFound]:
-    """Download re-authorizes at the route; knowing the storage key grants nothing."""
+) -> Result[tuple[str, str], ReportNotFound | EvidenceNotFound]:
+    """DB-only lookup of evidence metadata so callers can fetch bytes outside tx."""
     report = await dao_reports.by_id_in_account(db, report_id, account_id)
 
     if report is Empty:
@@ -111,9 +111,20 @@ async def read_report_evidence(
     if evidence is Empty:
         return Err(EvidenceNotFound())
 
-    try:
-        content = await report_storage.fetch(evidence.storage_key)
-    except report_storage.StorageError:
-        return Err(EvidenceNotFound())
+    return Ok((evidence.content_type, evidence.storage_key))
 
-    return Ok((evidence.content_type, content))
+
+async def fetch_evidence_bytes(
+    content_type: str, storage_key: str
+) -> Result[tuple[str, bytes], EvidenceNotFound | Exception]:
+    """Fetch evidence bytes from private storage outside any DB transaction."""
+    from src.api.billing.application.report_cases import StorageUnavailableError
+
+    try:
+        content = await report_storage.fetch(storage_key)
+    except report_storage.StorageNotFoundError:
+        return Err(EvidenceNotFound())
+    except report_storage.StorageError:
+        return Err(StorageUnavailableError())
+
+    return Ok((content_type, content))

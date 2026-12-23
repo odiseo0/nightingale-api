@@ -256,7 +256,7 @@ class PatientNoteDAO(DAO[PatientNote, BaseModel, BaseModel]):
         patient_id: UUID,
         query: NoteQuery,
         *,
-        include_confidential: bool = True,
+        include_confidential: bool = False,
     ) -> tuple[list[PatientNote], int]:
         statement = select(self.model).where(
             self.model.account_id == account_id, self.model.patient_id == patient_id
@@ -287,7 +287,7 @@ class PatientNoteDAO(DAO[PatientNote, BaseModel, BaseModel]):
         db: AsyncSession,
         account_id: UUID,
         *,
-        include_confidential: bool = True,
+        include_confidential: bool = False,
     ) -> list[PatientNote]:
         statement = select(self.model).where(
             self.model.account_id == account_id, self.model.record_status == "valid"
@@ -520,7 +520,7 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
         sections: list[str],
         query: ClinicalHistoryQuery,
         *,
-        include_confidential: bool = True,
+        include_confidential: bool = False,
     ) -> tuple[list[PatientClinicalTimeline], int]:
         statement = select(self.model).where(
             self.model.account_id == account_id,

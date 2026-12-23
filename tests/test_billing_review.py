@@ -8,10 +8,14 @@ import asyncpg
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.api.accounts.domain.errors import AccountObjectNotFound
-from src.api.billing.application.evidence_cases import store_report_evidence
+from src.api.billing.application.evidence_cases import (
+    ReportNotFound,
+    fetch_evidence_bytes,
+    read_report_evidence_location,
+    store_report_evidence,
+)
 from src.api.billing.application.review_cases import (
     review_detail,
-    review_evidence,
     review_inbox,
 )
 from src.core import Err
@@ -120,13 +124,13 @@ class BillingReviewTests(unittest.IsolatedAsyncioTestCase):
     async def test_inbox_filters_and_never_crosses_accounts(self):
         async with self.sessions() as db:
             inbox = await review_inbox(db, ACCOUNT_ID, 1, 100)
-            self.assertEqual(inbox["total"], 2)
+            self.assertEqual(inbox.total, 2)
             self.assertEqual(
-                {item.report_id for item in inbox["items"]},
+                {item.report_id for item in inbox.items},
                 {REPORT_ID, SECOND_REPORT_ID},
             )
             other = await review_inbox(db, OTHER_ACCOUNT_ID, 1, 100)
-            self.assertEqual(other["total"], 0)
+            self.assertEqual(other.total, 0)
 
     async def test_detail_shows_chain_review_and_reference_warnings(self):
         async with self.sessions() as db:
@@ -159,7 +163,7 @@ class BillingReviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(detail.value.review.internal_note, "nota interna del revisor")
             self.assertEqual(len(detail.value.resubmissions), 1)
             pending = await review_inbox(db, ACCOUNT_ID, 1, 100)
-            self.assertEqual(pending["total"], 2)
+            self.assertEqual(pending.total, 2)
 
             foreign = await review_detail(db, OTHER_ACCOUNT_ID, REPORT_ID)
             self.assertIsInstance(foreign.error, AccountObjectNotFound)
@@ -167,15 +171,17 @@ class BillingReviewTests(unittest.IsolatedAsyncioTestCase):
     async def test_evidence_download_is_account_scoped(self):
         async with self.sessions() as db:
             await store_report_evidence(db, ACCOUNT_ID, REPORT_ID, PNG)
-            content_type, content = (
-                await review_evidence(db, ACCOUNT_ID, REPORT_ID)
-            ).value
-            self.assertEqual((content_type, content), ("image/png", PNG))
+            location = await read_report_evidence_location(db, ACCOUNT_ID, REPORT_ID)
+            content_type, storage_key = location.value
+            fetched = await fetch_evidence_bytes(content_type, storage_key)
+            self.assertEqual(fetched.value, ("image/png", PNG))
 
-            crossed = await review_evidence(db, OTHER_ACCOUNT_ID, REPORT_ID)
-            self.assertIsInstance(crossed.error, AccountObjectNotFound)
-            missing = await review_evidence(db, ACCOUNT_ID, uuid7())
-            self.assertIsInstance(missing.error, AccountObjectNotFound)
+            crossed = await read_report_evidence_location(
+                db, OTHER_ACCOUNT_ID, REPORT_ID
+            )
+            self.assertIsInstance(crossed.error, ReportNotFound)
+            missing = await read_report_evidence_location(db, ACCOUNT_ID, uuid7())
+            self.assertIsInstance(missing.error, ReportNotFound)
 
 
 if __name__ == "__main__":

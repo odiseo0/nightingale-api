@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 
 from pydantic import ConfigDict, Field
@@ -13,6 +13,7 @@ type AntigenSeriesCode = Literal[
     "hepb",
     "dtap_hib_polio",
     "dtap_hib",
+    "hib",
     "polio",
     "pcv",
     "rotavirus",
@@ -46,16 +47,35 @@ _SCHEDULE_VERSIONS: dict[ScheduleProfile, str] = {
 _CVX_TO_SERIES: dict[str, tuple[AntigenSeriesCode, ...]] = {
     "19": ("bcg",),
     "8": ("hepb",),
+    "43": ("hepb",),
     "45": ("hepb",),
+    # Standalone DTP / DTaP (never credit Hib).
+    "1": ("dtap_hib_polio",),
     "20": ("dtap_hib_polio",),
     "106": ("dtap_hib_polio",),
     "107": ("dtap_hib_polio",),
-    "110": ("dtap_hib_polio", "hepb"),
-    "120": ("dtap_hib_polio",),
-    "146": ("dtap_hib_polio", "hepb"),
+    # Standalone Hib (decoupled from DTaP).
+    "17": ("hib",),
+    "48": ("hib",),
+    "49": ("hib",),
+    # Standalone Polio (separate series in cdc_cdsi to avoid DTaP+IPV collision, AUD-10).
+    "2": ("polio",),
+    "10": ("polio",),
+    "89": ("polio",),
+    "178": ("polio",),
+    "179": ("polio",),
+    "182": ("polio",),
+    # Combination vaccines.
+    "102": ("dtap_hib_polio", "hepb", "hib"),
+    "110": ("dtap_hib_polio", "hepb", "polio"),
+    "120": ("dtap_hib_polio", "hib", "polio"),
+    "146": ("dtap_hib_polio", "hepb", "hib", "polio"),
+    "198": ("dtap_hib_polio", "hepb", "hib"),
     "133": ("pcv",),
     "152": ("pcv",),
+    "177": ("pcv",),
     "215": ("pcv",),
+    "216": ("pcv",),
     "116": ("rotavirus",),
     "119": ("rotavirus",),
     "3": ("mmr",),
@@ -68,29 +88,38 @@ _CVX_TO_SERIES: dict[str, tuple[AntigenSeriesCode, ...]] = {
     "150": ("influenza",),
     "158": ("influenza",),
     "161": ("influenza",),
+    "62": ("hpv",),
+    "118": ("hpv",),
     "165": ("hpv",),
+    "9": ("tdap",),
     "115": ("tdap",),
+    "139": ("tdap",),
 }
 
 _VE_CVX_TO_SERIES: dict[str, tuple[AntigenSeriesCode, ...]] = {
     "19": ("bcg",),
     "8": ("hepb",),
+    "43": ("hepb",),
     "45": ("hepb",),
     # Pentavalente (DTwP-HepB-Hib) never satisfies polio (D50).
-    "198": ("dtap_hib", "hepb"),
-    # Hexavalente (DTaP-IPV-HepB-Hib) and DTaP-HepB-IPV satisfy all three.
-    "146": ("dtap_hib", "hepb", "polio"),
+    "198": ("dtap_hib", "hepb", "hib"),
+    # Hexavalente (DTaP-IPV-HepB-Hib) satisfies all four.
+    "146": ("dtap_hib", "hepb", "polio", "hib"),
+    # Pediarix (DTaP-HepB-IPV) has NO Hib (AUD-10).
     "110": ("dtap_hib", "hepb", "polio"),
-    "120": ("dtap_hib", "polio"),
-    # Standalone DTP / DTaP / Hib.
+    # Pentacel (DTaP-IPV-Hib) has NO HepB.
+    "120": ("dtap_hib", "polio", "hib"),
+    # DTP-Hib-HepB (AUD-10).
+    "102": ("dtap_hib", "hepb", "hib"),
+    # Standalone DTP / DTaP.
     "1": ("dtap_hib",),
-    "17": ("dtap_hib",),
     "20": ("dtap_hib",),
-    "48": ("dtap_hib",),
-    "49": ("dtap_hib",),
-    "102": ("dtap_hib",),
     "106": ("dtap_hib",),
     "107": ("dtap_hib",),
+    # Standalone Hib (decoupled from dtap_hib, AUD-10).
+    "17": ("hib",),
+    "48": ("hib",),
+    "49": ("hib",),
     # Standalone Polio (IPV / OPV / bOPV).
     "2": ("polio",),
     "10": ("polio",),
@@ -100,7 +129,9 @@ _VE_CVX_TO_SERIES: dict[str, tuple[AntigenSeriesCode, ...]] = {
     "182": ("polio",),
     "133": ("pcv",),
     "152": ("pcv",),
+    "177": ("pcv",),
     "215": ("pcv",),
+    "216": ("pcv",),
     "116": ("rotavirus",),
     "119": ("rotavirus",),
     "3": ("mmr",),
@@ -108,19 +139,18 @@ _VE_CVX_TO_SERIES: dict[str, tuple[AntigenSeriesCode, ...]] = {
     "21": ("varicella",),
     "37": ("yellow_fever",),
     "83": ("hepa",),
-    # Meningococcal (SVPP complementary).
+    # Meningococcal MenACWY only (SVPP complementary; MenB 162/163 & Hib-MenCY 148 excluded, AUD-09).
     "114": ("meningococcal",),
     "136": ("meningococcal",),
     "147": ("meningococcal",),
-    "148": ("meningococcal",),
-    "162": ("meningococcal",),
-    "163": ("meningococcal",),
     "203": ("meningococcal",),
     "140": ("influenza",),
     "141": ("influenza",),
     "150": ("influenza",),
     "158": ("influenza",),
     "161": ("influenza",),
+    "62": ("hpv",),
+    "118": ("hpv",),
     "165": ("hpv",),
     # Td / Tdap.
     "9": ("tdap",),
@@ -146,7 +176,8 @@ _SERIES_LABELS: dict[AntigenSeriesCode, str] = {
     "bcg": "BCG",
     "hepb": "Hepatitis B",
     "dtap_hib_polio": "Pentavalente / Hexavalente / DTaP",
-    "dtap_hib": "Pentavalente / DTaP-Hib / DPT",
+    "dtap_hib": "DTaP / DTP / Triple bacteriana",
+    "hib": "Haemophilus influenzae tipo b (Hib)",
     "polio": "Antipoliomielítica (IPV / OPV)",
     "pcv": "Neumococo conjugada (PCV)",
     "rotavirus": "Rotavirus oral",
@@ -167,7 +198,9 @@ _SERIES_RULES: dict[
     "bcg": (1, 0, 0, (0,)),
     "hepb": (3, 0, 28, (0, 60, 180)),
     "dtap_hib_polio": (4, 42, 28, (60, 120, 180, 540)),
-    "pcv": (3, 42, 28, (60, 120, 365)),
+    "polio": (4, 42, 28, (60, 120, 180, 1460)),
+    "hib": (4, 42, 28, (60, 120, 180, 365)),
+    "pcv": (4, 42, 28, (60, 120, 180, 365)),
     "rotavirus": (2, 42, 28, (60, 120)),
     "mmr": (2, 365, 28, (365, 540)),
     "varicella": (2, 365, 84, (365, 1460)),
@@ -187,6 +220,7 @@ _VE_PAI_SVPP_RULES: dict[
     "hepb": (4, 0, 28, (0, 60, 120, 180), "pai_mpps"),
     "polio": (5, 42, 28, (60, 120, 180, 540, 1460), "pai_mpps"),
     "dtap_hib": (5, 42, 28, (60, 120, 180, 540, 1460), "pai_mpps"),
+    "hib": (4, 42, 28, (60, 120, 180, 540), "pai_mpps"),
     "rotavirus": (2, 42, 28, (60, 120), "pai_mpps"),
     "pcv": (3, 42, 28, (60, 120, 365), "pai_mpps"),
     "mmr": (2, 365, 28, (365, 540), "pai_mpps"),
@@ -270,26 +304,32 @@ def _match_series(
             tok in name
             for tok in ("hexavalente", "hexaxim", "infanrix hexa", "vaxelis")
         ):
-            return ("dtap_hib", "hepb", "polio")
+            return ("dtap_hib", "hepb", "polio", "hib")
         if any(tok in name for tok in ("pentavalente", "quinvaxem", "eupenta")):
-            return ("dtap_hib", "hepb")
-        if re.search(r"\b(dtap|dpt|dtp|hib)\b", name) is not None:
+            return ("dtap_hib", "hepb", "hib")
+        if "pentaxim" in name:
+            return ("dtap_hib", "polio", "hib")
+        if "triple bacteriana" in name or re.search(r"\b(dtap|dpt|dtp)\b", name) is not None:
             matched.append("dtap_hib")
+        if (
+            re.search(r"\bhib\b", name) is not None
+            or "haemophilus" in name
+            or any(tok in name for tok in ("acthib", "hiberix", "pedvaxhib"))
+        ):
+            matched.append("hib")
         if any(
             tok in name
             for tok in ("polio", "ipv", "opv", "bopv", "salk", "sabin", "antipoliom")
         ):
             matched.append("polio")
-        if any(
+        # AUD-09: exclude MenB (Bexsero / Trumenba / meningococo b) from MenACWY.
+        is_menb = (
+            any(tok in name for tok in ("bexsero", "trumenba", "menb"))
+            or re.search(r"\bmeningococ\w*\s+b\b", name) is not None
+        )
+        if not is_menb and any(
             tok in name
-            for tok in (
-                "meningococ",
-                "menactra",
-                "menveo",
-                "nimenrix",
-                "menacwy",
-                "bexsero",
-            )
+            for tok in ("meningococ", "menactra", "menveo", "nimenrix", "menacwy")
         ):
             matched.append("meningococcal")
         if (
@@ -298,30 +338,60 @@ def _match_series(
         ):
             matched.append("tdap")
     else:
-        if "hexavalente" in name:
-            return ("dtap_hib_polio", "hepb")
-        if "pentavalente" in name or "dtap" in name or "dpt" in name:
+        if any(
+            tok in name
+            for tok in ("hexavalente", "hexaxim", "infanrix hexa", "vaxelis")
+        ):
+            return ("dtap_hib_polio", "hepb", "hib", "polio")
+        if any(tok in name for tok in ("pentavalente", "quinvaxem", "eupenta")):
+            return ("dtap_hib_polio", "hepb", "hib")
+        if "pentaxim" in name:
+            return ("dtap_hib_polio", "hib", "polio")
+        if (
+            "triple bacteriana" in name
+            or re.search(r"\b(dtap|dpt|dtp)\b", name) is not None
+        ):
             matched.append("dtap_hib_polio")
-        if "tdap" in name:
+        if any(
+            tok in name
+            for tok in ("polio", "ipv", "opv", "bopv", "salk", "sabin", "antipoliom")
+        ):
+            matched.append("polio")
+        if (
+            re.search(r"\bhib\b", name) is not None
+            or "haemophilus" in name
+            or any(tok in name for tok in ("acthib", "hiberix", "pedvaxhib"))
+        ):
+            matched.append("hib")
+        if any(tok in name for tok in ("tdap", "dtpa")):
             matched.append("tdap")
 
     if "bcg" in name:
         matched.append("bcg")
-    if "hepatitis b" in name or "hepb" in name:
+    if (
+        "hepatitis b" in name
+        or re.search(r"\bhep[\s-]?b\b", name) is not None
+    ):
         matched.append("hepb")
-    if "neumococo" in name or "pcv" in name:
+    if any(tok in name for tok in ("neumococo", "pcv", "prevenar", "prevnar", "synflorix", "vaxneuvance")):
         matched.append("pcv")
     if "rotavirus" in name or "rotateq" in name or "rotarix" in name:
         matched.append("rotavirus")
-    if "srp" in name or "mmr" in name or "triple viral" in name:
+    if any(tok in name for tok in ("srp", "mmr", "triple viral", "priorix")):
         matched.append("mmr")
     if "varicela" in name or "varicella" in name:
         matched.append("varicella")
     if "fiebre amarilla" in name or "yellow fever" in name:
         matched.append("yellow_fever")
-    if "hepatitis a" in name or "hepa" in name:
+    # AUD-03: avoid substring "hepa" matching "hepatitis".
+    if (
+        "hepatitis a" in name
+        or re.search(r"\bhep[\s-]?a\b", name) is not None
+        or any(tok in name for tok in ("havrix", "vaqta", "avaxim"))
+    ):
         matched.append("hepa")
-    if "influenza" in name or "gripe" in name:
+    # AUD-10: avoid substring "influenza" matching "Haemophilus influenzae".
+    if ("influenza" in name and "haemophilus" not in name) or "gripe" in name:
         matched.append("influenza")
     if "vph" in name or "hpv" in name:
         matched.append("hpv")
@@ -337,8 +407,9 @@ def _parse_exact_date(value: str) -> date | None:
     return None
 
 
-def _evaluate_ve_influenza(
+def _evaluate_influenza(
     *,
+    program_tier: ProgramTier,
     birth_date: date | None,
     evaluated_on: date,
     age_days: int | None,
@@ -347,13 +418,15 @@ def _evaluate_ve_influenza(
     entries: list[tuple[date | None, ImmunizationRecordInput]],
     has_contraindication: bool,
 ) -> AntigenSeriesEvaluation:
-    valid_dose_count = len(valid_exact_dates) + partial_count
+    # AUD-11: ignore future-dated exact records when evaluating current rolling 12m validity.
+    past_exact_dates = [dt for dt in valid_exact_dates if dt <= evaluated_on]
+    valid_dose_count = len(past_exact_dates) + partial_count
     label = _SERIES_LABELS["influenza"]
     if has_contraindication:
         return AntigenSeriesEvaluation(
             antigen="influenza",
             label=label,
-            program_tier="pai_mpps",
+            program_tier=program_tier,
             valid_doses_recorded=valid_dose_count,
             target_doses=1,
             status="contraindicated",
@@ -367,7 +440,7 @@ def _evaluate_ve_influenza(
         return AntigenSeriesEvaluation(
             antigen="influenza",
             label=label,
-            program_tier="pai_mpps",
+            program_tier=program_tier,
             valid_doses_recorded=valid_dose_count,
             target_doses=1,
             status="upcoming",
@@ -379,7 +452,7 @@ def _evaluate_ve_influenza(
         return AntigenSeriesEvaluation(
             antigen="influenza",
             label=label,
-            program_tier="pai_mpps",
+            program_tier=program_tier,
             valid_doses_recorded=valid_dose_count,
             target_doses=2,
             status="upcoming",
@@ -388,12 +461,12 @@ def _evaluate_ve_influenza(
         )
 
     if is_under_9 and valid_dose_count < 2:
-        last_dt = valid_exact_dates[-1] if valid_exact_dates else None
+        last_dt = past_exact_dates[-1] if past_exact_dates else None
         if valid_dose_count == 0:
             return AntigenSeriesEvaluation(
                 antigen="influenza",
                 label=label,
-                program_tier="pai_mpps",
+                program_tier=program_tier,
                 valid_doses_recorded=0,
                 target_doses=2,
                 status="due_now",
@@ -404,17 +477,20 @@ def _evaluate_ve_influenza(
             return AntigenSeriesEvaluation(
                 antigen="influenza",
                 label=label,
-                program_tier="pai_mpps",
+                program_tier=program_tier,
                 valid_doses_recorded=valid_dose_count,
                 target_doses=2,
                 status="upcoming",
                 next_due_dose_number=2,
-                note="2da dosis inicial de influenza prevista >=28 días tras la 1ra dosis.",
+                note=(
+                    f"2da dosis inicial de influenza prevista tras intervalo mínimo de 28 días "
+                    f"(desde {(last_dt + timedelta(days=28)).isoformat()})."
+                ),
             )
         return AntigenSeriesEvaluation(
             antigen="influenza",
             label=label,
-            program_tier="pai_mpps",
+            program_tier=program_tier,
             valid_doses_recorded=valid_dose_count,
             target_doses=2,
             status="due_now",
@@ -422,8 +498,8 @@ def _evaluate_ve_influenza(
             note="Menor de 9 años con 1 dosis previa: corresponde 2da dosis inicial (>=28 días).",
         )
 
-    last_dt = valid_exact_dates[-1] if valid_exact_dates else None
-    exact_current = last_dt is not None and (evaluated_on - last_dt).days <= 365
+    last_dt = past_exact_dates[-1] if past_exact_dates else None
+    exact_current = last_dt is not None and 0 <= (evaluated_on - last_dt).days <= 365
     partial_current = any(
         _partial_date_within_12_months(rec.occurrence_date, evaluated_on)
         for dt, rec in entries
@@ -434,7 +510,7 @@ def _evaluate_ve_influenza(
         return AntigenSeriesEvaluation(
             antigen="influenza",
             label=label,
-            program_tier="pai_mpps",
+            program_tier=program_tier,
             valid_doses_recorded=valid_dose_count,
             target_doses=max(valid_dose_count, 1),
             status="complete",
@@ -444,7 +520,7 @@ def _evaluate_ve_influenza(
     return AntigenSeriesEvaluation(
         antigen="influenza",
         label=label,
-        program_tier="pai_mpps",
+        program_tier=program_tier,
         valid_doses_recorded=valid_dose_count,
         target_doses=valid_dose_count + 1,
         status="due_now",
@@ -472,6 +548,87 @@ def _partial_date_within_12_months(raw: str, evaluated_on: date) -> bool:
             return False
         return year == evaluated_on.year
     return False
+
+
+def _is_future_partial_date(value: str | None, evaluated_on: date) -> bool:
+    if not value:
+        return False
+    text = value.strip()
+    if len(text) == 7 and text[4] == "-":
+        try:
+            year = int(text[:4])
+            month = int(text[5:7])
+        except ValueError:
+            return False
+        if not 1 <= month <= 12:
+            return False
+        return (year, month) > (evaluated_on.year, evaluated_on.month)
+    if len(text) == 4:
+        try:
+            year = int(text)
+        except ValueError:
+            return False
+        return year > evaluated_on.year
+    return False
+
+
+def _required_min_age_for_dose(
+    code: AntigenSeriesCode,
+    dose_number: int,
+    base_min_age: int,
+    target_doses: int,
+) -> int:
+    if code == "hepb" and dose_number == target_doses:
+        return 168
+    if code == "polio" and dose_number == 4:
+        return 1460 if target_doses == 4 else 365
+    if code in ("dtap_hib", "dtap_hib_polio", "polio"):
+        if dose_number == 4:
+            return 365
+        if dose_number >= 5:
+            return 1460
+    if code in ("pcv", "hib") and dose_number == target_doses and target_doses >= 3:
+        return 365
+    return base_min_age
+
+
+def _required_interval_from_prev(
+    code: AntigenSeriesCode,
+    dose_number: int,
+    base_interval: int,
+    target_doses: int,
+    *,
+    birth_date: date | None,
+    dose_date: date | None,
+    valid_exact_dates: list[date],
+    evaluated_on: date,
+) -> tuple[int, int | None]:
+    """Return (min_interval_from_prev_dose, min_interval_from_dose1_or_None)."""
+    if code == "hepb":
+        if dose_number == target_doses:
+            return 56, 112
+        return 28, None
+    if code in ("dtap_hib", "dtap_hib_polio", "polio"):
+        if dose_number >= 4:
+            return 180, None
+        return 28, None
+    if code in ("pcv", "hib"):
+        if dose_number == target_doses and target_doses >= 3:
+            return 56, None
+        return 28, None
+    if code == "varicella":
+        ref_dt = valid_exact_dates[0] if valid_exact_dates else (dose_date or evaluated_on)
+        if birth_date is not None and _age_years_on(birth_date, ref_dt) >= 13:
+            return 28, None
+        return 84, None
+    if code == "hpv":
+        if target_doses == 3:
+            if dose_number == 2:
+                return 28, None
+            if dose_number == 3:
+                return 84, 150
+        return 150, None
+    return base_interval, None
 
 
 def evaluate_immunization_schedule(
@@ -506,26 +663,26 @@ def evaluate_immunization_schedule(
     for rec in valid_records:
         exact_dt = _parse_exact_date(rec.occurrence_date)
         series_list = _match_series(rec, schedule_profile)
-        if rec.adverse_event_note:
+        if rec.adverse_event_note and rec.adverse_event_note.strip():
             signals.append(
                 ImmunizationRuleSignal(
                     code="adverse_event_recorded",
                     antigen=series_list[0] if series_list else None,
-                    message=f"ESAVI registrado en {rec.vaccine_name}: {rec.adverse_event_note}",
+                    message=f"ESAVI registrado en {rec.vaccine_name}: {rec.adverse_event_note.strip()}",
                 )
             )
-        if rec.contraindication_note:
+        if rec.contraindication_note and rec.contraindication_note.strip():
             signals.append(
                 ImmunizationRuleSignal(
                     code="contraindication_recorded",
                     antigen=series_list[0] if series_list else None,
-                    message=f"Contraindicación documentada en {rec.vaccine_name}: {rec.contraindication_note}",
+                    message=f"Contraindicación documentada en {rec.vaccine_name}: {rec.contraindication_note.strip()}",
                 )
             )
         for code in series_list:
             if code in by_series:
                 by_series[code].append((exact_dt, rec))
-            if exact_dt is not None and code in _LIVE_ANTIGENS:
+            if exact_dt is not None and exact_dt <= evaluated_on and code in _LIVE_ANTIGENS:
                 live_doses.append((exact_dt, code, rec.immunization_id))
 
     # Check 28-day spacing rule between different live attenuated vaccines.
@@ -581,13 +738,33 @@ def evaluate_immunization_schedule(
             [(dt, rec) for dt, rec in entries if dt is not None],
             key=lambda item: (item[0], item[1].immunization_id),
         )
-        partial_count = sum(1 for dt, _ in entries if dt is None)
+        partial_count = sum(
+            1
+            for dt, rec in entries
+            if dt is None and not _is_future_partial_date(rec.occurrence_date, evaluated_on)
+        )
+
+        # AUD-11: HPV 3-dose series when initiating >= 15 years of age (ignore invalid <9y doses).
+        if code == "hpv" and birth_date is not None:
+            eligible_hpv_dates = [
+                dt for dt, _ in exact_entries if dt <= evaluated_on and (dt - birth_date).days >= min_age
+            ]
+            ref_hpv_dt = eligible_hpv_dates[0] if eligible_hpv_dates else evaluated_on
+            if _age_years_on(birth_date, ref_hpv_dt) >= 15:
+                effective_target_doses = 3
+                effective_rec_ages = (5475, 5535, 5655)
 
         valid_exact_dates: list[date] = []
         for dt, rec in exact_entries:
+            if dt > evaluated_on:
+                continue
             dose_valid = True
+            next_dose_idx = len(valid_exact_dates) + 1
             if birth_date is not None:
                 dose_age_days = (dt - birth_date).days
+                req_min_age = _required_min_age_for_dose(
+                    code, next_dose_idx, min_age, effective_target_doses
+                )
                 if len(valid_exact_dates) == 0 and dose_age_days < min_age:
                     dose_valid = False
                     signals.append(
@@ -597,6 +774,18 @@ def evaluate_immunization_schedule(
                             message=(
                                 f"{_SERIES_LABELS[code]}: 1ra dosis a los {dose_age_days} d "
                                 f"(< edad mínima biológica de {min_age} d)."
+                            ),
+                        )
+                    )
+                elif len(valid_exact_dates) > 0 and dose_age_days < req_min_age:
+                    dose_valid = False
+                    signals.append(
+                        ImmunizationRuleSignal(
+                            code="min_age_not_met",
+                            antigen=code,
+                            message=(
+                                f"{_SERIES_LABELS[code]}: dosis {next_dose_idx} a los {dose_age_days} d "
+                                f"(< edad mínima biológica de {req_min_age} d)."
                             ),
                         )
                     )
@@ -624,9 +813,19 @@ def evaluate_immunization_schedule(
                             )
                         )
 
-            if valid_exact_dates and min_interval > 0:
+            if valid_exact_dates and dose_valid:
+                req_prev_interval, req_d1_interval = _required_interval_from_prev(
+                    code,
+                    next_dose_idx,
+                    min_interval,
+                    effective_target_doses,
+                    birth_date=birth_date,
+                    dose_date=dt,
+                    valid_exact_dates=valid_exact_dates,
+                    evaluated_on=evaluated_on,
+                )
                 interval = (dt - valid_exact_dates[-1]).days
-                if interval < min_interval:
+                if req_prev_interval > 0 and interval < req_prev_interval:
                     dose_valid = False
                     signals.append(
                         ImmunizationRuleSignal(
@@ -634,7 +833,20 @@ def evaluate_immunization_schedule(
                             antigen=code,
                             message=(
                                 f"{_SERIES_LABELS[code]}: intervalo de {interval} d "
-                                f"(< mínimo de {min_interval} d)."
+                                f"(< mínimo de {req_prev_interval} d)."
+                            ),
+                        )
+                    )
+                elif req_d1_interval is not None and (dt - valid_exact_dates[0]).days < req_d1_interval:
+                    dose_valid = False
+                    d1_interval = (dt - valid_exact_dates[0]).days
+                    signals.append(
+                        ImmunizationRuleSignal(
+                            code="min_interval_not_met",
+                            antigen=code,
+                            message=(
+                                f"{_SERIES_LABELS[code]}: intervalo desde 1ra dosis de {d1_interval} d "
+                                f"(< mínimo de {req_d1_interval} d)."
                             ),
                         )
                     )
@@ -646,11 +858,15 @@ def evaluate_immunization_schedule(
                 valid_exact_dates.append(dt)
 
         valid_dose_count = len(valid_exact_dates) + partial_count
-        has_contraindication = any(bool(rec.contraindication_note) for _, rec in entries)
+        has_contraindication = any(
+            bool(rec.contraindication_note and rec.contraindication_note.strip())
+            for _, rec in entries
+        )
 
-        if schedule_profile == "ve_pai_svpp" and code == "influenza":
+        if code == "influenza":
             series_evals.append(
-                _evaluate_ve_influenza(
+                _evaluate_influenza(
+                    program_tier=program_tier,
                     birth_date=birth_date,
                     evaluated_on=evaluated_on,
                     age_days=age_days,
@@ -717,22 +933,64 @@ def evaluate_immunization_schedule(
             rec_age = effective_rec_ages[
                 min(next_dose_num - 1, len(effective_rec_ages) - 1)
             ]
-            last_dt = valid_exact_dates[-1] if valid_exact_dates else None
-            interval_ok = (
-                last_dt is None or (evaluated_on - last_dt).days >= min_interval
+            req_min_age = _required_min_age_for_dose(
+                code, next_dose_num, min_age, effective_target_doses
             )
-            if age_days > rec_age + 30 and interval_ok:
+            last_dt = valid_exact_dates[-1] if valid_exact_dates else None
+            req_prev_interval, req_d1_interval = _required_interval_from_prev(
+                code,
+                next_dose_num,
+                min_interval,
+                effective_target_doses,
+                birth_date=birth_date,
+                dose_date=evaluated_on,
+                valid_exact_dates=valid_exact_dates,
+                evaluated_on=evaluated_on,
+            )
+            prev_ok = (
+                last_dt is None
+                or (evaluated_on - last_dt).days >= req_prev_interval
+            )
+            d1_ok = (
+                req_d1_interval is None
+                or not valid_exact_dates
+                or (evaluated_on - valid_exact_dates[0]).days >= req_d1_interval
+            )
+            interval_ok = prev_ok and d1_ok
+            min_age_ok = age_days >= req_min_age
+            if age_days > rec_age + 30 and interval_ok and min_age_ok:
                 status = "catch_up_due"
                 catch_up = True
                 note = f"Continuar con dosis {next_dose_num}/{effective_target_doses} en catch-up (sin reiniciar esquema)."
-            elif age_days >= rec_age and interval_ok:
+            elif age_days >= rec_age and interval_ok and min_age_ok:
                 status = "due_now"
                 catch_up = False
                 note = f"Corresponde dosis {next_dose_num}/{effective_target_doses} en esta edad."
             else:
                 status = "upcoming"
                 catch_up = False
-                note = f"Próxima dosis {next_dose_num}/{effective_target_doses} prevista desde {rec_age} días."
+                # AUD-57: in catch-up awaiting minimum interval, report real pending interval/date.
+                if last_dt is not None and not prev_ok and age_days >= rec_age:
+                    eligible_on = last_dt + timedelta(days=req_prev_interval)
+                    note = (
+                        f"Próxima dosis {next_dose_num}/{effective_target_doses} prevista tras "
+                        f"intervalo mínimo de {req_prev_interval} días (desde {eligible_on.isoformat()})."
+                    )
+                elif (
+                    valid_exact_dates
+                    and req_d1_interval is not None
+                    and not d1_ok
+                    and age_days >= rec_age
+                ):
+                    eligible_on = valid_exact_dates[0] + timedelta(days=req_d1_interval)
+                    note = (
+                        f"Próxima dosis {next_dose_num}/{effective_target_doses} prevista tras "
+                        f"intervalo mínimo de {req_d1_interval} días desde la 1ra dosis "
+                        f"(desde {eligible_on.isoformat()})."
+                    )
+                else:
+                    target_age_note = max(rec_age, req_min_age)
+                    note = f"Próxima dosis {next_dose_num}/{effective_target_doses} prevista desde {target_age_note} días."
 
         series_evals.append(
             AntigenSeriesEvaluation(
@@ -748,6 +1006,15 @@ def evaluate_immunization_schedule(
             )
         )
 
+    # AUD-12: deterministic signal deduplication matching Rust.
+    dedup_signals: list[ImmunizationRuleSignal] = []
+    seen_signal_keys: set[tuple[str, AntigenSeriesCode | None, str]] = set()
+    for sig in signals:
+        key = (sig.code, sig.antigen, sig.message)
+        if key not in seen_signal_keys:
+            seen_signal_keys.add(key)
+            dedup_signals.append(sig)
+
     return ImmunizationScheduleEvaluationResponse(
         patient_id=patient_id,
         evaluated_on=evaluated_on.isoformat(),
@@ -755,5 +1022,5 @@ def evaluate_immunization_schedule(
         schedule_version=_SCHEDULE_VERSIONS[schedule_profile],
         age_days=age_days,
         series=series_evals,
-        signals=signals,
+        signals=dedup_signals,
     )

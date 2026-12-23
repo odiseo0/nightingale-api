@@ -151,7 +151,8 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_approval_creates_one_payment_and_updates_the_balance(self):
         async with self.sessions() as db, db.begin():
-            result = await approve_report(db, context(), REPORT_ID, approval())
+            req = approval()
+            result = await approve_report(db, context(), REPORT_ID, req)
             self.assertIsInstance(result, Ok)
             self.assertEqual(result.value.amount, Decimal("40.00"))
             self.assertEqual(result.value.balance.paid, Decimal("40.00"))
@@ -164,7 +165,21 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             status, version = row.one()
             self.assertEqual((status, version), ("approved", 2))
 
-            # A retry or a second reviewer never duplicates the payment.
+            # Same operationId & payload replays idempotently (duplicate=True).
+            replay = await approve_report(db, context(), REPORT_ID, req)
+            self.assertIsInstance(replay, Ok)
+            self.assertTrue(replay.value.duplicate)
+            self.assertEqual(replay.value.payment_id, result.value.payment_id)
+
+            # Same operationId with different payload returns IdempotencyConflictError.
+            from src.api.billing.application.review_cases import IdempotencyConflictError
+
+            mismatched = approval(operationId=str(req.operation_id), verifiedAmount="45.00")
+            conflict = await approve_report(db, context(), REPORT_ID, mismatched)
+            self.assertIsInstance(conflict, Err)
+            self.assertIsInstance(conflict.error, IdempotencyConflictError)
+
+            # A different reviewer/operationId cannot approve again.
             again = await approve_report(db, context(), REPORT_ID, approval())
             self.assertIsInstance(again.error, ReportNotPendingError)
             count = await db.scalar(
@@ -213,17 +228,16 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
         # Two reviewers dispute the same pending report on separate connections:
         # the report/charge row locks and the origin UQ leave exactly one payment.
         async def contender():
-            async with self.sessions() as db:
-                try:
-                    async with db.begin():
-                        return await approve_report(db, context(), REPORT_ID, approval())
-                except Exception as error:  # lost the lock race after commit
-                    return error
+            async with self.sessions() as db, db.begin():
+                return await approve_report(db, context(), REPORT_ID, approval())
 
         first, second = await asyncio.gather(contender(), contender())
         outcomes = [first, second]
         accepted = [item for item in outcomes if isinstance(item, Ok)]
-        self.assertEqual(len(accepted), 1)
+        rejected = [item for item in outcomes if isinstance(item, Err)]
+        self.assertEqual(len(accepted), 1, outcomes)
+        self.assertEqual(len(rejected), 1, outcomes)
+        self.assertIsInstance(rejected[0].error, ReportNotPendingError)
         async with self.sessions() as db:
             count = await db.scalar(
                 text("SELECT count(*) FROM nightingale.patient_payments "

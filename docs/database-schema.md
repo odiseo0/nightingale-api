@@ -2957,6 +2957,7 @@ Una fila por pago administrativo vigente o anulado. D26 fija un pago aplicado a 
 | `origin` | `text` | Sí | Sin valor | CHECK `patient_report` o `staff_entry` (D26) |
 | `origin_report_id` | `uuid` | No | Nulo | FK a `patient_payment_reports.id`, RESTRICT si presente; obligatorio con `patient_report`, nulo con `staff_entry` |
 | `amount_usd` | `numeric(12,2)` | No | Nulo | CHECK mayor que cero si presente; importe en USD cuando hay conversión |
+| `source_amount` | `numeric(14,2)` | No | Nulo | CHECK `ck_patient_payments_source_amount`: `IS NULL OR (source_amount > 0 AND exchange_rate IS NOT NULL)`; monto VES original verificado (migración `20261223_04`) |
 | `amount` | `numeric(14,2)` | Sí | Sin valor | CHECK mayor que cero; importe verificado en la moneda del cargo |
 | `currency` | `text` | Sí | Sin valor | CHECK `USD` o `VES`; debe igualar la moneda del cargo |
 | `exchange_rate` | `numeric(18,6)` | No | Nulo | CHECK mayor que cero si presente; tasa BCV instantánea de la conversión (D25) |
@@ -2965,6 +2966,7 @@ Una fila por pago administrativo vigente o anulado. D26 fija un pago aplicado a 
 | `paid_on` | `date` | Sí | Sin valor | CHECK finito; fecha del pago verificada |
 | `method` | `text` | Sí | Sin valor | CHECK no vacío |
 | `reference_last4` | `text` | No | Nulo | CHECK 4 dígitos si presente; texto, conserva ceros; sin unicidad |
+| `evidence_note` | `text` | No | Nulo | CHECK no vacío si presente; solo permitido con `origin = 'staff_entry'` (D26) |
 | `status` | `text` | Sí | `active` | CHECK `active` o `annulled` |
 | `annulled_at` | `timestamptz` | No | Nulo | CHECK finito si presente; obligatorio con `annulled` |
 | `annulled_by` | `uuid` | No | Nulo | FK a `app_users.id`, RESTRICT si presente; obligatorio con `annulled` |
@@ -2974,20 +2976,20 @@ Una fila por pago administrativo vigente o anulado. D26 fija un pago aplicado a 
 | `updated_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito y no anterior a `created_at` |
 | `version` | `integer` | Sí | 1 | CHECK positivo |
 
-Un CHECK de coherencia exige que la conversión sea completa o ausente: `exchange_rate`, `exchange_rate_date`, `exchange_rate_source` y `amount_usd` presentes juntos solo cuando el pago verificado fue VES aplicado a un cargo USD (D25); nada se revaloriza después. Otro CHECK liga `origin` con `origin_report_id`. El saldo vigente es `totalDelCargo - suma(pagos active)`; los anulados dejan de sumar sin borrar historia (§13.5). Índices `(account_id, charge_id, status)` para el cálculo de saldo y `(account_id, created_at)` para analítica.
+Un CHECK de coherencia exige que la conversión sea completa o ausente: `exchange_rate`, `exchange_rate_date`, `exchange_rate_source`, `amount_usd` y `source_amount` (VES original verificado, migración `20261223_04`) presentes cuando el pago verificado fue VES aplicado a un cargo USD (D25); nada se revaloriza después. `evidence_note` (migración `20261223_01`) solo aplica a `staff_entry`. Otro CHECK liga `origin` con `origin_report_id`. El saldo vigente es `totalDelCargo - suma(pagos active)`; los anulados dejan de sumar sin borrar historia (§13.5). Índices `(account_id, charge_id, status)` para el cálculo de saldo y `(account_id, created_at)` para analítica.
 
 ### 19.6 Integridad, concurrencia y permisos
 
 - El saldo se coordina bloqueando la fila del cargo (`SELECT ... FOR UPDATE`) dentro de la transacción que aprueba o registra el pago: dos aprobaciones simultáneas no pueden exceder el total ni duplicar el pago (§13.3); la UQ de origen y el CHECK de moneda son la última línea de defensa.
 - Un cargo con pagos `active` no puede cancelarse: la cancelación verifica dentro del mismo bloqueo que no existan pagos vigentes; corregir exige anularlos primero (D27).
 - La moneda del pago debe igualar la del cargo; la conversión VES→USD es explícita y previa, con redondeo half-up a dos decimales registrado (D25).
-- Toda escritura usa DAOs `commit=False` dentro de la transacción del caso de uso; pago, historia, auditoría, recibo y journal confirman juntos.
+- Toda escritura usa DAOs `commit=False` dentro de la transacción del caso de uso. Las operaciones batch `IssuePatientCharge`/`CancelPatientCharge` confirman recibo, auditoría, historia y `change_log`; `CreatePatientCharge`/`UpdatePatientCharge` confirman recibo, auditoría e historia sin `change_log` (migración `20261223_03`); las rutas HTTP de pago/aprobación/anulación confirman estado y `audit_events` (`record_control`) sin `operation_receipts` ni `change_log` (`api-v1.md` §16.2). El índice único parcial `uq_audit_events_annul_payment_op` sobre `audit_events (account_id, action, correlation_id) WHERE action = 'AnnulPatientPayment' AND outcome = 'accepted' AND correlation_id IS NOT NULL` (migración `20261223_04`) garantiza idempotencia concurrente en anulaciones.
 - `nightingale_runtime` recibe los privilegios mínimos por DAO; el detalle de grants se fija en la migración de T11/T12. El rol operativo no ejecuta DDL.
 - El downgrade elimina las cuatro tablas en orden de dependencias sin tocar el resto del esquema.
 
-## 20. Facturación de pacientes: reportes, revisiones, evidencias y concesiones · diseño para revisión C02
+## 20. Facturación de pacientes: reportes, revisiones, evidencias y concesiones
 
-Completa el diseño físico de [P-20261117-03-patient-billing](../tasks/P-20261117-03-patient-billing/plan.md) según [patient-billing.md](patient-billing.md) y las decisiones [D26](decisions.md#d26--reportes-de-pago-parciales-excedentes-y-pagos-directos-t02), [D27](decisions.md#d27--permisos-financieros-iniciales-y-correcciones-t03) y [D28](decisions.md#d28--concesión-del-paciente-offline-archivos-y-primer-panel-t04). Pendiente de aceptación e implementación. Añade cinco tablas al esquema `nightingale` y la UQ de origen en `patient_payments` (§20.3). Los bytes de capturas y comprobantes viven en almacenamiento privado fuera de la base, del journal y de los logs; solo se guardan metadatos y referencia interna.
+Implementado según [patient-billing.md](patient-billing.md) y las decisiones [D26](decisions.md#d26--reportes-de-pago-parciales-excedentes-y-pagos-directos-t02), [D27](decisions.md#d27--permisos-financieros-iniciales-y-correcciones-t03) y [D28](decisions.md#d28--concesión-del-paciente-offline-archivos-y-primer-panel-t04). Añade cinco tablas al esquema `nightingale` y la UQ de origen en `patient_payments` (§20.3). Los bytes de capturas y comprobantes viven en almacenamiento privado fuera de la base, del journal y de los logs; solo se guardan metadatos y referencia interna.
 
 ### 20.1 `billing_exchange_rates`
 
@@ -3028,7 +3030,7 @@ Una fila por presentación del paciente. Los datos declarados son inmutables tra
 | `updated_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito y no anterior a `created_at` |
 | `version` | `integer` | Sí | 1 | CHECK positivo; coordinación de revisión concurrente |
 
-UQ `(id, account_id)` como destino de la FK de `patient_payments.origin_report_id`. Las coincidencias de importe/fecha/referencia solo generan advertencia al revisor, nunca rechazo ni borrado automático (§10.5). Índices `(account_id, status, created_at)` para la bandeja de pendientes y `(charge_id, created_at)` para la historia del cargo. La idempotencia de presentación usa el recibo de operación existente: un reintento con la misma identidad recupera el mismo reporte sin duplicar captura ni efecto.
+UQ `(id, account_id)` como destino de la FK de `patient_payments.origin_report_id`. Las coincidencias de importe/fecha/referencia solo generan advertencia al revisor, nunca rechazo ni borrado automático (§10.5). Índices `(account_id, status, created_at)` para la bandeja de pendientes, `(charge_id, created_at)` para la historia del cargo e índice parcial `ix_patient_payment_reports_account_ref` sobre `(account_id, declared_reference_last4, created_at DESC, id DESC) WHERE declared_reference_last4 IS NOT NULL` (migración `20261223_04`) para advertencias de referencia entre cargos. La idempotencia de presentación usa el recibo de operación existente: un reintento con la misma identidad recupera el mismo reporte sin duplicar captura ni efecto.
 
 ### 20.3 `patient_payment_evidence` y FK de origen del pago
 
@@ -3067,7 +3069,7 @@ Una fila por decisión del personal sobre un reporte. La UQ sobre `report_id` ha
 | `reason` | `text` | No | Nulo | CHECK no vacío si presente; obligatorio al rechazar; sin datos bancarios completos |
 | `created_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito |
 
-Un CHECK de coherencia exige que `approved` tenga fecha, importe y moneda verificados, y que `rejected` tenga motivo. Los datos verificados no sobrescriben lo declarado. La aprobación confirma en una sola transacción: revisión, estado del reporte, pago con `origin_report_id`, saldo verificado bajo el bloqueo del cargo, historia, auditoría, recibo y grupo del journal.
+Un CHECK de coherencia exige que `approved` tenga fecha, importe y moneda verificados, y que `rejected` tenga motivo. Los datos verificados no sobrescriben lo declarado. La aprobación confirma en una sola transacción: revisión, estado del reporte, pago con `origin_report_id`, saldo verificado bajo el bloqueo del cargo y evento en `audit_events` (`record_control`); no escribe `operation_receipts` ni `change_log` (`api-v1.md` §16.2).
 
 ### 20.5 `payment_receipts`
 
@@ -3108,7 +3110,7 @@ Un CHECK exige al menos un objeto (`appointment_id` o `charge_id`): la concesió
 
 ### 20.7 Integridad, concurrencia y permisos
 
-- Presentar reporte confirma en una transacción: reporte, metadatos de evidencia, recibo de operación y auditoría; los bytes se escriben fuera de la transacción y un fallo posterior deja a lo sumo un archivo huérfano sin efecto (§11.1).
+- Presentar reporte confirma en una transacción: reporte, metadatos de evidencia y evento en `audit_events` (`record_control`); los bytes se escriben fuera de la transacción y un fallo posterior deja a lo sumo un archivo huérfano sin efecto (§11.1). No escribe `operation_receipts` ni `change_log` (`api-v1.md` §16.2).
 - Dos revisores sobre el mismo reporte se serializan con el bloqueo de la fila del reporte y su `version`; la UQ de `billing_reviews.report_id` y la de `patient_payments.origin_report_id` son la última línea de defensa.
 - Capturas, comprobantes, secretos de enlace y referencias bancarias nunca aparecen en journal, snapshots, deltas, SSE, logs ni auditoría; solo metadatos y proyecciones mínimas (§20.2 de patient-billing).
 - La revocación de la concesión o del permiso financiero impide nuevas lecturas después de su orden; las respuestas perdidas se recuperan por el recibo idempotente y la consulta autorizada.
@@ -3226,7 +3228,7 @@ Amplía `CHECK (specialty IN ('dentistry', 'pediatrics'))` en ambas tablas dentr
 ### 22.5 Dataset analítico LMS OMS 2006/2007 (`who_reference_values` en almacén analítico)
 
 - Amplía `indicator` para incluir `'head_circumference_for_age'` junto a `'weight_for_age'`, `'length_height_for_age'`, `'weight_for_length'` y `'bmi_for_age'`.
-- Conserva parámetros `L`, `M`, `S` por sexo, edad exacta en días (`0..1856` para OMS 2006) o meses/días (`5–19 años` OMS 2007) o longitud/talla (`45..110 cm` / `65..120 cm`), acompañados de `reference_version` y `source_sha256` verificados contra manifiesto oficial antes de carga.
+- Conserva parámetros `L`, `M`, `S` por sexo, edad exacta en días (`0..1826` para OMS 2006) o meses/días (`5–19 años` OMS 2007) o longitud/talla (`45..110 cm` / `65..120 cm`), acompañados de `reference_version` y `source_sha256` verificados contra manifiesto oficial antes de carga.
 
 ---
 
@@ -3580,3 +3582,17 @@ Par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON 
 - **Registros confidenciales en entidades existentes y regla de `snapshot_cases.py`:** `projection_audiences()` amplía `clinical_encounter` a `("clinical_encounters", "owner")` y `patient_note` a `("clinical_notes", "owner")`. Como las 3 entidades admiten ahora **2 audiencias**, `snapshot_cases.py` debe pasar explícitamente la audiencia por ítem (`"owner"` si es confidencial; si no, `"clinical_encounters"` / `"clinical_notes"`) a `projection_allowed(...)` en lugar de `None` (de lo contrario `len(audiences) > 1` descartaría todas las filas de los snapshots) y excluir las filas confidenciales en snapshots de no-propietarios.
 - **Transición `false -> true` de confidencialidad:** cuando `clinical_encounter`, `patient_note` o `pediatric_adolescent_assessment` pasa de no-confidencial a confidencial, el servidor emite en la misma secuencia un evento `remove` hacia la audiencia clínica de asistentes (`clinical_encounters` / `clinical_notes`) — suprimido en `download_cases.py` para `context.owner` para evitar un `remove` espurio — y un `upsert` hacia `owner`.
 - **Estabilidad de permisos:** cero permisos clínicos nuevos ni audiencias adicionales en `change_log_audience_check`.
+
+### 27.10 Endurecimiento de auditoría pediátrica (migración `20261223_02_pediatrics_audit_hardening.py` · `D54`–`D58`)
+
+*(Nota: la revisión `20261223_01` corresponde a `20261223_01_billing_evidence_note.py`; esta migración se encadena linealmente con `down_revision = '20261223_01'`.)*
+
+- **`account_patients`:** añade `CHECK (home_address IS NULL OR length(btrim(home_address)) <= 500)`.
+- **`patient_clinical_timeline`:** amplía `patient_clinical_timeline_check1` y `patient_clinical_timeline_entry_type_check` (y backfill idempotente) para proyectar `'pediatric_development_assessment'` y `'pediatric_screening'` (`is_confidential = false`, `source_section = 'encounters'`).
+- **`pediatric_development_assessments` y `_histories`:** añade `CHECK` anti-espacios en elementos de `milestones_achieved_codes` / `milestones_pending_codes`, trigger diferido `check_pediatric_development_assessment()` de paridad con la historia, y FKs compuestas diferidas a `clinical_encounters`, `account_memberships` y `operation_receipts`.
+- **`pediatric_screenings` y `_histories` (`D57`):**
+  - Amplía `CHECK (instrument_code IN (..., 'denver_ii', 'peds'))`.
+  - Añade `self_harm_ideation_positive` (`boolean` nullable, solo permitido en `'phq9a'` / `'epds'`) y 5 columnas `smallint` opcionales (`0..60`, solo en `'asq3'`): `asq3_communication_score`, `asq3_gross_motor_score`, `asq3_fine_motor_score`, `asq3_problem_solving_score` y `asq3_personal_social_score`.
+  - Añade checks `btrim`, `uuid_extract_version(id) = 7`, `isfinite()` y `updated_at >= created_at`, trigger diferido `check_pediatric_screening()` y FKs compuestas diferidas a `clinical_encounters`, `account_memberships` y `operation_receipts`.
+- **`pediatric_adolescent_assessments` y `_histories`:** ajusta cota inferior de `thelarche_age_years` y `pubarche_age_years` a `1.0` años para permitir registro de pubertad precoz (`1–3` años).
+- **Permisos PG:** `REVOKE ALL ... FROM PUBLIC` sobre las nuevas funciones de trigger diferido (`check_pediatric_development_assessment()` y `check_pediatric_screening()`), sin alterar privilegios de `nightingale_runtime` sobre tablas de historia (`SELECT, INSERT`).

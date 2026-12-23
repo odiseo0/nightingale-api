@@ -14,6 +14,7 @@ from src.api.billing.repository.dao import (
     dao_reports,
 )
 from src.core import Err, Ok, Result
+from src.core.db import transaction
 from src.core.utils.utils import Empty, datetime_now
 
 if TYPE_CHECKING:
@@ -69,16 +70,17 @@ async def read_patient_charges(
     scope = grant.value
     if scope.charge_id is not None:
         row = await dao_charges.by_id_in_account(db, scope.charge_id, scope.account_id)
-        rows = [] if row is Empty or row.status == "draft" else [row]
+        rows = [] if row is Empty or row.status != "issued" else [row]
     else:
         rows, _ = await dao_charges.page_list(
-            db, scope.account_id, 1, 100, patient_id=scope.patient_id
+            db,
+            scope.account_id,
+            1,
+            100,
+            patient_id=scope.patient_id,
+            appointment_id=scope.appointment_id,
+            status="issued",
         )
-        rows = [
-            row
-            for row in rows
-            if row.appointment_id == scope.appointment_id and row.status != "draft"
-        ]
 
     items = []
     charge_ids = [row.id for row in rows]
@@ -106,40 +108,75 @@ async def read_patient_charges(
             )
         )
 
-    return Ok({"items": items, "total": len(items)})
+    estimate = None
+    if (
+        scope.charge_id is None
+        and scope.appointment_id is not None
+        and not items
+        and not await dao_charges.has_non_draft_for_appointment(
+            db, scope.account_id, scope.patient_id, scope.appointment_id
+        )
+    ):
+        from src.api.appointments.application.appointments_cases import grant_anchor_service
+        from src.api.billing.domain.payments import PatientPriceEstimate
+        from src.api.services.application.services_cases import resolve_service_price
+
+        anchor = await grant_anchor_service(
+            db, scope.account_id, scope.patient_id, scope.appointment_id
+        )
+        if anchor is not None:
+            professional_id, service_id, service_name = anchor
+            resolved = await resolve_service_price(
+                db, scope.account_id, professional_id, service_id
+            )
+            if resolved is not None:
+                estimate = PatientPriceEstimate(
+                    service_name=service_name,
+                    amount=resolved.amount,
+                    currency=resolved.currency,
+                    source=resolved.source,
+                )
+
+    return Ok({"items": items, "total": len(items), "estimate": estimate})
 
 
 async def read_patient_receipt(
     db: AsyncSession, secret: str | None, payment_id
-) -> Result[tuple[str, bytes], GrantNotUsable]:
-    """Receipt download with the read_receipt action over the granted charge."""
-    from src.api.billing.application.receipt_cases import read_receipt
-    from src.api.billing.repository.dao import dao_payments
+) -> Result[tuple[str, bytes], GrantNotUsable | object]:
+    """Receipt download with the read_receipt action over the granted charge.
+    Storage I/O runs outside transaction(db)."""
+    from src.api.billing.application.receipt_cases import read_receipt_detached
+    from src.api.billing.application.report_cases import StorageUnavailableError
 
-    grant = await usable_grant(db, secret, "read_receipt")
+    async with transaction(db):
+        grant = await usable_grant(db, secret, "read_receipt")
 
-    if isinstance(grant, Err):
-        return grant
+        if isinstance(grant, Err):
+            return grant
 
-    scope = grant.value
-    payment = await dao_payments.by_id_in_account(db, payment_id, scope.account_id)
+        scope = grant.value
+        payment = await dao_payments.by_id_in_account(db, payment_id, scope.account_id)
 
-    if payment is Empty:
-        return Err(GrantNotUsable())
-
-    if scope.charge_id is not None and payment.charge_id != scope.charge_id:
-        return Err(GrantNotUsable())
-
-    if scope.charge_id is None:
-        charge = await dao_charges.by_id_in_account(
-            db, payment.charge_id, scope.account_id
-        )
-        if charge is Empty or charge.appointment_id != scope.appointment_id:
+        if payment is Empty:
             return Err(GrantNotUsable())
 
-    result = await read_receipt(db, scope.account_id, payment_id)
+        if scope.charge_id is not None and payment.charge_id != scope.charge_id:
+            return Err(GrantNotUsable())
+
+        if scope.charge_id is None:
+            charge = await dao_charges.by_id_in_account(
+                db, payment.charge_id, scope.account_id
+            )
+            if charge is Empty or charge.appointment_id != scope.appointment_id:
+                return Err(GrantNotUsable())
+
+        account_id = scope.account_id
+
+    result = await read_receipt_detached(db, account_id, payment_id)
 
     if isinstance(result, Err):
+        if isinstance(result.error, StorageUnavailableError):
+            return result
         return Err(GrantNotUsable())
 
     return result

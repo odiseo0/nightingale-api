@@ -102,6 +102,8 @@ def build_vaccination_certificate_layout(
         dose_lines: list[str] = []
         for idx, dose in enumerate(snapshot.doses, start=1):
             parts = [f"{idx}. {dose.occurrence_date} — {dose.vaccine_name}"]
+            if dose.product_name:
+                parts.append(f"Producto: {dose.product_name}")
             if dose.cvx_code:
                 parts.append(f"CVX: {dose.cvx_code}")
             if dose.lot_number:
@@ -113,6 +115,8 @@ def build_vaccination_certificate_layout(
             if dose.route or dose.body_site:
                 loc = " / ".join(p for p in (dose.route, dose.body_site) if p)
                 parts.append(f"Vía/Sitio: {loc}")
+            if dose.administrator_name:
+                parts.append(f"Aplicado por: {dose.administrator_name}")
             rec_label = _RECORD_KIND_LABELS.get(dose.record_kind, dose.record_kind)
             fund_label = _FUNDING_SOURCE_LABELS.get(
                 dose.funding_source, dose.funding_source

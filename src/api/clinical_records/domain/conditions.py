@@ -1,6 +1,6 @@
 import re
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     UUID7,
@@ -42,6 +42,13 @@ type ConditionVerificationStatus = Literal[
 ]
 
 
+def partial_dates_in_order(start: str, end: str) -> bool:
+    s = tuple(int(part) for part in start.split("-"))
+    e = tuple(int(part) for part in end.split("-"))
+    n = min(len(s), len(e))
+    return s[:n] <= e[:n]
+
+
 class ConditionFields(BaseModel):
     name: str = Field(min_length=1)
     clinical_status: ConditionClinicalStatus = "active"
@@ -54,8 +61,23 @@ class ConditionFields(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_default=True)
 
 
+def _check_condition_date_order(model: ConditionFields) -> ConditionFields:
+    if (
+        model.onset_date is not None
+        and model.abatement_date is not None
+        and not partial_dates_in_order(model.onset_date, model.abatement_date)
+    ):
+        raise ValueError("La fecha de remisión no puede ser anterior al inicio")
+    return model
+
+
 class CreatePatientConditionPayload(ConditionFields):
     patient_id: UUID7
+
+    @model_validator(mode="after")
+    def check_date_order(self) -> Self:
+        _check_condition_date_order(self)
+        return self
 
     @field_validator("verification_status")
     @classmethod
@@ -71,6 +93,11 @@ class UpdatePatientConditionPayload(ConditionFields):
     clinical_status: ConditionClinicalStatus | None = None
     verification_status: ConditionVerificationStatus | None = None
     source_type: ClinicalSourceType | None = None
+
+    @model_validator(mode="after")
+    def check_date_order(self) -> Self:
+        _check_condition_date_order(self)
+        return self
 
     @field_validator("verification_status")
     @classmethod

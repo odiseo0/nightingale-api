@@ -128,7 +128,7 @@ async def active_responsible_guardian_summary(
     eligible.sort(
         key=lambda pair: (
             0 if getattr(pair[0], "representation_status", None) == "verified" else 1,
-            str(getattr(pair[0], "created_at", "")),
+            str(getattr(pair[0], "date_added", "")),
             str(pair[1].id),
         )
     )

@@ -206,15 +206,25 @@ async def http_error(request: Request, error: HTTPException):
         request,
         error.status_code,
         error.detail
-        if (error.status_code in (409, 410) or error.status_code == 403)
+        if error.status_code in (403, 404, 409, 410, 422)
         and error.detail
         in {
             "NO_CHANGES",
             "INVALID_STATE_TRANSITION",
+            "PARENT_GUIDANCE_HUB_FORBIDDEN",
+            "QR_SIGNING_KEY_NOT_CONFIGURED",
             "SEAT_LIMIT_REACHED",
-            "REPORT_NOT_PENDING",
+            "PRICE_NOT_DEFINED",
+            "CHARGE_NOT_DRAFT",
             "CHARGE_NOT_ISSUED",
+            "CHARGE_HAS_ACTIVE_PAYMENTS",
+            "PAYMENT_EXCEEDS_BALANCE",
+            "PAYMENT_MISMATCH",
+            "REPORT_NOT_PENDING",
+            "EVIDENCE_ALREADY_PRESENT",
+            "RATE_DATE_EXISTS",
             "PAYMENT_ALREADY_ANNULLED",
+            "GRANT_ANCHOR_EXPIRED",
             "SUBSCRIPTION_SUSPENDED",
             "ALREADY_EXISTS",
             "IDEMPOTENCY_CONFLICT",

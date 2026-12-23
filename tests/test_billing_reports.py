@@ -18,6 +18,7 @@ from src.api.billing.application.report_cases import (
     PatientReportSubmit,
     ReportNotFound,
     ReportRejected,
+    StorageUnavailableError,
     list_own_reports,
     read_own_report,
     submit_report,
@@ -179,6 +180,14 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(evidence, 1)
 
+            # Check idempotent replay with mismatched payload returns conflict.
+            from src.api.billing.application.review_cases import IdempotencyConflictError
+
+            mismatched = submit_payload(operationId=str(data.operation_id), amount="99.00")
+            conflict = await submit_report(db, self.secret, mismatched, PNG)
+            self.assertIsInstance(conflict, Err)
+            self.assertIsInstance(conflict.error, IdempotencyConflictError)
+
             # A lost response retried with the same operation id recovers the
             # same report without duplicating capture or effect.
             retry = await submit_report(db, self.secret, data, PNG)
@@ -188,6 +197,37 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                 f"WHERE charge_id='{CHARGE_ID}'"
             )
             self.assertEqual(count, 1)
+
+    async def test_storage_failure_leaves_zero_report_rows(self):
+        from unittest.mock import AsyncMock, patch
+        from src.core.services import report_storage
+
+        data = submit_payload()
+        with patch.object(
+            report_storage,
+            "save",
+            new=AsyncMock(side_effect=report_storage.StorageError("disk full")),
+        ):
+            async with self.sessions() as db:
+                result = await submit_report(db, self.secret, data, PNG)
+                self.assertIsInstance(result, Err)
+                self.assertEqual(result.error, StorageUnavailableError())
+        count = await self.admin.fetchval(
+            "SELECT count(*) FROM nightingale.patient_payment_reports "
+            f"WHERE id='{data.operation_id}'"
+        )
+        self.assertEqual(count, 0)
+
+    async def test_cancelled_charge_rejects_new_report(self):
+        await self.admin.execute(
+            f"UPDATE nightingale.patient_charges "
+            f"SET status='cancelled', cancelled_at='2026-11-28T00:00:00Z', "
+            f"cancellation_reason='error' WHERE id='{CHARGE_ID}'"
+        )
+        async with self.sessions() as db:
+            result = await submit_report(db, self.secret, submit_payload(), PNG)
+            self.assertIsInstance(result, Err)
+            self.assertIsInstance(result.error, ReportNotFound)
 
     async def test_capture_is_mandatory_and_validated_by_signature(self):
         async with self.sessions() as db:
@@ -242,6 +282,12 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(chained, Ok)
             self.assertEqual(chained.value.previous_report_id, first.operation_id)
 
+            # latest_by_charges must return the newest report (pending), not rejected!
+            from src.api.billing.application.patient_cases import read_patient_charges
+
+            patient_view = await read_patient_charges(db, self.secret)
+            self.assertEqual(patient_view.value["items"][0].review_state, "pending")
+
     async def test_own_lists_and_result_never_expose_internal_notes(self):
         async with self.sessions() as db:
             data = submit_payload()
@@ -271,6 +317,114 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
 
             foreign = await read_own_report(db, self.secret, uuid7())
             self.assertIsInstance(foreign.error, ReportNotFound)
+
+    async def test_submit_blocked_on_inactive_or_suspended_account_while_reads_remain(self):
+        from datetime import timedelta
+
+        storage_dir = Path(storage_settings.STORAGE_ROOT) / str(ACCOUNT_ID)
+        async with self.sessions() as db:
+            first = await submit_report(db, self.secret, submit_payload(), PNG)
+            self.assertIsInstance(first, Ok)
+        files_after_first = len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+
+        now = datetime.now(timezone.utc)
+        sub_id = uuid7()
+        op_id = uuid7()
+        sub_rep_id = uuid7()
+        sub_rev_id = uuid7()
+        plan_ver_id = await self.admin.fetchval(
+            "SELECT id FROM nightingale.subscription_plan_versions LIMIT 1"
+        )
+        async with self.admin.transaction():
+            await self.admin.execute(
+                """
+                INSERT INTO nightingale.platform_operators
+                    (id,oidc_issuer,oidc_subject,display_name,actions)
+                VALUES ($1,'fixture','reports-sub-op','op',ARRAY['review'])
+                """,
+                op_id,
+            )
+            await self.admin.execute(
+                """
+                INSERT INTO nightingale.account_subscriptions
+                    (id,account_id,plan_version_id,status,created_at,updated_at,version)
+                VALUES ($1,$2,$3,'suspended',$4,$4,1)
+                """,
+                sub_id,
+                ACCOUNT_ID,
+                plan_ver_id,
+                now - timedelta(days=45),
+            )
+            await self.admin.execute(
+                """
+                INSERT INTO nightingale.payment_reports
+                    (id,account_id,subscription_id,plan_version_id,periodicity,
+                     declared_paid_on,declared_amount,declared_currency,declared_method,submitted_by)
+                VALUES ($1,$2,$3,$4,'days_30',$5,18.00,'USD','fixture',$6)
+                """,
+                sub_rep_id,
+                ACCOUNT_ID,
+                sub_id,
+                plan_ver_id,
+                (now - timedelta(days=40)).date(),
+                USER_ID,
+            )
+            await self.admin.execute(
+                """
+                INSERT INTO nightingale.subscription_reviews
+                    (id,report_id,operator_id,decision,verified_paid_on,verified_amount,verified_currency)
+                VALUES ($1,$2,$3,'approved',$4,18.00,'USD')
+                """,
+                sub_rev_id,
+                sub_rep_id,
+                op_id,
+                (now - timedelta(days=40)).date(),
+            )
+            await self.admin.execute(
+                """
+                INSERT INTO nightingale.subscription_periods
+                    (id,subscription_id,plan_version_id,periodicity,starts_at,ends_at,sequence,origin_review_id,created_at)
+                VALUES ($1,$2,$3,'days_30',$4,$5,1,$6,$4)
+                """,
+                uuid7(),
+                sub_id,
+                plan_ver_id,
+                now - timedelta(days=40),
+                now - timedelta(days=10),
+                sub_rev_id,
+            )
+
+        async with self.sessions() as db:
+            blocked_susp = await submit_report(db, self.secret, submit_payload(), PNG)
+            self.assertIsInstance(blocked_susp, Err)
+            self.assertIsInstance(blocked_susp.error, GrantNotUsable)
+            # D24: read access remains available during commercial suspension.
+            listed = await list_own_reports(db, self.secret)
+            self.assertIsInstance(listed, Ok)
+            self.assertEqual(listed.value["total"], 1)
+
+        files_after_susp = len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+        self.assertEqual(files_after_susp, files_after_first)
+
+        # Clear subscription tables and test inactive account status directly.
+        async with self.admin.transaction():
+            await self.admin.execute(
+                """
+                TRUNCATE nightingale.subscription_periods, nightingale.subscription_reviews,
+                         nightingale.payment_reports, nightingale.account_subscriptions,
+                         nightingale.platform_operators CASCADE
+                """
+            )
+            await self.admin.execute(
+                "UPDATE nightingale.accounts SET status='inactive' WHERE id=$1",
+                ACCOUNT_ID,
+            )
+        async with self.sessions() as db:
+            blocked_inactive = await submit_report(db, self.secret, submit_payload(), PNG)
+            self.assertIsInstance(blocked_inactive, Err)
+            self.assertIsInstance(blocked_inactive.error, GrantNotUsable)
+        files_after_inactive = len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+        self.assertEqual(files_after_inactive, files_after_first)
 
 
 if __name__ == "__main__":

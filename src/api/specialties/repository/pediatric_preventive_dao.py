@@ -37,8 +37,9 @@ class PediatricDentalPreventiveDAO(
             statement = statement.where(self.model.record_status == "valid")
 
         total = await self.count(db, statement)
+        # Parity rule #9 (AUD-41): match Rust (recorded_at DESC, record_id DESC).
         rows = await db.scalars(
-            statement.order_by(self.model.recorded_at.desc(), self.model.id)
+            statement.order_by(self.model.recorded_at.desc(), self.model.id.desc())
             .offset((query.page - 1) * query.shows)
             .limit(query.shows)
         )

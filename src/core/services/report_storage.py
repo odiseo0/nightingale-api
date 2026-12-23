@@ -88,6 +88,12 @@ async def fetch(storage_key: str) -> bytes:
             client, http_client = _import_s3(bucket)
             return await client.download(key)
         except Exception as error:
+            if (
+                getattr(error, "status", None) == 404
+                or getattr(getattr(error, "response", None), "status_code", None) == 404
+                or "NoSuchKey" in str(error)
+            ):
+                raise StorageNotFoundError("attachment bytes missing") from error
             raise StorageError("could not fetch attachment") from error
         finally:
             if http_client is not None:

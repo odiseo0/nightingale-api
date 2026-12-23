@@ -1,11 +1,15 @@
-from typing import Annotated, assert_never
+from typing import Annotated, Literal, assert_never
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import UUID7
+from pydantic import UUID7, AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
+from src.api.accounts.domain.errors import (
+    AccountNotFound,
+    AccountObjectNotFound,
+    AccountRuleError,
+)
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.charge_cases import (
     billing_scope,
@@ -17,11 +21,16 @@ from src.api.billing.application.grant_cases import (
     list_grants,
     revoke_grant,
 )
-from src.api.billing.domain.charges import ChargeResponse
+from src.api.billing.application.review_cases import IdempotencyConflictError
+from src.api.billing.domain.charges import ChargeDetailResponse, ChargeResponse
 from src.api.billing.domain.payments import (
     GrantCreateRequest,
     GrantIssuedResponse,
     GrantResponse,
+)
+from src.api.subscriptions.application.access_cases import (
+    CommerciallySuspended,
+    ensure_commercially_available,
 )
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
@@ -29,7 +38,7 @@ from src.core.schema import ApiError, PageQuery, PaginatedResponse
 
 router = APIRouter(
     tags=["billing"],
-    responses={code: {"model": ApiError} for code in (401, 403, 404, 422, 503)},
+    responses={code: {"model": ApiError} for code in (401, 403, 404, 409, 422, 503)},
 )
 bearer = HTTPBearer(auto_error=False)
 
@@ -45,8 +54,12 @@ async def list_billing_charges(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     patient_id: Annotated[UUID7 | None, Query(alias="patientId")] = None,
-    status: Annotated[str | None, Query()] = None,
-) -> dict[str, object]:
+    appointment_id: Annotated[UUID7 | None, Query(alias="appointmentId")] = None,
+    status: Annotated[Literal["draft", "issued", "cancelled"] | None, Query()] = None,
+    currency: Annotated[Literal["USD", "VES"] | None, Query()] = None,
+    from_: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    until: Annotated[AwareDatetime | None, Query()] = None,
+) -> PaginatedResponse[ChargeResponse]:
     result = await read_charges(
         db,
         authorization.credentials if authorization else None,
@@ -55,6 +68,10 @@ async def list_billing_charges(
         query.shows,
         patient_id=patient_id,
         status=status,
+        currency=currency,
+        issued_from=from_,
+        issued_until=until,
+        appointment_id=appointment_id,
     )
 
     match result:
@@ -73,14 +90,14 @@ async def list_billing_charges(
 @router.get(
     "/v1/accounts/{account_id}/billing/charges/{charge_id}",
     operation_id="getBillingCharge",
-    response_model=ChargeResponse,
+    response_model=ChargeDetailResponse,
 )
 async def get_billing_charge(
     account_id: UUID7,
     charge_id: UUID7,
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> ChargeResponse:
+) -> ChargeDetailResponse:
     result = await read_charge_detail(
         db, authorization.credentials if authorization else None, account_id, charge_id
     )
@@ -92,7 +109,7 @@ async def get_billing_charge(
             raise HTTPException(401)
         case Err(AccessDenied()):
             raise HTTPException(403)
-        case Err(AccountObjectNotFound()):
+        case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
         case unexpected:
             assert_never(unexpected)
@@ -107,9 +124,11 @@ async def get_billing_charge(
 async def issue_billing_grant(
     account_id: UUID7,
     payload: GrantCreateRequest,
+    response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> GrantIssuedResponse:
+    response.headers["Cache-Control"] = "no-store"
     async with transaction(db):
         scope = await billing_scope(
             db,
@@ -121,17 +140,29 @@ async def issue_billing_grant(
         if isinstance(scope, Err):
             result = scope
         else:
-            result = await issue_grant(db, scope.value, payload)
+            available = await ensure_commercially_available(db, account_id)
+            if isinstance(available, Err):
+                result = available
+            else:
+                result = await issue_grant(db, scope.value, payload)
 
     match result:
-        case Ok(response):
-            return response
+        case Ok(issued):
+            return issued
         case Err(InvalidCredential()):
             raise HTTPException(401)
-        case Err(AccessDenied() | AccountNotFound() | AccountObjectNotFound()):
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
+        case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
-        case Err(AccountRuleError()):
-            raise HTTPException(422)
+        case Err(IdempotencyConflictError()):
+            raise HTTPException(409, detail="IDEMPOTENCY_CONFLICT")
+        case Err(AccountRuleError(code=code)):
+            if code == "CHARGE_NOT_ISSUED":
+                raise HTTPException(409, detail=code)
+            raise HTTPException(422, detail=code)
         case unexpected:
             assert_never(unexpected)
 
@@ -158,14 +189,22 @@ async def revoke_billing_grant(
         if isinstance(scope, Err):
             result = scope
         else:
-            result = await revoke_grant(db, scope.value, grant_id)
+            available = await ensure_commercially_available(db, account_id)
+            if isinstance(available, Err):
+                result = available
+            else:
+                result = await revoke_grant(db, scope.value, grant_id)
 
     match result:
-        case Ok(response):
-            return response
+        case Ok(revoked):
+            return revoked
         case Err(InvalidCredential()):
             raise HTTPException(401)
-        case Err(AccessDenied() | AccountNotFound() | AccountObjectNotFound()):
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
+        case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
         case unexpected:
             assert_never(unexpected)
@@ -183,10 +222,14 @@ async def list_billing_grants(
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     patient_id: Annotated[UUID7 | None, Query(alias="patientId")] = None,
     charge_id: Annotated[UUID7 | None, Query(alias="chargeId")] = None,
-) -> dict[str, object]:
+    status: Annotated[Literal["active", "expired", "revoked"] | None, Query()] = None,
+) -> PaginatedResponse[GrantResponse]:
     async with transaction(db):
         scope = await billing_scope(
-            db, authorization.credentials if authorization else None, account_id
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            ("billing_read", "billing_review"),
         )
 
         if isinstance(scope, Err):
@@ -200,12 +243,13 @@ async def list_billing_grants(
                     query.shows,
                     patient_id=patient_id,
                     charge_id=charge_id,
+                    status=status,
                 )
             )
 
     match result:
-        case Ok(response):
-            return response
+        case Ok(page):
+            return page
         case Err(InvalidCredential()):
             raise HTTPException(401)
         case Err(AccessDenied()):

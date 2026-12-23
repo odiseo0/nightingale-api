@@ -3,6 +3,8 @@ from decimal import Decimal
 from typing import Literal, Self
 
 from pydantic import (
+    StrictBool,
+    StrictInt,
     UUID7,
     AwareDatetime,
     ConfigDict,
@@ -30,6 +32,8 @@ type ScreeningInstrumentCode = Literal[
     "hemoglobin_12m",
     "rop_screening",
     "headsss",
+    "denver_ii",
+    "peds",
 ]
 
 
@@ -54,14 +58,32 @@ _INSTRUMENT_MAX_SCORES: dict[str, Decimal] = {
     "asq3": Decimal("300"),
     "phq9a": Decimal("27"),
     "epds": Decimal("30"),
+    "newborn_pulse_ox": Decimal("100"),
+    "hemoglobin_12m": Decimal("30"),
 }
+
+_INTEGER_SCORE_INSTRUMENTS: frozenset[str] = frozenset(
+    {"mchat_rf", "asq3", "phq9a", "epds"}
+)
+
+ASQ3_DOMAIN_SCORE_FIELDS: tuple[str, ...] = (
+    "asq3_communication_score",
+    "asq3_gross_motor_score",
+    "asq3_fine_motor_score",
+    "asq3_problem_solving_score",
+    "asq3_personal_social_score",
+)
 
 
 def screening_score_valid(
     instrument_code: ScreeningInstrumentCode, raw_score: Decimal | None
 ) -> bool:
+    if raw_score is None:
+        return True
+    if instrument_code in _INTEGER_SCORE_INSTRUMENTS and raw_score % 1 != 0:
+        return False
     max_score = _INSTRUMENT_MAX_SCORES.get(instrument_code)
-    return max_score is None or raw_score is None or raw_score <= max_score
+    return max_score is None or raw_score <= max_score
 
 
 def screening_risk_band_valid(
@@ -84,29 +106,33 @@ def screening_risk_band_valid(
             return False
         if raw_score is None:
             return True
-        if risk_band in ("low", "medium", "high"):
+        # D57 (O4): positive item 9 (self-harm/suicidal ideation) allows escalation
+        # to "high" or "refer" regardless of total raw_score.
+        if risk_band in ("high", "refer"):
+            return True
+        if risk_band in ("low", "medium"):
             if raw_score <= Decimal("4"):
                 return risk_band == "low"
             if raw_score <= Decimal("14"):
                 return risk_band == "medium"
-            return risk_band == "high"
-        if risk_band == "pass":
-            return raw_score < Decimal("10")
-        return raw_score >= Decimal("10")
+            return False
+        return raw_score < Decimal("10")
     if instrument_code == "epds":
         if risk_band not in ("low", "medium", "high", "pass", "refer"):
             return False
         if raw_score is None:
             return True
-        if risk_band in ("low", "medium", "high"):
+        # D57 (O4): positive item 10 (self-harm ideation) allows escalation
+        # to "high" or "refer" regardless of total raw_score.
+        if risk_band in ("high", "refer"):
+            return True
+        if risk_band in ("low", "medium"):
             if raw_score <= Decimal("9"):
                 return risk_band == "low"
             if raw_score <= Decimal("12"):
                 return risk_band == "medium"
-            return risk_band == "high"
-        if risk_band == "pass":
-            return raw_score < Decimal("10")
-        return raw_score >= Decimal("10")
+            return False
+        return raw_score < Decimal("10")
     return True
 
 
@@ -116,12 +142,12 @@ class PediatricQuery(PageQuery):
 
 class PediatricDevelopmentFields(BaseModel):
     assessed_at: AwareDatetime
-    age_months_at_assessment: int = Field(ge=0, le=240)
+    age_months_at_assessment: StrictInt = Field(ge=0, le=240)
     gross_motor_status: SphereStatus
     fine_motor_status: SphereStatus
     language_hearing_status: SphereStatus
     social_adaptive_status: SphereStatus
-    regression_detected: bool = False
+    regression_detected: StrictBool = False
     regression_notes: str | None = Field(default=None, min_length=1, max_length=1000)
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
     milestones_achieved_codes: list[str] = Field(default_factory=list, max_length=200)
@@ -151,12 +177,12 @@ class RecordPediatricDevelopmentAssessmentPayload(PediatricDevelopmentFields):
 
 class UpdatePediatricDevelopmentAssessmentPayload(BaseModel):
     assessed_at: AwareDatetime | None = None
-    age_months_at_assessment: int | None = Field(default=None, ge=0, le=240)
+    age_months_at_assessment: StrictInt | None = Field(default=None, ge=0, le=240)
     gross_motor_status: SphereStatus | None = None
     fine_motor_status: SphereStatus | None = None
     language_hearing_status: SphereStatus | None = None
     social_adaptive_status: SphereStatus | None = None
-    regression_detected: bool | None = None
+    regression_detected: StrictBool | None = None
     regression_notes: str | None = Field(default=None, min_length=1, max_length=1000)
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
     milestones_achieved_codes: list[str] | None = Field(default=None, max_length=200)
@@ -245,6 +271,12 @@ class PediatricScreeningFields(BaseModel):
         default=None, ge=0, le=Decimal("9999.99"), decimal_places=2, allow_inf_nan=False
     )
     risk_band: ScreeningRiskBand
+    self_harm_ideation_positive: StrictBool | None = None
+    asq3_communication_score: StrictInt | None = Field(default=None, ge=0, le=60)
+    asq3_gross_motor_score: StrictInt | None = Field(default=None, ge=0, le=60)
+    asq3_fine_motor_score: StrictInt | None = Field(default=None, ge=0, le=60)
+    asq3_problem_solving_score: StrictInt | None = Field(default=None, ge=0, le=60)
+    asq3_personal_social_score: StrictInt | None = Field(default=None, ge=0, le=60)
     domain_summary: str | None = Field(default=None, min_length=1, max_length=1000)
     follow_up_note: str | None = Field(default=None, min_length=1, max_length=1000)
 
@@ -252,10 +284,31 @@ class PediatricScreeningFields(BaseModel):
 
     @model_validator(mode="after")
     def check_score_bounds(self) -> Self:
-        max_score = _INSTRUMENT_MAX_SCORES.get(self.instrument_code)
-        if max_score is not None and self.raw_score is not None and self.raw_score > max_score:
+        if not screening_score_valid(self.instrument_code, self.raw_score):
+            if (
+                self.raw_score is not None
+                and self.instrument_code in _INTEGER_SCORE_INSTRUMENTS
+                and self.raw_score % 1 != 0
+            ):
+                raise ValueError(
+                    f"El puntaje de {self.instrument_code} debe ser un número entero"
+                )
+            max_score = _INSTRUMENT_MAX_SCORES.get(self.instrument_code)
             raise ValueError(
                 f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
+            )
+        if self.self_harm_ideation_positive is not None and self.instrument_code not in (
+            "phq9a",
+            "epds",
+        ):
+            raise ValueError(
+                "selfHarmIdeationPositive solo aplica a los instrumentos phq9a y epds"
+            )
+        if self.instrument_code != "asq3" and any(
+            getattr(self, name) is not None for name in ASQ3_DOMAIN_SCORE_FIELDS
+        ):
+            raise ValueError(
+                "Los sub-puntajes ASQ-3 solo aplican cuando instrumentCode es 'asq3'"
             )
         if not screening_risk_band_valid(self.instrument_code, self.raw_score, self.risk_band):
             raise ValueError(
@@ -276,6 +329,12 @@ class UpdatePediatricScreeningPayload(BaseModel):
         default=None, ge=0, le=Decimal("9999.99"), decimal_places=2, allow_inf_nan=False
     )
     risk_band: ScreeningRiskBand | None = None
+    self_harm_ideation_positive: StrictBool | None = None
+    asq3_communication_score: StrictInt | None = Field(default=None, ge=0, le=60)
+    asq3_gross_motor_score: StrictInt | None = Field(default=None, ge=0, le=60)
+    asq3_fine_motor_score: StrictInt | None = Field(default=None, ge=0, le=60)
+    asq3_problem_solving_score: StrictInt | None = Field(default=None, ge=0, le=60)
+    asq3_personal_social_score: StrictInt | None = Field(default=None, ge=0, le=60)
     domain_summary: str | None = Field(default=None, min_length=1, max_length=1000)
     follow_up_note: str | None = Field(default=None, min_length=1, max_length=1000)
     correction_reason: str | None = Field(default=None, min_length=1, max_length=500)
@@ -290,11 +349,34 @@ class UpdatePediatricScreeningPayload(BaseModel):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
         if self.instrument_code is not None and self.raw_score is not None:
-            max_score = _INSTRUMENT_MAX_SCORES.get(self.instrument_code)
-            if max_score is not None and self.raw_score > max_score:
+            if not screening_score_valid(self.instrument_code, self.raw_score):
+                if (
+                    self.instrument_code in _INTEGER_SCORE_INSTRUMENTS
+                    and self.raw_score % 1 != 0
+                ):
+                    raise ValueError(
+                        f"El puntaje de {self.instrument_code} debe ser un número entero"
+                    )
+                max_score = _INSTRUMENT_MAX_SCORES.get(self.instrument_code)
                 raise ValueError(
                     f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
                 )
+        if (
+            self.instrument_code is not None
+            and self.self_harm_ideation_positive is not None
+            and self.instrument_code not in ("phq9a", "epds")
+        ):
+            raise ValueError(
+                "selfHarmIdeationPositive solo aplica a los instrumentos phq9a y epds"
+            )
+        if (
+            self.instrument_code is not None
+            and self.instrument_code != "asq3"
+            and any(getattr(self, name) is not None for name in ASQ3_DOMAIN_SCORE_FIELDS)
+        ):
+            raise ValueError(
+                "Los sub-puntajes ASQ-3 solo aplican cuando instrumentCode es 'asq3'"
+            )
         if (
             self.instrument_code is not None
             and self.risk_band is not None

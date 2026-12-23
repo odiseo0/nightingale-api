@@ -38,7 +38,7 @@ class PrescriptionItemInput(BaseModel):
     quantity: str | None = Field(default=None, max_length=120)
     item_notes: str | None = Field(default=None, max_length=500)
     weight_kg_basis: Decimal | None = Field(default=None, gt=0, le=300)
-    mg_per_kg_basis: Decimal | None = Field(default=None, gt=0)
+    mg_per_kg_basis: Decimal | None = Field(default=None, gt=0, le=Decimal("99999.999"))
     dose_basis_mode: DoseBasisMode = "per_day"
     schedule_kind: Literal["fixed", "conditional"] = "fixed"
     condition_text: str | None = Field(default=None, max_length=240)

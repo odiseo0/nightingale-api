@@ -184,6 +184,8 @@ async def build_vaccination_snapshot(
                 route=dose.route,
                 body_site=dose.body_site,
                 funding_source=dose.funding_source,
+                product_name=dose.product_name,
+                administrator_name=dose.administrator_name,
             )
             for dose in valid_doses
         ],

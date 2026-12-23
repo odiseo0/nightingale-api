@@ -41,6 +41,7 @@ async def snapshot_services(
         db, list({row.service_id for row in offers})
     )
 
+    included_offers: set[tuple[UUID, UUID]] = set()
     for row in offers:
         service = offer_services.get(row.service_id)
 
@@ -52,6 +53,7 @@ async def snapshot_services(
         ) and row.service_id not in required_services:
             continue
 
+        included_offers.add((row.professional_id, row.service_id))
         state = ServiceOfferResponse.model_validate(offer_response(row, service))
         items.append(
             SyncItem(
@@ -100,6 +102,7 @@ async def snapshot_services(
             state=ServiceOfferPriceResponse.model_validate(row),
         )
         for row in await dao_offer_prices.of_account(db, context.account.id)
+        if (row.professional_id, row.service_id) in included_offers
     )
 
     return items

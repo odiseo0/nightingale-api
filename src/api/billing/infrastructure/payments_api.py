@@ -1,6 +1,7 @@
-from typing import Annotated, assert_never
+from datetime import date
+from typing import Annotated, Literal, assert_never
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import UUID7
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,23 +19,73 @@ from src.api.billing.application.direct_payment_cases import (
     DirectPaymentRequest,
     IdempotencyConflictError,
     PaymentResponse,
+    list_payments,
     register_direct_payment,
 )
-from src.api.billing.application.receipt_cases import read_receipt
+from src.api.billing.application.receipt_cases import download_receipt_for_staff
+from src.api.billing.application.report_cases import StorageUnavailableError
 from src.api.billing.application.review_cases import (
     PaymentExceedsBalanceError,
     VersionConflictError,
 )
 from src.api.billing.domain.payments import CurrencyMismatchError
+from src.api.subscriptions.application.access_cases import (
+    CommerciallySuspended,
+    ensure_commercially_available,
+)
 from src.core import Err, Ok
 from src.core.db import get_db, transaction
-from src.core.schema import ApiError
+from src.core.schema import ApiError, PageQuery, PaginatedResponse
 
 router = APIRouter(
     tags=["billing"],
     responses={code: {"model": ApiError} for code in (401, 403, 404, 409, 422, 503)},
 )
 bearer = HTTPBearer(auto_error=False)
+
+
+@router.get(
+    "/v1/accounts/{account_id}/billing/payments",
+    operation_id="listBillingPayments",
+    response_model=PaginatedResponse[PaymentResponse],
+)
+async def list_billing_payments(
+    account_id: UUID7,
+    query: Annotated[PageQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    charge_id: Annotated[UUID7 | None, Query(alias="chargeId")] = None,
+    patient_id: Annotated[UUID7 | None, Query(alias="patientId")] = None,
+    status: Annotated[Literal["active", "annulled"] | None, Query()] = None,
+    origin: Annotated[Literal["patient_report", "staff_entry"] | None, Query()] = None,
+    from_: Annotated[date | None, Query(alias="from")] = None,
+    until: Annotated[date | None, Query()] = None,
+) -> PaginatedResponse[PaymentResponse]:
+    result = await list_payments(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        query.page,
+        query.shows,
+        charge_id=charge_id,
+        patient_id=patient_id,
+        status=status,
+        origin=origin,
+        paid_from=from_,
+        paid_until=until,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
 
 
 @router.post(
@@ -61,7 +112,11 @@ async def register_direct_patient_payment(
         if isinstance(scope, Err):
             result = scope
         else:
-            result = await register_direct_payment(db, scope.value, charge_id, payload)
+            available = await ensure_commercially_available(db, account_id)
+            if isinstance(available, Err):
+                result = available
+            else:
+                result = await register_direct_payment(db, scope.value, charge_id, payload)
 
     match result:
         case Ok(response):
@@ -70,6 +125,8 @@ async def register_direct_patient_payment(
             raise HTTPException(401)
         case Err(AccessDenied()):
             raise HTTPException(403)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
         case Err(ChargeNotIssuedError()):
@@ -109,7 +166,11 @@ async def annul_patient_payment(
         if isinstance(scope, Err):
             result = scope
         else:
-            result = await annul_payment(db, scope.value, payment_id, payload)
+            available = await ensure_commercially_available(db, account_id)
+            if isinstance(available, Err):
+                result = available
+            else:
+                result = await annul_payment(db, scope.value, payment_id, payload)
 
     match result:
         case Ok(response):
@@ -118,6 +179,8 @@ async def annul_patient_payment(
             raise HTTPException(401)
         case Err(AccessDenied()):
             raise HTTPException(403)
+        case Err(CommerciallySuspended()):
+            raise HTTPException(403, detail="SUBSCRIPTION_SUSPENDED")
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
         case Err(PaymentAlreadyAnnulledError()):
@@ -140,15 +203,9 @@ async def download_payment_receipt(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> Response:
-    async with transaction(db):
-        scope = await billing_scope(
-            db, authorization.credentials if authorization else None, account_id
-        )
-
-        if isinstance(scope, Err):
-            result = scope
-        else:
-            result = await read_receipt(db, account_id, payment_id)
+    result = await download_receipt_for_staff(
+        db, authorization.credentials if authorization else None, account_id, payment_id
+    )
 
     match result:
         case Ok((content_type, content)):
@@ -165,5 +222,7 @@ async def download_payment_receipt(
             raise HTTPException(403)
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
+        case Err(StorageUnavailableError()):
+            raise HTTPException(503)
         case unexpected:
             assert_never(unexpected)

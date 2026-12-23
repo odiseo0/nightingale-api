@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, Self
 
 from pydantic import (
     UUID7,
@@ -10,7 +10,10 @@ from pydantic import (
 )
 
 from src.api.clinical_records.domain.clinical import ClinicalSourceType
-from src.api.clinical_records.domain.conditions import ClinicalDate
+from src.api.clinical_records.domain.conditions import (
+    ClinicalDate,
+    partial_dates_in_order,
+)
 from src.core.schema import BaseModel, PageQuery
 
 type AllergyType = Literal["allergy", "intolerance", "unknown"]
@@ -38,8 +41,25 @@ class AllergyFields(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_default=True)
 
 
+def _check_allergy_date_order(model: AllergyFields) -> AllergyFields:
+    if (
+        model.onset_date is not None
+        and model.last_occurrence_date is not None
+        and not partial_dates_in_order(model.onset_date, model.last_occurrence_date)
+    ):
+        raise ValueError(
+            "La fecha de última ocurrencia no puede ser anterior al inicio"
+        )
+    return model
+
+
 class CreatePatientAllergyIntolerancePayload(AllergyFields):
     patient_id: UUID7
+
+    @model_validator(mode="after")
+    def check_date_order(self) -> Self:
+        _check_allergy_date_order(self)
+        return self
 
     @field_validator("verification_status")
     @classmethod
@@ -56,6 +76,11 @@ class UpdatePatientAllergyIntolerancePayload(AllergyFields):
     clinical_status: AllergyClinicalStatus | None = None
     verification_status: AllergyVerificationStatus | None = None
     source_type: ClinicalSourceType | None = None
+
+    @model_validator(mode="after")
+    def check_date_order(self) -> Self:
+        _check_allergy_date_order(self)
+        return self
 
     @field_validator("verification_status")
     @classmethod

@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_HALF_UP
 from functools import lru_cache
 import hashlib
 import json
@@ -12,7 +13,7 @@ from src.core.schema import BaseModel
 AAP2017_BP_DATA_DIR = Path(__file__).resolve().parent / "data" / "aap2017_bp"
 AAP2017_BP_VERSION = "AAP-2017-CPG"
 AAP2017_BP_DATASET_SHA256 = (
-    "61a9ad00faba8cb3bed0210fce31cd66e765992a9e7fcf015ecac857d4f997a7"
+    "e2f8267016968dbe1e57c6c168c5f0cc966a973795d56888f5977eb15fafc8c3"
 )
 
 type BpCategory = Literal[
@@ -128,6 +129,8 @@ class PediatricBpEvaluation(BaseModel):
     p95_sbp: str | None = None
     p95_dbp: str | None = None
     reference_source: BpReferenceSource | None = None
+    height_percentile_reference: Literal["who2006", "who2007"] | None = None
+    reference_note: str | None = None
     hypotension_threshold_sbp: str | None = None
     hypotension_signal: bool = False
     orientative_range_summary: str | None = None
@@ -162,7 +165,30 @@ _VITAL_RANGES: tuple[tuple[int, int, str, tuple[int, int], tuple[int, int]], ...
 )
 
 
-def _vital_bracket(age_days: int) -> tuple[str, tuple[int, int], tuple[int, int]] | None:
+def _round_half_up_1(val: float) -> float:
+    return float(Decimal(str(val)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def _vital_bracket(
+    age_days: int,
+    age_years: int | None = None,
+) -> tuple[str, tuple[int, int], tuple[int, int]] | None:
+    if age_days < 0:
+        return None
+    if age_years is not None:
+        if age_years < 0 or age_years > 18:
+            return None
+        if age_days <= 27:
+            return _VITAL_RANGES[0][2], _VITAL_RANGES[0][3], _VITAL_RANGES[0][4]
+        if age_years == 0:
+            return _VITAL_RANGES[1][2], _VITAL_RANGES[1][3], _VITAL_RANGES[1][4]
+        if age_years <= 2:
+            return _VITAL_RANGES[2][2], _VITAL_RANGES[2][3], _VITAL_RANGES[2][4]
+        if age_years <= 5:
+            return _VITAL_RANGES[3][2], _VITAL_RANGES[3][3], _VITAL_RANGES[3][4]
+        if age_years <= 11:
+            return _VITAL_RANGES[4][2], _VITAL_RANGES[4][3], _VITAL_RANGES[4][4]
+        return _VITAL_RANGES[5][2], _VITAL_RANGES[5][3], _VITAL_RANGES[5][4]
     for min_d, max_d, label, hr, rr in _VITAL_RANGES:
         if min_d <= age_days <= max_d:
             return label, hr, rr
@@ -170,9 +196,12 @@ def _vital_bracket(age_days: int) -> tuple[str, tuple[int, int], tuple[int, int]
 
 
 def evaluate_heart_rate(
-    age_days: int, value: float, measured_at: str
+    age_days: int,
+    value: float,
+    measured_at: str,
+    age_years: int | None = None,
 ) -> VitalBoundEvaluation | None:
-    bracket = _vital_bracket(age_days)
+    bracket = _vital_bracket(age_days, age_years=age_years)
     if bracket is None:
         return None
     label, (low, high), _ = bracket
@@ -198,9 +227,12 @@ def evaluate_heart_rate(
 
 
 def evaluate_respiratory_rate(
-    age_days: int, value: float, measured_at: str
+    age_days: int,
+    value: float,
+    measured_at: str,
+    age_years: int | None = None,
 ) -> VitalBoundEvaluation | None:
-    bracket = _vital_bracket(age_days)
+    bracket = _vital_bracket(age_days, age_years=age_years)
     if bracket is None:
         return None
     label, _, (low, high) = bracket
@@ -243,7 +275,7 @@ def _compute_map_mmhg(
 ) -> str | None:
     if systolic_mmhg is None or diastolic_mmhg is None:
         return None
-    return f"{round((systolic_mmhg + 2.0 * diastolic_mmhg) / 3.0, 1):g}"
+    return f"{_round_half_up_1((systolic_mmhg + 2.0 * diastolic_mmhg) / 3.0):g}"
 
 
 def _hypotension_threshold_sbp(age_years: int, age_days: int | None) -> int | None:
@@ -283,6 +315,7 @@ def evaluate_pediatric_bp(
     diastolic_mmhg: float | None,
     measured_at: str,
     age_days: int | None = None,
+    height_percentile_reference: Literal["who2006", "who2007"] | None = None,
 ) -> PediatricBpEvaluation:
     sys_str = f"{systolic_mmhg:g}" if systolic_mmhg is not None else None
     dia_str = f"{diastolic_mmhg:g}" if diastolic_mmhg is not None else None
@@ -308,6 +341,11 @@ def evaluate_pediatric_bp(
             limit_explanation="Faltan valores sistólico y diastólico.",
         )
     if age_years < 0 or age_years > 17:
+        extra = (
+            " (FC/FR cubren hasta 18 años; PA pediátrica AAP 2017 aplica de 3 a 17 años)."
+            if age_years == 18
+            else ""
+        )
         return PediatricBpEvaluation(
             measured_at=measured_at,
             systolic_mmhg=sys_str,
@@ -315,7 +353,7 @@ def evaluate_pediatric_bp(
             map_mmhg=map_str,
             category="unavailable",
             message="La guía AAP 2017 aplica de 3 a 17 años.",
-            limit_explanation=f"Edad {age_years} años fuera del rango AAP 2017 (3–17 años).",
+            limit_explanation=f"Edad {age_years} años fuera del rango AAP 2017 (3–17 años).{extra}",
         )
 
     hypo_sbp = _hypotension_threshold_sbp(age_years, age_days)
@@ -454,10 +492,11 @@ def evaluate_pediatric_bp(
     ds = _load_aap2017_bp_dataset()
     age_table = ds.tables[sex][str(age_years)]
     pcts = ds.height_percentiles
-    p90_sbp = round(_interp_bp(pcts, age_table["p90"]["sbp"], height_percentile), 1)
-    p90_dbp = round(_interp_bp(pcts, age_table["p90"]["dbp"], height_percentile), 1)
-    p95_sbp = round(_interp_bp(pcts, age_table["p95"]["sbp"], height_percentile), 1)
-    p95_dbp = round(_interp_bp(pcts, age_table["p95"]["dbp"], height_percentile), 1)
+    # Parity rule #3 (AUD-41): round half-away-from-zero to 1 decimal place.
+    p90_sbp = _round_half_up_1(_interp_bp(pcts, age_table["p90"]["sbp"], height_percentile))
+    p90_dbp = _round_half_up_1(_interp_bp(pcts, age_table["p90"]["dbp"], height_percentile))
+    p95_sbp = _round_half_up_1(_interp_bp(pcts, age_table["p95"]["sbp"], height_percentile))
+    p95_dbp = _round_half_up_1(_interp_bp(pcts, age_table["p95"]["dbp"], height_percentile))
 
     s2_sbp = min(p95_sbp + 12.0, 140.0)
     s2_dbp = min(p95_dbp + 12.0, 90.0)
@@ -495,6 +534,11 @@ def evaluate_pediatric_bp(
         category = "normal"
         msg = f"PA dentro de rango orientativo normal AAP 2017 (< P90 {p90_sbp:g}/{p90_dbp:g} mmHg)."
 
+    resolved_height_ref = height_percentile_reference
+    reference_note: str | None = (
+        "Percentil de talla calculado con estándar OMS 2006/2007; las tablas AAP 2017 "
+        "fueron calibradas originalmente con talla CDC 2000 (interpretar valores limítrofes según criterio clínico)."
+    )
     return PediatricBpEvaluation(
         measured_at=measured_at,
         systolic_mmhg=sys_str,
@@ -506,6 +550,8 @@ def evaluate_pediatric_bp(
         p95_sbp=f"{p95_sbp:g}",
         p95_dbp=f"{p95_dbp:g}",
         reference_source="aap_2017",
+        height_percentile_reference=resolved_height_ref,
+        reference_note=reference_note,
         hypotension_threshold_sbp=hypo_sbp_str,
         hypotension_signal=hypotension_signal,
         category=category,

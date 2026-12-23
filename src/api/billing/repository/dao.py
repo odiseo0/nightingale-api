@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -83,12 +83,24 @@ class PatientChargeDAO(DAO[PatientCharge, BaseModel, BaseModel]):
         shows: int,
         patient_id: UUID | None = None,
         status: str | None = None,
+        currency: str | None = None,
+        issued_from: datetime | None = None,
+        issued_until: datetime | None = None,
+        appointment_id: UUID | None = None,
     ) -> tuple[list[PatientCharge], int]:
         filters = [PatientCharge.account_id == account_id]
         if patient_id is not None:
             filters.append(PatientCharge.patient_id == patient_id)
         if status is not None:
             filters.append(PatientCharge.status == status)
+        if currency is not None:
+            filters.append(PatientCharge.currency == currency)
+        if issued_from is not None:
+            filters.append(PatientCharge.issued_at >= issued_from)
+        if issued_until is not None:
+            filters.append(PatientCharge.issued_at < issued_until)
+        if appointment_id is not None:
+            filters.append(PatientCharge.appointment_id == appointment_id)
 
         total = await db.scalar(
             select(func.count()).select_from(PatientCharge).where(*filters)
@@ -132,6 +144,44 @@ class PatientChargeDAO(DAO[PatientCharge, BaseModel, BaseModel]):
 
         return list(rows), total or 0
 
+    async def has_active_for_encounter(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        encounter_id: UUID,
+    ) -> bool:
+        """Return True when a non-cancelled charge links to encounter_id (D58/O5)."""
+        hit = await db.scalar(
+            select(PatientCharge.id)
+            .where(
+                PatientCharge.account_id == account_id,
+                PatientCharge.encounter_id == encounter_id,
+                PatientCharge.status != "cancelled",
+            )
+            .limit(1)
+        )
+        return hit is not None
+
+    async def has_non_draft_for_appointment(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        appointment_id: UUID,
+    ) -> bool:
+        """Return True when the appointment already has an issued or cancelled charge."""
+        hit = await db.scalar(
+            select(PatientCharge.id)
+            .where(
+                PatientCharge.account_id == account_id,
+                PatientCharge.patient_id == patient_id,
+                PatientCharge.appointment_id == appointment_id,
+                PatientCharge.status.in_(("issued", "cancelled")),
+            )
+            .limit(1)
+        )
+        return hit is not None
+
 
 class ChargeHistoryDAO(DAO[ChargeHistory, BaseModel, BaseModel]):
     async def insert_entry(
@@ -160,18 +210,6 @@ class ChargeHistoryDAO(DAO[ChargeHistory, BaseModel, BaseModel]):
 
         await self.create(db, commit=False, obj_in=obj_in)
 
-    async def page_account(
-        self, db: AsyncSession, account_id: UUID, limit: int = 500
-    ) -> list[PatientPayment]:
-        rows = await db.scalars(
-            select(PatientPayment)
-            .where(PatientPayment.account_id == account_id)
-            .order_by(PatientPayment.created_at, PatientPayment.id)
-            .limit(limit)
-        )
-
-        return list(rows)
-
     async def of_charge(
         self, db: AsyncSession, charge_id: UUID, account_id: UUID
     ) -> list[ChargeHistory]:
@@ -188,6 +226,18 @@ class ChargeHistoryDAO(DAO[ChargeHistory, BaseModel, BaseModel]):
 
 
 class BillingExchangeRateDAO(DAO[BillingExchangeRate, BaseModel, BaseModel]):
+    async def by_id_in_account(
+        self, db: AsyncSession, rate_id: UUID, account_id: UUID
+    ) -> BillingExchangeRate | EmptyType:
+        row = await db.scalar(
+            select(BillingExchangeRate).where(
+                BillingExchangeRate.id == rate_id,
+                BillingExchangeRate.account_id == account_id,
+            )
+        )
+
+        return Empty if row is None else row
+
     async def by_date(
         self, db: AsyncSession, account_id: UUID, rate_date: date
     ) -> BillingExchangeRate | EmptyType:
@@ -240,16 +290,26 @@ class BillingExchangeRateDAO(DAO[BillingExchangeRate, BaseModel, BaseModel]):
         )
 
     async def page_rates(
-        self, db: AsyncSession, account_id: UUID, page: int, shows: int
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        page: int,
+        shows: int,
+        date_from: date | None = None,
+        date_until: date | None = None,
     ) -> tuple[list[BillingExchangeRate], int]:
+        filters = [BillingExchangeRate.account_id == account_id]
+        if date_from is not None:
+            filters.append(BillingExchangeRate.rate_date >= date_from)
+        if date_until is not None:
+            filters.append(BillingExchangeRate.rate_date <= date_until)
+
         total = await db.scalar(
-            select(func.count())
-            .select_from(BillingExchangeRate)
-            .where(BillingExchangeRate.account_id == account_id)
+            select(func.count()).select_from(BillingExchangeRate).where(*filters)
         )
         rows = await db.scalars(
             select(BillingExchangeRate)
-            .where(BillingExchangeRate.account_id == account_id)
+            .where(*filters)
             .order_by(BillingExchangeRate.rate_date.desc())
             .offset((page - 1) * shows)
             .limit(shows)
@@ -316,12 +376,24 @@ class PatientBillingGrantDAO(DAO[PatientBillingGrant, BaseModel, BaseModel]):
         shows: int,
         patient_id: UUID | None = None,
         charge_id: UUID | None = None,
+        status: str | None = None,
+        now: datetime | None = None,
     ) -> tuple[list[PatientBillingGrant], int]:
         filters = [PatientBillingGrant.account_id == account_id]
         if patient_id is not None:
             filters.append(PatientBillingGrant.patient_id == patient_id)
         if charge_id is not None:
             filters.append(PatientBillingGrant.charge_id == charge_id)
+        if status is not None:
+            ref = now or datetime_now()
+            if status == "revoked":
+                filters.append(PatientBillingGrant.revoked_at.is_not(None))
+            elif status == "expired":
+                filters.append(PatientBillingGrant.revoked_at.is_(None))
+                filters.append(PatientBillingGrant.expires_at <= ref)
+            elif status == "active":
+                filters.append(PatientBillingGrant.revoked_at.is_(None))
+                filters.append(PatientBillingGrant.expires_at > ref)
 
         total = await db.scalar(
             select(func.count()).select_from(PatientBillingGrant).where(*filters)
@@ -400,6 +472,8 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
         status: str | None = None,
         charge_id: UUID | None = None,
         patient_id: UUID | None = None,
+        created_from: datetime | None = None,
+        created_until: datetime | None = None,
     ) -> tuple[list[PatientPaymentReport], int]:
         filters = [PatientPaymentReport.account_id == account_id]
         if status is not None:
@@ -408,6 +482,10 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
             filters.append(PatientPaymentReport.charge_id == charge_id)
         if patient_id is not None:
             filters.append(PatientPaymentReport.patient_id == patient_id)
+        if created_from is not None:
+            filters.append(PatientPaymentReport.created_at >= created_from)
+        if created_until is not None:
+            filters.append(PatientPaymentReport.created_at < created_until)
 
         total = await db.scalar(
             select(func.count()).select_from(PatientPaymentReport).where(*filters)
@@ -421,6 +499,28 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
         )
 
         return list(rows), total or 0
+
+    async def matching_reference(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        reference_last4: str,
+        exclude_report_id: UUID,
+        limit: int = 25,
+    ) -> list[PatientPaymentReport]:
+        """Find reports across the entire account sharing the same last 4 digits."""
+        rows = await db.scalars(
+            select(PatientPaymentReport)
+            .where(
+                PatientPaymentReport.account_id == account_id,
+                PatientPaymentReport.declared_reference_last4 == reference_last4,
+                PatientPaymentReport.id != exclude_report_id,
+            )
+            .order_by(PatientPaymentReport.created_at.desc(), PatientPaymentReport.id.desc())
+            .limit(limit)
+        )
+
+        return list(rows)
 
     async def latest_by_charges(
         self, db: AsyncSession, account_id: UUID, charge_ids: Sequence[UUID]
@@ -437,8 +537,8 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
             .ext(distinct_on(PatientPaymentReport.charge_id))
             .order_by(
                 PatientPaymentReport.charge_id,
-                PatientPaymentReport.created_at,
-                PatientPaymentReport.id,
+                PatientPaymentReport.created_at.desc(),
+                PatientPaymentReport.id.desc(),
             )
         )
 
@@ -459,6 +559,47 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
 
         return list(rows)
 
+    async def of_patient_grant(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        *,
+        charge_id: UUID | None = None,
+        grant_id: UUID | None = None,
+        charge_ids: Sequence[UUID] | None = None,
+        limit: int = 100,
+    ) -> list[PatientPaymentReport]:
+        """Grant-scoped report listing filtered in SQL before limiting."""
+        from sqlalchemy import or_
+
+        filters = [
+            PatientPaymentReport.account_id == account_id,
+            PatientPaymentReport.patient_id == patient_id,
+        ]
+        if charge_id is not None:
+            filters.append(PatientPaymentReport.charge_id == charge_id)
+        else:
+            clauses = []
+            if grant_id is not None:
+                clauses.append(PatientPaymentReport.grant_id == grant_id)
+            if charge_ids:
+                clauses.append(PatientPaymentReport.charge_id.in_(charge_ids))
+            if not clauses:
+                return []
+            filters.append(or_(*clauses))
+
+        rows = await db.scalars(
+            select(PatientPaymentReport)
+            .where(*filters)
+            .order_by(
+                PatientPaymentReport.created_at.desc(),
+                PatientPaymentReport.id.desc(),
+            )
+            .limit(limit)
+        )
+        return list(rows)
+
 
 class PatientPaymentEvidenceDAO(DAO[PatientPaymentEvidence, BaseModel, BaseModel]):
     async def by_report(
@@ -471,6 +612,18 @@ class PatientPaymentEvidenceDAO(DAO[PatientPaymentEvidence, BaseModel, BaseModel
         )
 
         return Empty if row is None else row
+
+    async def by_reports(
+        self, db: AsyncSession, report_ids: Sequence[UUID]
+    ) -> dict[UUID, PatientPaymentEvidence]:
+        if not report_ids:
+            return {}
+        rows = await db.scalars(
+            select(PatientPaymentEvidence).where(
+                PatientPaymentEvidence.report_id.in_(report_ids)
+            )
+        )
+        return {row.report_id: row for row in rows}
 
     async def insert_evidence(self, db: AsyncSession, evidence: dict) -> None:
         await self.create(db, commit=False, obj_in=evidence)
@@ -585,18 +738,6 @@ class PatientPaymentDAO(DAO[PatientPayment, BaseModel, BaseModel]):
 
         return result.rowcount == 1
 
-    async def page_account(
-        self, db: AsyncSession, account_id: UUID, limit: int = 500
-    ) -> list[PatientPayment]:
-        rows = await db.scalars(
-            select(PatientPayment)
-            .where(PatientPayment.account_id == account_id)
-            .order_by(PatientPayment.created_at, PatientPayment.id)
-            .limit(limit)
-        )
-
-        return list(rows)
-
     async def all_for_account(
         self, db: AsyncSession, account_id: UUID
     ) -> list[PatientPayment]:
@@ -621,6 +762,46 @@ class PatientPaymentDAO(DAO[PatientPayment, BaseModel, BaseModel]):
         )
 
         return list(rows)
+
+    async def page_payments(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        page: int,
+        shows: int,
+        charge_id: UUID | None = None,
+        patient_id: UUID | None = None,
+        status: str | None = None,
+        origin: str | None = None,
+        paid_from: date | None = None,
+        paid_until: date | None = None,
+    ) -> tuple[list[PatientPayment], int]:
+        filters = [PatientPayment.account_id == account_id]
+        if charge_id is not None:
+            filters.append(PatientPayment.charge_id == charge_id)
+        if patient_id is not None:
+            filters.append(PatientPayment.patient_id == patient_id)
+        if status is not None:
+            filters.append(PatientPayment.status == status)
+        if origin is not None:
+            filters.append(PatientPayment.origin == origin)
+        if paid_from is not None:
+            filters.append(PatientPayment.paid_on >= paid_from)
+        if paid_until is not None:
+            filters.append(PatientPayment.paid_on <= paid_until)
+
+        total = await db.scalar(
+            select(func.count()).select_from(PatientPayment).where(*filters)
+        )
+        rows = await db.scalars(
+            select(PatientPayment)
+            .where(*filters)
+            .order_by(PatientPayment.created_at.desc(), PatientPayment.id)
+            .offset((page - 1) * shows)
+            .limit(shows)
+        )
+
+        return list(rows), total or 0
 
 
 class PaymentReceiptDAO(DAO[PaymentReceipt, BaseModel, BaseModel]):
@@ -650,111 +831,162 @@ dao_receipts = PaymentReceiptDAO(PaymentReceipt)
 
 class BillingMetricsDAO(DAO[PatientCharge, BaseModel, BaseModel]):
     async def panel(
-        self, db: AsyncSession, account_id: UUID, since: datetime, until: datetime
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        since: datetime,
+        until: datetime,
+        *,
+        patient_id: UUID | None = None,
+        service_ids: Sequence[UUID] | None = None,
+        currency: str | None = None,
     ) -> dict:
         """Bounded aggregates of the D28 panel; every total declares its currency
-        and never revalues history."""
-        charged = await db.execute(
+        and never revalues history.
+
+        - charged: issued (non-cancelled) charges with issued_at in [since, until)
+        - outstanding, partially_paid, paid_charges: derived per-charge from those
+          same issued charges minus their active applied payments (never subtracting
+          payments from other windows)
+        - collected: active payments with created_at (approval/registration) in [since, until)
+        - annulments: annulled payments with annulled_at in [since, until)
+        - pending_review: currently pending reports matching the optional filters
+        """
+        if service_ids is not None and len(service_ids) == 0:
+            return {
+                "charged": {},
+                "collected": {},
+                "annulments": {},
+                "pending_review": 0,
+                "partially_paid": 0,
+                "paid_charges": 0,
+                "outstanding": {},
+            }
+
+        charge_filters = [
+            PatientCharge.account_id == account_id,
+            PatientCharge.status == "issued",
+            PatientCharge.issued_at >= since,
+            PatientCharge.issued_at < until,
+        ]
+        if patient_id is not None:
+            charge_filters.append(PatientCharge.patient_id == patient_id)
+        if service_ids is not None:
+            charge_filters.append(PatientCharge.service_id.in_(service_ids))
+        if currency is not None:
+            charge_filters.append(PatientCharge.currency == currency)
+
+        charged_stmt = (
             select(
-                PatientCharge.currency, func.coalesce(func.sum(PatientCharge.amount), 0)
+                PatientCharge.currency,
+                func.coalesce(func.sum(PatientCharge.amount), 0),
             )
-            .where(
-                PatientCharge.account_id == account_id,
-                PatientCharge.status.in_(("issued", "cancelled")),
-                PatientCharge.issued_at >= since,
-                PatientCharge.issued_at < until,
-            )
+            .where(*charge_filters)
             .group_by(PatientCharge.currency)
         )
-        collected = await db.execute(
-            select(
-                PatientPayment.currency,
-                func.coalesce(func.sum(PatientPayment.amount), 0),
-            )
-            .where(
-                PatientPayment.account_id == account_id,
-                PatientPayment.status == "active",
-                PatientPayment.created_at >= since,
-                PatientPayment.created_at < until,
-            )
-            .group_by(PatientPayment.currency)
-        )
-        annulments = await db.execute(
-            select(
-                PatientPayment.currency,
-                func.coalesce(func.sum(PatientPayment.amount), 0),
-            )
-            .where(
-                PatientPayment.account_id == account_id,
-                PatientPayment.status == "annulled",
-                PatientPayment.annulled_at >= since,
-                PatientPayment.annulled_at < until,
-            )
-            .group_by(PatientPayment.currency)
-        )
-        charged_rows = charged.all()
-        collected_rows = collected.all()
-        annulment_rows = annulments.all()
-        pending = await db.scalar(
-            select(func.count())
-            .select_from(PatientPaymentReport)
-            .where(
-                PatientPaymentReport.account_id == account_id,
-                PatientPaymentReport.status == "pending",
-            )
-        )
-        balances = await db.execute(
+        charged_rows = (await db.execute(charged_stmt)).all()
+
+        balances_stmt = (
             select(
                 PatientCharge.id,
+                PatientCharge.currency,
                 PatientCharge.amount,
                 func.coalesce(func.sum(PatientPayment.amount), 0),
             )
             .outerjoin(
                 PatientPayment,
                 (PatientPayment.charge_id == PatientCharge.id)
+                & (PatientPayment.account_id == PatientCharge.account_id)
                 & (PatientPayment.status == "active"),
             )
-            .where(
-                PatientCharge.account_id == account_id,
-                PatientCharge.status == "issued",
-                PatientCharge.issued_at >= since,
-                PatientCharge.issued_at < until,
-            )
-            .group_by(PatientCharge.id)
+            .where(*charge_filters)
+            .group_by(PatientCharge.id, PatientCharge.currency, PatientCharge.amount)
         )
         partially_paid = paid_charges = 0
         outstanding: dict[str, Decimal] = {}
 
-        for _, total, paid in balances:
-            if paid == 0:
-                state = "unpaid"
-            elif paid >= total:
-                state = "paid"
-            else:
-                state = "partially_paid"
-            if state == "partially_paid":
-                partially_paid += 1
-            if state == "paid":
+        for _, cur, total, paid in (await db.execute(balances_stmt)).all():
+            rem = max(total - paid, Decimal("0.00"))
+            outstanding[cur] = outstanding.get(cur, Decimal("0.00")) + rem
+            if rem == 0:
                 paid_charges += 1
+            elif paid > 0:
+                partially_paid += 1
 
-        issued_totals = await db.execute(
-            select(
-                PatientCharge.currency, func.coalesce(func.sum(PatientCharge.amount), 0)
-            )
-            .where(
-                PatientCharge.account_id == account_id,
-                PatientCharge.status == "issued",
-                PatientCharge.issued_at >= since,
-                PatientCharge.issued_at < until,
-            )
-            .group_by(PatientCharge.currency)
+        collected_filters = [
+            PatientPayment.account_id == account_id,
+            PatientPayment.status == "active",
+            PatientPayment.created_at >= since,
+            PatientPayment.created_at < until,
+        ]
+        annulment_filters = [
+            PatientPayment.account_id == account_id,
+            PatientPayment.status == "annulled",
+            PatientPayment.annulled_at >= since,
+            PatientPayment.annulled_at < until,
+        ]
+        if patient_id is not None:
+            collected_filters.append(PatientPayment.patient_id == patient_id)
+            annulment_filters.append(PatientPayment.patient_id == patient_id)
+        if currency is not None:
+            collected_filters.append(PatientPayment.currency == currency)
+            annulment_filters.append(PatientPayment.currency == currency)
+
+        collected_stmt = select(
+            PatientPayment.currency,
+            func.coalesce(func.sum(PatientPayment.amount), 0),
         )
+        annulments_stmt = select(
+            PatientPayment.currency,
+            func.coalesce(func.sum(PatientPayment.amount), 0),
+        )
+        if service_ids is not None:
+            collected_stmt = collected_stmt.join(
+                PatientCharge,
+                (PatientCharge.id == PatientPayment.charge_id)
+                & (PatientCharge.account_id == PatientPayment.account_id),
+            )
+            annulments_stmt = annulments_stmt.join(
+                PatientCharge,
+                (PatientCharge.id == PatientPayment.charge_id)
+                & (PatientCharge.account_id == PatientPayment.account_id),
+            )
+            collected_filters.append(PatientCharge.service_id.in_(service_ids))
+            annulment_filters.append(PatientCharge.service_id.in_(service_ids))
 
-        for currency, amount in issued_totals.all():
-            outstanding[currency] = amount
+        collected_rows = (
+            await db.execute(
+                collected_stmt.where(*collected_filters).group_by(
+                    PatientPayment.currency
+                )
+            )
+        ).all()
+        annulment_rows = (
+            await db.execute(
+                annulments_stmt.where(*annulment_filters).group_by(
+                    PatientPayment.currency
+                )
+            )
+        ).all()
 
-        for currency, amount in collected_rows:
-            outstanding[currency] = outstanding.get(currency, Decimal(0)) - amount
+        pending_filters = [
+            PatientPaymentReport.account_id == account_id,
+            PatientPaymentReport.status == "pending",
+        ]
+        if patient_id is not None:
+            pending_filters.append(PatientPaymentReport.patient_id == patient_id)
+        pending_stmt = select(func.count()).select_from(PatientPaymentReport)
+        if service_ids is not None or currency is not None:
+            pending_stmt = pending_stmt.join(
+                PatientCharge,
+                (PatientCharge.id == PatientPaymentReport.charge_id)
+                & (PatientCharge.account_id == PatientPaymentReport.account_id),
+            )
+            if service_ids is not None:
+                pending_filters.append(PatientCharge.service_id.in_(service_ids))
+            if currency is not None:
+                pending_filters.append(PatientCharge.currency == currency)
+        pending = await db.scalar(pending_stmt.where(*pending_filters))
 
         return {
             "charged": {row[0]: row[1] for row in charged_rows},

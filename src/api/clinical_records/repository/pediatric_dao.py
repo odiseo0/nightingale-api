@@ -171,7 +171,7 @@ class PediatricAdolescentDAO(
         patient_id: UUID,
         query: PediatricQuery,
         *,
-        include_confidential: bool = True,
+        include_confidential: bool = False,
     ) -> tuple[list[PediatricAdolescentAssessment], int]:
         where: dict[str, object] = {
             "account_id": account_id,
@@ -194,7 +194,7 @@ class PediatricAdolescentDAO(
         db: AsyncSession,
         account_id: UUID,
         *,
-        include_confidential: bool = True,
+        include_confidential: bool = False,
     ) -> list[PediatricAdolescentAssessment]:
         where: dict[str, object] = {
             "account_id": account_id,

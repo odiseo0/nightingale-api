@@ -9,6 +9,7 @@ from src.api.billing.domain.charges import (
     Charge,
     ChargeHasActivePaymentsError,
     ChargeNotDraftError,
+    ChargeNotIssuedError,
     cancel,
     issue,
     update_draft,
@@ -103,6 +104,13 @@ class ChargeTransitionTests(unittest.TestCase):
         with self.assertRaises(ChargeHasActivePaymentsError):
             cancel(issue(draft(), NOW), NOW, "error", has_active_payments=True)
 
+    def test_cancel_requires_issued_charge(self):
+        with self.assertRaises(ChargeNotIssuedError):
+            cancel(draft(), NOW, "error", has_active_payments=False)
+        cancelled = cancel(issue(draft(), NOW), NOW, "error", has_active_payments=False)
+        with self.assertRaises(ChargeNotIssuedError):
+            cancel(cancelled, NOW, "again", has_active_payments=False)
+
     def test_naive_instants_are_rejected(self):
         with self.assertRaises(ValueError):
             issue(draft(), datetime(2026, 11, 27))
@@ -120,6 +128,9 @@ class ReportTests(unittest.TestCase):
     def test_resubmission_chains_history_and_needs_a_decided_report(self):
         with self.assertRaises(ReportNotPendingError):
             resubmission(report(), uuid4(), declared())
+        approved = decide(report(), "approved")
+        with self.assertRaises(ReportNotPendingError):
+            resubmission(approved, uuid4(), declared())
         rejected = decide(report(), "rejected")
         again = resubmission(rejected, uuid4(), declared("18.00"))
         self.assertEqual(again.previous_report_id, rejected.report_id)
@@ -161,6 +172,8 @@ class PaymentTests(unittest.TestCase):
     def test_conversion_requires_the_rate(self):
         with self.assertRaises(CurrencyMismatchError):
             convert_verified(self.verified("40025.00", "VES"), "USD", None)
+        with self.assertRaises(CurrencyMismatchError):
+            convert_verified(self.verified("10.00", "USD"), "VES", rate())
 
     def test_staff_entry_has_no_origin_report(self):
         payment = new_payment(

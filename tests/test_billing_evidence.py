@@ -13,7 +13,8 @@ from src.api.billing.application.evidence_cases import (
     EvidenceNotFound,
     ReportNotFound,
     ReportNotPending,
-    read_report_evidence,
+    fetch_evidence_bytes,
+    read_report_evidence_location,
     store_report_evidence,
 )
 from src.core import Err, Ok
@@ -131,8 +132,10 @@ class BillingEvidenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(row["sha256"], hashlib.sha256(PNG).hexdigest())
             self.assertNotIn("http", row["storage_key"])
 
+            location = await read_report_evidence_location(db, ACCOUNT_ID, REPORT_ID)
+            content_type, storage_key = location.value
             content_type, content = (
-                await read_report_evidence(db, ACCOUNT_ID, REPORT_ID)
+                await fetch_evidence_bytes(content_type, storage_key)
             ).value
             self.assertEqual((content_type, content), ("image/png", PNG))
 
@@ -178,7 +181,7 @@ class BillingEvidenceTests(unittest.IsolatedAsyncioTestCase):
             decided = await store_report_evidence(db, ACCOUNT_ID, REPORT_ID, PNG)
             self.assertIsInstance(decided.error, ReportNotPending)
 
-            nothing = await read_report_evidence(db, ACCOUNT_ID, REPORT_ID)
+            nothing = await read_report_evidence_location(db, ACCOUNT_ID, REPORT_ID)
             self.assertIsInstance(nothing.error, EvidenceNotFound)
 
 

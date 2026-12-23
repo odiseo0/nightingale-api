@@ -38,7 +38,10 @@ from src.api.clinical_records.repository.models import (
     PatientImmunization,
     PatientImmunizationHistory,
 )
-from src.api.encounters.application.encounters_cases import valid_encounter_for_record
+from src.api.encounters.application.encounters_cases import (
+    encounter_for_record,
+    valid_encounter_for_record,
+)
 from src.api.patients.application.patients_cases import (
     clinical_patient,
     clinical_server_time,
@@ -390,6 +393,14 @@ async def read_immunization_schedule_evaluation(
         rows, _ = await dao_immunizations.page(
             db, account_id, patient_id, ImmunizationQuery(page=1, shows=500)
         )
+        # Deduplicate encounter checks (no N+1) and exclude confidential-linked doses for non-owners.
+        allowed_enc_ids: dict[UUID, bool] = {}
+        if not scope.value.owner:
+            unique_eids = {r.encounter_id for r in rows if r.encounter_id is not None}
+            for eid in unique_eids:
+                allowed_enc_ids[eid] = await encounter_for_record(
+                    db, account_id, patient_id, eid, include_confidential=False
+                )
         records = [
             ImmunizationRecordInput(
                 immunization_id=str(row.id),
@@ -401,6 +412,9 @@ async def read_immunization_schedule_evaluation(
                 contraindication_note=getattr(row, "contraindication_note", None),
             )
             for row in rows
+            if scope.value.owner
+            or row.encounter_id is None
+            or allowed_enc_ids.get(row.encounter_id, False)
         ]
         account = getattr(scope.value, "account", None)
         tz_name = getattr(account, "time_zone", None) or "America/Caracas"
@@ -456,8 +470,18 @@ async def valid_immunization_details_for_certificate(
         patient_id,
         ImmunizationQuery(page=1, shows=500, record_status="valid"),
     )
-    return [
-        immunization_response(row)
-        for row in rows
-        if row.record_status == "valid"
-    ]
+    # AUD-05 / D58: deduplicate encounter check (no N+1) and preserve valid doses on invalidated
+    # encounters while excluding doses linked to confidential adolescent encounters from VAC.
+    allowed_enc_ids: dict[UUID, bool] = {}
+    for eid in {r.encounter_id for r in rows if r.record_status == "valid" and r.encounter_id is not None}:
+        allowed_enc_ids[eid] = await encounter_for_record(
+            db, account_id, patient_id, eid, include_confidential=False
+        )
+    results: list[PatientImmunizationResponse] = []
+    for row in rows:
+        if row.record_status != "valid":
+            continue
+        if row.encounter_id is not None and not allowed_enc_ids.get(row.encounter_id, False):
+            continue
+        results.append(immunization_response(row))
+    return results

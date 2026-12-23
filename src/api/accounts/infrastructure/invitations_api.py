@@ -114,7 +114,7 @@ async def accept_own_invitation(
             raise HTTPException(404)
         case Err(ResultExpired()):
             raise HTTPException(410)
-        case Err(AccountRuleError(code, _)):
+        case Err(AccountRuleError(code=code)):
             raise HTTPException(409, detail=code)
         case unexpected:
             assert_never(unexpected)

@@ -15,11 +15,13 @@ from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.clinical_documents.application.artifact_cases import (
     StorageFetch,
     StorageSave,
+    _render_pdf_bytes_for_doc,
     render_and_store_artifact,
 )
 from src.api.clinical_documents.application.document_cases import (
     _can_read,
     _document_type,
+    _to_response,
     clinical_document_scope,
     dao_artifacts,
     dao_documents,
@@ -147,6 +149,10 @@ async def issue_document_grant(
     if doc.document_type == "vaccination_certificate":
         return Err(
             ClinicalDocumentRuleError("VACCINATION_CERTIFICATE_HUB_FORBIDDEN", doc.version)
+        )
+    if doc.document_type == "parent_guidance":
+        return Err(
+            ClinicalDocumentRuleError("PARENT_GUIDANCE_HUB_FORBIDDEN", doc.version)
         )
     if doc.status == "draft":
         return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_ISSUED", doc.version))
@@ -277,7 +283,7 @@ async def _accessible_documents(
         root is None
         or root.patient_id != grant.patient_id
         or root.status == "draft"
-        or root.document_type in ("informed_consent", "vaccination_certificate")
+        or root.document_type in ("informed_consent", "vaccination_certificate", "parent_guidance")
     ):
         return []
 
@@ -294,7 +300,7 @@ async def _accessible_documents(
             or nxt.patient_id != grant.patient_id
             or nxt.appointment_id != root.appointment_id
             or nxt.status == "draft"
-            or nxt.document_type in ("informed_consent", "vaccination_certificate")
+            or nxt.document_type in ("informed_consent", "vaccination_certificate", "parent_guidance")
         ):
             break
         visited.add(nxt.id)
@@ -325,8 +331,6 @@ async def _to_patient_view(
     available_copies: list[CopyKind] = (
         ["patient"]
         if doc.document_type == "prescription"
-        else ["parent_guidance"]
-        if doc.document_type == "parent_guidance"
         else ["diagnostic_order"]
     )
     return PatientClinicalDocumentView(
@@ -339,8 +343,6 @@ async def _to_patient_view(
         professional_public_name=professional.public_name,
         clinical_reason=doc.clinical_reason,
         general_instructions=doc.general_instructions,
-        safety_netting_notes=getattr(doc, "safety_netting_notes", None),
-        anticipatory_guidance_notes=getattr(doc, "anticipatory_guidance_notes", None),
         prescription_items=[
             PrescriptionItemResponse.model_validate(item) for item in rx_items
         ],
@@ -389,7 +391,7 @@ async def download_patient_document_artifact(
     storage_save: StorageSave = report_storage.save,
     storage_fetch: StorageFetch = report_storage.fetch,
 ) -> Result[tuple[str, bytes], DocumentGrantNotUsable]:
-    if copy_kind not in ("patient", "diagnostic_order", "parent_guidance"):
+    if copy_kind not in ("patient", "diagnostic_order"):
         return Err(DocumentGrantNotUsable())
     grant = await usable_document_grant(db, secret, "download_pdf")
     if isinstance(grant, Err):
@@ -402,8 +404,6 @@ async def download_patient_document_artifact(
     expected_copy: CopyKind = (
         "patient"
         if target.document_type == "prescription"
-        else "parent_guidance"
-        if target.document_type == "parent_guidance"
         else "diagnostic_order"
     )
     if copy_kind != expected_copy:
@@ -414,7 +414,11 @@ async def download_patient_document_artifact(
     )
     if artifact is None:
         return Err(DocumentGrantNotUsable())
-    if artifact.status != "ready" or artifact.storage_key is None:
+    is_stale = (
+        target.status in ("voided", "superseded")
+        and artifact.updated_at < target.updated_at
+    )
+    if artifact.status != "ready" or artifact.storage_key is None or is_stale:
         rendered = await render_and_store_artifact(
             db,
             target.account_id,
@@ -542,8 +546,120 @@ async def download_patient_document_artifact_http(
     secret: str | None,
     document_id: UUID,
     copy_kind: CopyKind,
+    *,
+    verification_url: str | None = None,
+    storage_save: StorageSave = report_storage.save,
+    storage_fetch: StorageFetch = report_storage.fetch,
 ) -> Result[tuple[str, bytes], DocumentGrantNotUsable]:
+    """Three-phase Hub PDF download: never hold a DB transaction across object storage I/O."""
+    if copy_kind not in ("patient", "diagnostic_order"):
+        return Err(DocumentGrantNotUsable())
+
+    # Phase 1: short auth/read transaction.
     async with transaction(db):
-        return await download_patient_document_artifact(
-            db, secret, document_id, copy_kind
+        grant = await usable_document_grant(db, secret, "download_pdf")
+        if isinstance(grant, Err):
+            return grant
+        docs = await _accessible_documents(db, grant.value)
+        target = next((doc for doc in docs if doc.id == document_id), None)
+        if target is None:
+            return Err(DocumentGrantNotUsable())
+        expected_copy: CopyKind = (
+            "patient"
+            if target.document_type == "prescription"
+            else "diagnostic_order"
         )
+        if copy_kind != expected_copy:
+            return Err(DocumentGrantNotUsable())
+        artifact = await dao_artifacts.get_for_document_copy(
+            db, target.account_id, target.id, copy_kind, target.template_version
+        )
+        if artifact is None:
+            return Err(DocumentGrantNotUsable())
+        is_stale = (
+            target.status in ("voided", "superseded")
+            and artifact.updated_at < target.updated_at
+        )
+        needs_render = artifact.status != "ready" or artifact.storage_key is None or is_stale
+        account_id = target.account_id
+        doc_id = target.id
+        doc_version = target.version
+        template_version = target.template_version
+        qr_token_hash = target.qr_token_hash
+        artifact_id = artifact.id
+        storage_key = artifact.storage_key
+        content_type = artifact.content_type or "application/pdf"
+        state = None
+        if needs_render:
+            rx_items = (
+                await dao_rx_items.list_for_document(db, account_id, doc_id)
+                if target.document_type == "prescription"
+                else []
+            )
+            order_items = (
+                await dao_order_items.list_for_document(db, account_id, doc_id)
+                if target.document_type == "diagnostic_order"
+                else []
+            )
+            state = _to_response(target, rx_items, order_items, [artifact])
+
+    # Phase 2: external render/upload/fetch strictly outside DB transaction.
+    rendered_meta: tuple[str, str, int, str] | None = None
+    render_error_code: str | None = None
+    content: bytes
+    if needs_render and state is not None:
+        rendered = await _render_pdf_bytes_for_doc(
+            state, qr_token_hash, copy_kind, account_id, verification_url
+        )
+        if isinstance(rendered, Err):
+            render_error_code = rendered.error.code
+            content = b""
+        else:
+            ct, sha256, pdf_bytes = rendered.value
+            try:
+                new_key = await storage_save(account_id, artifact_id, pdf_bytes)
+                rendered_meta = (ct, sha256, len(pdf_bytes), new_key)
+                content = pdf_bytes
+                content_type = ct
+            except Exception:
+                render_error_code = "STORAGE_ERROR"
+                content = b""
+    else:
+        if storage_key is None:
+            return Err(DocumentGrantNotUsable())
+        try:
+            content = await storage_fetch(storage_key)
+        except report_storage.StorageError:
+            return Err(DocumentGrantNotUsable())
+
+    # Phase 3: short commit transaction if rendering ran.
+    if needs_render and state is not None:
+        async with transaction(db):
+            doc_now = await dao_documents.get_for_account(db, account_id, doc_id)
+            artifact_row = await dao_artifacts.get_for_document_copy_update(
+                db, account_id, doc_id, copy_kind, template_version
+            )
+            now = await clinical_server_time(db)
+            if render_error_code is not None:
+                if artifact_row is not None and render_error_code != "QR_SIGNING_KEY_NOT_CONFIGURED":
+                    artifact_row.attempt_count += 1
+                    artifact_row.status = "failed"
+                    artifact_row.last_error_code = render_error_code
+                    artifact_row.updated_at = now
+                    await dao_artifacts.flush(db)
+                return Err(DocumentGrantNotUsable())
+            if doc_now is None or doc_now.version != doc_version:
+                return Err(DocumentGrantNotUsable())
+            if artifact_row is not None and rendered_meta is not None:
+                ct, sha256, byte_size, new_key = rendered_meta
+                artifact_row.attempt_count += 1
+                artifact_row.status = "ready"
+                artifact_row.storage_key = new_key
+                artifact_row.content_type = ct
+                artifact_row.sha256 = sha256
+                artifact_row.byte_size = byte_size
+                artifact_row.last_error_code = None
+                artifact_row.updated_at = now
+                await dao_artifacts.flush(db)
+
+    return Ok((content_type, content))

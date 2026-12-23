@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import UUID, uuid7
 
 import asyncpg
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.api.accounts.domain.errors import AccountObjectNotFound
@@ -12,9 +13,12 @@ from src.api.billing.application.direct_payment_cases import (
     DirectPaymentRequest,
     register_direct_payment,
 )
-from src.api.billing.application.receipt_cases import read_receipt
+from src.api.billing.application.receipt_cases import read_receipt_detached
+from src.api.billing.application.report_cases import StorageUnavailableError
 from src.core import Err
+from src.core.services import report_storage
 from src.settings.storage_settings import storage_settings
+from unittest.mock import AsyncMock, MagicMock, patch
 from tests.test_billing_corrections import ACCOUNT_ID, CHARGE_ID, PATIENT_ID, USER_ID, context
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,7 +66,7 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
             INSERT INTO nightingale.accounts
                 (id,kind,owner_user_id,display_name,time_zone,location_name,location_address,
                  location_country,location_state,location_city)
-            VALUES ('{ACCOUNT_ID}','clinic','{USER_ID}','Fixture','America/Caracas',
+            VALUES ('{ACCOUNT_ID}','clinic','{USER_ID}','Clínica Niño Jesús','America/Caracas',
                     'Fixture','Fixture','VE','Fixture','Fixture');
             INSERT INTO nightingale.account_memberships (account_id,user_id)
             VALUES ('{ACCOUNT_ID}','{USER_ID}');
@@ -73,7 +77,7 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
             VALUES ('019ca000-0000-7000-8000-000000000070','{USER_ID}','Fixture device','0.1.0',1);
             INSERT INTO nightingale.patients (id) VALUES ('{PATIENT_ID}');
             INSERT INTO nightingale.account_patients (account_id,patient_id,full_name)
-            VALUES ('{ACCOUNT_ID}','{PATIENT_ID}','Paciente ficticio');
+            VALUES ('{ACCOUNT_ID}','{PATIENT_ID}','María José Peña');
             INSERT INTO nightingale.patient_charges
                 (id,account_id,patient_id,description,amount,currency,price_source,
                  status,issued_at,created_by)
@@ -96,31 +100,125 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_receipt_is_a_private_pdf_with_frozen_snapshot(self):
         async with self.sessions() as db, db.begin():
+            await db.execute(
+                text(
+                    "INSERT INTO nightingale.billing_exchange_rates "
+                    "(id,account_id,rate_date,rate_ves_per_usd,source,registered_by) "
+                    "VALUES (:id,:aid,'2026-11-27',40.00,'BCV',:uid)"
+                ),
+                {"id": uuid7(), "aid": ACCOUNT_ID, "uid": USER_ID},
+            )
             paid = await register_direct_payment(
                 db, context(), CHARGE_ID,
                 DirectPaymentRequest.model_validate({
                     "operationId": str(uuid7()), "expectedVersion": 1,
-                    "paidOn": "2026-11-27", "amount": "40.00", "currency": "USD",
-                    "method": "efectivo ficticio", "referenceLast4": "0071",
-                    "evidenceNote": "recibo interno ficticio",
+                    "paidOn": "2026-11-27", "amount": "1600.00", "currency": "VES",
+                    "method": "pago móvil", "referenceLast4": "0071",
+                    "evidenceNote": "recibo interno\ncon salto",
                 }),
             )
+            payment_id = paid.value.payment_id
+
+        async with self.sessions() as db:
             content_type, content = (
-                await read_receipt(db, ACCOUNT_ID, paid.value.payment_id)
+                await read_receipt_detached(db, ACCOUNT_ID, payment_id)
             ).value
             self.assertEqual(content_type, "application/pdf")
             self.assertTrue(content.startswith(b"%PDF-1.4"))
+            self.assertIn(b"/Encoding /WinAnsiEncoding", content)
+            self.assertIn(b"56 756 Td", content)
             self.assertIn(b"no es una factura fiscal", content)
             self.assertIn(b"40.00 USD", content)
             self.assertIn(b"0071", content)
+            self.assertIn("Consulta: Clínica Niño Jesús".encode("cp1252"), content)
+            self.assertIn("Paciente: María José Peña".encode("cp1252"), content)
+            self.assertIn(
+                rb"Importe original verificado: 1600.00 VES \(redondeo half-up\)", content
+            )
 
+            db_receipt_id = await db.scalar(
+                text("SELECT id FROM nightingale.payment_receipts WHERE payment_id=:pid"),
+                {"pid": payment_id},
+            )
+            self.assertIn(f"Comprobante: {db_receipt_id}".encode(), content)
+
+        async with self.sessions() as db:
             # One receipt per payment: a second download returns the same bytes.
             again_type, again = (
-                await read_receipt(db, ACCOUNT_ID, paid.value.payment_id)
+                await read_receipt_detached(db, ACCOUNT_ID, payment_id)
             ).value
             self.assertEqual((again_type, again), (content_type, content))
 
-            missing = await read_receipt(db, ACCOUNT_ID, uuid7())
+            missing = await read_receipt_detached(db, ACCOUNT_ID, uuid7())
+            self.assertIsInstance(missing.error, AccountObjectNotFound)
+
+            # Cached fetch distinguishes 404 (StorageNotFoundError) from 503 (StorageError).
+            with patch.object(
+                report_storage,
+                "fetch",
+                new=AsyncMock(side_effect=report_storage.StorageNotFoundError("gone")),
+            ):
+                not_found = await read_receipt_detached(db, ACCOUNT_ID, payment_id)
+                self.assertIsInstance(not_found, Err)
+                self.assertIsInstance(not_found.error, AccountObjectNotFound)
+
+            with patch.object(
+                report_storage,
+                "fetch",
+                new=AsyncMock(side_effect=report_storage.StorageError("outage")),
+            ):
+                unavailable = await read_receipt_detached(db, ACCOUNT_ID, payment_id)
+                self.assertIsInstance(unavailable, Err)
+                self.assertIsInstance(unavailable.error, StorageUnavailableError)
+
+    async def test_report_storage_s3_404_raises_not_found(self):
+        class _FakeNotFound(Exception):
+            status = 404
+
+        class _FakeOutage(Exception):
+            status = 503
+
+        fake_client = MagicMock()
+        fake_http = AsyncMock()
+        fake_client.download = AsyncMock(side_effect=_FakeNotFound("NoSuchKey"))
+        with patch.object(
+            report_storage, "_import_s3", return_value=(fake_client, fake_http)
+        ):
+            with self.assertRaises(report_storage.StorageNotFoundError):
+                await report_storage.fetch("s3://bucket/missing")
+
+        fake_client.download = AsyncMock(side_effect=_FakeOutage("service down"))
+        with patch.object(
+            report_storage, "_import_s3", return_value=(fake_client, fake_http)
+        ):
+            with self.assertRaises(report_storage.StorageError) as ctx:
+                await report_storage.fetch("s3://bucket/down")
+            self.assertNotIsInstance(ctx.exception, report_storage.StorageNotFoundError)
+
+    async def test_read_receipt_detached_handles_first_and_cached_download(self):
+        async with self.sessions() as db, db.begin():
+            paid = await register_direct_payment(
+                db, context(), CHARGE_ID,
+                DirectPaymentRequest.model_validate({
+                    "operationId": str(uuid7()), "expectedVersion": 1,
+                    "paidOn": "2026-11-27", "amount": "25.00", "currency": "USD",
+                    "method": "efectivo ficticio",
+                    "evidenceNote": "recibo detached",
+                }),
+            )
+            payment_id = paid.value.payment_id
+
+        async with self.sessions() as db:
+            first_type, first_bytes = (
+                await read_receipt_detached(db, ACCOUNT_ID, payment_id)
+            ).value
+            self.assertEqual(first_type, "application/pdf")
+            self.assertTrue(first_bytes.startswith(b"%PDF-1.4"))
+            second_type, second_bytes = (
+                await read_receipt_detached(db, ACCOUNT_ID, payment_id)
+            ).value
+            self.assertEqual((second_type, second_bytes), (first_type, first_bytes))
+            missing = await read_receipt_detached(db, ACCOUNT_ID, uuid7())
             self.assertIsInstance(missing.error, AccountObjectNotFound)
 
 

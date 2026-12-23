@@ -987,9 +987,9 @@ El snapshot/delta añade una proyección comercial mínima por audiencia (§18 d
 
 El delta (`change_log`) solo registra los cambios comerciales causados por operaciones del personal con recibo (la primera presentación que crea la relación, acción `SubmitPaymentReport`). Las decisiones del operador no tienen dispositivo de miembro y por tanto no generan fila de delta: los consumidores recuperan aprobaciones y rechazos mediante la captura (snapshot), que siempre refleja el estado vigente.
 
-## 15. Diseño de facturación de pacientes para C03
+## 15. Facturación de pacientes
 
-Diseño de [P-20261117-03-patient-billing](../tasks/P-20261117-03-patient-billing/plan.md) según [patient-billing.md](patient-billing.md) y las decisiones D25–D28. Pendiente de aceptación e implementación; no cambia `contractVersion` ni las rutas existentes. Física en [database-schema.md](database-schema.md) §§19–20.
+Implementada según [patient-billing.md](patient-billing.md) y las decisiones D25–D28 (física en [database-schema.md](database-schema.md) §§19–20; migraciones `20261127_03`–`20261223_04`). No cambia `contractVersion` ni las rutas existentes.
 
 ### 15.1 Actores y acceso
 
@@ -1003,27 +1003,29 @@ Tres ámbitos separados que nunca se mezclan en una misma ruta:
 
 Las escrituras son online, con `operationId` UUIDv7 generado por el cliente para idempotencia y recuperación de respuesta perdida, igual que §14.2; los borradores offline llegan como operaciones tipadas del lote de sync (D28) y se revalidan al aceptarse.
 
-| Método | Ruta | Acción | Respuesta | Entrada / comportamiento |
+| Acción / Método | Ruta | Permiso | Respuesta | Entrada / comportamiento |
 |---|---|---|---|---|
-| PUT | `A/services/{service_id}/price` | catálogo | `ServicePriceResponse` | `ServicePricePutRequest{operationId, expectedVersion, amount, currency}`; precio base del profesional propietario; `amount` texto decimal ≥ 0 (cero = gratuito) |
-| PUT | `A/professional-services/{professional_id}/{service_id}/price` | oferta | `OfferPriceResponse` | `OfferPricePutRequest{operationId, expectedVersion, amount, currency}`; ajuste de la oferta; DELETE de la misma ruta retira el ajuste y vuelve al base |
-| GET | `A/billing/price-resolution` | `billing_read` | `PriceResolutionResponse` | `serviceId` (+ oferta de la cuenta); devuelve `source` (`offer`, `base`) o 404 `PRICE_NOT_DEFINED` si no hay precio |
-| GET | `A/billing/charges` | `billing_read` | `PaginatedResponse<ChargeResponse>` | `page`, `shows`, filtros `patientId`, `status`, `currency`, `from`, `until` por emisión |
-| GET | `A/billing/charges/{charge_id}` | `billing_read` | `ChargeDetailResponse` | cargo, saldo, historia y pagos vigentes/anulados |
-| GET | `A/billing/reports` | `billing_review` | `PaginatedResponse<PaymentReviewItemResponse>` | bandeja; `page`, `shows`, filtros `status`, `chargeId`, `patientId`, `from`, `until`; orden `(createdAt, id)` |
-| GET | `A/billing/reports/{report_id}` | `billing_review` | `PaymentReviewDetailResponse` | declaración completa, metadatos de evidencia, cadena de presentaciones y advertencias de coincidencia de referencia parcial (nunca rechazo automático) |
-| GET | `A/billing/reports/{report_id}/evidence` | `billing_review` | archivo | descarga reautorizada en cada petición; `Content-Disposition` con nombre generado |
-| POST | `A/billing/reports/{report_id}/approval` | `billing_review` | `ApprovalResultResponse` | `BillingApprovalRequest{operationId, expectedVersion, verifiedPaidOn, verifiedAmount, verifiedCurrency, billingExchangeRateId?}`; confirma revisión, estado, pago, saldo bajo bloqueo del cargo, historia, recibo, auditoría y journal en una transacción; 409 `REPORT_NOT_PENDING`; 422 `PAYMENT_EXCEEDS_BALANCE` si excede el saldo (D26) |
-| POST | `A/billing/reports/{report_id}/rejection` | `billing_review` | `PaymentReviewItemResponse` | `RejectionRequest{operationId, expectedVersion, reason}`; sin pago ni cambio de saldo; permite nueva presentación |
-| POST | `A/billing/charges/{charge_id}/payments` | `billing_review` | `PaymentResponse` | `DirectPaymentRequest{operationId, expectedVersion, paidOn, amount, currency, method, referenceLast4?, evidenceNote}`; origen `staff_entry` distinguible; misma coordinación de saldo; 422 `PAYMENT_EXCEEDS_BALANCE` |
+| Batch `SetServicePrice` | `POST A/sync/operations` | catálogo | `ServicePriceResponse` | `SetServicePricePayload{amount, currency}`; precio base del profesional propietario; `amount` texto decimal ≥ 0 (`≤ 9999999999.99`, cero = gratuito) |
+| Batch `SetServiceOfferPrice` / `RemoveServiceOfferPrice` | `POST A/sync/operations` | oferta | `ServiceOfferPriceResponse` / remove | `SetServiceOfferPricePayload{amount, currency}` o `{}`; ajuste de la oferta por `(professionalId, serviceId)` |
+| GET | `A/billing/price-resolution` | `billing_read` o `billing_charges` | `PriceResolutionResponse` | `serviceId` y `professionalId` (ambos obligatorios); devuelve `source` (`offer`, `base`) o 404 `PRICE_NOT_DEFINED` si no hay precio (o servicio/oferta inactivo) |
+| GET | `A/billing/charges` | `billing_read` | `PaginatedResponse<ChargeResponse>` | `page`, `shows`, filtros `patientId`, `appointmentId`, `status`, `currency`, `from`, `until` (ISO-8601 con zona horaria) por emisión |
+| GET | `A/billing/charges/{charge_id}` | `billing_read` o `billing_review` | `ChargeDetailResponse` | cargo, saldo, `history[]` y `payments[]` (incl. `sourceAmount` en VES→USD y `evidenceNote` en `staff_entry`) |
+| GET | `A/billing/reports` | `billing_read` o `billing_review` | `PaginatedResponse<ReviewItem>` | bandeja; `page`, `shows`, filtros `status` (`pending` default, `approved`, `rejected`, `all`), `chargeId`, `patientId`, `from`, `until` (con zona horaria); orden `(createdAt, id)` |
+| GET | `A/billing/reports/{report_id}` | `billing_read` o `billing_review` | `ReviewDetail` | declaración completa, metadatos de evidencia (`sizeBytes`, `uploadedAt`), cadena de presentaciones y advertencias (`declaredPaidOn`, `declaredAmount`, `status`) |
+| GET | `A/billing/reports/{report_id}/evidence` | `billing_read` o `billing_review` | archivo | descarga reautorizada en cada petición; `Content-Disposition` con nombre generado |
+| POST | `A/billing/reports/{report_id}/approval` | `billing_review` | `ApprovalResult` | `BillingApprovalRequest{operationId, expectedVersion, verifiedPaidOn, verifiedAmount, verifiedCurrency, method, referenceLast4?, internalNote?}`; confirma revisión, estado, pago, saldo bajo bloqueo del cargo, auditoría en una transacción; 409 `REPORT_NOT_PENDING`; 422 `PAYMENT_EXCEEDS_BALANCE` o `PAYMENT_MISMATCH` |
+| POST | `A/billing/reports/{report_id}/rejection` | `billing_review` | `ReviewItem` | `BillingRejectionRequest{operationId, expectedVersion, reason, internalNote?}`; sin pago ni cambio de saldo; permite nueva presentación |
+| POST | `A/billing/charges/{charge_id}/payments` | `billing_review` | `PaymentResponse` | `DirectPaymentRequest{operationId, expectedVersion, paidOn, amount, currency, method, referenceLast4?, evidenceNote}`; origen `staff_entry` distinguible (`evidenceNote` persistido y devuelto); misma coordinación de saldo; 422 `PAYMENT_EXCEEDS_BALANCE` o `PAYMENT_MISMATCH` |
+| GET | `A/billing/payments` | `billing_read` o `billing_review` | `PaginatedResponse<PaymentResponse>` | `page`, `shows`, filtros `chargeId`, `patientId`, `status`, `origin`, `from`, `until` (`balance: null` en listado) |
 | POST | `A/billing/payments/{payment_id}/annulment` | `billing_review` | `PaymentResponse` | `PaymentAnnulmentRequest{operationId, expectedVersion, reason}`; el pago deja de sumar al vigente; no afirma devolución (D27) |
-| GET | `A/billing/payments/{payment_id}/receipt` | `billing_read` | archivo | comprobante PDF no fiscal; descarga reautorizada |
-| GET | `A/billing/exchange-rates` | `billing_review` | `PaginatedResponse<BillingRateResponse>` | `page`, `shows`, rango `from`/`until` por `rateDate` |
-| POST | `A/billing/exchange-rates` | `billing_review` | `BillingRateResponse` | `BillingRateCreateRequest{operationId, rateDate, rateVesPerUsd, source}`; 201; 409 `RATE_DATE_EXISTS` |
+| GET | `A/billing/payments/{payment_id}/receipt` | `billing_read` o `billing_review` | archivo | comprobante PDF no fiscal; descarga reautorizada |
+| GET | `A/billing/exchange-rates` | `billing_read` o `billing_review` | `PaginatedResponse<BillingRateResponse>` | `page`, `shows`, rango `from`/`until` por `rateDate` |
+| POST | `A/billing/exchange-rates` | `billing_review` | `BillingRateResponse` | `BillingRateCreateRequest{operationId, rateDate, rateVesPerUsd, source}`; 201; idempotente por `operationId` (`409 IDEMPOTENCY_CONFLICT` si difiere); 409 `RATE_DATE_EXISTS` |
+| GET | `A/members/{user_id}/billing-permissions` | propietario | `MemberBillingPermissionsResponse` | consulta permisos financieros vigentes del miembro |
 | POST | `A/billing/grants` | `billing_review` | `GrantIssuedResponse` | `GrantCreateRequest{operationId, patientId, appointmentId?, chargeId?, actions}`; al menos un objeto; entrega el secreto una sola vez; vigencia según D28 |
 | POST | `A/billing/grants/{grant_id}/revocation` | `billing_review` | `GrantResponse` | revoca de inmediato; el reporte ya presentado conserva su historia |
-| GET | `A/billing/grants` | `billing_read` | `PaginatedResponse<GrantResponse>` | `page`, `shows`, filtros `patientId`, `chargeId`, `status`; sin huellas ni secretos |
-| GET | `A/billing/metrics` | `billing_read` | `BillingMetricsResponse` | los siete indicadores de §19.1 de la especificación con fechas de D28; filtros `from`, `until`, `professionalId`, `serviceId`, `patientId`, `currency`; totales separados por moneda |
+| GET | `A/billing/grants` | `billing_read` o `billing_review` | `PaginatedResponse<GrantResponse>` | `page`, `shows`, filtros `patientId`, `chargeId`, `status`; sin huellas ni secretos |
+| GET | `A/billing/metrics` | `billing_read` | `BillingMetricsResponse` | los siete indicadores de §19.1 de la especificación con fechas de D28; filtros `from`, `until` (con zona horaria), `professionalId`, `serviceId`, `patientId`, `currency`; totales separados por moneda |
 
 ### 15.3 Rutas del paciente
 
@@ -1031,10 +1033,10 @@ Prefijo `/v1/patient/billing`, `Authorization: Bearer <secreto de concesión>`. 
 
 | Método | Ruta | Acción de concesión | Respuesta | Entrada / comportamiento |
 |---|---|---|---|---|
-| GET | `/v1/patient/billing/charge` | `read_charge` | `PatientChargeResponse` | descripción, importe, moneda, saldo, estado de revisión; solo el cargo de la concesión; estimación no vinculante disponible antes del cargo emitido (D25) cuando la concesión nace de una cita con servicio |
-| POST | `/v1/patient/billing/reports` | `submit_report` | `PatientReportResponse` | multipart: campos declarados obligatorios de D26 (`paidOn`, `amount`, `currency`, `method`) más captura obligatoria (JPG/PNG/PDF, máx. 5 MB, firma real) en la misma operación; `operationId` para idempotencia; 201 deja `pending` sin cambiar saldo |
-| GET | `/v1/patient/billing/reports` | `read_result` | `PaginatedResponse<PatientReportResponse>` | solo reportes presentados con esta concesión o sobre el mismo objeto |
-| GET | `/v1/patient/billing/reports/{report_id}` | `read_result` | `PatientReportDetailResponse` | estado y resultado visible: aprobado con datos mínimos del pago o motivo seguro de rechazo; nunca observación interna |
+| GET | `/v1/patient/billing/charge` | `read_charge` | `PatientChargePage` | `{items[], total, estimate?}`: descripción, importe, moneda, saldo, estado de revisión; solo cargos emitidos de la concesión; `estimate` no vinculante disponible cuando la concesión nace de una cita con servicio y aún no hay cargo emitido ni cancelado (D25) |
+| POST | `/v1/patient/billing/reports` | `submit_report` | `PatientReportView` | multipart: campos declarados obligatorios de D26 (`paidOn`, `amount`, `currency`, `method`) más captura obligatoria (JPG/PNG/PDF, máx. 5 MB, firma real) en la misma operación; `operationId` para idempotencia; 201 deja `pending` sin cambiar saldo |
+| GET | `/v1/patient/billing/reports` | `read_result` | `PatientReportPage` | `{items[], total}` (hasta 100 reportes) presentados con esta concesión o sobre el mismo objeto |
+| GET | `/v1/patient/billing/reports/{report_id}` | `read_result` | `PatientReportDetail` | detalle del reporte propio más resultado visible (`result` nulo mientras `pending`): aprobado con datos mínimos del pago o motivo seguro de rechazo; nunca observación interna |
 | GET | `/v1/patient/billing/payments/{payment_id}/receipt` | `read_receipt` | archivo | comprobante no fiscal del pago aplicado a su cargo |
 
 Presentar crea `pending` y nunca aprueba ni altera el saldo. Tras un rechazo, el paciente presenta de nuevo con `previousReportId`; un reporte aprobado no se reabre. La respuesta perdida se recupera repitiendo con el mismo `operationId` o consultando `read_result`.
@@ -1046,18 +1048,18 @@ Presentar crea `pending` y nunca aprueba ni altera el saldo. Tras un rechazo, el
 | `ChargeResponse` | `chargeId`, `patientId`, `appointmentId?`, `encounterId?`, `serviceId?`, `description`, `amount`, `currency`, `priceSource` (`offer`, `base`, `manual`), `status` (`draft`, `issued`, `cancelled`), `balance{paid, outstanding, state}` con `state` en `unpaid`, `partially_paid`, `paid`, `issuedAt?`, `cancelledAt?`, `createdAt`, `version` |
 | `ChargeDetailResponse` | lo anterior más `history[]` (acción, actor, motivo, instante) y `payments[]` (pago, origen, estado) |
 | `PriceResolutionResponse` | `serviceId`, `source`, `amount`, `currency`, `resolvedAt`; nunca reserva precio |
-| `PaymentReviewItemResponse` | `reportId`, `chargeId`, `patientId`, `status`, `declared{paidOn, amount, currency, method, referenceLast4?, note?}`, `evidence` metadatos, `previousReportId?`, `createdAt`, `version` |
-| `PaymentReviewDetailResponse` | lo anterior más `review{decision, reviewer, decidedAt, verified?, internalNote?, reason?}` nulo mientras `pending` |
-| `ApprovalResultResponse` | `reportId`, `decision`, `payment{paymentId, amount, currency, status}`, `charge{chargeId, balance}`, `duplicate` para recuperación idempotente |
-| `PaymentResponse` | `paymentId`, `chargeId`, `origin` (`patient_report`, `staff_entry`), `amount`, `currency`, `exchangeRate?`, `exchangeRateDate?`, `exchangeRateSource?`, `paidOn`, `method`, `referenceLast4?`, `status`, `registeredBy`, `createdAt`, `version` |
-| `PatientChargeResponse` | `description`, `amount`, `currency`, `balance{outstanding, state}`, `issuedAt`, `reviewState` del último reporte propio |
-| `PatientReportResponse` | `reportId`, `status`, `declared{paidOn, amount, currency, method}`, `createdAt` |
-| `PatientReportDetailResponse` | lo anterior más `result{decision, decidedAt, payment{amount, currency, paidOn}?, reason?}` nulo mientras `pending` |
+| `ReviewItem` | `reportId`, `chargeId`, `patientId`, `status`, `declared{paidOn, amount, currency, method, referenceLast4?, note?}`, `evidence{contentType, sizeBytes, sha256, uploadedAt}?`, `previousReportId?`, `createdAt`, `version` |
+| `ReviewDetail` | lo anterior más `review{decision, reviewerId, decidedAt, verifiedPaidOn?, verifiedAmount?, verifiedCurrency?, internalNote?, reason?}` nulo mientras `pending`, `resubmissions[]` y `referenceWarnings[{reportId, status, declaredPaidOn, declaredAmount}]` |
+| `ApprovalResult` | `reportId`, `decision`, `paymentId`, `chargeId`, `patientId`, `amount`, `currency`, `sourceAmount?`, `status` (`active`, `annulled`), `paidOn`, `registeredBy`, `updatedAt`, `version`, `balance{paid, outstanding, state}`, `duplicate` para recuperación idempotente |
+| `PaymentResponse` | `paymentId`, `chargeId`, `patientId`, `origin` (`patient_report`, `staff_entry`), `amount`, `currency`, `sourceAmount?` (VES original en conversiones VES→USD), `exchangeRate?`, `exchangeRateDate?`, `exchangeRateSource?`, `paidOn`, `method`, `referenceLast4?`, `evidenceNote?`, `status`, `registeredBy`, `createdAt`, `updatedAt`, `version`, `balance?` (`null` en listado) |
+| `PatientChargePage` / `PatientChargeView` | `{items[], total, estimate?}` con `chargeId`, `description`, `amount`, `currency`, `outstanding`, `balanceState`, `issuedAt`, `reviewState` del último reporte propio (solo cargos `issued`); `estimate` (`serviceName`, `amount`, `currency`, `source`, `nonBinding: true`) si la cita ancla tiene servicio y precio sin cargo emitido ni cancelado |
+| `PatientReportView` | `reportId`, `status`, `declaredPaidOn`, `declaredAmount`, `declaredCurrency`, `declaredMethod`, `previousReportId?`, `createdAt`, `duplicate` |
+| `PatientReportDetail` | extiende `PatientReportView` con `result?: PatientReportResult` (`decision`, `decidedAt`, `paymentAmount?`, `paymentCurrency?`, `paymentPaidOn?`, `reason?`; sin notas internas ni identidad del revisor) |
 | `GrantCreateRequest` | `operationId`, `patientId`, `appointmentId?`, `chargeId?`, `actions` subconjunto no vacío de `read_charge`, `submit_report`, `read_result`, `read_receipt` |
-| `GrantIssuedResponse` | `grantId`, `secret` (una sola vez), `actions`, `expiresAt`; `Cache-Control: no-store` |
+| `GrantIssuedResponse` | `grantId`, `secret?` (una sola vez; `null` en reintento idempotente), `actions`, `expiresAt`, `duplicate`; `Cache-Control: no-store` |
 | `GrantResponse` | `grantId`, `patientId`, `appointmentId?`, `chargeId?`, `actions`, `expiresAt`, `revokedAt?`, `status` (`active`, `expired`, `revoked`) |
 | `BillingRateResponse` | `rateId`, `rateDate`, `rateVesPerUsd`, `source`, `registeredAt` |
-| `BillingMetricsResponse` | `charged`, `collected`, `outstanding`, `pendingReview`, `partiallyPaid`, `paidCharges`, `annulments`; cada importe como lista por moneda `{currency, amount}`; `basis{chargedBy: issueDate, collectedBy: approvalDate}` (D28), `from`, `until` |
+| `BillingMetricsResponse` | `charged`, `collected`, `outstanding`, `pendingReview`, `partiallyPaid`, `paidCharges`, `annulments`; cada importe como lista por moneda `{currency, amount}`; `basisChargedBy`, `basisCollectedBy` (D28), `from`, `until` |
 
 Los importes viajan como texto decimal con dos fracciones y las tasas con hasta seis; nunca punto flotante binario. Nulo significa «sin precio definido» y cero un precio gratuito válido (D25). La evidencia y los comprobantes nunca exponen `storageKey` ni URL.
 
@@ -1072,25 +1074,26 @@ Además de los códigos vigentes (401, 403, 404 uniforme, 409 versión/duplicado
 | `CHARGE_NOT_ISSUED` | 409 | la operación exige un cargo emitido |
 | `CHARGE_HAS_ACTIVE_PAYMENTS` | 409 | cancelación con pagos vigentes; anular primero (D27) |
 | `PAYMENT_EXCEEDS_BALANCE` | 422 | el importe verificado excede el saldo; corresponde rechazo (D26) |
+| `PAYMENT_MISMATCH` | 422 | moneda incompatible, tasa BCV ausente o monto convertido que redondea a cero |
 | `REPORT_NOT_PENDING` | 409 | el reporte ya fue aprobado o rechazado |
 | `EVIDENCE_ALREADY_PRESENT` | 409 | el reporte ya tiene su captura |
 | `RATE_DATE_EXISTS` | 409 | ya existe tasa para esa fecha en la cuenta |
-| `GRANT_OBJECT_REQUIRED` | 422 | la concesión exige cita o cargo concreto |
+| `PAYMENT_ALREADY_ANNULLED` | 409 | el pago ya fue anulado |
+| `GRANT_ANCHOR_EXPIRED` | 422 | la cita ancla ya superó su ventana de 30 días para emitir enlace |
+| `SUBSCRIPTION_SUSPENDED` | 403 | cuenta suspendida comercialmente |
 
 Un enlace vencido, revocado, ajeno o con acción no concedida devuelve 404 `NOT_FOUND`, nunca un código que confirme la existencia del objeto (D28).
 
 ### 15.6 Idempotencia, transacciones y archivos
 
-- Aprobación, pago directo y anulación confirman en una sola transacción: decisión/pago, saldo verificado bajo el bloqueo de la fila del cargo, historia, recibo de operación, auditoría y grupo del journal. Las lecturas de archivos y cualquier red ocurren fuera.
-- La presentación del paciente confirma reporte, metadatos de evidencia, recibo y auditoría juntos; los bytes se escriben fuera de la transacción y un fallo posterior deja a lo sumo un archivo huérfano sin efecto.
+- Aprobación, pago directo y anulación (rutas HTTP con `operationId`) confirman en una sola transacción: decisión/pago, saldo verificado bajo el bloqueo de la fila del cargo y evento en `audit_events` (`record_control`); la idempotencia se apoya en el PK/UQ de la tabla y no escriben `operation_receipts`, `charge_histories` ni `change_log` (ver §16.2). Las lecturas/escrituras de archivos y cualquier red ocurren fuera de la transacción.
+- La presentación del paciente confirma reporte, metadatos de evidencia y evento en `audit_events` juntos; los bytes se escriben fuera de la transacción y un fallo posterior deja a lo sumo un archivo huérfano sin efecto.
 - Una respuesta perdida se recupera con el mismo `operationId` sin duplicar reporte, captura, pago ni efecto; `duplicate: true` identifica la recuperación.
-- Las descargas de evidencia y comprobante se reautorizan en cada petición; los bytes nunca viajan en snapshot, delta, SSE, journal, logs ni auditoría.
+- Las descargas de evidencia y comprobante se reautorizan en cada petición y devuelven `404` si el objeto falta o `503` si el almacenamiento privado no responde; los bytes nunca viajan en snapshot, delta, SSE, journal, logs ni auditoría.
 
-La proyección de sincronización, las audiencias financieras y la analítica se diseñan en T08 y se documentarán en la sección siguiente.
+## 16. Sincronización y analítica de facturación
 
-## 16. Diseño de sincronización y analítica de facturación para C03
-
-Diseño de T08 de [P-20261117-03-patient-billing](../tasks/P-20261117-03-patient-billing/plan.md). Pendiente de aceptación e implementación; extiende §7–§8 sin cambiar las reglas existentes de snapshot/delta/SSE.
+Extiende §7–§8 sin cambiar las reglas existentes de snapshot/delta/SSE.
 
 ### 16.1 Audiencia financiera
 
@@ -1098,14 +1101,14 @@ Se añade la audiencia cerrada `billing`, separada de `members`, `owner` y las a
 
 | Entidad | Audiencia | Campos proyectados |
 |---|---|---|
-| `billing_charge` | `billing` | `chargeId`, `patientId`, `appointmentId?`, `description`, `amount`, `currency`, `status`, `balance{paid, outstanding, state}`, `issuedAt?`, `chargeVersion`, `updatedAt` |
-| `billing_payment` | `billing` | `paymentId`, `chargeId`, `patientId`, `origin` (`patient_report`, `staff_entry`), `amount`, `currency`, `status`, `paidOn`, `registeredBy`, `updatedAt` |
+| `billing_charge` | `billing` | `chargeId`, `patientId`, `appointmentId?`, `encounterId?`, `serviceId?`, `description`, `amount`, `currency`, `priceSource`, `status`, `balance{paid, outstanding, state}`, `issuedAt?`, `cancelledAt?`, `createdAt`, `version` |
+| `billing_payment` | `billing` | `paymentId`, `chargeId`, `patientId`, `origin` (`patient_report`, `staff_entry`), `amount`, `currency`, `status`, `paidOn`, `registeredBy`, `updatedAt`, `version` |
 
 Borradores (`draft`) no se proyectan a ninguna audiencia: solo cargos emitidos o cancelados. Capturas, comprobantes, referencias bancarias, notas internas, tasas y secretos de concesión nunca aparecen en snapshot, delta, SSE, journal, logs ni métricas; los grupos invisibles permiten avanzar el cursor sin cuerpos (§16.2). Un cambio de permiso financiero invalida las capturas/cursores del alcance afectado igual que un cambio de permisos clínico.
 
 ### 16.2 Delta y recuperación
 
-El `change_log` registra los cambios financieros causados por operaciones del lote con recibo: creación/edición/emisión/cancelación de cargos. **Decisión descubierta en la implementación (T24):** `change_log` exige un recibo de operación de un miembro con dispositivo (misma restricción documentada en §14.6), por lo que la aprobación, el rechazo, el `staff_entry` y la anulación —rutas HTTP con `operationId`, sin recibo de lote— **no generan fila de delta**: los consumidores los recuperan por la captura (snapshot), que siempre refleja cargos con saldo y pagos vigentes/anulados. Las presentaciones del paciente con concesión tampoco generan delta (sin dispositivo de miembro) y se recuperan por la bandeja online y el snapshot. Una aprobación con aviso perdido se recupera por snapshot sin duplicar el pago. Las concesiones y sus revocaciones no se proyectan: su gestión y validación son online.
+El `change_log` registra los cambios financieros causados por emisión y cancelación de cargos (`IssuePatientCharge`, `CancelPatientCharge`). Las operaciones de borrador (`CreatePatientCharge`, `UpdatePatientCharge`) confirman `operation_receipts`, `audit_events` y `charge_histories` sin emitir fila en `change_log` (migración `20261223_03`, coherente con §16.1). **Decisión de implementación (T24):** `change_log` exige un recibo de operación de un miembro con dispositivo (misma restricción documentada en §14.6), por lo que la aprobación, el rechazo, el `staff_entry` y la anulación —rutas HTTP con `operationId`, sin recibo de lote— **no generan fila de delta**: los consumidores los recuperan por la captura (snapshot), que siempre refleja cargos con saldo y pagos vigentes/anulados (y el escritorio actualiza su vista local al recibir la confirmación REST). Las presentaciones del paciente con concesión tampoco generan delta (sin dispositivo de miembro) y se recuperan por la bandeja online y el snapshot. Una aprobación con aviso perdido se recupera por snapshot o reintento idempotente sin duplicar el pago. Las concesiones y sus revocaciones no se proyectan: su gestión y validación son online.
 
 ### 16.3 Propiedad de integración
 
@@ -1116,7 +1119,7 @@ El `change_log` registra los cambios financieros causados por operaciones del lo
 
 ### 16.4 Analítica
 
-El primer panel (D28) se sirve con `GET A/billing/metrics` (§15.2) sobre consultas acotadas de la base operativa: siete indicadores, filtros cerrados, totales por moneda sin revalorizar, cargado/saldo por fecha de emisión y cobrado por fecha de aprobación. Los indicadores no leen evidencias ni contenido clínico y exigen `billing_read`. La analítica histórica pesada pertenece al componente `analytics` y su PostgreSQL separado; si el volumen lo exige, `billing` emitirá hechos mínimos (cuenta, tipo de hecho, importe, moneda, fechas, referencias) hacia el cursor ETL existente, sin capturas ni datos bancarios. Ninguna necesidad de gráficos habilita consultas sin límite sobre la transacción operativa.
+El primer panel (D28) se sirve con `GET A/billing/metrics` (§15.2) sobre consultas acotadas de la base operativa: siete indicadores, filtros cerrados, totales por moneda sin revalorizar, cargado/saldo por fecha de emisión, cobrado por fecha de aprobación/registro y `annulments` con pagos anulados por `annulledAt` en la ventana semiabierta `[from, until)`. Los indicadores no leen evidencias ni contenido clínico y exigen `billing_read`. La analítica histórica pesada pertenece al componente `analytics` y su PostgreSQL separado; si el volumen lo exige, `billing` emitirá hechos mínimos (cuenta, tipo de hecho, importe, moneda, fechas, referencias) hacia el cursor ETL existente, sin capturas ni datos bancarios. Ninguna necesidad de gráficos habilita consultas sin límite sobre la transacción operativa.
 
 ---
 
@@ -1425,3 +1428,12 @@ Las 4 rutas GET implementadas en `T05`/`T10` están publicadas en el catálogo c
 
 - **Proyecciones `sync`:** añade `pediatric_physical_exam` y `pediatric_adolescent_assessment`; mantiene `clinical_encounter`, `patient_note` y `pediatric_adolescent_assessment` bajo audiencia `owner` cuando son confidenciales (emitiendo `remove` hacia la audiencia clínica de asistentes — suprimido para `context.owner` — y `upsert` hacia `owner` si transicionan de `false` a `true`).
 - **Invariantes:** conserva los 12 permisos clínicos vigentes, cero importaciones hacia `vademecum` o `billing`, cero diagnósticos automatizados y cero fuga de datos clínicos o confidenciales hacia el Patient Hub público.
+
+### 22.7 Remediación integral de Pediatría (`D54`–`D58`)
+
+- **Crecimiento y PA pediátrica (`D54`):** `bp_tables.json` usa exclusivamente Tablas 4 y 5 oficiales AAP 2017 (`3–17` años); `PediatricBpEvaluation` añade opcionales `heightPercentileReference` (`"who2006" | "who2007"`) y `referenceNote`. FC/FR usan edad civil exacta (`0–18` años). `/analytics/series` proyecta fechas en la zona horaria de la cuenta.
+- **Submódulo `neonatology` (`D55`):** `rop_screening` exige `neonatology` activo para escritura/edición; `GrowthResponse` expone `neonatologyModuleActive: bool`.
+- **`parent_guidance` en Patient Hub (`D56`):** `POST A/clinical-documents/{document_id}/grants` rechaza `parent_guidance` con `409 PARENT_GUIDANCE_HUB_FORBIDDEN`; `PatientClinicalDocumentView` omite `safetyNettingNotes` y `anticipatoryGuidanceNotes`.
+- **Tamizajes (`D57`):** `ScreeningInstrumentCode` suma `"denver_ii"` y `"peds"`; `phq9a` y `epds` permiten `riskBand` `"high"`/`"refer"` con puntaje total bajo e incluyen `selfHarmIdeationPositive: bool | None`; `asq3` suma 5 sub-puntajes opcionales `0..60` (`asq3CommunicationScore`, `asq3GrossMotorScore`, `asq3FineMotorScore`, `asq3ProblemSolvingScore`, `asq3PersonalSocialScore`); `mchat_rf`/`phq9a`/`epds`/`asq3` exigen enteros; `newborn_pulse_ox` (`0..100`) y `hemoglobin_12m` (`0..30`).
+- **Confidencialidad LOPNNA (`D58`):** `UpdatePatientEncounter(isAdolescentConfidential: false → true)` devuelve `409 INVALID_STATE_TRANSITION` si existen hijos no confidenciales vinculados (listando los tipos). `emit_clinical_document` re-verifica `encounter_id` y `VAC` excluye dosis ligadas a atenciones confidenciales.
+- **Documentos y validaciones (`T08`–`T11`):** `CreateVaccinationCertificateDraft.scheduleProfile` pasa a opcional (`None`, derivado de `account.locationCountry`); `VaccinationDoseSnapshot` suma `productName` y `administratorName`; `PrescriptionItem.mgPerKgBasis <= 99999.999`; `ClinicalEntryType` suma `"pediatric_development_assessment"` y `"pediatric_screening"`; payloads de `encounters`, `notes`, `pediatric_development` y `pediatric_adolescent` aplican `strict=True` en booleanos y enteros.

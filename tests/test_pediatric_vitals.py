@@ -114,8 +114,20 @@ class PediatricVitalsTests(unittest.TestCase):
         self.assertEqual(boy5_normal.map_mmhg, "74")
         self.assertEqual(boy5_normal.hypotension_threshold_sbp, "80")
         self.assertFalse(boy5_normal.hypotension_signal)
-        self.assertEqual(boy5_normal.p90_sbp, "108")
-        self.assertEqual(boy5_normal.p95_sbp, "112")
+        self.assertEqual(boy5_normal.p90_sbp, "106")
+        self.assertEqual(boy5_normal.p95_sbp, "109")
+        self.assertEqual(boy5_normal.height_percentile_reference, None)
+        self.assertIsNotNone(boy5_normal.reference_note)
+
+        # AUD-01: boy 10y P50 height -> AAP 2017 P90=112/74, P95=116/77 (2004 was 115/75, 119/79).
+        boy10_elevated = evaluate_pediatric_bp("male", 10, 50.0, 114, 74, "2026-01-11")
+        self.assertEqual(boy10_elevated.category, "elevated")
+        self.assertEqual(boy10_elevated.p90_sbp, "112")
+        self.assertEqual(boy10_elevated.p90_dbp, "74")
+        boy10_stage1 = evaluate_pediatric_bp("male", 10, 50.0, 117, 77, "2026-01-11")
+        self.assertEqual(boy10_stage1.category, "stage_1_range")
+        self.assertEqual(boy10_stage1.p95_sbp, "116")
+        self.assertEqual(boy10_stage1.p95_dbp, "77")
 
         boy5_stage1 = evaluate_pediatric_bp("male", 5, 50.0, 114, 72, "2026-01-11")
         self.assertEqual(boy5_stage1.category, "stage_1_range")
@@ -153,7 +165,7 @@ class PediatricVitalsTests(unittest.TestCase):
         self.assertEqual(child5_hypo.reference_source, "aap_2017")
         self.assertEqual(child5_hypo.hypotension_threshold_sbp, "80")
         self.assertTrue(child5_hypo.hypotension_signal)
-        self.assertEqual(child5_hypo.p90_sbp, "108")
+        self.assertEqual(child5_hypo.p90_sbp, "106")
         self.assertEqual(child5_hypo.severity, "info")
 
         teen14_hypo = evaluate_pediatric_bp("female", 14, None, 85, 55, "2026-01-11")
@@ -175,9 +187,9 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             owner=True,
             clinical_permissions=ClinicalPermissions(),
         )
-        patient = SimpleNamespace(id=patient_id, birth_date=date(2020, 6, 1))
+        measured_at = datetime(2025, 6, 10, 10, 0, tzinfo=UTC)
+        patient = SimpleNamespace(id=patient_id, birth_date=date(2019, 6, 1))
         profile = SimpleNamespace(sex_at_birth="female")
-        measured_at = datetime(2026, 6, 10, 10, 0, tzinfo=UTC)
         hr_row = SimpleNamespace(
             id=uuid7(), kind="heart_rate", value=96, measured_at=measured_at, record_status="valid"
         )
@@ -218,7 +230,7 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "src.api.analytics.application.growth_cases.clinical_today",
-                AsyncMock(return_value=date(2026, 4, 2)),
+                AsyncMock(return_value=date(2025, 6, 15)),
             ),
             patch(
                 "src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by",
@@ -332,23 +344,156 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             evaluate_respiratory_rate,
         )
 
-        # 18-year-old (6575 days): HR/RR evaluated; BP out of 3-17y AAP 2017 range
-        hr_18 = evaluate_heart_rate(6575, 72.0, "2026-06-10")
-        rr_18 = evaluate_respiratory_rate(6575, 16.0, "2026-06-10")
+        # 18-year-old (6575 days): HR/RR evaluated; BP explicitly out of 3-17y AAP 2017 range
+        hr_18 = evaluate_heart_rate(6575, 72.0, "2025-06-10")
+        rr_18 = evaluate_respiratory_rate(6575, 16.0, "2025-06-10")
         self.assertIsNotNone(hr_18)
         self.assertIsNotNone(rr_18)
         self.assertEqual(hr_18.status, "within_reference")
         self.assertEqual(rr_18.status, "within_reference")
 
-        bp_empty = evaluate_pediatric_bp(
-            age_years=6,
+        bp_18 = evaluate_pediatric_bp(
+            age_years=18,
             sex="female",
             height_percentile=50.0,
-            systolic_mmhg=None,
-            diastolic_mmhg=None,
-            measured_at="2026-06-10",
+            systolic_mmhg=118,
+            diastolic_mmhg=76,
+            measured_at="2025-06-10",
         )
-        self.assertEqual(bp_empty.category, "unavailable")
+        self.assertEqual(bp_18.category, "unavailable")
+        self.assertIn("3 a 17 años", bp_18.message)
+
+    def test_aap2017_tables_4_and_5_independent_multi_cell_oracle(self):
+        # Independent official AAP 2017 Tables 4 & 5 spot checks (Flynn et al., Pediatrics 2017):
+        # (sex, age_years, height_pct, sbp, dbp, exp_cat, exp_p90_sbp, exp_p95_sbp, exp_p90_dbp, exp_p95_dbp)
+        oracle_cells = [
+            # Boys age 3..12 (percentile-based)
+            ("male", 3, 5.0, 95, 50, "normal", "101", "106", "58", "60"),
+            ("male", 5, 50.0, 106, 60, "elevated", "106", "109", "65", "69"),
+            ("male", 5, 50.0, 109, 60, "stage_1_range", "106", "109", "65", "69"),
+            ("male", 10, 50.0, 114, 74, "elevated", "112", "116", "74", "77"),
+            ("male", 10, 95.0, 121, 78, "stage_1_range", "116", "121", "76", "78"),
+            ("male", 12, 75.0, 136, 70, "stage_2_range", "119", "124", "75", "78"),
+            # Clamping below P5 and above P95
+            ("male", 10, 1.0, 108, 70, "elevated", "108", "112", "72", "76"),
+            ("male", 10, 99.0, 115, 70, "normal", "116", "121", "76", "78"),
+            # Linear interpolation between P50 (112/74) and P75 (113/75) at height P62.5 -> 112.5 / 74.5
+            ("male", 10, 62.5, 112, 74, "normal", "112.5", "117", "74.5", "77.5"),
+            # Girls age 3..12
+            ("female", 3, 50.0, 104, 58, "elevated", "104", "108", "62", "66"),
+            ("female", 5, 25.0, 105, 70, "stage_1_range", "106", "109", "66", "70"),
+            ("female", 10, 50.0, 112, 70, "elevated", "112", "116", "73", "76"),
+            ("female", 12, 95.0, 122, 80, "stage_1_range", "122", "126", "76", "79"),
+            # Isolated elevated DBP (normal SBP, elevated/stage 1 DBP)
+            ("female", 10, 50.0, 100, 74, "elevated", "112", "116", "73", "76"),
+            ("male", 5, 50.0, 95, 70, "stage_1_range", "106", "109", "65", "69"),
+        ]
+        for (
+            sex,
+            age_y,
+            ht_pct,
+            sbp,
+            dbp,
+            exp_cat,
+            p90_s,
+            p95_s,
+            p90_d,
+            p95_d,
+        ) in oracle_cells:
+            with self.subTest(sex=sex, age_y=age_y, ht_pct=ht_pct, sbp=sbp, dbp=dbp):
+                ev = evaluate_pediatric_bp(
+                    sex, age_y, ht_pct, sbp, dbp, "2025-06-15",
+                    height_percentile_reference="who2007" if age_y >= 5 else "who2006",
+                )
+                self.assertEqual(ev.reference_source, "aap_2017")
+                self.assertEqual(ev.category, exp_cat)
+                self.assertEqual(ev.p90_sbp, p90_s)
+                self.assertEqual(ev.p95_sbp, p95_s)
+                self.assertEqual(ev.p90_dbp, p90_d)
+                self.assertEqual(ev.p95_dbp, p95_d)
+                self.assertIsNotNone(ev.reference_note)
+
+        # Ages 13, 15, 17: fixed adult-style AAP 2017 cutoffs (120/80, 130/80, 140/90)
+        for sex, age_y, sbp, dbp, exp_cat in (
+            ("male", 13, 118, 78, "normal"),
+            ("male", 13, 122, 78, "elevated"),
+            ("female", 15, 132, 78, "stage_1_range"),
+            ("female", 15, 118, 82, "stage_1_range"),
+            ("male", 17, 142, 84, "stage_2_range"),
+            ("female", 17, 118, 92, "stage_2_range"),
+        ):
+            with self.subTest(adolescent=True, sex=sex, age_y=age_y, sbp=sbp, dbp=dbp):
+                ev = evaluate_pediatric_bp(sex, age_y, None, sbp, dbp, "2025-06-15")
+                self.assertEqual(ev.reference_source, "aap_2017")
+                self.assertEqual(ev.category, exp_cat)
+
+    async def test_read_pediatric_vitals_rejects_height_older_than_365_days(self):
+        account_id = uuid7()
+        patient_id = uuid7()
+        scope = SimpleNamespace(
+            account_id=account_id,
+            user_id=uuid7(),
+            device_id=uuid7(),
+            owner=True,
+            clinical_permissions=ClinicalPermissions(),
+        )
+        patient = SimpleNamespace(id=patient_id, birth_date=date(2016, 6, 1))
+        bp_row = SimpleNamespace(
+            id=uuid7(),
+            kind="blood_pressure",
+            systolic_value=110,
+            diastolic_value=70,
+            measured_at=datetime(2025, 6, 15, 10, 0, tzinfo=UTC),
+            record_status="valid",
+        )
+        stale_ht = SimpleNamespace(
+            id=uuid7(),
+            kind="height",
+            value=130,
+            measured_at=datetime(2024, 6, 14, 10, 0, tzinfo=UTC),  # 366 days earlier
+            record_status="valid",
+        )
+
+        @asynccontextmanager
+        async def fake_tx(_db):
+            yield
+
+        with (
+            patch("src.api.analytics.application.growth_cases.transaction", fake_tx),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_read_scope",
+                AsyncMock(return_value=Ok(scope)),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_patient",
+                AsyncMock(return_value=patient),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_today",
+                AsyncMock(return_value=date(2025, 6, 15)),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.read_patient_clinical_profile_row",
+                AsyncMock(return_value=SimpleNamespace(sex_at_birth="male")),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.dao_measurements_latest",
+                AsyncMock(return_value=[bp_row]),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.dao_measurements_series",
+                AsyncMock(return_value=[stale_ht]),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.record_clinical_read",
+                AsyncMock(),
+            ),
+        ):
+            res = await read_pediatric_vitals(
+                SimpleNamespace(), "token", account_id, patient_id
+            )
+        self.assertIsInstance(res, Ok)
+        self.assertEqual(res.value.blood_pressure.category, "unavailable")
 
     def test_bp_audit_regressions_leap_year_missing_sex_and_concurrent_dbp(self):
         # Leap-year infant: age_years=0, age_days=365 -> infant 70 mmHg, NOT adolescent 90
@@ -453,6 +598,6 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "tok", account_id, patient_id
             )
         self.assertIsInstance(res, Ok)
-        self.assertEqual(res.value.age_days, 0)
+        self.assertIsNone(res.value.age_days)
         self.assertEqual(res.value.blood_pressure.category, "unavailable")
         self.assertIn("precede", res.value.blood_pressure.message)

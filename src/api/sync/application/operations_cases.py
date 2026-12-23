@@ -44,12 +44,16 @@ from src.api.audit.application.audit_cases import record_control, record_operati
 from src.api.audit.domain.audit import ControlAudit, OperationAudit
 from src.api.authorization.application.authorization_cases import authenticate
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
-from src.api.billing.application.charge_cases import apply_charge_operation
+from src.api.billing.application.charge_cases import (
+    apply_charge_operation,
+    has_active_charge_for_encounter,
+)
 from src.api.clinical_documents.application.offline_cases import (
     apply_clinical_document_operation,
 )
 from src.api.clinical_documents.domain.documents import (
     CreatePrescriptionDraftPayload,
+    UpdatePrescriptionDraftPayload,
 )
 from src.api.care_plans.application.plan_cases import apply_care_plan_operation
 from src.api.clinical_records.application.access_cases import (
@@ -85,7 +89,9 @@ from src.api.clinical_records.domain.conditions import (
 )
 from src.api.clinical_records.domain.notes import CreatePatientNotePayload
 from src.api.clinical_records.domain.pediatric_development import (
+    ASQ3_DOMAIN_SCORE_FIELDS,
     RecordPediatricDevelopmentAssessmentPayload,
+    RecordPediatricScreeningPayload,
 )
 from src.api.diagnostic_results.application.report_cases import (
     apply_diagnostic_operation,
@@ -162,12 +168,21 @@ from src.api.sync.repository.dao import dao_changes, dao_heads, dao_receipts
 from src.core import Err, Ok, Result
 from src.core.db import DAOError, transaction
 from src.core.schema import ApiError, BaseModel
+from src.core.schema.http import FieldError
 from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from src.api.sync.repository.models import AccountSyncHead
+
+
+async def _encounter_billing_linked_children(
+    db: AsyncSession, account_id: UUID, encounter_id: UUID
+) -> list[str]:
+    if await has_active_charge_for_encounter(db, account_id, encounter_id):
+        return ["patient_charges"]
+    return []
 
 
 def operation_result(
@@ -177,6 +192,7 @@ def operation_result(
     code: str | None = None,
     version: int | None = None,
     state: OperationState | Mapping[str, object] | None = None,
+    details: tuple[tuple[str, str], ...] = (),
 ) -> OperationResult:
     try:
         return OperationResult(
@@ -190,7 +206,10 @@ def operation_result(
                 code=code,
                 message="No se puede completar la operación",
                 correlation_id=correlation_id,
-                details=[],
+                details=[
+                    FieldError(loc=[field, label], code=label)
+                    for field, label in details
+                ],
             ),
         )
     except ValidationError as error:
@@ -297,6 +316,49 @@ async def authorized_context(
     return Ok((context, head))
 
 
+async def _assert_receipt_confidentiality_access(
+    db: AsyncSession,
+    context: AccountContext,
+    receipt: object,
+    *,
+    entity_type: str | None = None,
+    entity_key: object | None = None,
+) -> bool:
+    """Return True if the caller may read this receipt; False if LOPNNA confidential blocks them."""
+    if context.owner:
+        return True
+    result_json = getattr(receipt, "result_json", None)
+    raw_state = result_json.get("state") if isinstance(result_json, dict) else None
+    if isinstance(raw_state, dict) and (
+        raw_state.get("isAdolescentConfidential") is True
+        or raw_state.get("isConfidential") is True
+    ):
+        return False
+    etype = entity_type or getattr(receipt, "entity_type", None)
+    ekey = entity_key if entity_key is not None else getattr(receipt, "entity_key", None)
+    if etype not in (
+        "clinical_encounter",
+        "patient_note",
+        "pediatric_adolescent_assessment",
+    ) or not isinstance(ekey, str):
+        return True
+    try:
+        eid = UUID(ekey)
+    except ValueError:
+        return True
+    from src.api.encounters.application.encounters_cases import is_encounter_confidential
+    from src.api.clinical_records.application.notes_cases import is_note_confidential
+    from src.api.clinical_records.application.pediatric_cases import (
+        is_adolescent_assessment_confidential,
+    )
+
+    if etype == "clinical_encounter":
+        return not await is_encounter_confidential(db, context.account.id, eid)
+    if etype == "patient_note":
+        return not await is_note_confidential(db, context.account.id, eid)
+    return not await is_adolescent_assessment_confidential(db, context.account.id, eid)
+
+
 def _operation_fingerprint(
     operation: OperationEnvelope,
     payload: BaseModel | None,
@@ -368,10 +430,17 @@ def _operation_fingerprint(
             ):
                 if getattr(payload, field_name) == legacy_default:
                     exclude_fields[field_name] = True
-        elif isinstance(payload, CreatePrescriptionDraftPayload):
+        elif isinstance(payload, RecordPediatricScreeningPayload):
+            for field_name in ("self_harm_ideation_positive", *ASQ3_DOMAIN_SCORE_FIELDS):
+                if getattr(payload, field_name) is None:
+                    exclude_fields[field_name] = True
+        elif isinstance(
+            payload, (CreatePrescriptionDraftPayload, UpdatePrescriptionDraftPayload)
+        ):
+            payload_items = payload.items or []
             default_items = {
                 idx: {"dose_basis_mode"}
-                for idx, item in enumerate(payload.items)
+                for idx, item in enumerate(payload_items)
                 if item.dose_basis_mode == "per_day"
             }
             if default_items:
@@ -603,6 +672,14 @@ async def accept_operation(
             return Err(AccessDenied())
 
         if (
+            policy is not None
+            and policy.billing is not None
+            and not context.owner
+            and not context.billing_permissions.granted(policy.billing)
+        ):
+            return Err(AccessDenied())
+
+        if (
             operation.action == "RegisterAccountDevice"
             and context.device_status is None
             and operation.entity_key != actor.device_id
@@ -649,6 +726,14 @@ async def accept_operation(
 
             if receipt.result_json is None or now >= receipt.result_expires_at:
                 return Err(ResultExpired())
+
+            if not await _assert_receipt_confidentiality_access(
+                db,
+                context,
+                receipt,
+                entity_key=str(operation.entity_key) if operation.entity_key is not None else None,
+            ):
+                return Err(AccessDenied())
 
             original = OperationRecord.model_validate(receipt.result_json)
 
@@ -974,6 +1059,7 @@ async def accept_operation(
                             operation.expected_version,
                             payload,
                             operation.operation_id,
+                            occurred_at_local=operation.occurred_at_local,
                         ),
                     ),
                     (
@@ -986,6 +1072,7 @@ async def accept_operation(
                             operation.expected_version,
                             payload,
                             operation.operation_id,
+                            occurred_at_local=operation.occurred_at_local,
                         ),
                     ),
                     (
@@ -1084,6 +1171,7 @@ async def accept_operation(
                             payload,
                             operation.operation_id,
                             operation.occurred_at_local,
+                            extra_linked_child_checker=_encounter_billing_linked_children,
                         ),
                     ),
                     (
@@ -1189,7 +1277,7 @@ async def accept_operation(
                         )
                         changes = value.changes
                         permission_changed = value.permission_changed
-                    case Err(AccountRuleError(code, version)):
+                    case Err(AccountRuleError(code, version, details)):
                         if internal_invitation:
                             # F41 needs membership. A rejected initial acceptance
                             # must not create membership only to store a receipt.
@@ -1208,6 +1296,7 @@ async def accept_operation(
                             else "rejected",
                             code,
                             version=version,
+                            details=details,
                         )
                     case Err(error):
                         return Err(error)
@@ -1513,7 +1602,7 @@ async def submit_batch(
 
                 if response.status == "retryable_failure":
                     temporary.add(operation.operation_id)
-            case Err(AccountRuleError(code, version)):
+            case Err(AccountRuleError(code, version, details)):
                 results.append(
                     operation_result(
                         operation.operation_id,
@@ -1523,6 +1612,7 @@ async def submit_batch(
                         else "rejected",
                         code,
                         version=version,
+                        details=details,
                     )
                 )
             case Err(AccessDenied() | AccountObjectNotFound() | ResultExpired()) as err:
@@ -1594,6 +1684,14 @@ async def get_operation(
         if policy is not None and policy.owner_only and not context.owner:
             return Err(AccessDenied())
 
+        if (
+            policy is not None
+            and policy.billing is not None
+            and not context.owner
+            and not context.billing_permissions.granted(policy.billing)
+        ):
+            return Err(AccessDenied())
+
         if context.account.status != "active" and action != "SetAccountStatus":
             return Err(AccessDenied())
 
@@ -1638,6 +1736,9 @@ async def get_operation(
             return Err(ResultExpired())
 
         response = OperationResult.model_validate(receipt.result_json)
+        # AUD-63: re-verify owner access on stored flags AND live DB entity confidentiality.
+        if not await _assert_receipt_confidentiality_access(db, context, receipt):
+            return Err(AccessDenied())
 
         if clinical_section is not None:
             await record_control(

@@ -142,13 +142,19 @@ async def profile_bookable(
 
     responsible = await _has_valid_responsible(db, context, profile, instant)
 
+    # AUD-31: LOPNNA requires an active responsible legal guardian for ALL minors (<18),
+    # regardless of identification_basis (including own_document).
+    minor = (
+        profile.birth_date is not None
+        and profile.is_minor_on(
+            await dao_patients.local_date(db, context.account.time_zone, instant)
+        )
+    )
+    if minor and not responsible:
+        return False
+
     if profile.identification_basis == "minor_without_document":
-        if not responsible:
-            return False
-        if profile.birth_date is not None:
-            day = await dao_patients.local_date(db, context.account.time_zone, instant)
-            return profile.is_minor_on(day)
-        return True
+        return responsible and minor
 
     return responsible or (
         profile.phone_code is not None and profile.phone is not None
