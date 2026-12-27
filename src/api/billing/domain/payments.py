@@ -66,6 +66,10 @@ class ReportNotPendingError(ValueError):
     pass
 
 
+class IdempotencyConflictError(Exception):
+    pass
+
+
 def ensure_pending(report: PatientPaymentReport) -> None:
     if report.status != "pending":
         raise ReportNotPendingError(f"report is {report.status}")

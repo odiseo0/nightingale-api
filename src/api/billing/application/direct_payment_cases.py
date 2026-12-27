@@ -10,19 +10,20 @@ from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.charge_cases import billing_scope
+from src.api.billing.application.rates_cases import resolve_applicable_rate
 from src.api.billing.application.review_cases import (
     IdempotencyConflictError,
     PaymentExceedsBalanceError,
     VersionConflictError,
 )
 from src.api.billing.domain.charges import BalanceView, ChargeNotIssuedError
-from src.api.billing.domain.money import BcvRate, charge_balance
+from src.api.billing.domain.money import charge_balance
 from src.api.billing.domain.payments import (
     CurrencyMismatchError,
     VerifiedPayment,
     convert_verified,
 )
-from src.api.billing.repository.dao import dao_charges, dao_exchange_rates, dao_payments
+from src.api.billing.repository.dao import dao_charges, dao_payments
 from src.core import Err, Ok, Result
 from src.core.db import savepoint, transaction
 from src.core.db.dao import DAOIntegrityError
@@ -205,21 +206,14 @@ async def register_direct_payment(
         method=data.method,
         reference_last4=data.reference_last4,
     )
-    rate_row = None
     rate = None
     if verified.currency != charge.currency:
         if charge.currency != "USD":
             return Err(CurrencyMismatchError("only USD charges support VES conversion"))
-        rate_row = await dao_exchange_rates.applicable(db, account_id, verified.paid_on)
+        rate = await resolve_applicable_rate(db, account_id, verified.paid_on)
 
-        if rate_row is Empty:
+        if rate is None:
             return Err(CurrencyMismatchError())
-
-        rate = BcvRate(
-            rate_ves_per_usd=rate_row.rate_ves_per_usd,
-            rate_date=rate_row.rate_date,
-            source=rate_row.source,
-        )
 
     try:
         applied, conversion = convert_verified(verified, charge.currency, rate)

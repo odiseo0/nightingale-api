@@ -1,6 +1,8 @@
+import asyncio
+import logging
 import re
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -18,13 +20,36 @@ from src.api.errors import (
     http_error,
     validation_error,
 )
+from src.api.subscriptions.application.quote_cases import sync_official_bcv_rate_once
 from src.core.constants import MAX_BODY_BYTES, MAX_EVIDENCE_BODY_BYTES
 from src.core.db import DAOError
-from src.core.db.session import warm_pool
+from src.core.db.session import async_session_factory, warm_pool
 from src.core.services.cache import close_cache, get_cache
 from src.core.services.pg_notifications import notifications
 from src.settings.api_settings import api_settings
 from src.settings.db_settings import db_settings
+
+
+_logger = logging.getLogger(__name__)
+
+
+async def _bcv_sync_loop() -> None:
+    while True:
+        try:
+            inserted = await sync_official_bcv_rate_once(
+                async_session_factory,
+                bcv_url=api_settings.bcv_primary_url,
+                fallback_url=api_settings.bcv_fallback_url,
+                history_url=api_settings.bcv_history_url,
+                ca_bundle=api_settings.bcv_ca_bundle,
+            )
+            if inserted:
+                _logger.info("Synchronized official BCV exchange rate")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _logger.warning("Automatic BCV sync iteration failed: %s", exc)
+        await asyncio.sleep(api_settings.bcv_sync_interval_seconds)
 
 
 @asynccontextmanager
@@ -32,13 +57,20 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     uri = db_settings.SQLALCHEMY_DATABASE_URI
     cache = get_cache()
     await cache.start()
+    bcv_task: asyncio.Task[None] | None = None
 
     try:
         if uri is not None:
             await notifications.start(uri)
             await warm_pool(4)
+            if api_settings.bcv_sync_enabled and api_settings.environment != "test":
+                bcv_task = asyncio.create_task(_bcv_sync_loop())
         yield
     finally:
+        if bcv_task is not None:
+            bcv_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await bcv_task
         await notifications.stop()
         await close_cache()
 

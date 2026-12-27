@@ -13,11 +13,13 @@ from src.api.billing.application.evidence_cases import (
     fetch_evidence_bytes,
     read_report_evidence_location,
 )
+from src.api.billing.application.rates_cases import resolve_applicable_rate
 from src.api.billing.domain.charges import BalanceView, ChargeNotIssuedError
-from src.api.billing.domain.money import BcvRate, charge_balance
+from src.api.billing.domain.money import charge_balance
 from src.api.billing.domain.payments import (
     CurrencyMismatchError,
     DeclaredPayment,
+    IdempotencyConflictError,
     PaymentStatus,
     VerifiedPayment,
     convert_verified,
@@ -25,7 +27,6 @@ from src.api.billing.domain.payments import (
 from src.api.billing.repository.dao import (
     dao_charges,
     dao_evidence,
-    dao_exchange_rates,
     dao_payments,
     dao_reports,
     dao_reviews,
@@ -400,16 +401,9 @@ async def approve_report(
     if verified.currency != charge.currency:
         if charge.currency != "USD":
             return Err(CurrencyMismatchError("only USD charges support VES conversion"))
-        rate_row = await dao_exchange_rates.applicable(db, account_id, verified.paid_on)
-
-        if rate_row is Empty:
+        rate = await resolve_applicable_rate(db, account_id, verified.paid_on)
+        if rate is None:
             return Err(CurrencyMismatchError())
-
-        rate = BcvRate(
-            rate_ves_per_usd=rate_row.rate_ves_per_usd,
-            rate_date=rate_row.rate_date,
-            source=rate_row.source,
-        )
 
     try:
         applied, conversion = convert_verified(verified, charge.currency, rate)

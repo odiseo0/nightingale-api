@@ -10,15 +10,21 @@ from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.charge_cases import billing_scope
-from src.api.billing.application.review_cases import IdempotencyConflictError
+from src.api.billing.domain.money import BcvRate
 from src.api.billing.domain.payments import (
     BillingRateCreateRequest,
     BillingRateResponse,
+    IdempotencyConflictError,
 )
 from src.api.billing.repository.dao import dao_exchange_rates
 from src.api.subscriptions.application.access_cases import (
     CommerciallySuspended,
     ensure_commercially_available,
+)
+from src.api.subscriptions.application.quote_cases import (
+    existing_global_bcv_dates,
+    get_applicable_global_bcv_rate,
+    list_global_bcv_rates,
 )
 from src.core import Err, Ok, Result
 from src.core.db import savepoint, transaction
@@ -35,6 +41,43 @@ class RateDateExistsError:
     pass
 
 
+async def resolve_applicable_rate(
+    db: AsyncSession, account_id: UUID, paid_on: date
+) -> BcvRate | None:
+    """Resolve official global BCV rate and account-scoped rows, preferring the most recent date (global wins ties)."""
+    global_rate = await get_applicable_global_bcv_rate(db, paid_on)
+    legacy_row = await dao_exchange_rates.applicable(db, account_id, paid_on)
+
+    if global_rate is not None and legacy_row is not Empty:
+        if global_rate.rate_date >= legacy_row.rate_date:
+            return BcvRate(
+                rate_ves_per_usd=global_rate.rate_ves_per_usd,
+                rate_date=global_rate.rate_date,
+                source=global_rate.source,
+            )
+        return BcvRate(
+            rate_ves_per_usd=legacy_row.rate_ves_per_usd,
+            rate_date=legacy_row.rate_date,
+            source=legacy_row.source,
+        )
+
+    if global_rate is not None:
+        return BcvRate(
+            rate_ves_per_usd=global_rate.rate_ves_per_usd,
+            rate_date=global_rate.rate_date,
+            source=global_rate.source,
+        )
+
+    if legacy_row is not Empty:
+        return BcvRate(
+            rate_ves_per_usd=legacy_row.rate_ves_per_usd,
+            rate_date=legacy_row.rate_date,
+            source=legacy_row.source,
+        )
+
+    return None
+
+
 async def list_exchange_rates(
     db: AsyncSession,
     credential: str | None,
@@ -47,7 +90,7 @@ async def list_exchange_rates(
     PaginatedResponse[BillingRateResponse],
     InvalidCredential | AccessDenied | AccountNotFound,
 ]:
-    """List account-scoped BCV billing rates (billing_read or billing_review)."""
+    """List official BCV billing rates (global merged with any account-scoped rows; global wins on date ties)."""
     async with transaction(db):
         scope = await billing_scope(
             db, credential, account_id, ("billing_read", "billing_review")
@@ -56,18 +99,61 @@ async def list_exchange_rates(
         if isinstance(scope, Err):
             return scope
 
-        rows, total = await dao_exchange_rates.page_rates(
+        _, account_total = await dao_exchange_rates.page_rates(
             db,
             account_id,
-            page,
-            shows,
+            1,
+            1,
             date_from=date_from,
             date_until=date_until,
         )
-        response = PaginatedResponse[BillingRateResponse](
-            items=[BillingRateResponse.from_row(row) for row in rows],
-            total=total,
-        )
+        if account_total == 0:
+            global_rows, global_total = await list_global_bcv_rates(
+                db,
+                page,
+                shows,
+                date_from=date_from,
+                date_until=date_until,
+            )
+            response = PaginatedResponse[BillingRateResponse](
+                items=[BillingRateResponse.from_row(row) for row in global_rows],
+                total=global_total,
+            )
+        else:
+            needed = page * shows
+            account_rows, _ = await dao_exchange_rates.page_rates(
+                db,
+                account_id,
+                1,
+                needed,
+                date_from=date_from,
+                date_until=date_until,
+            )
+            global_rows, global_total = await list_global_bcv_rates(
+                db,
+                1,
+                needed,
+                date_from=date_from,
+                date_until=date_until,
+            )
+            account_dates = await dao_exchange_rates.dates_in_range(
+                db,
+                account_id,
+                date_from=date_from,
+                date_until=date_until,
+            )
+            overlap = await existing_global_bcv_dates(db, account_dates)
+            by_date: dict[date, BillingRateResponse] = {
+                row.rate_date: BillingRateResponse.from_row(row) for row in account_rows
+            }
+            for row in global_rows:
+                by_date[row.rate_date] = BillingRateResponse.from_row(row)
+            merged = [by_date[d] for d in sorted(by_date, reverse=True)]
+            start = (page - 1) * shows
+            response = PaginatedResponse[BillingRateResponse](
+                items=merged[start : start + shows],
+                total=global_total + len(account_dates) - len(overlap),
+            )
 
     return Ok(response)
 

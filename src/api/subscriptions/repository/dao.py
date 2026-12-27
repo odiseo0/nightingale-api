@@ -283,7 +283,7 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         rate_date: date,
         rate_ves_per_usd: Decimal,
         source: str,
-        registered_by: UUID,
+        registered_by: UUID | None,
     ) -> None:
         await self.create(
             db,
@@ -317,9 +317,19 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
 
         return Empty if row is None else row
     async def page(
-        self, db: AsyncSession, page: int, shows: int
+        self,
+        db: AsyncSession,
+        page: int,
+        shows: int,
+        *,
+        date_from: date | None = None,
+        date_until: date | None = None,
     ) -> tuple[list[BcvExchangeRate], int]:
         statement = select(BcvExchangeRate)
+        if date_from is not None:
+            statement = statement.where(BcvExchangeRate.rate_date >= date_from)
+        if date_until is not None:
+            statement = statement.where(BcvExchangeRate.rate_date <= date_until)
         total = await self.count(db, statement)
         rows = await db.scalars(
             statement.order_by(BcvExchangeRate.rate_date.desc())
@@ -328,6 +338,33 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         )
 
         return list(rows), total
+
+    async def count_all(self, db: AsyncSession) -> int:
+        total = await db.scalar(select(func.count()).select_from(BcvExchangeRate))
+        return total or 0
+
+    async def existing_dates(
+        self, db: AsyncSession, dates: list[date]
+    ) -> set[date]:
+        if not dates:
+            return set()
+        rows = await db.scalars(
+            select(BcvExchangeRate.rate_date).where(
+                BcvExchangeRate.rate_date.in_(dates)
+            )
+        )
+        return set(rows)
+
+    async def insert_rates(
+        self, db: AsyncSession, rows: list[dict]
+    ) -> None:
+        if not rows:
+            return
+        await self.add_many(
+            db,
+            [BcvExchangeRate(**row) for row in rows],
+            flush=True,
+        )
 
 
 dao_bcv_rates = BcvRateDAO(BcvExchangeRate)

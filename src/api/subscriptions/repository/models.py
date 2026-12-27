@@ -267,7 +267,7 @@ class BcvExchangeRate(Base):
     rate_date: Mapped[date] = mapped_column(Date, unique=True)
     rate_ves_per_usd: Mapped[Decimal] = mapped_column(Numeric(18, 6))
     source: Mapped[str] = mapped_column(Text)
-    registered_by: Mapped[UUID] = mapped_column()
+    registered_by: Mapped[UUID | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.current_timestamp()
     )

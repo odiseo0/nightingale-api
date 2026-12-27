@@ -317,6 +317,23 @@ class BillingExchangeRateDAO(DAO[BillingExchangeRate, BaseModel, BaseModel]):
 
         return list(rows), total or 0
 
+    async def dates_in_range(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        date_from: date | None = None,
+        date_until: date | None = None,
+    ) -> list[date]:
+        filters = [BillingExchangeRate.account_id == account_id]
+        if date_from is not None:
+            filters.append(BillingExchangeRate.rate_date >= date_from)
+        if date_until is not None:
+            filters.append(BillingExchangeRate.rate_date <= date_until)
+        rows = await db.scalars(
+            select(BillingExchangeRate.rate_date).where(*filters)
+        )
+        return list(rows)
+
 
 class PatientBillingGrantDAO(DAO[PatientBillingGrant, BaseModel, BaseModel]):
     async def by_token_hash(

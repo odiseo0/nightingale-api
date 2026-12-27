@@ -1,5 +1,8 @@
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 from zoneinfo import ZoneInfo
@@ -23,7 +26,13 @@ from src.api.subscriptions.repository.dao import (
     dao_subscription_plans,
 )
 from src.core import Err, Ok, Result
-from src.core.db import transaction
+from src.core.db import savepoint, transaction
+from src.core.db.dao import DAOIntegrityError
+from src.core.services.bcv_rates import (
+    FetchedBcvRate,
+    fetch_official_bcv_history,
+    fetch_official_bcv_rate,
+)
 from src.core.utils.utils import Empty, datetime_now
 
 if TYPE_CHECKING:
@@ -118,6 +127,157 @@ async def list_rates(
     rows, total = await dao_bcv_rates.page(db, page, shows)
 
     return Ok(BcvRatePage(items=[rate_response(row) for row in rows], total=total))
+
+
+@dataclass(frozen=True, slots=True)
+class GlobalBcvRate:
+    id: UUID
+    rate_date: date
+    rate_ves_per_usd: Decimal
+    source: str
+    created_at: datetime
+
+
+def _global_rate_from_row(row) -> GlobalBcvRate:
+    return GlobalBcvRate(
+        id=row.id,
+        rate_date=row.rate_date,
+        rate_ves_per_usd=row.rate_ves_per_usd,
+        source=row.source,
+        created_at=row.created_at,
+    )
+
+
+async def get_applicable_global_bcv_rate(
+    db: AsyncSession, day: date
+) -> GlobalBcvRate | None:
+    row = await dao_bcv_rates.latest_on_or_before(db, day)
+    if row is Empty:
+        return None
+    return _global_rate_from_row(row)
+
+
+async def list_global_bcv_rates(
+    db: AsyncSession,
+    page: int,
+    shows: int,
+    *,
+    date_from: date | None = None,
+    date_until: date | None = None,
+) -> tuple[list[GlobalBcvRate], int]:
+    rows, total = await dao_bcv_rates.page(
+        db,
+        page,
+        shows,
+        date_from=date_from,
+        date_until=date_until,
+    )
+    return [_global_rate_from_row(row) for row in rows], total
+
+
+async def existing_global_bcv_dates(
+    db: AsyncSession, dates: list[date]
+) -> set[date]:
+    return await dao_bcv_rates.existing_dates(db, dates)
+
+
+async def persist_automatic_bcv_rate(
+    db: AsyncSession, fetched: FetchedBcvRate
+) -> bool:
+    async with transaction(db):
+        existing = await dao_bcv_rates.by_date(db, fetched.rate_date)
+        if existing is not Empty:
+            return False
+        try:
+            async with savepoint(db):
+                await dao_bcv_rates.insert_rate(
+                    db,
+                    uuid7(),
+                    fetched.rate_date,
+                    fetched.rate_ves_per_usd,
+                    fetched.source,
+                    None,
+                )
+        except DAOIntegrityError:
+            return False
+    return True
+
+
+async def persist_automatic_bcv_rates(
+    db: AsyncSession, fetched_rates: list[FetchedBcvRate]
+) -> int:
+    if not fetched_rates:
+        return 0
+    async with transaction(db):
+        existing = await dao_bcv_rates.existing_dates(
+            db, [item.rate_date for item in fetched_rates]
+        )
+        to_insert = [
+            {
+                "id": uuid7(),
+                "rate_date": item.rate_date,
+                "rate_ves_per_usd": item.rate_ves_per_usd,
+                "source": item.source,
+                "registered_by": None,
+            }
+            for item in fetched_rates
+            if item.rate_date not in existing
+        ]
+        if not to_insert:
+            return 0
+        try:
+            async with savepoint(db):
+                await dao_bcv_rates.insert_rates(db, to_insert)
+            return len(to_insert)
+        except DAOIntegrityError:
+            inserted = 0
+            for row in to_insert:
+                try:
+                    async with savepoint(db):
+                        await dao_bcv_rates.insert_rates(db, [row])
+                    inserted += 1
+                except DAOIntegrityError:
+                    continue
+            return inserted
+
+
+async def sync_official_bcv_rate_once(
+    session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]],
+    *,
+    bcv_url: str,
+    fallback_url: str,
+    history_url: str | None = None,
+    ca_bundle: str | None = None,
+) -> int:
+    inserted = 0
+    fetched = await fetch_official_bcv_rate(
+        bcv_url=bcv_url,
+        fallback_url=fallback_url,
+        ca_bundle=ca_bundle,
+    )
+    if fetched is not None:
+        async with session_factory() as db:
+            if await persist_automatic_bcv_rate(db, fetched):
+                inserted += 1
+
+    if history_url:
+        today_caracas = datetime.now(CARACAS).date()
+        async with session_factory() as db:
+            total_count = await dao_bcv_rates.count_all(db)
+            current_applicable = await dao_bcv_rates.latest_on_or_before(db, today_caracas)
+            needs_backfill = (
+                total_count < 2
+                or current_applicable is Empty
+                or (today_caracas - current_applicable.rate_date).days > 4
+            )
+
+        if needs_backfill:
+            history = await fetch_official_bcv_history(history_url=history_url)
+            if history:
+                async with session_factory() as db:
+                    inserted += await persist_automatic_bcv_rates(db, history)
+
+    return inserted
 
 
 async def build_quote(
