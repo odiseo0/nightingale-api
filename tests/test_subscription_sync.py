@@ -128,12 +128,12 @@ class SubscriptionSyncTests(unittest.IsolatedAsyncioTestCase):
             INSERT INTO nightingale.subscription_reviews
                 (id,report_id,operator_id,decision,verified_paid_on,verified_amount,verified_currency)
             SELECT '019c4000-0000-7000-8000-000000000071', id,
-                   '019c4000-0000-7000-8000-000000000070','approved','2026-11-20',18.00,'USD'
+                   '019c4000-0000-7000-8000-000000000070','approved',CURRENT_DATE - 2,18.00,'USD'
             FROM nightingale.payment_reports LIMIT 1;
             INSERT INTO nightingale.subscription_periods
                 (id,subscription_id,plan_version_id,periodicity,starts_at,ends_at,sequence,origin_review_id)
             SELECT '019c4000-0000-7000-8000-000000000072', id, plan_version_id,
-                   'days_30','2026-11-26T00:00:00Z','2026-12-26T00:00:00Z',1,
+                   'days_30',CURRENT_TIMESTAMP - interval '2 days',CURRENT_TIMESTAMP + interval '28 days',1,
                    '019c4000-0000-7000-8000-000000000071'
             FROM nightingale.account_subscriptions LIMIT 1;
             UPDATE nightingale.account_subscriptions SET status='active', version=2;

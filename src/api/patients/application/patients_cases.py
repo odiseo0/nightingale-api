@@ -154,7 +154,7 @@ async def profile_bookable(
         return False
 
     if profile.identification_basis == "minor_without_document":
-        return responsible and minor
+        return responsible and (profile.birth_date is None or minor)
 
     return responsible or (
         profile.phone_code is not None and profile.phone is not None

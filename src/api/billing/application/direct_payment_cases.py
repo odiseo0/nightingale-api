@@ -17,7 +17,7 @@ from src.api.billing.application.review_cases import (
     VersionConflictError,
 )
 from src.api.billing.domain.charges import BalanceView, ChargeNotIssuedError
-from src.api.billing.domain.money import charge_balance
+from src.api.billing.domain.money import BcvRate, charge_balance
 from src.api.billing.domain.payments import (
     CurrencyMismatchError,
     VerifiedPayment,

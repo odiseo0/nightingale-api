@@ -35,9 +35,10 @@ class FoundationTests(unittest.TestCase):
 
     def database_settings(self) -> dict[str, str]:
         return {
+            "API_ENVIRONMENT": "test",
             "SQLALCHEMY_DATABASE_URI": (
                 "postgresql+asyncpg://fixture:fictional-password@127.0.0.1:1/fixture"
-            )
+            ),
         }
 
     def test_current_engine_requires_a_database_uri_before_importing_the_app(self):

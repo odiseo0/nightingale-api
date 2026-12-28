@@ -21,6 +21,7 @@ from src.api.billing.domain.payments import (
     DeclaredPayment,
     IdempotencyConflictError,
     PaymentStatus,
+    ReportNotPendingError,
     VerifiedPayment,
     convert_verified,
 )
@@ -271,19 +272,11 @@ class ApprovalResult(ReviewModel):
     duplicate: bool = False
 
 
-class ReportNotPendingError(Exception):
-    pass
-
-
 class PaymentExceedsBalanceError(Exception):
     pass
 
 
 class VersionConflictError(Exception):
-    pass
-
-
-class IdempotencyConflictError(Exception):
     pass
 
 

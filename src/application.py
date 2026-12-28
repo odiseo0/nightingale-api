@@ -61,9 +61,10 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     try:
         if uri is not None:
             await notifications.start(uri)
-            await warm_pool(4)
-            if api_settings.bcv_sync_enabled and api_settings.environment != "test":
-                bcv_task = asyncio.create_task(_bcv_sync_loop())
+            if api_settings.environment != "test":
+                await warm_pool(4)
+                if api_settings.bcv_sync_enabled:
+                    bcv_task = asyncio.create_task(_bcv_sync_loop())
         yield
     finally:
         if bcv_task is not None:

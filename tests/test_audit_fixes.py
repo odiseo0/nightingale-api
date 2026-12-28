@@ -545,19 +545,24 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         )
         existing = SimpleNamespace(
             id=op_id,
+            account_id=account_id,
             charge_id=charge_id,
+            patient_id=charge.patient_id,
             origin="staff_entry",
             amount=Decimal("10.00"),
             currency="USD",
+            source_amount=Decimal("500.00"),
             exchange_rate=Decimal("50.000000"),
             exchange_rate_date=date(2026, 12, 15),
             exchange_rate_source="BCV",
             paid_on=date(2026, 12, 15),
             method="pago móvil",
             reference_last4="1234",
+            evidence_note="Recibo en caja",
             status="active",
             registered_by=ctx.actor.user_id,
             created_at=now,
+            updated_at=now,
             version=1,
         )
         req = DirectPaymentRequest(
@@ -573,8 +578,8 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         live_rate_mock = AsyncMock(side_effect=AssertionError("should not query live BCV rate"))
         with (
             patch("src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.direct_payment_cases.dao_payments.by_id_in_account", AsyncMock(return_value=existing)),
-            patch("src.api.billing.application.direct_payment_cases.dao_exchange_rates.applicable", live_rate_mock),
+            patch("src.api.billing.application.direct_payment_cases.dao_payments.get", AsyncMock(return_value=existing)),
+            patch("src.api.billing.application.direct_payment_cases.resolve_applicable_rate", live_rate_mock),
             patch("src.api.billing.application.direct_payment_cases.dao_payments.active_amounts_of", AsyncMock(return_value=[Decimal("10.00")])),
         ):
             replay = await register_direct_payment(None, ctx, charge_id, req)
@@ -585,7 +590,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         mismatched = req.model_copy(update={"amount": Decimal("600.00")})
         with (
             patch("src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.direct_payment_cases.dao_payments.by_id_in_account", AsyncMock(return_value=existing)),
+            patch("src.api.billing.application.direct_payment_cases.dao_payments.get", AsyncMock(return_value=existing)),
         ):
             conflict = await register_direct_payment(None, ctx, charge_id, mismatched)
         self.assertIsInstance(conflict, Err)
@@ -594,7 +599,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         fresh_req = req.model_copy(update={"operation_id": uuid7(), "expected_version": 99})
         with (
             patch("src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.direct_payment_cases.dao_payments.by_id_in_account", AsyncMock(return_value=Empty)),
+            patch("src.api.billing.application.direct_payment_cases.dao_payments.get", AsyncMock(return_value=Empty)),
         ):
             stale = await register_direct_payment(None, ctx, charge_id, fresh_req)
         self.assertIsInstance(stale, Err)
@@ -623,6 +628,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         )
         review = SimpleNamespace(
             id=op_id,
+            account_id=account_id,
             report_id=report_id,
             decision="approved",
             verified_paid_on=date(2026, 12, 15),
@@ -633,11 +639,20 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         )
         payment = SimpleNamespace(
             id=op_id,
+            account_id=account_id,
+            charge_id=charge_id,
+            patient_id=report.patient_id,
             origin_report_id=report_id,
             amount=Decimal("50.00"),
             currency="USD",
+            source_amount=None,
+            status="active",
+            paid_on=date(2026, 12, 15),
             method="transferencia",
             reference_last4="4321",
+            registered_by=ctx.actor.user_id,
+            updated_at=datetime(2026, 12, 15, 12, 0, tzinfo=UTC),
+            version=1,
         )
         approval_req = BillingApprovalRequest(
             operation_id=op_id,
@@ -651,7 +666,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         )
         with (
             patch("src.api.billing.application.review_cases.dao_reports.by_id_for_update", AsyncMock(return_value=report)),
-            patch("src.api.billing.application.review_cases.dao_reviews.by_id_in_account", AsyncMock(return_value=review)),
+            patch("src.api.billing.application.review_cases.dao_reviews.get", AsyncMock(return_value=review)),
             patch("src.api.billing.application.review_cases.dao_payments.by_id_in_account", AsyncMock(return_value=payment)),
             patch("src.api.billing.application.review_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
             patch("src.api.billing.application.review_cases.dao_payments.active_amounts_of", AsyncMock(return_value=[Decimal("50.00")])),
@@ -663,7 +678,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         bad_replay = approval_req.model_copy(update={"verified_amount": Decimal("40.00")})
         with (
             patch("src.api.billing.application.review_cases.dao_reports.by_id_for_update", AsyncMock(return_value=report)),
-            patch("src.api.billing.application.review_cases.dao_reviews.by_id_in_account", AsyncMock(return_value=review)),
+            patch("src.api.billing.application.review_cases.dao_reviews.get", AsyncMock(return_value=review)),
             patch("src.api.billing.application.review_cases.dao_payments.by_id_in_account", AsyncMock(return_value=payment)),
             patch("src.api.billing.application.review_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
         ):
@@ -681,9 +696,10 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         insert_review_mock = AsyncMock()
         insert_payment_mock = AsyncMock()
         with (
+            patch("src.api.billing.application.review_cases.savepoint", _fake_tx),
             patch("src.api.billing.application.review_cases.dao_reports.by_id_for_update", AsyncMock(return_value=pending_report)),
-            patch("src.api.billing.application.review_cases.dao_reviews.by_id_in_account", AsyncMock(return_value=Empty)),
-            patch("src.api.billing.application.review_cases.dao_payments.by_id_in_account", AsyncMock(return_value=Empty)),
+            patch("src.api.billing.application.review_cases.dao_reviews.get", AsyncMock(return_value=Empty)),
+            patch("src.api.billing.application.review_cases.dao_payments.get", AsyncMock(return_value=Empty)),
             patch("src.api.billing.application.review_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
             patch("src.api.billing.application.review_cases.dao_payments.active_amounts_of", AsyncMock(return_value=[])),
             patch("src.api.billing.application.review_cases.dao_reports.apply_status", AsyncMock(return_value=False)),
@@ -703,8 +719,9 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             internal_note=None,
         )
         with (
+            patch("src.api.billing.application.review_cases.savepoint", _fake_tx),
             patch("src.api.billing.application.review_cases.dao_reports.by_id_for_update", AsyncMock(return_value=pending_report)),
-            patch("src.api.billing.application.review_cases.dao_reviews.by_id_in_account", AsyncMock(return_value=Empty)),
+            patch("src.api.billing.application.review_cases.dao_reviews.get", AsyncMock(return_value=Empty)),
             patch("src.api.billing.application.review_cases.dao_reports.apply_status", AsyncMock(return_value=False)),
             patch("src.api.billing.application.review_cases.dao_reviews.insert_review", insert_review_mock),
         ):
@@ -724,19 +741,23 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         annulled_payment = SimpleNamespace(
             id=payment_id,
             charge_id=charge_id,
+            patient_id=uuid7(),
             origin="staff_entry",
             amount=Decimal("50.00"),
             currency="USD",
+            source_amount=None,
             exchange_rate=None,
             exchange_rate_date=None,
             exchange_rate_source=None,
             paid_on=date(2026, 12, 15),
             method="efectivo",
             reference_last4=None,
+            evidence_note=None,
             status="annulled",
             annulment_reason="duplicado",
             registered_by=ctx.actor.user_id,
             created_at=now,
+            updated_at=now,
             version=2,
         )
         prior = SimpleNamespace(object_key=str(payment_id))
