@@ -121,6 +121,7 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
             patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exam_histories.add", side_effect=fake_add_hist),
             patch("src.api.clinical_records.application.general_exam_cases.lock_clinical_patient", new=AsyncMock(return_value=SimpleNamespace(id=patient_id))),
             patch("src.api.clinical_records.application.general_exam_cases.valid_encounter_for_record", new=AsyncMock(return_value=True)),
+            patch("src.api.clinical_records.application.general_exam_cases.is_encounter_closed", new=AsyncMock(return_value=False)),
             patch("src.api.clinical_records.application.general_exam_cases.clinical_server_time", new=AsyncMock(return_value=now)),
             patch("src.api.clinical_records.application.general_exam_cases.project_general_physical_exam", new=AsyncMock()),
         ):

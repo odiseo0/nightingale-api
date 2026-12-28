@@ -107,9 +107,6 @@ class EncounterDiagnosis(Date, Base):
     is_adolescent_confidential: Mapped[bool] = mapped_column(server_default="false")
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)
-    clinical_lock_status: Mapped[str] = mapped_column(Text, server_default="open")
-    closed_at: Mapped[datetime | None]
-    closed_by_user_id: Mapped[UUID | None]
     created_by_user_id: Mapped[UUID]
     updated_by_user_id: Mapped[UUID]
     version: Mapped[int] = mapped_column(server_default="1")
@@ -130,26 +127,8 @@ class EncounterDiagnosisHistory(Base):
     is_adolescent_confidential: Mapped[bool]
     record_status: Mapped[str] = mapped_column(Text)
     correction_reason: Mapped[str | None] = mapped_column(Text)
-    clinical_lock_status: Mapped[str] = mapped_column(Text)
-    closed_at: Mapped[datetime | None]
-    closed_by_user_id: Mapped[UUID | None]
     version: Mapped[int] = mapped_column(primary_key=True)
     action: Mapped[str] = mapped_column(Text)
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
-
-
-class ClinicalEncounterAddendum(CreatedDate, Base):
-    __tablename__ = "clinical_encounter_addenda"
-
-    id: Mapped[UUID] = mapped_column(primary_key=True)
-    account_id: Mapped[UUID]
-    patient_id: Mapped[UUID]
-    encounter_id: Mapped[UUID]
-    body: Mapped[str] = mapped_column(Text)
-    captured_at_local: Mapped[datetime | None]
-    is_adolescent_confidential: Mapped[bool] = mapped_column(server_default="false")
-    author_user_id: Mapped[UUID]
-    operation_id: Mapped[UUID]
-    version: Mapped[int] = mapped_column(server_default="1")

@@ -36,7 +36,10 @@ from src.api.clinical_records.repository.models import (
     GeneralPhysicalExam,
     GeneralPhysicalExamHistory,
 )
-from src.api.encounters.application.encounters_cases import valid_encounter_for_record
+from src.api.encounters.application.encounters_cases import (
+    is_encounter_closed,
+    valid_encounter_for_record,
+)
 from src.api.patients.application.patients_cases import (
     clinical_patient,
     clinical_server_time,
@@ -206,6 +209,8 @@ async def apply_general_physical_exam_operation(
                 db, context.account.id, payload.patient_id, payload.encounter_id
             ):
                 return Err(AccountObjectNotFound())
+            if await is_encounter_closed(db, context.account.id, payload.encounter_id):
+                return Err(AccountRuleError("ENCOUNTER_CLOSED"))
             if (
                 await dao_general_physical_exams.active_for_encounter(
                     db, context.account.id, payload.encounter_id
@@ -264,6 +269,23 @@ async def apply_general_physical_exam_operation(
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
         if row.record_status != "valid":
+            return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+        if row.encounter_id is not None and await is_encounter_closed(
+            db, context.account.id, row.encounter_id
+        ):
+            return Err(AccountRuleError("ENCOUNTER_CLOSED", row.version))
+
+        if (
+            action == "UpdateGeneralPhysicalExam"
+            and row.encounter_id is not None
+            and not await valid_encounter_for_record(
+                db,
+                context.account.id,
+                row.patient_id,
+                row.encounter_id,
+                include_confidential=True,
+            )
+        ):
             return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
 
         now = await clinical_server_time(db)

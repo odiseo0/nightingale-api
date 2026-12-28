@@ -183,6 +183,10 @@ from src.api.diagnostic_results.domain.results import (
     UpdateDiagnosticReportResultPayload,
     UploadReportAttachmentPayload,
 )
+from src.api.encounters.domain.addenda import (
+    AddPatientEncounterAddendumPayload,
+    ClinicalEncounterAddendumResponse,
+)
 from src.api.encounters.domain.diagnoses import (
     AddEncounterDiagnosisPayload,
     EncounterDiagnosisResponse,
@@ -190,6 +194,7 @@ from src.api.encounters.domain.diagnoses import (
     UpdateEncounterDiagnosisPayload,
 )
 from src.api.encounters.domain.encounters import (
+    ClosePatientEncounterPayload,
     CreatePatientEncounterPayload,
     InvalidatePatientEncounterPayload,
     PatientEncounterResponse,
@@ -513,7 +518,13 @@ NOTE_SCHEMAS: dict[str, type[BaseModel]] = {
 ENCOUNTER_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreatePatientEncounter": CreatePatientEncounterPayload,
     "UpdatePatientEncounter": UpdatePatientEncounterPayload,
+    "ClosePatientEncounter": ClosePatientEncounterPayload,
     "InvalidatePatientEncounter": InvalidatePatientEncounterPayload,
+}
+
+
+ENCOUNTER_ADDENDUM_SCHEMAS: dict[str, type[BaseModel]] = {
+    "AddPatientEncounterAddendum": AddPatientEncounterAddendumPayload,
 }
 
 
@@ -604,6 +615,7 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     **CONDITION_SCHEMAS,
     **ALLERGY_SCHEMAS,
     **ENCOUNTER_SCHEMAS,
+    **ENCOUNTER_ADDENDUM_SCHEMAS,
     **ENCOUNTER_DIAGNOSIS_SCHEMAS,
     **NOTE_SCHEMAS,
     **MEASUREMENT_SCHEMAS,
@@ -771,6 +783,7 @@ type OperationState = (
     | ClinicalSectionReviewResponse
     | PatientAllergyIntoleranceResponse
     | PatientEncounterResponse
+    | ClinicalEncounterAddendumResponse
     | EncounterDiagnosisResponse
     | PatientNoteResponse
     | PatientMeasurementResponse

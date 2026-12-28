@@ -1,7 +1,9 @@
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from src.api.accounts.domain.accounts import AccountContext
 from src.api.medications.application.medication_cases import medication_response
+from src.api.medications.domain.medications import DeclaredMedicationResponse
 from src.api.medications.repository.dao import dao_declared_medications
 from src.api.sync.domain.downloads import SyncItem
 
@@ -23,3 +25,19 @@ async def snapshot_declared_medications(
         )
         for row in rows
     ]
+
+
+async def export_patient_medications(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    *,
+    include_entered_in_error: bool = False,
+) -> list[DeclaredMedicationResponse]:
+    where: dict[str, object] = {"account_id": account_id, "patient_id": patient_id}
+    if not include_entered_in_error:
+        where["record_status"] = "valid"
+    rows, _ = await dao_declared_medications.get_multi(
+        db, where=where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    return [medication_response(row) for row in rows]

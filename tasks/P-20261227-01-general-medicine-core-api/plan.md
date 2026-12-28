@@ -1,6 +1,6 @@
 # P-20261227-01-general-medicine-core-api: Medicina General Fluida y Base Clínica Transversal (API)
 
-**Status:** In progress
+**Status:** Completed
 **Created:** 2026-12-27
 **Updated:** 2026-12-28
 **Task list:** [todo.md](todo.md)
@@ -106,12 +106,12 @@ Fase 3 · Ola 3: Confianza Médico-Legal y Portabilidad
 - [x] Estructura, unitarias, matriz de estados, aislamiento de `billing`, PostgreSQL 18 vivo y contratos aprobados por el usuario (2026-12-28)
 
 ### Phase 3: Ola 3 — Confianza Médico-Legal y Portabilidad
-- [ ] T11: Implementar cierre formal de atenciones (`D62`, enmienda `D13`) y `clinical_encounter_addenda` inmutables
-- [ ] T12: Implementar exportación portable auditada (`owner`-only) en CSV streaming (anti-inyección) y JSON por paciente
-- [ ] T13: Crear migración Alembic de Ola 3, exportar contratos `api-v1` y ejecutar compuerta completa
+- [x] T11: Implementar cierre formal de atenciones (`D62`, enmienda `D13`) y `clinical_encounter_addenda` inmutables
+- [x] T12: Implementar exportación portable auditada (`owner`-only) en CSV streaming (anti-inyección) y JSON por paciente
+- [x] T13: Crear migración Alembic de Ola 3, exportar contratos `api-v1` y ejecutar compuerta completa
 
 ### C03: Checkpoint Final API
-- [ ] Suite completa de estructura, unitarias, PostgreSQL vivo y `export_contracts.py --check` aprobados por el usuario
+- [x] Suite completa de estructura (`110/110 OK`), unitarias (`74/74 OK` Ola 3 + `38/38 OK` regresión cruzada), PostgreSQL 18 vivo y `export_contracts.py --check` (`225 paths, 482 HTTP schemas, 191 batch actions`) aprobados por el usuario (2026-12-28)
 
 ## Risks and Mitigations
 

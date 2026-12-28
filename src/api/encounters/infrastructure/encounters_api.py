@@ -12,6 +12,7 @@ from src.api.accounts.domain.errors import (
 )
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
+from src.api.encounters.application.addenda_cases import read_encounter_addenda
 from src.api.encounters.application.diagnoses_cases import (
     read_encounter_diagnoses,
     read_encounter_diagnosis_history,
@@ -20,6 +21,10 @@ from src.api.encounters.application.encounters_cases import (
     read_encounter_history,
     read_encounters,
     read_last_visit,
+)
+from src.api.encounters.domain.addenda import (
+    ClinicalEncounterAddendumResponse,
+    EncounterAddendumQuery,
 )
 from src.api.encounters.domain.diagnoses import (
     EncounterDiagnosisHistoryResponse,
@@ -266,5 +271,72 @@ async def list_encounter_diagnosis_history(
             raise HTTPException(403)
         case Err(AccountNotFound() | AccountObjectNotFound()):
             raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get("/encounter-addenda", operation_id="listPatientEncounterAddenda")
+async def list_encounter_addenda(
+    account_id: UUID7,
+    patient_id: UUID7,
+    query: Annotated[EncounterAddendumQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PaginatedResponse[ClinicalEncounterAddendumResponse]:
+    result = await read_encounter_addenda(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        query,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case Err(AccountRuleError()):
+            raise HTTPException(422)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get(
+    "/encounter-addenda/{addendum_id}",
+    operation_id="getPatientEncounterAddendum",
+    dependencies=[Depends(no_query_parameters)],
+)
+async def get_encounter_addendum(
+    account_id: UUID7,
+    patient_id: UUID7,
+    addendum_id: UUID7,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> ClinicalEncounterAddendumResponse:
+    result = await read_encounter_addenda(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        PageQuery(),
+        addendum_id,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case Err(AccountRuleError()):
+            raise HTTPException(422)
         case unexpected:
             assert_never(unexpected)

@@ -510,6 +510,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     "clinical_measurements": False,
                     "clinical_notes": False,
                     "clinical_encounters": False,
+                    "clinical_encounter_addenda": False,
                     "encounter_diagnoses": False,
                     "clinical_pediatric_development": False,
                     "clinical_pediatric_screenings": False,

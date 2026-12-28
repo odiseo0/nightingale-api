@@ -25,6 +25,35 @@ from src.api.care_plans.domain.goals import (
 )
 from src.api.care_plans.domain.plans import CarePlanResponse
 from src.api.clinical_documents.domain.documents import ClinicalDocumentResponse
+from src.api.clinical_records.domain.allergies import PatientAllergyIntoleranceResponse
+from src.api.clinical_records.domain.antecedents import PatientAntecedentResponse
+from src.api.clinical_records.domain.clinical import ClinicalProfileResponse
+from src.api.clinical_records.domain.conditions import (
+    ClinicalSectionReviewResponse,
+    PatientConditionResponse,
+)
+from src.api.clinical_records.domain.general_exam import GeneralPhysicalExamResponse
+from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
+from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
+from src.api.clinical_records.domain.notes import PatientNoteResponse
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    PediatricAdolescentAssessmentResponse,
+)
+from src.api.clinical_records.domain.pediatric_development import (
+    PediatricDevelopmentAssessmentResponse,
+    PediatricScreeningResponse,
+)
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    PediatricPhysicalExamResponse,
+)
+from src.api.diagnostic_results.domain.reports import DiagnosticReportResponse
+from src.api.diagnostic_results.domain.results import (
+    DiagnosticReportResultResponse,
+    ReportAttachmentResponse,
+)
+from src.api.encounters.domain.addenda import ClinicalEncounterAddendumResponse
+from src.api.encounters.domain.diagnoses import EncounterDiagnosisResponse
+from src.api.encounters.domain.encounters import PatientEncounterResponse
 from src.api.inventory.domain.items import (
     InventoryBatchResponse,
     InventoryItemResponse,
@@ -33,34 +62,6 @@ from src.api.inventory.domain.items import (
 )
 from src.api.inventory.domain.movements import InventoryMovementResponse
 from src.api.inventory.domain.restock import RestockOrderResponse
-from src.api.clinical_records.domain.allergies import PatientAllergyIntoleranceResponse
-from src.api.clinical_records.domain.antecedents import PatientAntecedentResponse
-from src.api.clinical_records.domain.clinical import ClinicalProfileResponse
-from src.api.clinical_records.domain.conditions import (
-    ClinicalSectionReviewResponse,
-    PatientConditionResponse,
-)
-from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
-from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
-from src.api.clinical_records.domain.pediatric_development import (
-    PediatricDevelopmentAssessmentResponse,
-    PediatricScreeningResponse,
-)
-from src.api.clinical_records.domain.pediatric_adolescent import (
-    PediatricAdolescentAssessmentResponse,
-)
-from src.api.clinical_records.domain.general_exam import GeneralPhysicalExamResponse
-from src.api.clinical_records.domain.pediatric_physical_exam import (
-    PediatricPhysicalExamResponse,
-)
-from src.api.clinical_records.domain.notes import PatientNoteResponse
-from src.api.diagnostic_results.domain.reports import DiagnosticReportResponse
-from src.api.diagnostic_results.domain.results import (
-    DiagnosticReportResultResponse,
-    ReportAttachmentResponse,
-)
-from src.api.encounters.domain.diagnoses import EncounterDiagnosisResponse
-from src.api.encounters.domain.encounters import PatientEncounterResponse
 from src.api.medications.domain.medications import DeclaredMedicationResponse
 from src.api.schedule.domain.schedule import AbsoluteInterval, ScheduleRuleFields
 from src.api.specialties.domain.dental_sessions import (
@@ -117,6 +118,7 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "patient_clinical_section_review": ClinicalSectionReviewResponse,
     "patient_allergy_intolerance": PatientAllergyIntoleranceResponse,
     "clinical_encounter": PatientEncounterResponse,
+    "clinical_encounter_addendum": ClinicalEncounterAddendumResponse,
     "encounter_diagnosis": EncounterDiagnosisResponse,
     "patient_note": PatientNoteResponse,
     "patient_measurement": PatientMeasurementResponse,

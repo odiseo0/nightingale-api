@@ -4995,10 +4995,72 @@
         "title": "ClinicalDocumentResponse",
         "type": "object"
       },
+      "ClinicalEncounterAddendumResponse": {
+        "properties": {
+          "addendumId": {
+            "format": "uuid7",
+            "title": "Addendumid",
+            "type": "string"
+          },
+          "authorUserId": {
+            "format": "uuid7",
+            "title": "Authoruserid",
+            "type": "string"
+          },
+          "body": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          },
+          "capturedAtLocal": {
+            "format": "date-time",
+            "title": "Capturedatlocal",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "encounterId": {
+            "format": "uuid7",
+            "title": "Encounterid",
+            "type": "string"
+          },
+          "isAdolescentConfidential": {
+            "default": false,
+            "title": "Isadolescentconfidential",
+            "type": "boolean"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "addendumId",
+          "patientId",
+          "encounterId",
+          "body",
+          "authorUserId",
+          "createdAt"
+        ],
+        "title": "ClinicalEncounterAddendumResponse",
+        "type": "object"
+      },
       "ClinicalEntryType": {
         "enum": [
           "encounter",
           "encounter_diagnosis",
+          "clinical_encounter_addendum",
           "note",
           "measurement",
           "immunization",
@@ -5221,6 +5283,13 @@
           "none",
           "read",
           "read_write"
+        ],
+        "type": "string"
+      },
+      "ClinicalLockStatus": {
+        "enum": [
+          "open",
+          "closed"
         ],
         "type": "string"
       },
@@ -10740,6 +10809,42 @@
         ],
         "type": "string"
       },
+      "ExportClinicalDocumentEntry": {
+        "properties": {
+          "artifactDownloadPaths": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Artifactdownloadpaths",
+            "type": "object"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ClinicalDocumentResponse"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "title": "ExportClinicalDocumentEntry",
+        "type": "object"
+      },
+      "ExportReportAttachmentReference": {
+        "properties": {
+          "attachment": {
+            "$ref": "#/components/schemas/ReportAttachmentResponse"
+          },
+          "downloadPath": {
+            "title": "Downloadpath",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attachment",
+          "downloadPath"
+        ],
+        "title": "ExportReportAttachmentReference",
+        "type": "object"
+      },
       "FieldError": {
         "properties": {
           "code": {
@@ -14899,6 +15004,9 @@
             "$ref": "#/components/schemas/PatientEncounterResponse"
           },
           {
+            "$ref": "#/components/schemas/ClinicalEncounterAddendumResponse"
+          },
+          {
             "$ref": "#/components/schemas/EncounterDiagnosisResponse"
           },
           {
@@ -15976,6 +16084,28 @@
           "total"
         ],
         "title": "PaginatedResponse[ClinicalDocumentResponse]",
+        "type": "object"
+      },
+      "PaginatedResponse_ClinicalEncounterAddendumResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClinicalEncounterAddendumResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PaginatedResponse[ClinicalEncounterAddendumResponse]",
         "type": "object"
       },
       "PaginatedResponse_ClinicalHistoryEntry_": {
@@ -18508,6 +18638,302 @@
         "title": "PatientClinicalDocumentView",
         "type": "object"
       },
+      "PatientClinicalExportResponse": {
+        "properties": {
+          "accountId": {
+            "format": "uuid7",
+            "title": "Accountid",
+            "type": "string"
+          },
+          "allergies": {
+            "items": {
+              "$ref": "#/components/schemas/PatientAllergyIntoleranceResponse"
+            },
+            "title": "Allergies",
+            "type": "array"
+          },
+          "antecedents": {
+            "items": {
+              "$ref": "#/components/schemas/PatientAntecedentResponse"
+            },
+            "title": "Antecedents",
+            "type": "array"
+          },
+          "carePlanActions": {
+            "items": {
+              "$ref": "#/components/schemas/CarePlanActionResponse"
+            },
+            "title": "Careplanactions",
+            "type": "array"
+          },
+          "carePlanGoals": {
+            "items": {
+              "$ref": "#/components/schemas/CarePlanGoalResponse"
+            },
+            "title": "Careplangoals",
+            "type": "array"
+          },
+          "carePlanReviews": {
+            "items": {
+              "$ref": "#/components/schemas/CarePlanReviewResponse"
+            },
+            "title": "Careplanreviews",
+            "type": "array"
+          },
+          "carePlans": {
+            "items": {
+              "$ref": "#/components/schemas/CarePlanResponse"
+            },
+            "title": "Careplans",
+            "type": "array"
+          },
+          "clinicalDocuments": {
+            "items": {
+              "$ref": "#/components/schemas/ExportClinicalDocumentEntry"
+            },
+            "title": "Clinicaldocuments",
+            "type": "array"
+          },
+          "clinicalProfile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClinicalProfileResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/PatientConditionResponse"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "contactRelationships": {
+            "items": {
+              "$ref": "#/components/schemas/RelationshipResponse"
+            },
+            "title": "Contactrelationships",
+            "type": "array"
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/ContactResponse"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "declaredMedications": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredMedicationResponse"
+            },
+            "title": "Declaredmedications",
+            "type": "array"
+          },
+          "dentalFindings": {
+            "items": {
+              "$ref": "#/components/schemas/DentalFindingResponse"
+            },
+            "title": "Dentalfindings",
+            "type": "array"
+          },
+          "dentalLabOrders": {
+            "items": {
+              "$ref": "#/components/schemas/DentalLabOrderResponse"
+            },
+            "title": "Dentallaborders",
+            "type": "array"
+          },
+          "dentalPeriodontalCharts": {
+            "items": {
+              "$ref": "#/components/schemas/DentalPeriodontalChartResponse"
+            },
+            "title": "Dentalperiodontalcharts",
+            "type": "array"
+          },
+          "dentalSessionNotes": {
+            "items": {
+              "$ref": "#/components/schemas/DentalSessionNoteResponse"
+            },
+            "title": "Dentalsessionnotes",
+            "type": "array"
+          },
+          "dentalTreatments": {
+            "items": {
+              "$ref": "#/components/schemas/DentalTreatmentResponse"
+            },
+            "title": "Dentaltreatments",
+            "type": "array"
+          },
+          "diagnosticReportResults": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticReportResultResponse"
+            },
+            "title": "Diagnosticreportresults",
+            "type": "array"
+          },
+          "diagnosticReports": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticReportResponse"
+            },
+            "title": "Diagnosticreports",
+            "type": "array"
+          },
+          "encounterAddenda": {
+            "items": {
+              "$ref": "#/components/schemas/ClinicalEncounterAddendumResponse"
+            },
+            "title": "Encounteraddenda",
+            "type": "array"
+          },
+          "encounterDiagnoses": {
+            "items": {
+              "$ref": "#/components/schemas/EncounterDiagnosisResponse"
+            },
+            "title": "Encounterdiagnoses",
+            "type": "array"
+          },
+          "encounters": {
+            "items": {
+              "$ref": "#/components/schemas/PatientEncounterResponse"
+            },
+            "title": "Encounters",
+            "type": "array"
+          },
+          "exportVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Exportversion",
+            "type": "integer"
+          },
+          "exportedAt": {
+            "format": "date-time",
+            "title": "Exportedat",
+            "type": "string"
+          },
+          "generalPhysicalExams": {
+            "items": {
+              "$ref": "#/components/schemas/GeneralPhysicalExamResponse"
+            },
+            "title": "Generalphysicalexams",
+            "type": "array"
+          },
+          "identifiers": {
+            "items": {
+              "$ref": "#/components/schemas/PatientIdentifierResponse"
+            },
+            "title": "Identifiers",
+            "type": "array"
+          },
+          "immunizations": {
+            "items": {
+              "$ref": "#/components/schemas/PatientImmunizationResponse"
+            },
+            "title": "Immunizations",
+            "type": "array"
+          },
+          "includeEnteredInError": {
+            "default": false,
+            "title": "Includeenteredinerror",
+            "type": "boolean"
+          },
+          "measurements": {
+            "items": {
+              "$ref": "#/components/schemas/PatientMeasurementResponse"
+            },
+            "title": "Measurements",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/PatientNoteResponse"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "patient": {
+            "$ref": "#/components/schemas/PatientProfileResponse"
+          },
+          "patientId": {
+            "format": "uuid7",
+            "title": "Patientid",
+            "type": "string"
+          },
+          "pediatricAdolescentAssessments": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricAdolescentAssessmentResponse"
+            },
+            "title": "Pediatricadolescentassessments",
+            "type": "array"
+          },
+          "pediatricDentalPreventiveRecords": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricDentalPreventiveResponse"
+            },
+            "title": "Pediatricdentalpreventiverecords",
+            "type": "array"
+          },
+          "pediatricDevelopmentAssessments": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricDevelopmentAssessmentResponse"
+            },
+            "title": "Pediatricdevelopmentassessments",
+            "type": "array"
+          },
+          "pediatricPhysicalExams": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricPhysicalExamResponse"
+            },
+            "title": "Pediatricphysicalexams",
+            "type": "array"
+          },
+          "pediatricScreenings": {
+            "items": {
+              "$ref": "#/components/schemas/PediatricScreeningResponse"
+            },
+            "title": "Pediatricscreenings",
+            "type": "array"
+          },
+          "reportAttachments": {
+            "items": {
+              "$ref": "#/components/schemas/ExportReportAttachmentReference"
+            },
+            "title": "Reportattachments",
+            "type": "array"
+          },
+          "sectionReviews": {
+            "items": {
+              "$ref": "#/components/schemas/ClinicalSectionReviewResponse"
+            },
+            "title": "Sectionreviews",
+            "type": "array"
+          },
+          "specialtyRecords": {
+            "items": {
+              "$ref": "#/components/schemas/SpecialtyRecordResponse"
+            },
+            "title": "Specialtyrecords",
+            "type": "array"
+          },
+          "specialtyTemplates": {
+            "items": {
+              "$ref": "#/components/schemas/SpecialtyTemplateResponse"
+            },
+            "title": "Specialtytemplates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exportedAt",
+          "accountId",
+          "patientId",
+          "patient"
+        ],
+        "title": "PatientClinicalExportResponse",
+        "type": "object"
+      },
       "PatientConditionHistoryResponse": {
         "additionalProperties": false,
         "properties": {
@@ -18943,6 +19369,7 @@
             "enum": [
               "created",
               "updated",
+              "closed",
               "invalidated"
             ],
             "title": "Action",
@@ -19010,6 +19437,27 @@
             "format": "date-time",
             "title": "Changedat",
             "type": "string"
+          },
+          "clinicalLockStatus": {
+            "$ref": "#/components/schemas/ClinicalLockStatus",
+            "default": "open"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "title": "Closedat",
+            "type": "string"
+          },
+          "closedByUserId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closedbyuserid"
           },
           "correctionReason": {
             "anyOf": [
@@ -19270,6 +19718,27 @@
               }
             ],
             "title": "Capturedatlocal"
+          },
+          "clinicalLockStatus": {
+            "$ref": "#/components/schemas/ClinicalLockStatus",
+            "default": "open"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "title": "Closedat",
+            "type": "string"
+          },
+          "closedByUserId": {
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closedbyuserid"
           },
           "correctionReason": {
             "anyOf": [
@@ -34645,6 +35114,198 @@
         ]
       }
     },
+    "/v1/accounts/{account_id}/exports/patients.csv": {
+      "get": {
+        "operationId": "exportAccountPatientsCsv",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Patients Csv",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/exports/patients/{patient_id}": {
+      "get": {
+        "operationId": "exportPatientClinicalRecord",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeEnteredInError",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Includeenteredinerror",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientClinicalExportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Patient Record",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/v1/accounts/{account_id}/inventory/batches/expiring": {
       "get": {
         "operationId": "listExpiringInventoryBatches",
@@ -44797,6 +45458,253 @@
         "summary": "List Report Results",
         "tags": [
           "clinical-diagnostic-reports"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/encounter-addenda": {
+      "get": {
+        "operationId": "listPatientEncounterAddenda",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shows",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Shows",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "encounterId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid7",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Encounterid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_ClinicalEncounterAddendumResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Encounter Addenda",
+        "tags": [
+          "clinical-encounters"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/patients/{patient_id}/encounter-addenda/{addendum_id}": {
+      "get": {
+        "operationId": "getPatientEncounterAddendum",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "addendum_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Addendum Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicalEncounterAddendumResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Encounter Addendum",
+        "tags": [
+          "clinical-encounters"
         ]
       }
     },
@@ -57652,7 +58560,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "d9b8e73011e4b72dd03c99c72f9460e8b216f28c",
-    "sourceSha256": "7d5270492f928ed987c6f68f05b3cbd5748a8e7cdef1987f49a84a3c80d6087a"
+    "sourceHead": "5850b32ee08ced59a1790d9b77055a7c25749576",
+    "sourceSha256": "b79fc139e1fd3a0cff440e86f6bcaf96fdf1c5bf045ae8a7badbfe77d30a8fc2"
   }
 }

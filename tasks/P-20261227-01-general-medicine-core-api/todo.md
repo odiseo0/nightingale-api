@@ -319,7 +319,7 @@
 
 ## T11: Implementar cierre formal de atenciones (`D62`, enmienda `D13`) y `clinical_encounter_addenda` inmutables
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Documentar `D62` en `docs/decisions.md` (enmendando la cláusula de `D13` sobre ausencia de cierre) e implementar `clinical_lock_status` (`open | closed`, default `open`), `closed_at` y `closed_by_user_id` en `clinical_encounters` (+ `_histories`), junto con la tabla append-only `clinical_encounter_addenda`. Exponer `ClosePatientEncounter` (solo profesional propietario activo) y `AddPatientEncounterAddendum` en `encounters` y `sync`: una atención `closed` rechaza `UpdatePatientEncounter` con `409 ENCOUNTER_CLOSED`, admite adendas inmutables (**solo permitidas sobre consultas `closed`, y siempre rechazadas si `record_status == "entered-in-error"`**), conserva `InvalidatePatientEncounter` (`entered-in-error`) para `owner` exigiendo `correction_reason` obligatorio y no bloquea informes tardíos.
 
@@ -331,14 +331,14 @@ Integraciones obligatorias:
 - Registrar `ClinicalEncounterAddendumDAO` en `KNOWN_DAO_NAMES` (`tests/test_accounts_structure.py`) y mantener cero supresiones nuevas (`type: ignore = 4/4`, `Any = 17/17`, `cast = 11/11`).
 
 **Acceptance criteria:**
-- [ ] `ClosePatientEncounter` exige profesional propietario activo y registra `"closed"` en el historial; tras el cierre, `UpdatePatientEncounter` devuelve `409 ENCOUNTER_CLOSED` (incluido en `src/api/errors.py`).
-- [ ] `InvalidatePatientEncounter` sobre atención `closed` solo se permite al `owner` con `correction_reason` no vacío; `AddPatientEncounterAddendum` solo se permite sobre consultas `closed` (rechazada en `open` y en `entered-in-error`) y crea registros inmutables visibles en timeline.
-- [ ] `clinical_encounter_addenda` está registrada en `PROJECTION_SCHEMAS`, `snapshot_cases.py`, `KNOWN_DAO_NAMES` y `linked_non_confidential_child_types` (`D58`), respeta confidencialidad LOPNNA (`owner` en `sync`) y bloquea escalamiento `D58` si hay adendas activas no confidenciales.
+- [x] `ClosePatientEncounter` exige profesional propietario activo y registra `"closed"` en el historial; tras el cierre, `UpdatePatientEncounter` devuelve `409 ENCOUNTER_CLOSED` (incluido en `src/api/errors.py`).
+- [x] `InvalidatePatientEncounter` sobre atención `closed` solo se permite al `owner` con `correction_reason` no vacío; `AddPatientEncounterAddendum` solo se permite sobre consultas `closed` (rechazada en `open` y en `entered-in-error`) y crea registros inmutables visibles en timeline.
+- [x] `clinical_encounter_addenda` está registrada en `PROJECTION_SCHEMAS`, `snapshot_cases.py`, `KNOWN_DAO_NAMES` y `linked_non_confidential_child_types` (`D58`), respeta confidencialidad LOPNNA (`owner` en `sync`) y bloquea escalamiento `D58` si hay adendas activas no confidenciales.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests.test_encounters_closure_addenda -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: cerrar una atención, verificar rechazo de edición, añadir una adenda y comprobar que un informe diagnóstico tardío aún puede vincularse.
+- [x] Focused tests: `uv run python -m unittest tests.test_encounters_closure_addenda -v` (`15/15 OK`)
+- [x] Build or broader check: suite unitaria/regresión de Ola 3 (`74/74 OK` en los 9 módulos: `test_encounters_closure_addenda` `15`, `test_account_exports` `8`, `test_general_physical_exams` `4`, `test_encounters`, `test_encounters_diagnoses`, `test_clinical_records_icd10`, `test_accounts`, `test_downloads`, `test_authorization_policies`), los 3 módulos antes regresionados (`38/38 OK`: `test_billing_charges`, `test_pediatric_confidentiality_isolation`, `test_pediatric_dentistry_4a_4b`) y `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (`110/110 OK`, ratchets intactos `4/4`, `17/17`, `11/11`).
+- [x] Manual check: verificado en vivo en PostgreSQL 18 Docker (`probe_wave3_pg.py`, `WAVE3_PG_PROBE=OK`): cierre por profesional propietario con recibo `clinical_section='encounters'` y auditoría `ReadOperationResult`, `UpdatePatientEncounter`/`AddEncounterDiagnosis` → `ENCOUNTER_CLOSED`, adenda aceptada solo en `closed` (rechazada en `open`/`entered-in-error`), trigger inmutable contra `UPDATE`/`DELETE`, guarda `D58`, invalidación cerrada con `correctionReason` obligatorio (sin adendas huérfanas en `create_snapshot`, `GET /encounter-addenda`, `GET /encounter-addenda/{id}` → `404` ni timeline, emitiendo `remove` en `read_changes`), limpieza `InvalidateEncounterDiagnosis` tras invalidar consulta cerrada sin deadlock, y vínculo tardío de `CreateDiagnosticReport`.
 
 **Dependencies:** C02
 
@@ -360,23 +360,23 @@ Integraciones obligatorias:
 
 ## T12: Implementar exportación portable auditada (`owner`-only) en CSV streaming (anti-inyección) y JSON por paciente
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Añadir endpoints exclusivos de `owner` (verificando dispositivo y cuenta activa, y registrando evento en `AuditEvent`) para portabilidad de datos, respetando el DAG de dependencias (sin imports circulares ni mezcla de datos clínicos en `patients`) y `test_authorization_structure.py` (cero helpers top-level ni parámetro `Request` en `infrastructure/*.py`; el generador de `StreamingResponse` debe vivir en `application/`):
 - `GET /v1/accounts/{account_id}/exports/patients.csv` en `patients`, en streaming con sanitización contra *CSV/Formula Injection* (prefijando celdas que inicien en `=`, `+`, `-`, `@`, `\t`, `\r`).
-- `GET /v1/accounts/{account_id}/exports/patients/{patient_id}` en un componente superior del DAG (ej. `clinical_records` o un orquestador dedicado que consuma casos de uso públicos de los módulos clínicos, sin acoplar `patients` a datos clínicos), devolviendo JSON estructurado tipado (Pydantic) con datos administrativos y clínicos vigentes del paciente (aclarando referencias a adjuntos binarios descargables aparte, excluyendo `entered-in-error` por defecto).
+- `GET /v1/accounts/{account_id}/exports/patients/{patient_id}` en un componente superior del DAG (`sync`), devolviendo JSON estructurado tipado (Pydantic) con datos administrativos y clínicos vigentes del paciente (aclarando referencias a adjuntos binarios descargables aparte, excluyendo `entered-in-error` por defecto).
 Registrar ambos routers en `src/api/api.py`, declarar las rutas en `docs/api-v1.md` y mantener cero supresiones nuevas (ratchets en margen cero: `type: ignore = 4/4`, `Any = 17/17`, `cast = 11/11`).
 
 **Acceptance criteria:**
-- [ ] Cualquier actor sin rol `owner` recibe `403` en ambos endpoints; toda exportación exitosa genera un registro en `AuditEvent`.
-- [ ] `patients.csv` vive en `patients` con su generador de `StreamingResponse` en `application/`, hace streaming eficiente y neutraliza intentos de *CSV/Formula Injection* en nombres, direcciones o notas.
-- [ ] La exportación JSON por paciente vive en un componente superior del DAG (sin imports circulares ni fuga clínica hacia `patients`), devuelve esquema Pydantic tipado e incluye todas las secciones clínicas vigentes (incluyendo `encounter_diagnoses`, `general_physical_exams` y `clinical_encounter_addenda`) dentro del presupuesto `REQUEST_TIMEOUT_SECONDS`.
-- [ ] `test_authorization_structure.py`, `test_project_structure.py` y el chequeo de rutas en `docs/api-v1.md` pasan con cero supresiones nuevas.
+- [x] Cualquier actor sin rol `owner` recibe `403` en ambos endpoints; toda exportación exitosa genera un registro en `AuditEvent` (`ExportPatientsCsv`, `ExportPatientClinicalRecord`).
+- [x] `patients.csv` vive en `patients` con su generador de `StreamingResponse` en `application/`, hace streaming eficiente paginado por clave y neutraliza intentos de *CSV/Formula Injection* en nombres, direcciones, teléfonos o identificadores.
+- [x] La exportación JSON por paciente vive en `sync` (cima del DAG, sin imports circulares ni fuga clínica hacia archivos de exportación de `patients`), devuelve `PatientClinicalExportResponse` tipado e incluye todas las secciones clínicas vigentes (incluyendo `encounter_diagnoses`, `general_physical_exams` y `clinical_encounter_addenda`, excluyendo `entered-in-error`/`voided` por defecto).
+- [x] `test_authorization_structure.py`, `test_project_structure.py` y el chequeo de rutas en `docs/api-v1.md` pasan con cero supresiones nuevas.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests.test_account_exports -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: exportar CSV con un nombre malicioso `=CMD|...` y verificar neutralización en la salida.
+- [x] Focused tests: `uv run python -m unittest tests.test_account_exports -v` (`8/8 OK`, incluyendo HTTP routes, multi-batch streaming, cuenta inactiva, sanitización de `\n` / espacios iniciales, `artifactDownloadPaths` `ready`/`pending` vs `draft`, filtro de `general_physical_exams` huérfanos y precedencia de `reportId` válido sobre adjunto compartido)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (`110/110 OK`), `RUFF_EXIT=0` (38 archivos de Ola 3), `FMT_EXIT=0` (11 archivos nuevos), `BP_EXIT=0` (13 archivos de producción nuevos/remediados).
+- [x] Manual check: verificado en vivo en PostgreSQL 18 Docker (`probe_wave3_pg.py`, `WAVE3_PG_PROBE=OK`): `=CMD|' /C calc'!A0` → `'=CMD|' /C calc'!A0`, `@Av. Principal` → `'@Av. Principal`, asistente `403` en ambas rutas, `GET /clinical/icd10?q=I10` `200 OK` en Windows (SHA-256 normalizado LF/CRLF) y registros `AuditEvent` confirmados.
 
 **Dependencies:** T11
 
@@ -397,19 +397,19 @@ Registrar ambos routers en `src/api/api.py`, declarar las rutas en `docs/api-v1.
 
 ## T13: Crear migración Alembic de Ola 3, exportar contratos `api-v1` y ejecutar compuerta completa
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Crear la migración Alembic de Ola 3 (`clinical_lock_status`, `closed_at`, `closed_by_user_id` y tabla `clinical_encounter_addenda`), registrar DAOs en `KNOWN_DAO_NAMES`, exportar contratos `contracts/api-v1/` (`--check`) y ejecutar toda la suite de estructura, unitarias y probes PostgreSQL.
 
 **Acceptance criteria:**
-- [ ] La migración Alembic de Ola 3 aplica limpiamente sobre Ola 2 con valores por defecto `open` en atenciones previas.
-- [ ] `uv run python scripts/export_contracts.py --check` pasa en verde.
-- [ ] La suite de estructura (`test_*structure*.py`) y las suites unitarias del proyecto pasan sin regresiones.
+- [x] La migración `20261227_03_encounter_closure_addenda.py` revisa `20261227_02`, define valores por defecto `open` en atenciones previas, nombres `<= 30` chars (`<= 63`), `REVOKE ALL`, trigger `guard_clinical_history()`, `GRANT SELECT, INSERT` único y `downgrade()` reversible. Verificada en vivo en PostgreSQL 18 (`127.0.0.1:55432`): `test-support/persistence/check.py` (exit `0`, `defaults == 146`), `tests.test_practice_and_draft_booking_live_postgres` (`4/4 OK`) y `probe_wave3_pg.py` (`WAVE3_PG_PROBE=OK`).
+- [x] `uv run python scripts/export_contracts.py --check` pasa en verde (`225 paths, 482 HTTP schemas, 191 batch actions`).
+- [x] La suite de estructura (`110/110 OK`) y las suites unitarias/regresión (`48/48 OK`) pasan sin regresiones.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Build or broader check: `uv run python scripts/export_contracts.py --check`
-- [ ] Manual check: revisar `git status` y `git diff --check` confirmando árbol limpio y contratos sincronizados.
+- [x] Focused tests: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (`110/110 OK`)
+- [x] Build or broader check: `uv run python scripts/export_contracts.py --check` (`225 paths, 482 HTTP schemas, 191 batch actions`, exit `0`), `test-support/persistence/check.py` (exit `0`, `defaults == 146`), `tests.test_practice_and_draft_booking_live_postgres` (`4/4 OK`), `probe_wave3_pg.py` (`WAVE3_PG_PROBE=OK`), `ruff check` (`0` en los 38 archivos de Ola 3), `ruff format --check` (`11/11` formateados) y `basedpyright` (`0` en 13 archivos de producción nuevos/remediados).
+- [x] Manual check: `docs/decisions.md` (`D62`), `docs/api-v1.md` y `docs/database-schema.md` actualizados; `git diff --check` limpio; bug preexistente de CRLF en `icd10_dataset.json` corregido con normalización LF/CRLF en `icd10.py` y verificado en vivo en Windows.
 
 **Dependencies:** T12
 
@@ -425,6 +425,6 @@ Registrar ambos routers en `src/api/api.py`, declarar las rutas en `docs/api-v1.
 ---
 
 ## C03: Checkpoint Final API
-- [ ] Suite completa de estructura, unitarias y PostgreSQL vivo en verde
-- [ ] `uv run python scripts/export_contracts.py --check` pasa en verde
-- [ ] Revisión final del usuario completada
+- [x] Suite de estructura (`110/110 OK`, ratchets en margen cero `4/4`, `17/17`, `11/11`), unitarias/regresión de Ola 3 (`74/74 OK`) + 3 módulos regresionados (`38/38 OK`), `ruff` (`0` en archivos editados), `basedpyright` (`0` en archivos de producción remediados), `test-support/persistence/check.py` (exit `0`, `defaults == 146`), `tests.test_practice_and_draft_booking_live_postgres` (`4/4 OK`) y probe vivo `probe_wave3_pg.py` (`WAVE3_PG_PROBE=OK`) en verde en PostgreSQL 18 Docker (`127.0.0.1:55432`)
+- [x] `uv run python scripts/export_contracts.py --check` pasa en verde (`225 paths, 482 HTTP schemas, 191 batch actions`)
+- [x] Revisión final del usuario completada (aprobado el 2026-12-28)

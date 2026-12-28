@@ -66,9 +66,11 @@ from src.api.diagnostic_results.domain.results import (
     ReportAttachmentResponse,
 )
 from src.api.encounters.application.snapshot_cases import (
+    snapshot_encounter_addenda,
     snapshot_encounter_diagnoses,
     snapshot_encounters,
 )
+from src.api.encounters.domain.addenda import ClinicalEncounterAddendumResponse
 from src.api.encounters.domain.diagnoses import EncounterDiagnosisResponse
 from src.api.encounters.domain.encounters import PatientEncounterResponse
 from src.api.inventory.application.snapshot_cases import snapshot_inventory
@@ -131,6 +133,10 @@ type SnapshotError = (
 
 def _snapshot_item_audience(item: SyncItem) -> str | None:
     if isinstance(item.state, PatientEncounterResponse):
+        return (
+            "owner" if item.state.is_adolescent_confidential else "clinical_encounters"
+        )
+    if isinstance(item.state, ClinicalEncounterAddendumResponse):
         return (
             "owner" if item.state.is_adolescent_confidential else "clinical_encounters"
         )
@@ -281,6 +287,19 @@ async def create_snapshot(
         if (
             has("patients")
             and "encounters" in clinical_sections
+            and has("clinical_encounter_addenda")
+        ):
+            wave1.append(
+                (
+                    "clinical",
+                    lambda sub: snapshot_encounter_addenda(
+                        sub, account_id, include_confidential=context.owner
+                    ),
+                )
+            )
+        if (
+            has("patients")
+            and "encounters" in clinical_sections
             and has("encounter_diagnoses")
         ):
             wave1.append(
@@ -415,6 +434,7 @@ async def create_snapshot(
                     | PediatricPhysicalExamResponse
                     | GeneralPhysicalExamResponse
                     | PediatricAdolescentAssessmentResponse
+                    | ClinicalEncounterAddendumResponse
                     | EncounterDiagnosisResponse,
                 )
             }

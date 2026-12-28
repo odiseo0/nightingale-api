@@ -16,9 +16,65 @@ from src.api.patients.repository.dao import (
     dao_relationships,
 )
 from src.api.sync.domain.downloads import SyncItem
+from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+
+async def export_patient_admin(
+    db: AsyncSession, account_id: UUID, patient_id: UUID
+) -> (
+    tuple[
+        PatientProfileResponse,
+        list[PatientIdentifierResponse],
+        list[ContactResponse],
+        list[RelationshipResponse],
+    ]
+    | None
+):
+    row = await dao_profiles.get_by(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        execution_options={"populate_existing": True},
+    )
+    if row is Empty:
+        return None
+
+    identifiers, _ = await dao_identifiers.get_multi(
+        db,
+        where={"patient_id": patient_id},
+        ordering=[("id", False)],
+        shows=None,
+        include_total=False,
+    )
+    relationships, _ = await dao_relationships.get_multi(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        ordering=[("patient_id", False), ("contact_person_id", False)],
+        shows=None,
+        include_total=False,
+    )
+    contact_ids = [rel.contact_person_id for rel in relationships]
+    contacts = (
+        (
+            await dao_contacts.get_multi(
+                db,
+                where={"account_id": account_id, "id": contact_ids},
+                ordering=[("id", False)],
+                shows=None,
+                include_total=False,
+            )
+        )[0]
+        if contact_ids
+        else []
+    )
+    return (
+        PatientProfileResponse.model_validate(row),
+        [PatientIdentifierResponse.model_validate(item) for item in identifiers],
+        [ContactResponse.model_validate(item) for item in contacts],
+        [RelationshipResponse.model_validate(item) for item in relationships],
+    )
 
 
 async def snapshot_patients(

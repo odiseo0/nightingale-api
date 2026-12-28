@@ -120,6 +120,12 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
             "clinical_record",
         ),
         (
+            "AddPatientEncounterAddendum",
+            False,
+            "encounters",
+            "clinical_record",
+        ),
+        (
             "CreatePatientNote UpdatePatientNote InvalidatePatientNote",
             False,
             "notes",
@@ -226,6 +232,7 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
             None,
             "clinical_document",
         ),
+        ("ClosePatientEncounter", True, None, "clinical_record"),
         ("SetMemberClinicalDocumentPermissions", True, None, "membership"),
         ("SetMemberInventoryPermissions", True, None, "membership"),
         (
@@ -512,6 +519,7 @@ def projection_audiences() -> Mapping[str, tuple[str, ...]]:
 
     rules["clinical_encounter"] = ("clinical_encounters", "owner")
     rules["encounter_diagnosis"] = ("clinical_encounters", "owner")
+    rules["clinical_encounter_addendum"] = ("clinical_encounters", "owner")
     rules["patient_note"] = ("clinical_notes", "owner")
     rules["pediatric_adolescent_assessment"] = ("clinical_encounters", "owner")
 

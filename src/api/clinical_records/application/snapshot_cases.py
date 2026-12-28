@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from src.api.accounts.domain.accounts import AccountContext, ClinicalSection
 from src.api.clinical_records.application.allergies_cases import allergy_response
@@ -24,11 +26,26 @@ from src.api.clinical_records.application.pediatric_cases import (
     physical_exam_response,
     screening_response,
 )
-from src.api.clinical_records.repository.pediatric_dao import (
-    dao_pediatric_adolescent,
-    dao_pediatric_development,
-    dao_pediatric_physical_exams,
-    dao_pediatric_screenings,
+from src.api.clinical_records.domain.allergies import PatientAllergyIntoleranceResponse
+from src.api.clinical_records.domain.antecedents import PatientAntecedentResponse
+from src.api.clinical_records.domain.clinical import ClinicalProfileResponse
+from src.api.clinical_records.domain.conditions import (
+    ClinicalSectionReviewResponse,
+    PatientConditionResponse,
+)
+from src.api.clinical_records.domain.general_exam import GeneralPhysicalExamResponse
+from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
+from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
+from src.api.clinical_records.domain.notes import PatientNoteResponse
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    PediatricAdolescentAssessmentResponse,
+)
+from src.api.clinical_records.domain.pediatric_development import (
+    PediatricDevelopmentAssessmentResponse,
+    PediatricScreeningResponse,
+)
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    PediatricPhysicalExamResponse,
 )
 from src.api.clinical_records.repository.dao import (
     dao_allergies,
@@ -41,7 +58,16 @@ from src.api.clinical_records.repository.dao import (
     dao_notes,
     dao_section_reviews,
 )
-from src.api.patients.application.patients_cases import clinical_patients, clinical_today
+from src.api.clinical_records.repository.pediatric_dao import (
+    dao_pediatric_adolescent,
+    dao_pediatric_development,
+    dao_pediatric_physical_exams,
+    dao_pediatric_screenings,
+)
+from src.api.patients.application.patients_cases import (
+    clinical_patients,
+    clinical_today,
+)
 from src.api.sync.domain.downloads import SyncItem
 
 if TYPE_CHECKING:
@@ -308,3 +334,164 @@ async def snapshot_clinical(
             )
 
     return items
+
+
+@dataclass(frozen=True, slots=True)
+class PatientClinicalExportBundle:
+    clinical_profile: ClinicalProfileResponse | None
+    section_reviews: list[ClinicalSectionReviewResponse]
+    conditions: list[PatientConditionResponse]
+    allergies: list[PatientAllergyIntoleranceResponse]
+    antecedents: list[PatientAntecedentResponse]
+    notes: list[PatientNoteResponse]
+    measurements: list[PatientMeasurementResponse]
+    immunizations: list[PatientImmunizationResponse]
+    general_physical_exams: list[GeneralPhysicalExamResponse]
+    pediatric_physical_exams: list[PediatricPhysicalExamResponse]
+    pediatric_development_assessments: list[PediatricDevelopmentAssessmentResponse]
+    pediatric_screenings: list[PediatricScreeningResponse]
+    pediatric_adolescent_assessments: list[PediatricAdolescentAssessmentResponse]
+
+
+async def export_patient_clinical(
+    db: AsyncSession,
+    context: AccountContext,
+    patient_id: UUID,
+    *,
+    today: date,
+    include_entered_in_error: bool = False,
+) -> PatientClinicalExportBundle:
+    account_id = context.account.id
+    patient_map = await clinical_patients(db, account_id, [patient_id])
+    patient = patient_map.get(patient_id)
+
+    profile_rows, _ = await dao_clinical_profiles.get_multi(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        ordering=[("patient_id", False)],
+        shows=None,
+        include_total=False,
+    )
+    clinical_profile = (
+        clinical_profile_response(profile_rows[0], patient, today)
+        if profile_rows and patient is not None
+        else None
+    )
+
+    conditions, _ = await dao_conditions.get_multi(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        ordering=[("id", False)],
+        shows=None,
+        include_total=False,
+    )
+    if not include_entered_in_error:
+        conditions = [c for c in conditions if c.verification_status != "entered-in-error"]
+
+    allergies, _ = await dao_allergies.get_multi(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        ordering=[("id", False)],
+        shows=None,
+        include_total=False,
+    )
+    if not include_entered_in_error:
+        allergies = [a for a in allergies if a.verification_status != "entered-in-error"]
+
+    reviews, _ = await dao_section_reviews.get_multi(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        ordering=[("section", False)],
+        shows=None,
+        include_total=False,
+    )
+    active_conditions = sum(
+        1
+        for c in conditions
+        if c.verification_status not in ("refuted", "entered-in-error")
+        and c.clinical_status in ("active", "recurrence", "relapse")
+    )
+    active_allergies = sum(
+        1
+        for a in allergies
+        if a.verification_status not in ("refuted", "entered-in-error")
+        and a.clinical_status == "active"
+    )
+    section_reviews: list[ClinicalSectionReviewResponse] = []
+    for review in reviews:
+        if review.section == "conditions":
+            section_reviews.append(
+                section_review_response(
+                    "conditions", review.patient_id, review, active_conditions
+                )
+            )
+        elif review.section == "allergies":
+            section_reviews.append(
+                section_review_response(
+                    "allergies", review.patient_id, review, active_allergies
+                )
+            )
+
+    status_filter: dict[str, object] = (
+        {} if include_entered_in_error else {"record_status": "valid"}
+    )
+    base_where: dict[str, object] = {
+        "account_id": account_id,
+        "patient_id": patient_id,
+        **status_filter,
+    }
+
+    antecedents, _ = await dao_antecedents.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    notes, _ = await dao_notes.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    measurements, _ = await dao_measurements.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    immunizations, _ = await dao_immunizations.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    general_exams, _ = await dao_general_physical_exams.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    ped_exams, _ = await dao_pediatric_physical_exams.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    ped_dev, _ = await dao_pediatric_development.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    ped_screenings, _ = await dao_pediatric_screenings.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    ped_adolescent, _ = await dao_pediatric_adolescent.get_multi(
+        db, where=base_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+
+    measurement_responses = [
+        await measurement_response(db, context, row, patient=patient)
+        for row in measurements
+    ]
+
+    return PatientClinicalExportBundle(
+        clinical_profile=clinical_profile,
+        section_reviews=section_reviews,
+        conditions=[condition_response(row) for row in conditions],
+        allergies=[allergy_response(row) for row in allergies],
+        antecedents=[antecedent_response(row) for row in antecedents],
+        notes=[note_response(row) for row in notes],
+        measurements=measurement_responses,
+        immunizations=[immunization_response(row) for row in immunizations],
+        general_physical_exams=[
+            general_physical_exam_response(row) for row in general_exams
+        ],
+        pediatric_physical_exams=[physical_exam_response(row) for row in ped_exams],
+        pediatric_development_assessments=[
+            development_response(row) for row in ped_dev
+        ],
+        pediatric_screenings=[screening_response(row) for row in ped_screenings],
+        pediatric_adolescent_assessments=[
+            adolescent_assessment_response(row) for row in ped_adolescent
+        ],
+    )

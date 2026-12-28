@@ -71,6 +71,9 @@ from src.api.medications.infrastructure.medications_api import (
     router as medications_router,
 )
 from src.api.patients.infrastructure.contacts_api import router as contacts_router
+from src.api.patients.infrastructure.exports_api import (
+    router as patients_exports_router,
+)
 from src.api.patients.infrastructure.patients_api import router as patients_router
 from src.api.schedule.infrastructure.schedule_api import router as schedule_router
 from src.api.services.infrastructure.services_api import router as services_router
@@ -114,6 +117,7 @@ from src.api.subscriptions.infrastructure.subscriptions_api import (
 from src.api.sync.infrastructure.capabilities_api import router as capabilities_router
 from src.api.sync.infrastructure.downloads_api import router as downloads_router
 from src.api.sync.infrastructure.events_api import router as events_router
+from src.api.sync.infrastructure.exports_api import router as sync_exports_router
 from src.api.sync.infrastructure.operations_api import router as operations_router
 from src.api.sync.infrastructure.snapshots_api import router as snapshots_router
 from src.api.vademecum.infrastructure.monographs_api import (
@@ -136,6 +140,7 @@ router.include_router(operations_router)
 router.include_router(downloads_router)
 router.include_router(events_router)
 router.include_router(snapshots_router)
+router.include_router(sync_exports_router)
 router.include_router(clinical_router)
 router.include_router(icd10_router)
 router.include_router(encounters_router)
@@ -149,6 +154,7 @@ router.include_router(history_router)
 router.include_router(antecedents_router)
 router.include_router(allergies_router)
 router.include_router(patients_router)
+router.include_router(patients_exports_router)
 router.include_router(contacts_router)
 router.include_router(services_router)
 router.include_router(billing_charges_router)

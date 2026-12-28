@@ -165,6 +165,22 @@ class AccountPatientDAO(DAO[AccountPatient, BaseModel, BaseModel]):
 
         return {row.patient_id: row for row in rows}
 
+    async def export_batch(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        *,
+        after_patient_id: UUID | None = None,
+        limit: int = 500,
+    ) -> list[AccountPatient]:
+        statement = select(self.model).where(self.model.account_id == account_id)
+        if after_patient_id is not None:
+            statement = statement.where(self.model.patient_id > after_patient_id)
+        rows = await db.scalars(
+            statement.order_by(self.model.patient_id).limit(limit)
+        )
+        return list(rows)
+
 
 class PatientIdentifierDAO(DAO[PatientIdentifier, BaseModel, BaseModel]):
     async def has_document(self, db: AsyncSession, patient_id: UUID) -> bool:
@@ -200,6 +216,21 @@ class PatientIdentifierDAO(DAO[PatientIdentifier, BaseModel, BaseModel]):
         )
 
         return list(rows), total
+
+    async def for_patients(
+        self, db: AsyncSession, patient_ids: Sequence[UUID]
+    ) -> dict[UUID, list[PatientIdentifier]]:
+        if not patient_ids:
+            return {}
+        rows = await db.scalars(
+            select(self.model)
+            .where(self.model.patient_id.in_(patient_ids))
+            .order_by(self.model.patient_id, self.model.id)
+        )
+        grouped: dict[UUID, list[PatientIdentifier]] = {}
+        for row in rows:
+            grouped.setdefault(row.patient_id, []).append(row)
+        return grouped
 
 
 class ContactPersonDAO(DAO[ContactPerson, BaseModel, BaseModel]):

@@ -1,10 +1,16 @@
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from src.api.accounts.domain.accounts import AccountContext
 from src.api.diagnostic_results.application.report_cases import (
     attachment_response,
     report_response,
     result_response,
+)
+from src.api.diagnostic_results.domain.reports import DiagnosticReportResponse
+from src.api.diagnostic_results.domain.results import (
+    DiagnosticReportResultResponse,
+    ReportAttachmentResponse,
 )
 from src.api.diagnostic_results.repository.dao import (
     dao_report_attachments,
@@ -62,3 +68,52 @@ async def snapshot_diagnostic_reports(
         )
 
     return items
+
+
+async def export_patient_diagnostic_reports(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    *,
+    include_entered_in_error: bool = False,
+) -> tuple[
+    list[DiagnosticReportResponse],
+    list[DiagnosticReportResultResponse],
+    list[ReportAttachmentResponse],
+]:
+    where: dict[str, object] = {"account_id": account_id, "patient_id": patient_id}
+    if not include_entered_in_error:
+        where["record_status"] = "valid"
+    reports, _ = await dao_reports.get_multi(
+        db, where=where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    results = []
+    if reports:
+        result_where: dict[str, object] = {
+            "account_id": account_id,
+            "report_id": [report.id for report in reports],
+        }
+        if not include_entered_in_error:
+            result_where["record_status"] = "valid"
+        results, _ = await dao_report_results.get_multi(
+            db,
+            where=result_where,
+            ordering=[("id", False)],
+            shows=None,
+            include_total=False,
+        )
+    attachments, _ = await dao_report_attachments.get_multi(
+        db, where=where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    report_ids_by_attachment: dict[UUID, UUID] = {}
+    for report in sorted(reports, key=lambda r: r.record_status == "valid"):
+        if report.attachment_id is not None:
+            report_ids_by_attachment[report.attachment_id] = report.id
+    return (
+        [report_response(row) for row in reports],
+        [result_response(row) for row in results],
+        [
+            attachment_response(row, report_ids_by_attachment.get(row.id))
+            for row in attachments
+        ],
+    )

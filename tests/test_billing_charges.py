@@ -395,10 +395,11 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 INSERT INTO nightingale.clinical_encounter_histories
                     (id,account_id,patient_id,appointment_id,attending_professional_id,
                      occurred_at,captured_at_local,reason,reason_source_type,record_status,
-                     is_adolescent_confidential,version,action,actor_user_id,operation_id,changed_at)
+                     clinical_lock_status,is_adolescent_confidential,version,action,
+                     actor_user_id,operation_id,changed_at)
                 VALUES ('{enc_a}','{ACCOUNT_ID}','{PATIENT_ID}','{appt_a}','{PROFESSIONAL_ID}',
                         '2026-12-01T13:05:00Z','2026-12-01T09:05:00','Control','patient',
-                        'valid',false,1,'created','{USER_ID}','{op_id}',CURRENT_TIMESTAMP);
+                        'valid','open',false,1,'created','{USER_ID}','{op_id}',CURRENT_TIMESTAMP);
             """)
             _, mismatch = await self.create_charge(
                 db, context(),

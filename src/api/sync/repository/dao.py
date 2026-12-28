@@ -438,6 +438,7 @@ class SyncSnapshotDAO(DAO[SyncSnapshot, BaseModel, BaseModel]):
                     EXISTS(SELECT 1 FROM nightingale.patient_measurements WHERE account_id = :aid) AS clinical_measurements,
                     EXISTS(SELECT 1 FROM nightingale.patient_notes WHERE account_id = :aid) AS clinical_notes,
                     EXISTS(SELECT 1 FROM nightingale.clinical_encounters WHERE account_id = :aid) AS clinical_encounters,
+                    EXISTS(SELECT 1 FROM nightingale.clinical_encounter_addenda WHERE account_id = :aid) AS clinical_encounter_addenda,
                     EXISTS(SELECT 1 FROM nightingale.encounter_diagnoses WHERE account_id = :aid) AS encounter_diagnoses,
                     EXISTS(SELECT 1 FROM nightingale.pediatric_development_assessments WHERE account_id = :aid) AS clinical_pediatric_development,
                     EXISTS(SELECT 1 FROM nightingale.pediatric_screenings WHERE account_id = :aid) AS clinical_pediatric_screenings,

@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 def clinical_result_section(
     action: str, payload: BaseModel | None
 ) -> ClinicalSection | None:
+    if action == "ClosePatientEncounter":
+        return "encounters"
+
     section = (
         payload.section
         if isinstance(payload, SetPatientClinicalSectionReviewPayload)

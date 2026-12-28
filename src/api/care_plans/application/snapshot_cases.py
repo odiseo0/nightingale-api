@@ -1,4 +1,5 @@
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from src.api.accounts.domain.accounts import AccountContext
 from src.api.care_plans.application.plan_cases import (
@@ -7,6 +8,12 @@ from src.api.care_plans.application.plan_cases import (
     plan_response,
     review_response,
 )
+from src.api.care_plans.domain.goals import (
+    CarePlanActionResponse,
+    CarePlanGoalResponse,
+    CarePlanReviewResponse,
+)
+from src.api.care_plans.domain.plans import CarePlanResponse
 from src.api.care_plans.repository.dao import (
     dao_care_plan_actions,
     dao_care_plan_goals,
@@ -72,3 +79,44 @@ async def snapshot_care_plans(
             )
 
     return items
+
+
+async def export_patient_care_plans(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    *,
+    include_entered_in_error: bool = False,
+) -> tuple[
+    list[CarePlanResponse],
+    list[CarePlanGoalResponse],
+    list[CarePlanActionResponse],
+    list[CarePlanReviewResponse],
+]:
+    where: dict[str, object] = {"account_id": account_id, "patient_id": patient_id}
+    if not include_entered_in_error:
+        where["record_status"] = "valid"
+    plans, _ = await dao_care_plans.get_multi(
+        db, where=where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    if not plans:
+        return [], [], [], []
+    plan_ids = [plan.id for plan in plans]
+    child_where: dict[str, object] = {"account_id": account_id, "plan_id": plan_ids}
+    if not include_entered_in_error:
+        child_where["record_status"] = "valid"
+    goals, _ = await dao_care_plan_goals.get_multi(
+        db, where=child_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    actions, _ = await dao_care_plan_actions.get_multi(
+        db, where=child_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    reviews, _ = await dao_care_plan_reviews.get_multi(
+        db, where=child_where, ordering=[("id", False)], shows=None, include_total=False
+    )
+    return (
+        [plan_response(row) for row in plans],
+        [goal_response(row) for row in goals],
+        [action_response(row) for row in actions],
+        [review_response(row) for row in reviews],
+    )

@@ -160,6 +160,7 @@ async def apply_encounter_diagnosis_operation(
         encounter = await dao_encounters.get_by(
             db,
             where={"account_id": context.account.id, "id": payload.encounter_id},
+            for_update="read",
             execution_options={"populate_existing": True},
         )
         if encounter is Empty or encounter.patient_id != payload.patient_id:
@@ -170,6 +171,8 @@ async def apply_encounter_diagnosis_operation(
             return Err(AccessDenied())
         if encounter.record_status != "valid":
             return Err(AccountRuleError("INVALID_STATE_TRANSITION"))
+        if getattr(encounter, "clinical_lock_status", "open") == "closed":
+            return Err(AccountRuleError("ENCOUNTER_CLOSED"))
 
         if payload.condition_id is not None and not await condition_belongs_to_patient(
             db, context.account.id, payload.patient_id, payload.condition_id
@@ -217,6 +220,24 @@ async def apply_encounter_diagnosis_operation(
         if row.record_status != "valid":
             return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
 
+        encounter = await dao_encounters.get_by(
+            db,
+            where={"account_id": context.account.id, "id": row.encounter_id},
+            for_update="read",
+            execution_options={"populate_existing": True},
+        )
+        if encounter is not Empty:
+            if (
+                getattr(encounter, "record_status", "valid") == "valid"
+                and getattr(encounter, "clinical_lock_status", "open") == "closed"
+            ):
+                return Err(AccountRuleError("ENCOUNTER_CLOSED", row.version))
+            if (
+                action == "UpdateEncounterDiagnosis"
+                and getattr(encounter, "record_status", "valid") != "valid"
+            ):
+                return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+
         now = await clinical_server_time(db)
 
         if action == "InvalidateEncounterDiagnosis":
@@ -261,11 +282,6 @@ async def apply_encounter_diagnosis_operation(
         row.version += 1
         await dao_encounter_diagnoses.flush(db)
 
-        encounter = await dao_encounters.get_by(
-            db,
-            where={"account_id": context.account.id, "id": row.encounter_id},
-            execution_options={"populate_existing": True},
-        )
         occurred_at = row.date_updated if encounter is Empty else encounter.occurred_at
 
     await record_diagnosis_history(db, context, row, event, operation_id)

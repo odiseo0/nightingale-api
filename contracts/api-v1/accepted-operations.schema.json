@@ -672,6 +672,47 @@
       "title": "AddEncounterDiagnosisPayload",
       "type": "object"
     },
+    "AddPatientEncounterAddendumPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Body",
+          "type": "string"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Capturedatlocal"
+        },
+        "encounterId": {
+          "format": "uuid7",
+          "title": "Encounterid",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patientId",
+        "encounterId",
+        "body"
+      ],
+      "title": "AddPatientEncounterAddendumPayload",
+      "type": "object"
+    },
     "AddPatientIdentifierPayload": {
       "additionalProperties": false,
       "properties": {
@@ -1291,6 +1332,12 @@
         "unknown"
       ],
       "type": "string"
+    },
+    "ClosePatientEncounterPayload": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "ClosePatientEncounterPayload",
+      "type": "object"
     },
     "CompleteCarePlanActionPayload": {
       "additionalProperties": false,
@@ -15128,6 +15175,21 @@
         {
           "properties": {
             "action": {
+              "const": "AddPatientEncounterAddendum"
+            },
+            "payload": {
+              "$ref": "#/$defs/AddPatientEncounterAddendumPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "AddPatientIdentifier"
             },
             "payload": {
@@ -15252,6 +15314,21 @@
             },
             "payload": {
               "$ref": "#/$defs/EmptyAppointmentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "ClosePatientEncounter"
+            },
+            "payload": {
+              "$ref": "#/$defs/ClosePatientEncounterPayload"
             }
           },
           "required": [
@@ -17890,7 +17967,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "d9b8e73011e4b72dd03c99c72f9460e8b216f28c",
-    "sourceSha256": "7d5270492f928ed987c6f68f05b3cbd5748a8e7cdef1987f49a84a3c80d6087a"
+    "sourceHead": "5850b32ee08ced59a1790d9b77055a7c25749576",
+    "sourceSha256": "b79fc139e1fd3a0cff440e86f6bcaf96fdf1c5bf045ae8a7badbfe77d30a8fc2"
   }
 }

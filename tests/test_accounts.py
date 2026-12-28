@@ -114,7 +114,8 @@ class AccessMatrixTests(unittest.TestCase):
                 InvalidatePatientCondition SetPatientClinicalSectionReview CreatePatientAllergyIntolerance
                 UpdatePatientAllergyIntolerance InvalidatePatientAllergyIntolerance SetPatientClinicalSectionReview
                 CreatePatientEncounter UpdatePatientEncounter InvalidatePatientEncounter
-                AddEncounterDiagnosis UpdateEncounterDiagnosis InvalidateEncounterDiagnosis CreatePatientNote
+                AddEncounterDiagnosis UpdateEncounterDiagnosis InvalidateEncounterDiagnosis
+                AddPatientEncounterAddendum CreatePatientNote
                 UpdatePatientNote InvalidatePatientNote RecordPatientMeasurement CorrectPatientMeasurement
                 InvalidatePatientMeasurement RecordPatientImmunization UpdatePatientImmunization
                 InvalidatePatientImmunization RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment
@@ -154,6 +155,7 @@ class AccessMatrixTests(unittest.TestCase):
                 CreateMedicalCertificateDraft UpdateMedicalCertificateDraft
                 CreateSpecialistReferralDraft UpdateSpecialistReferralDraft
                 EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument
+                ClosePatientEncounter
                 SetMemberClinicalDocumentPermissions SetMemberInventoryPermissions
                 RecordInventoryUsage SubmitInventoryCycleCount CreateInventoryLocation
                 UpdateInventoryLocation SetInventoryLocationStatus CreateInventorySupplier

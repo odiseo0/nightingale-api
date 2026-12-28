@@ -3607,3 +3607,16 @@ Par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON 
   - Añade checks `btrim`, `uuid_extract_version(id) = 7`, `isfinite()` y `updated_at >= created_at`, trigger diferido `check_pediatric_screening()` y FKs compuestas diferidas a `clinical_encounters`, `account_memberships` y `operation_receipts`.
 - **`pediatric_adolescent_assessments` y `_histories`:** ajusta cota inferior de `thelarche_age_years` y `pubarche_age_years` a `1.0` años para permitir registro de pubertad precoz (`1–3` años).
 - **Permisos PG:** `REVOKE ALL ... FROM PUBLIC` sobre las nuevas funciones de trigger diferido (`check_pediatric_development_assessment()` y `check_pediatric_screening()`), sin alterar privilegios de `nightingale_runtime` sobre tablas de historia (`SELECT, INSERT`).
+
+## 28. Ola 3 de Medicina General: Cierre formal de atenciones (`D62`) y `clinical_encounter_addenda` (`20261227_03`)
+
+- **`clinical_encounters` y `clinical_encounter_histories`:**
+  - Añaden `clinical_lock_status text NOT NULL DEFAULT 'open'` (`CHECK IN ('open','closed')`; `DEFAULT` eliminado en la tabla histórica), `closed_at timestamptz` (`isfinite`), y `closed_by_user_id uuid` (FK compuesta `fk_encounters_closed_by` a `nightingale.account_memberships(account_id, user_id)` `ON DELETE RESTRICT` en la tabla actual).
+  - Checks de coherencia: `ck_encounters_closure_fields` / `ck_ench_closure_fields` (`open` implica `closed_at` y `closed_by_user_id` nulos; `closed` exige ambos no nulos) y `ck_encounters_closed_bounds` (`closed_at BETWEEN created_at AND updated_at`) / `ck_ench_closed_bounds` (`closed_at <= changed_at`).
+  - `ck_ench_action`: amplía el conjunto permitido a `('created','updated','closed','invalidated')`.
+  - Trigger diferido `check_clinical_encounter()`: incluye paridad de `(clinical_lock_status, closed_at, closed_by_user_id)` con `max_history_version` separado y `REVOKE ALL ... FROM PUBLIC`.
+- **`clinical_encounter_addenda` (append-only inmutable):**
+  - Columnas: `id` (`uuid` PK UUIDv7), `account_id`, `patient_id`, `encounter_id`, `body` (`text NOT NULL`, `btrim(body) <> '' AND length(body) <= 4000`), `captured_at_local` (`timestamptz` finito opcional), `is_adolescent_confidential` (`boolean NOT NULL DEFAULT false`), `author_user_id` (`uuid`), `operation_id` (`uuid` UUIDv7), `created_at` (`timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP`), `version` (`integer NOT NULL DEFAULT 1 CHECK (version = 1)`).
+  - Constraints e índices: `uq_enc_addenda_account_id`, FKs compuestas a `account_patients`, `clinical_encounters(account_id, id, patient_id)`, `account_memberships`, y FK diferida `fk_enc_addenda_receipt` a `operation_receipts`; índices `ix_enc_addenda_patient`, `ix_enc_addenda_encounter` e `ix_enc_addenda_receipt`.
+  - Inmutabilidad: trigger `guard_history` (`BEFORE UPDATE OR DELETE`, `nightingale.guard_clinical_history()`) y privilegios mínimos `GRANT SELECT, INSERT` a `nightingale_runtime` (sin `UPDATE`/`DELETE`).
+- **`patient_clinical_timeline`:** amplía `patient_clinical_timeline_check1` y `patient_clinical_timeline_entry_type_check` con `entry_type = 'clinical_encounter_addendum'` emparejado con `source_section = 'encounters'`.

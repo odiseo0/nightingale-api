@@ -57,7 +57,7 @@ class AuthorizationPolicyTests(unittest.TestCase):
             UpdateProfessionalProfile CreateService UpdateService SetServiceStatus SetServicePrice OfferService
             UpdateServiceOffer SetServiceOfferStatus SetServiceOfferPrice RemoveServiceOfferPrice
             SetMemberBillingPermissions SetMemberClinicalDocumentPermissions SetMemberInventoryPermissions
-            EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument""".split())
+            EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument ClosePatientEncounter""".split())
         policies = operation_policies()
         self.assertEqual({name for name, rule in policies.items() if rule.owner_only}, expected)
         for action in expected:

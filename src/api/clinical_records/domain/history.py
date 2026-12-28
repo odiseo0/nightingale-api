@@ -10,6 +10,7 @@ from src.core.schema.http import SerializedInstant
 type ClinicalEntryType = Literal[
     "encounter",
     "encounter_diagnosis",
+    "clinical_encounter_addendum",
     "note",
     "measurement",
     "immunization",

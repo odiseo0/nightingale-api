@@ -58,7 +58,8 @@ def _load_icd10_catalog_from_paths(
     expected_sha256: str,
 ) -> Icd10Catalog:
     raw_dataset = dataset_path.read_bytes()
-    actual_sha256 = hashlib.sha256(raw_dataset).hexdigest()
+    normalized_dataset = raw_dataset.replace(b"\r\n", b"\n")
+    actual_sha256 = hashlib.sha256(normalized_dataset).hexdigest()
     if actual_sha256 != expected_sha256:
         raise ValueError(
             f"El catálogo CIE-10 falló la verificación SHA-256: esperado {expected_sha256}, obtenido {actual_sha256}"
@@ -70,7 +71,7 @@ def _load_icd10_catalog_from_paths(
     if manifest.get("filename") != dataset_path.name:
         raise ValueError("El manifiesto CIE-10 no corresponde al archivo de catálogo esperado")
 
-    payload = json.loads(raw_dataset.decode("utf-8"))
+    payload = json.loads(normalized_dataset.decode("utf-8"))
     raw_entries = payload.get("entries")
     if not isinstance(raw_entries, list):
         raise ValueError("El catálogo CIE-10 no contiene una lista válida de entradas")

@@ -45,6 +45,7 @@
     "AddDentalTreatment",
     "AddDiagnosticReportResult",
     "AddEncounterDiagnosis",
+    "AddPatientEncounterAddendum",
     "AddPatientIdentifier",
     "ApplyInventoryTemplate",
     "CancelAppointment",
@@ -54,6 +55,7 @@
     "CaptureSpecialtyRecord",
     "CheckInAppointment",
     "CheckOutAppointment",
+    "ClosePatientEncounter",
     "CompleteAppointment",
     "CompleteCarePlanAction",
     "ConfirmAppointment",
@@ -236,6 +238,7 @@
     "AddDentalTreatment": "src.api.specialties.domain.odontogram.AddDentalTreatmentPayload",
     "AddDiagnosticReportResult": "src.api.diagnostic_results.domain.results.AddDiagnosticReportResultPayload",
     "AddEncounterDiagnosis": "src.api.encounters.domain.diagnoses.AddEncounterDiagnosisPayload",
+    "AddPatientEncounterAddendum": "src.api.encounters.domain.addenda.AddPatientEncounterAddendumPayload",
     "AddPatientIdentifier": "src.api.patients.domain.patients.AddPatientIdentifierPayload",
     "ApplyInventoryTemplate": "src.api.inventory.domain.templates.ApplyInventoryTemplatePayload",
     "CancelAppointment": "src.api.appointments.domain.appointments.AppointmentReasonPayload",
@@ -245,6 +248,7 @@
     "CaptureSpecialtyRecord": "src.api.specialties.domain.records.CaptureSpecialtyRecordPayload",
     "CheckInAppointment": "src.api.appointments.domain.appointments.EmptyAppointmentPayload",
     "CheckOutAppointment": "src.api.appointments.domain.appointments.EmptyAppointmentPayload",
+    "ClosePatientEncounter": "src.api.encounters.domain.encounters.ClosePatientEncounterPayload",
     "CompleteAppointment": "src.api.appointments.domain.appointments.AppointmentReasonPayload",
     "CompleteCarePlanAction": "src.api.care_plans.domain.goals.CompleteCarePlanActionPayload",
     "ConfirmAppointment": "src.api.appointments.domain.appointments.EmptyAppointmentPayload",
@@ -436,7 +440,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "d9b8e73011e4b72dd03c99c72f9460e8b216f28c",
-    "sourceSha256": "7d5270492f928ed987c6f68f05b3cbd5748a8e7cdef1987f49a84a3c80d6087a"
+    "sourceHead": "5850b32ee08ced59a1790d9b77055a7c25749576",
+    "sourceSha256": "b79fc139e1fd3a0cff440e86f6bcaf96fdf1c5bf045ae8a7badbfe77d30a8fc2"
   }
 }

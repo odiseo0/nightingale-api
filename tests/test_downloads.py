@@ -671,6 +671,13 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
             stack.enter_context(
                 patch.object(
                     snapshot_cases,
+                    "snapshot_encounter_addenda",
+                    AsyncMock(return_value=[]),
+                )
+            )
+            stack.enter_context(
+                patch.object(
+                    snapshot_cases,
                     "snapshot_encounter_diagnoses",
                     AsyncMock(return_value=[]),
                 )

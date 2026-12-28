@@ -4,6 +4,10 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from src.api.accounts.application.accounts_cases import encounter_participants
+from src.api.accounts.application.management_cases import (
+    account_professional,
+    own_professional,
+)
 from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
@@ -24,6 +28,8 @@ from src.api.clinical_records.application.timeline_cases import (
 )
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
 from src.api.encounters.domain.encounters import (
+    ClinicalLockStatus,
+    ClosePatientEncounterPayload,
     CreatePatientEncounterPayload,
     EncounterQuery,
     InvalidatePatientEncounterPayload,
@@ -33,6 +39,7 @@ from src.api.encounters.domain.encounters import (
     UpdatePatientEncounterPayload,
 )
 from src.api.encounters.repository.dao import (
+    dao_encounter_addenda,
     dao_encounter_diagnoses,
     dao_encounter_histories,
     dao_encounters,
@@ -54,6 +61,14 @@ from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+
+def _lock_status(row: object) -> ClinicalLockStatus:
+    return (
+        "closed"
+        if (getattr(row, "clinical_lock_status", None) or "open") == "closed"
+        else "open"
+    )
 
 
 def encounter_response(row: ClinicalEncounter) -> PatientEncounterResponse:
@@ -82,6 +97,9 @@ def encounter_response(row: ClinicalEncounter) -> PatientEncounterResponse:
         is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
+        clinical_lock_status=_lock_status(row),
+        closed_at=getattr(row, "closed_at", None),
+        closed_by_user_id=getattr(row, "closed_by_user_id", None),
         created_at=row.date_added,
         updated_at=row.date_updated,
         version=row.version,
@@ -116,6 +134,9 @@ def encounter_history_response(
         is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
+        clinical_lock_status=_lock_status(row),
+        closed_at=getattr(row, "closed_at", None),
+        closed_by_user_id=getattr(row, "closed_by_user_id", None),
         action=row.action,
         actor_user_id=row.actor_user_id,
         operation_id=row.operation_id,
@@ -159,6 +180,9 @@ async def record_history(
             is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
             record_status=row.record_status,
             correction_reason=row.correction_reason,
+            clinical_lock_status=_lock_status(row),
+            closed_at=getattr(row, "closed_at", None),
+            closed_by_user_id=getattr(row, "closed_by_user_id", None),
             version=row.version,
             action=action,
             actor_user_id=context.actor.user_id,
@@ -266,6 +290,9 @@ async def apply_encounter_operation(
             is_adolescent_confidential=payload.is_adolescent_confidential,
             record_status="valid",
             correction_reason=None,
+            clinical_lock_status="open",
+            closed_at=None,
+            closed_by_user_id=None,
             created_by_user_id=context.actor.user_id,
             updated_by_user_id=context.actor.user_id,
             date_added=now,
@@ -282,8 +309,22 @@ async def apply_encounter_operation(
             return Err(AccountObjectNotFound())
 
         was_confidential = bool(getattr(row, "is_adolescent_confidential", False))
+        is_closed = _lock_status(row) == "closed"
         previous_occurred_at = getattr(row, "occurred_at", None)
         if was_confidential and not context.owner:
+            return Err(AccessDenied())
+        if action == "ClosePatientEncounter":
+            if not context.owner:
+                return Err(AccessDenied())
+            professional_result = await own_professional(db, context.actor.user_id)
+            if isinstance(professional_result, Err):
+                return Err(AccessDenied())
+            linked_professional = await account_professional(
+                db, context, professional_result.value.id, own=True
+            )
+            if isinstance(linked_professional, Err):
+                return Err(AccessDenied())
+        if action == "InvalidatePatientEncounter" and is_closed and not context.owner:
             return Err(AccessDenied())
         if (
             action == "UpdatePatientEncounter"
@@ -301,9 +342,26 @@ async def apply_encounter_operation(
 
         now = await clinical_server_time(db)
 
-        if action == "InvalidatePatientEncounter":
+        if action == "ClosePatientEncounter":
+            if not isinstance(payload, ClosePatientEncounterPayload):
+                return Err(AccountRuleError("VALIDATION_ERROR"))
+
+            if is_closed:
+                return Err(AccountRuleError("ENCOUNTER_CLOSED", row.version))
+
+            row.clinical_lock_status = "closed"
+            row.closed_at = now
+            row.closed_by_user_id = context.actor.user_id
+            event = "closed"
+        elif action == "InvalidatePatientEncounter":
             if not isinstance(payload, InvalidatePatientEncounterPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
+
+            if is_closed and (
+                payload.correction_reason is None
+                or not payload.correction_reason.strip()
+            ):
+                return Err(AccountRuleError("VALIDATION_ERROR", row.version))
 
             row.record_status = "entered-in-error"
             row.correction_reason = payload.correction_reason
@@ -311,6 +369,9 @@ async def apply_encounter_operation(
         elif action == "UpdatePatientEncounter":
             if not isinstance(payload, UpdatePatientEncounterPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
+
+            if is_closed:
+                return Err(AccountRuleError("ENCOUNTER_CLOSED", row.version))
 
             changes = payload.model_dump(exclude_unset=True)
             if changes.get("is_adolescent_confidential") is True and not was_confidential:
@@ -396,6 +457,39 @@ async def apply_encounter_operation(
             )
 
     effect_changes: list[AccountChange] = []
+    if event == "invalidated" and is_closed:
+        linked_addenda = await dao_encounter_addenda.list_for_encounter(
+            db, context.account.id, row.id
+        )
+        for addendum in linked_addenda:
+            addendum_confidential = bool(
+                getattr(addendum, "is_adolescent_confidential", False)
+            )
+            await project_stage3_entry(
+                db,
+                context.account.id,
+                patient_id=addendum.patient_id,
+                entry_type="clinical_encounter_addendum",
+                entry_id=addendum.id,
+                source_section="encounters",
+                occurrence_date=None,
+                occurred_at=addendum.date_added,
+                date_precision="instant",
+                accepted_at=row.date_updated,
+                entity_version=addendum.version,
+                record_status="entered-in-error",
+                is_confidential=addendum_confidential,
+            )
+            effect_changes.append(
+                AccountChange(
+                    "clinical_encounter_addendum",
+                    str(addendum.id),
+                    None,
+                    addendum.version,
+                    "owner" if addendum_confidential else "clinical_encounters",
+                    change_kind="remove",
+                )
+            )
     if event == "updated" and not was_confidential and state.is_adolescent_confidential:
         effect_changes.append(
             AccountChange(
@@ -483,6 +577,22 @@ async def is_encounter_confidential(
         execution_options={"populate_existing": True},
     )
     return row is not Empty and bool(getattr(row, "is_adolescent_confidential", False))
+
+
+async def is_encounter_closed(
+    db: AsyncSession, account_id: UUID, encounter_id: UUID
+) -> bool:
+    row = await dao_encounters.get_by(
+        db,
+        where={"account_id": account_id, "id": encounter_id},
+        for_update="read",
+        execution_options={"populate_existing": True},
+    )
+    return (
+        row is not Empty
+        and getattr(row, "record_status", "valid") == "valid"
+        and _lock_status(row) == "closed"
+    )
 
 
 async def valid_encounter_for_record(

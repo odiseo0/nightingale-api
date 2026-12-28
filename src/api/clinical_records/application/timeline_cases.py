@@ -19,6 +19,7 @@ from src.api.clinical_records.domain.pediatric_physical_exam import (
     PediatricPhysicalExamResponse,
 )
 from src.api.clinical_records.repository.dao import dao_clinical_timeline
+from src.api.encounters.domain.addenda import ClinicalEncounterAddendumResponse
 from src.api.encounters.domain.diagnoses import EncounterDiagnosisResponse
 from src.api.encounters.domain.encounters import PatientEncounterResponse
 
@@ -53,6 +54,28 @@ async def project_encounter_diagnosis(
         entity_version=diagnosis.version,
         record_status=diagnosis.record_status,
         is_confidential=diagnosis.is_adolescent_confidential,
+    )
+
+
+async def project_encounter_addendum(
+    db: AsyncSession,
+    account_id: UUID,
+    addendum: ClinicalEncounterAddendumResponse,
+) -> None:
+    await dao_clinical_timeline.project_generic(
+        db,
+        account_id,
+        patient_id=addendum.patient_id,
+        entry_type="clinical_encounter_addendum",
+        entry_id=addendum.addendum_id,
+        source_section="encounters",
+        occurrence_date=None,
+        occurred_at=addendum.created_at,
+        date_precision="instant",
+        accepted_at=addendum.created_at,
+        entity_version=addendum.version,
+        record_status="valid",
+        is_confidential=addendum.is_adolescent_confidential,
     )
 
 

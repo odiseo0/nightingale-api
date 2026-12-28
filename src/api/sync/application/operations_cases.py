@@ -68,6 +68,9 @@ from src.api.clinical_records.application.clinical_cases import apply_clinical_o
 from src.api.clinical_records.application.conditions_cases import (
     apply_condition_operation,
 )
+from src.api.clinical_records.application.general_exam_cases import (
+    apply_general_physical_exam_operation,
+)
 from src.api.clinical_records.application.immunizations_cases import (
     apply_immunization_operation,
 )
@@ -75,9 +78,6 @@ from src.api.clinical_records.application.measurements_cases import (
     apply_measurement_operation,
 )
 from src.api.clinical_records.application.notes_cases import apply_note_operation
-from src.api.clinical_records.application.general_exam_cases import (
-    apply_general_physical_exam_operation,
-)
 from src.api.clinical_records.application.pediatric_cases import (
     apply_pediatric_adolescent_operation,
     apply_pediatric_development_operation,
@@ -99,6 +99,9 @@ from src.api.clinical_records.domain.pediatric_development import (
 )
 from src.api.diagnostic_results.application.report_cases import (
     apply_diagnostic_operation,
+)
+from src.api.encounters.application.addenda_cases import (
+    apply_encounter_addendum_operation,
 )
 from src.api.encounters.application.diagnoses_cases import (
     apply_encounter_diagnosis_operation,
@@ -149,6 +152,7 @@ from src.api.sync.domain.operations import (
     CONTACT_SCHEMAS,
     DENTAL_SCHEMAS,
     DIAGNOSTIC_SCHEMAS,
+    ENCOUNTER_ADDENDUM_SCHEMAS,
     ENCOUNTER_DIAGNOSIS_SCHEMAS,
     ENCOUNTER_SCHEMAS,
     EXCEPTION_SCHEMAS,
@@ -349,6 +353,7 @@ async def _assert_receipt_confidentiality_access(
     )
     if etype not in (
         "clinical_encounter",
+        "clinical_encounter_addendum",
         "encounter_diagnosis",
         "patient_note",
         "pediatric_adolescent_assessment",
@@ -362,6 +367,9 @@ async def _assert_receipt_confidentiality_access(
     from src.api.clinical_records.application.pediatric_cases import (
         is_adolescent_assessment_confidential,
     )
+    from src.api.encounters.application.addenda_cases import (
+        is_encounter_addendum_confidential,
+    )
     from src.api.encounters.application.diagnoses_cases import (
         is_encounter_diagnosis_confidential,
     )
@@ -371,6 +379,10 @@ async def _assert_receipt_confidentiality_access(
 
     if etype == "clinical_encounter":
         return not await is_encounter_confidential(db, context.account.id, eid)
+    if etype == "clinical_encounter_addendum":
+        return not await is_encounter_addendum_confidential(
+            db, context.account.id, eid
+        )
     if etype == "encounter_diagnosis":
         return not await is_encounter_diagnosis_confidential(
             db, context.account.id, eid
@@ -528,7 +540,9 @@ _ACTION_ENTITY_TYPES: dict[str, str] = {
     "InvalidatePatientAllergyIntolerance": "patient_allergy_intolerance",
     "CreatePatientEncounter": "clinical_encounter",
     "UpdatePatientEncounter": "clinical_encounter",
+    "ClosePatientEncounter": "clinical_encounter",
     "InvalidatePatientEncounter": "clinical_encounter",
+    "AddPatientEncounterAddendum": "clinical_encounter_addendum",
     "AddEncounterDiagnosis": "encounter_diagnosis",
     "UpdateEncounterDiagnosis": "encounter_diagnosis",
     "InvalidateEncounterDiagnosis": "encounter_diagnosis",
@@ -898,6 +912,7 @@ async def accept_operation(
                 or operation.action in CONDITION_SCHEMAS
                 or operation.action in ALLERGY_SCHEMAS
                 or operation.action in ENCOUNTER_SCHEMAS
+                or operation.action in ENCOUNTER_ADDENDUM_SCHEMAS
                 or operation.action in ENCOUNTER_DIAGNOSIS_SCHEMAS
                 or operation.action in NOTE_SCHEMAS
                 or operation.action in MEASUREMENT_SCHEMAS
@@ -949,6 +964,7 @@ async def accept_operation(
                     operation.action in CONDITION_SCHEMAS
                     or operation.action in ALLERGY_SCHEMAS
                     or operation.action in ENCOUNTER_SCHEMAS
+                    or operation.action in ENCOUNTER_ADDENDUM_SCHEMAS
                     or operation.action in ENCOUNTER_DIAGNOSIS_SCHEMAS
                     or operation.action in NOTE_SCHEMAS
                     or operation.action in MEASUREMENT_SCHEMAS
@@ -1256,6 +1272,19 @@ async def accept_operation(
                             operation.operation_id,
                             operation.occurred_at_local,
                             extra_linked_child_checker=_encounter_billing_linked_children,
+                        ),
+                    ),
+                    (
+                        ENCOUNTER_ADDENDUM_SCHEMAS,
+                        lambda: apply_encounter_addendum_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation.operation_id,
+                            operation.occurred_at_local,
                         ),
                     ),
                     (
