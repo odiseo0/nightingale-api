@@ -86,14 +86,14 @@ Fase 3 · Ola 3: Confianza Médico-Legal y Portabilidad
 ## Task List
 
 ### Phase 1: Ola 1 — Base Clínica Transversal y Medicina General
-- [ ] T01: Verificar licencia abierta e incorporar catálogo estático CIE-10 ambulatorio (3–4 caracteres) y endpoint de búsqueda
-- [ ] T02: Añadir CIE-10 opcional en `patient_conditions` y crear entidad `encounter_diagnoses` con `sync` y guarda `D58`
-- [ ] T03: Añadir credenciales legales (`CD-O02`) en `professionals`, extender `UpdateProfessionalProfile` y proyectar en PDFs
-- [ ] T04: Implementar documentos `medical_leave` (`REP`) y `medical_certificate` (`CST`) con tablas satélite 1:1, PDF y QR
-- [ ] T05: Implementar documento `specialist_referral` (`REF`) con tabla satélite 1:1, PDF y QR
-- [ ] T06: Implementar examen físico de adulto (`general_physical_exams`), `is_general_medicine_mode` y preservación histórica `D31`
-- [ ] T07: Habilitar `specialty = "general"` en `specialties` para campos personalizados del médico
-- [ ] T08: Crear migración Alembic consolidada de Ola 1, registrar DAOs y exportar contratos `api-v1`
+- [x] T01: Verificar licencia abierta e incorporar catálogo estático CIE-10 ambulatorio (3–4 caracteres) y endpoint de búsqueda
+- [x] T02: Añadir CIE-10 opcional en `patient_conditions` y crear entidad `encounter_diagnoses` con `sync` y guarda `D58`
+- [x] T03: Añadir credenciales legales (`CD-O02`) en `professionals`, extender `UpdateProfessionalProfile` y proyectar en PDFs
+- [x] T04: Implementar documentos `medical_leave` (`REP`) y `medical_certificate` (`CST`) con tablas satélite 1:1, PDF y QR
+- [x] T05: Implementar documento `specialist_referral` (`REF`) con tabla satélite 1:1, PDF y QR
+- [x] T06: Implementar examen físico de adulto (`general_physical_exams`), `is_general_medicine_mode` y preservación histórica `D31`
+- [x] T07: Habilitar `specialty = "general"` en `specialties` para campos personalizados del médico
+- [x] T08: Crear migración Alembic consolidada de Ola 1, registrar DAOs y exportar contratos `api-v1`
 
 ### C01: Checkpoint API Ola 1
 - [ ] Estructura (20 componentes + ratchets), unitarias, PostgreSQL, licencia CIE-10 y `export_contracts.py --check` aprobados por el usuario

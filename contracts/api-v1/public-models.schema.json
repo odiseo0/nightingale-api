@@ -4676,6 +4676,26 @@
           ],
           "title": "Issuedtimezone"
         },
+        "medicalCertificate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MedicalCertificateDetailResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "medicalLeave": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MedicalLeaveDetailResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "patientId": {
           "format": "uuid7",
           "title": "Patientid",
@@ -4746,6 +4766,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ScheduleProfile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "specialistReferral": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpecialistReferralDetailResponse"
             },
             {
               "type": "null"
@@ -4876,6 +4906,7 @@
     "ClinicalEntryType": {
       "enum": [
         "encounter",
+        "encounter_diagnosis",
         "note",
         "measurement",
         "immunization",
@@ -4888,6 +4919,7 @@
         "specialty_record",
         "clinical_document",
         "pediatric_physical_exam",
+        "general_physical_exam",
         "pediatric_adolescent_assessment",
         "pediatric_development_assessment",
         "pediatric_screening"
@@ -5984,7 +6016,10 @@
         "diagnostic_order",
         "parent_guidance",
         "informed_consent",
-        "vaccination_certificate"
+        "vaccination_certificate",
+        "medical_leave",
+        "medical_certificate",
+        "specialist_referral"
       ],
       "type": "string"
     },
@@ -9385,6 +9420,13 @@
       "title": "DeviceTokenIssued",
       "type": "object"
     },
+    "DiagnosisRole": {
+      "enum": [
+        "primary",
+        "secondary"
+      ],
+      "type": "string"
+    },
     "DiagnosticOrderItemResponse": {
       "properties": {
         "examName": {
@@ -10237,7 +10279,10 @@
         "diagnostic_order",
         "parent_guidance",
         "informed_consent",
-        "vaccination_certificate"
+        "vaccination_certificate",
+        "medical_leave",
+        "medical_certificate",
+        "specialist_referral"
       ],
       "type": "string"
     },
@@ -10245,6 +10290,255 @@
       "enum": [
         "per_day",
         "per_dose"
+      ],
+      "type": "string"
+    },
+    "EncounterDiagnosisHistoryResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "created",
+            "updated",
+            "invalidated"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "actorUserId": {
+          "format": "uuid7",
+          "title": "Actoruserid",
+          "type": "string"
+        },
+        "changedAt": {
+          "format": "date-time",
+          "title": "Changedat",
+          "type": "string"
+        },
+        "conditionId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Conditionid"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Correctionreason"
+        },
+        "diagnosisId": {
+          "format": "uuid7",
+          "title": "Diagnosisid",
+          "type": "string"
+        },
+        "diagnosisRole": {
+          "$ref": "#/$defs/DiagnosisRole",
+          "default": "primary"
+        },
+        "encounterId": {
+          "format": "uuid7",
+          "title": "Encounterid",
+          "type": "string"
+        },
+        "icd10Code": {
+          "anyOf": [
+            {
+              "maxLength": 5,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icd10Code"
+        },
+        "icd10Display": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icd10Display"
+        },
+        "isAdolescentConfidential": {
+          "default": false,
+          "title": "Isadolescentconfidential",
+          "type": "boolean"
+        },
+        "label": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "operationId": {
+          "format": "uuid7",
+          "title": "Operationid",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "recordStatus": {
+          "$ref": "#/$defs/EncounterDiagnosisStatus"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "diagnosisId",
+        "patientId",
+        "encounterId",
+        "recordStatus",
+        "action",
+        "actorUserId",
+        "operationId",
+        "changedAt",
+        "version"
+      ],
+      "title": "EncounterDiagnosisHistoryResponse",
+      "type": "object"
+    },
+    "EncounterDiagnosisResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "conditionId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Conditionid"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Correctionreason"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "diagnosisId": {
+          "format": "uuid7",
+          "title": "Diagnosisid",
+          "type": "string"
+        },
+        "diagnosisRole": {
+          "$ref": "#/$defs/DiagnosisRole",
+          "default": "primary"
+        },
+        "encounterId": {
+          "format": "uuid7",
+          "title": "Encounterid",
+          "type": "string"
+        },
+        "icd10Code": {
+          "anyOf": [
+            {
+              "maxLength": 5,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icd10Code"
+        },
+        "icd10Display": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icd10Display"
+        },
+        "isAdolescentConfidential": {
+          "default": false,
+          "title": "Isadolescentconfidential",
+          "type": "boolean"
+        },
+        "label": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "recordStatus": {
+          "$ref": "#/$defs/EncounterDiagnosisStatus"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "diagnosisId",
+        "patientId",
+        "encounterId",
+        "recordStatus",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "EncounterDiagnosisResponse",
+      "type": "object"
+    },
+    "EncounterDiagnosisStatus": {
+      "enum": [
+        "valid",
+        "entered-in-error"
       ],
       "type": "string"
     },
@@ -10387,6 +10681,508 @@
         "public",
         "private",
         "unknown"
+      ],
+      "type": "string"
+    },
+    "GeneralPhysicalExamHistoryResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "abdomenNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Abdomennote"
+        },
+        "abdomenStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "action": {
+          "enum": [
+            "created",
+            "updated",
+            "invalidated"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "actorUserId": {
+          "format": "uuid7",
+          "title": "Actoruserid",
+          "type": "string"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Capturedatlocal"
+        },
+        "cardiopulmonaryNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cardiopulmonarynote"
+        },
+        "cardiopulmonaryStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "changedAt": {
+          "format": "date-time",
+          "title": "Changedat",
+          "type": "string"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Correctionreason"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Encounterid"
+        },
+        "examId": {
+          "format": "uuid7",
+          "title": "Examid",
+          "type": "string"
+        },
+        "examinedAt": {
+          "format": "date-time",
+          "title": "Examinedat",
+          "type": "string"
+        },
+        "generalAppearanceNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Generalappearancenote"
+        },
+        "generalAppearanceStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "genitourinaryNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Genitourinarynote"
+        },
+        "genitourinaryStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "headEntNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Headentnote"
+        },
+        "headEntStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "musculoskeletalExtremitiesNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Musculoskeletalextremitiesnote"
+        },
+        "musculoskeletalExtremitiesStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "neckThyroidNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Neckthyroidnote"
+        },
+        "neckThyroidStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "neurologicalSkinNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Neurologicalskinnote"
+        },
+        "neurologicalSkinStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "operationId": {
+          "format": "uuid7",
+          "title": "Operationid",
+          "type": "string"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "recordStatus": {
+          "enum": [
+            "valid",
+            "entered-in-error"
+          ],
+          "title": "Recordstatus",
+          "type": "string"
+        },
+        "summaryNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Summarynotes"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "examinedAt",
+        "examId",
+        "patientId",
+        "encounterId",
+        "recordStatus",
+        "correctionReason",
+        "action",
+        "actorUserId",
+        "operationId",
+        "changedAt",
+        "version"
+      ],
+      "title": "GeneralPhysicalExamHistoryResponse",
+      "type": "object"
+    },
+    "GeneralPhysicalExamResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "abdomenNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Abdomennote"
+        },
+        "abdomenStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "capturedAtLocal": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Capturedatlocal"
+        },
+        "cardiopulmonaryNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cardiopulmonarynote"
+        },
+        "cardiopulmonaryStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "correctionReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Correctionreason"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "encounterId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Encounterid"
+        },
+        "examId": {
+          "format": "uuid7",
+          "title": "Examid",
+          "type": "string"
+        },
+        "examinedAt": {
+          "format": "date-time",
+          "title": "Examinedat",
+          "type": "string"
+        },
+        "generalAppearanceNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Generalappearancenote"
+        },
+        "generalAppearanceStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "genitourinaryNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Genitourinarynote"
+        },
+        "genitourinaryStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "headEntNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Headentnote"
+        },
+        "headEntStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "musculoskeletalExtremitiesNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Musculoskeletalextremitiesnote"
+        },
+        "musculoskeletalExtremitiesStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "neckThyroidNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Neckthyroidnote"
+        },
+        "neckThyroidStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "neurologicalSkinNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Neurologicalskinnote"
+        },
+        "neurologicalSkinStatus": {
+          "$ref": "#/$defs/GeneralSystemExamStatus",
+          "default": "not_examined"
+        },
+        "patientId": {
+          "format": "uuid7",
+          "title": "Patientid",
+          "type": "string"
+        },
+        "recordStatus": {
+          "enum": [
+            "valid",
+            "entered-in-error"
+          ],
+          "title": "Recordstatus",
+          "type": "string"
+        },
+        "summaryNotes": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Summarynotes"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "examinedAt",
+        "examId",
+        "patientId",
+        "encounterId",
+        "recordStatus",
+        "correctionReason",
+        "createdAt",
+        "updatedAt",
+        "version"
+      ],
+      "title": "GeneralPhysicalExamResponse",
+      "type": "object"
+    },
+    "GeneralSystemExamStatus": {
+      "enum": [
+        "not_examined",
+        "normal",
+        "abnormal"
       ],
       "type": "string"
     },
@@ -11070,6 +11866,24 @@
           "type": "string"
         }
       ]
+    },
+    "Icd10EntryResponse": {
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "display": {
+          "title": "Display",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "display"
+      ],
+      "title": "Icd10EntryResponse",
+      "type": "object"
     },
     "ImmunizationRuleSignal": {
       "additionalProperties": false,
@@ -12273,6 +13087,102 @@
       ],
       "title": "MeasurementSummaryResponse",
       "type": "object"
+    },
+    "MedicalCertificateDetailResponse": {
+      "properties": {
+        "certificateBody": {
+          "title": "Certificatebody",
+          "type": "string"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "recipient": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recipient"
+        }
+      },
+      "required": [
+        "purpose",
+        "certificateBody"
+      ],
+      "title": "MedicalCertificateDetailResponse",
+      "type": "object"
+    },
+    "MedicalLeaveDetailResponse": {
+      "properties": {
+        "diagnosisText": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Diagnosistext"
+        },
+        "endDate": {
+          "format": "date",
+          "title": "Enddate",
+          "type": "string"
+        },
+        "includeDiagnosis": {
+          "default": false,
+          "title": "Includediagnosis",
+          "type": "boolean"
+        },
+        "recommendations": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recommendations"
+        },
+        "restDays": {
+          "maximum": 365.0,
+          "minimum": 1.0,
+          "title": "Restdays",
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/MedicalLeaveScope"
+        },
+        "startDate": {
+          "format": "date",
+          "title": "Startdate",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "startDate",
+        "endDate",
+        "restDays"
+      ],
+      "title": "MedicalLeaveDetailResponse",
+      "type": "object"
+    },
+    "MedicalLeaveScope": {
+      "enum": [
+        "work",
+        "school",
+        "physical_activity",
+        "other"
+      ],
+      "type": "string"
     },
     "MemberBillingPermissionsResponse": {
       "properties": {
@@ -13780,6 +14690,9 @@
           "$ref": "#/$defs/PediatricPhysicalExamResponse"
         },
         {
+          "$ref": "#/$defs/GeneralPhysicalExamResponse"
+        },
+        {
           "$ref": "#/$defs/PediatricAdolescentAssessmentResponse"
         },
         {
@@ -13892,6 +14805,9 @@
         },
         {
           "$ref": "#/$defs/PatientEncounterResponse"
+        },
+        {
+          "$ref": "#/$defs/EncounterDiagnosisResponse"
         },
         {
           "$ref": "#/$defs/PatientNoteResponse"
@@ -15432,6 +16348,50 @@
       "title": "PaginatedResponse[DocumentGrantResponse]",
       "type": "object"
     },
+    "PaginatedResponse_EncounterDiagnosisHistoryResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/EncounterDiagnosisHistoryResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[EncounterDiagnosisHistoryResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_EncounterDiagnosisResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/EncounterDiagnosisResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[EncounterDiagnosisResponse]",
+      "type": "object"
+    },
     "PaginatedResponse_ExpiringBatchResponse_": {
       "properties": {
         "items": {
@@ -15454,6 +16414,50 @@
       "title": "PaginatedResponse[ExpiringBatchResponse]",
       "type": "object"
     },
+    "PaginatedResponse_GeneralPhysicalExamHistoryResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/GeneralPhysicalExamHistoryResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[GeneralPhysicalExamHistoryResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_GeneralPhysicalExamResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/GeneralPhysicalExamResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[GeneralPhysicalExamResponse]",
+      "type": "object"
+    },
     "PaginatedResponse_GrantResponse_": {
       "properties": {
         "items": {
@@ -15474,6 +16478,28 @@
         "total"
       ],
       "title": "PaginatedResponse[GrantResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_Icd10EntryResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Icd10EntryResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[Icd10EntryResponse]",
       "type": "object"
     },
     "PaginatedResponse_InventoryItemResponse_": {
@@ -17443,6 +18469,32 @@
           ],
           "title": "Correctionreason"
         },
+        "icd10Code": {
+          "anyOf": [
+            {
+              "maxLength": 5,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icd10Code"
+        },
+        "icd10Display": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icd10Display"
+        },
         "name": {
           "minLength": 1,
           "title": "Name",
@@ -17532,6 +18584,32 @@
           "format": "date-time",
           "title": "Createdat",
           "type": "string"
+        },
+        "icd10Code": {
+          "anyOf": [
+            {
+              "maxLength": 5,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icd10Code"
+        },
+        "icd10Display": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icd10Display"
         },
         "name": {
           "minLength": 1,
@@ -23817,9 +24895,53 @@
           "title": "Id",
           "type": "string"
         },
+        "licenseMpps": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Licensempps"
+        },
+        "medicalBoardNumber": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Medicalboardnumber"
+        },
+        "professionalSubtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Professionalsubtitle"
+        },
         "publicName": {
           "title": "Publicname",
           "type": "string"
+        },
+        "specialtyTitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Specialtytitle"
         },
         "status": {
           "enum": [
@@ -23864,14 +24986,58 @@
     },
     "ProfessionalSnapshot": {
       "properties": {
+        "licenseMpps": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Licensempps"
+        },
+        "medicalBoardNumber": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Medicalboardnumber"
+        },
         "professionalId": {
           "format": "uuid7",
           "title": "Professionalid",
           "type": "string"
         },
+        "professionalSubtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Professionalsubtitle"
+        },
         "publicName": {
           "title": "Publicname",
           "type": "string"
+        },
+        "specialtyTitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Specialtytitle"
         },
         "userId": {
           "format": "uuid7",
@@ -24105,6 +25271,14 @@
       "enum": [
         "valid",
         "entered-in-error"
+      ],
+      "type": "string"
+    },
+    "ReferralPriority": {
+      "enum": [
+        "routine",
+        "priority",
+        "urgent"
       ],
       "type": "string"
     },
@@ -25926,6 +27100,61 @@
       "title": "SnapshotResponse",
       "type": "object"
     },
+    "SpecialistReferralDetailResponse": {
+      "properties": {
+        "clinicalSummary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clinicalsummary"
+        },
+        "priority": {
+          "$ref": "#/$defs/ReferralPriority"
+        },
+        "referralReason": {
+          "title": "Referralreason",
+          "type": "string"
+        },
+        "studiesSummary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Studiessummary"
+        },
+        "targetProfessionalName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Targetprofessionalname"
+        },
+        "targetSpecialty": {
+          "title": "Targetspecialty",
+          "type": "string"
+        }
+      },
+      "required": [
+        "targetSpecialty",
+        "priority",
+        "referralReason"
+      ],
+      "title": "SpecialistReferralDetailResponse",
+      "type": "object"
+    },
     "SpecialtyModule": {
       "enum": [
         "pediatrics",
@@ -26330,6 +27559,7 @@
         },
         "specialty": {
           "enum": [
+            "general",
             "dentistry",
             "pediatrics"
           ],
@@ -26409,6 +27639,7 @@
         },
         "specialty": {
           "enum": [
+            "general",
             "dentistry",
             "pediatrics"
           ],
@@ -27834,7 +29065,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "f2fed5935727ac334104b364386661c31870f047",
-    "sourceSha256": "affd7469f9ce4d356d599cdafff1df3339acf137222e0936e0308345ebb0d938"
+    "sourceHead": "cd768c6f312345be325c3d08416c6079b0bc0fc0",
+    "sourceSha256": "cc90ae394c074e9e05ee39bc847b7429ec6d5008e0519ee64bf41a12120171da"
   }
 }
