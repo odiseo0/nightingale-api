@@ -112,7 +112,8 @@ class AccessMatrixTests(unittest.TestCase):
             clinical = """SetPatientSexAtBirth SetPatientPerinatalProfile CreatePatientCondition UpdatePatientCondition
                 InvalidatePatientCondition SetPatientClinicalSectionReview CreatePatientAllergyIntolerance
                 UpdatePatientAllergyIntolerance InvalidatePatientAllergyIntolerance SetPatientClinicalSectionReview
-                CreatePatientEncounter UpdatePatientEncounter InvalidatePatientEncounter CreatePatientNote
+                CreatePatientEncounter UpdatePatientEncounter InvalidatePatientEncounter
+                AddEncounterDiagnosis UpdateEncounterDiagnosis InvalidateEncounterDiagnosis CreatePatientNote
                 UpdatePatientNote InvalidatePatientNote RecordPatientMeasurement CorrectPatientMeasurement
                 InvalidatePatientMeasurement RecordPatientImmunization UpdatePatientImmunization
                 InvalidatePatientImmunization RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment
@@ -120,6 +121,7 @@ class AccessMatrixTests(unittest.TestCase):
                 InvalidatePediatricScreening RecordPediatricPhysicalExam UpdatePediatricPhysicalExam
                 InvalidatePediatricPhysicalExam RecordPediatricAdolescentAssessment
                 UpdatePediatricAdolescentAssessment InvalidatePediatricAdolescentAssessment
+                CaptureGeneralPhysicalExam UpdateGeneralPhysicalExam InvalidateGeneralPhysicalExam
                 CreatePatientAntecedent UpdatePatientAntecedent
                 InvalidatePatientAntecedent DeclarePatientMedication UpdatePatientDeclaredMedication
                 ReviewPatientDeclaredMedication InvalidatePatientDeclaredMedication CreatePatientCarePlan
@@ -147,6 +149,9 @@ class AccessMatrixTests(unittest.TestCase):
                 CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft
                 UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft
                 CreateVaccinationCertificateDraft UpdateVaccinationCertificateDraft
+                CreateMedicalLeaveDraft UpdateMedicalLeaveDraft
+                CreateMedicalCertificateDraft UpdateMedicalCertificateDraft
+                CreateSpecialistReferralDraft UpdateSpecialistReferralDraft
                 EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument
                 SetMemberClinicalDocumentPermissions SetMemberInventoryPermissions
                 RecordInventoryUsage SubmitInventoryCycleCount CreateInventoryLocation

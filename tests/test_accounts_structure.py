@@ -19,8 +19,9 @@ KNOWN_DAO_NAMES: dict[str, set[str]] = {
         "ClinicalEntryDAO", "PatientClinicalTimelineDAO",
         "PatientNoteDAO", "PatientMeasurementDAO",
         "PatientImmunizationDAO", "PatientAntecedentDAO",
+        "GeneralPhysicalExamDAO",
     },
-    "encounters": {"ClinicalEncounterDAO"},
+    "encounters": {"ClinicalEncounterDAO", "EncounterDiagnosisDAO"},
     "patients": {
         "PatientDAO", "AccountPatientDAO", "AccountMedicalRecordSequenceDAO",
         "PatientIdentifierDAO", "ContactPersonDAO", "PatientContactRelationshipDAO",
@@ -35,6 +36,8 @@ KNOWN_DAO_NAMES: dict[str, set[str]] = {
         "ClinicalDocumentDAO", "PrescriptionItemDAO", "DiagnosticOrderItemDAO",
         "ClinicalDocumentHistoryDAO", "ClinicalDocumentSequenceDAO",
         "ClinicalDocumentArtifactDAO", "PatientDocumentGrantDAO",
+        "MedicalLeaveDetailDAO", "MedicalCertificateDetailDAO",
+        "SpecialistReferralDetailDAO",
     },
     "inventory": {
         "InventoryLocationDAO", "InventorySupplierDAO", "InventoryItemDAO",

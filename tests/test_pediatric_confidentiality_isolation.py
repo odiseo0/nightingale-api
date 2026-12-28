@@ -676,6 +676,7 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
             patch("src.api.sync.application.snapshot_cases.snapshot_accounts", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_clinical", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_encounters", snap_enc_mock),
+            patch("src.api.sync.application.snapshot_cases.snapshot_encounter_diagnoses", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_declared_medications", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_care_plans", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_diagnostic_reports", AsyncMock(return_value=[])),
@@ -715,6 +716,7 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
             patch("src.api.sync.application.snapshot_cases.snapshot_accounts", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_clinical", snap_clin_owner),
             patch("src.api.sync.application.snapshot_cases.snapshot_encounters", snap_enc_owner),
+            patch("src.api.sync.application.snapshot_cases.snapshot_encounter_diagnoses", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_declared_medications", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_care_plans", AsyncMock(return_value=[])),
             patch("src.api.sync.application.snapshot_cases.snapshot_diagnostic_reports", AsyncMock(return_value=[])),
@@ -749,6 +751,7 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
             patch("src.api.clinical_records.application.snapshot_cases.dao_pediatric_development.valid_snapshot", AsyncMock(return_value=[])),
             patch("src.api.clinical_records.application.snapshot_cases.dao_pediatric_screenings.valid_snapshot", AsyncMock(return_value=[])),
             patch("src.api.clinical_records.application.snapshot_cases.dao_pediatric_physical_exams.valid_snapshot", AsyncMock(return_value=[])),
+            patch("src.api.clinical_records.application.snapshot_cases.dao_general_physical_exams.valid_snapshot", AsyncMock(return_value=[])),
             patch("src.api.clinical_records.application.snapshot_cases.dao_pediatric_adolescent.valid_snapshot", adol_dao),
         ):
             await snapshot_clinical(SimpleNamespace(), asst, ["notes", "encounters"])

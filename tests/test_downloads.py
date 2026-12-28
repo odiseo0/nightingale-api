@@ -404,6 +404,7 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
             "snapshot_appointments": AsyncMock(return_value=[]),
             "snapshot_clinical": AsyncMock(return_value=[]),
             "snapshot_encounters": AsyncMock(return_value=[]),
+            "snapshot_encounter_diagnoses": AsyncMock(return_value=[]),
             "snapshot_declared_medications": AsyncMock(return_value=[]),
             "snapshot_care_plans": AsyncMock(return_value=[]),
             "snapshot_diagnostic_reports": AsyncMock(return_value=[]),
@@ -466,6 +467,7 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
             "snapshot_appointments",
             "snapshot_clinical",
             "snapshot_encounters",
+            "snapshot_encounter_diagnoses",
             "snapshot_declared_medications",
             "snapshot_care_plans",
             "snapshot_diagnostic_reports",
@@ -502,6 +504,7 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
         for name in (
             "snapshot_clinical",
             "snapshot_encounters",
+            "snapshot_encounter_diagnoses",
             "snapshot_declared_medications",
             "snapshot_care_plans",
             "snapshot_diagnostic_reports",
@@ -659,6 +662,13 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
                             )
                         ]
                     ),
+                )
+            )
+            stack.enter_context(
+                patch.object(
+                    snapshot_cases,
+                    "snapshot_encounter_diagnoses",
+                    AsyncMock(return_value=[]),
                 )
             )
             stack.enter_context(patch.object(snapshot_cases, "snapshot_patients", snapshot_patients_mock))
