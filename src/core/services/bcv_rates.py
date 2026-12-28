@@ -4,7 +4,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -59,24 +59,30 @@ class FetchedBcvRate:
 def _quantize_rate(value: Decimal) -> Decimal:
     if not value.is_finite() or value <= 0 or value > _MAX_RATE:
         raise ValueError("BCV rate out of range")
+
     return value.quantize(_QUANT_6, rounding=ROUND_HALF_UP)
 
 
 def _parse_venezuelan_decimal(raw: str) -> Decimal:
     cleaned = raw.strip().replace(" ", "")
+
     if not cleaned:
         raise ValueError("Empty BCV rate string")
+
     if "," in cleaned:
         cleaned = cleaned.replace(".", "").replace(",", ".")
+
     try:
         parsed = Decimal(cleaned)
     except InvalidOperation as exc:
         raise ValueError(f"Invalid BCV rate decimal: {raw!r}") from exc
+
     return _quantize_rate(parsed)
 
 
 def _extract_bcv_date(html: str, *, fallback_date: date) -> date:
     content_match = _BCV_DATE_CONTENT_RE.search(html)
+
     if content_match is not None:
         try:
             return date.fromisoformat(content_match.group(1))
@@ -84,13 +90,16 @@ def _extract_bcv_date(html: str, *, fallback_date: date) -> date:
             pass
 
     text_match = _BCV_DATE_TEXT_RE.search(html)
+
     if text_match is not None:
         sp_match = _SPANISH_DATE_RE.search(text_match.group(1))
+
         if sp_match is not None:
             day_num = int(sp_match.group(1))
             month_name = sp_match.group(2).lower()
             year_num = int(sp_match.group(3))
             month_num = _SPANISH_MONTHS.get(month_name)
+
             if month_num is not None:
                 try:
                     return date(year_num, month_num, day_num)
@@ -102,10 +111,13 @@ def _extract_bcv_date(html: str, *, fallback_date: date) -> date:
 
 def parse_bcv_html(html: str, *, fallback_date: date) -> FetchedBcvRate:
     match = _BCV_DOLAR_BLOCK_RE.search(html)
+
     if match is None:
         raise ValueError("BCV HTML does not contain USD rate block")
+
     rate_value = _parse_venezuelan_decimal(match.group(1))
     rate_date = _extract_bcv_date(html, fallback_date=fallback_date)
+
     return FetchedBcvRate(
         rate_date=rate_date,
         rate_ves_per_usd=rate_value,
@@ -118,7 +130,9 @@ def parse_dolarapi_json(payload: object, *, fallback_date: date) -> FetchedBcvRa
         raise ValueError("DolarAPI payload must be a JSON object")
 
     raw_avg = payload.get("promedio")
-    if isinstance(raw_avg, bool) or not isinstance(raw_avg, int | float | str | Decimal):
+    if isinstance(raw_avg, bool) or not isinstance(
+        raw_avg, int | float | str | Decimal
+    ):
         raise ValueError("DolarAPI payload missing numeric promedio")
 
     try:
@@ -128,12 +142,16 @@ def parse_dolarapi_json(payload: object, *, fallback_date: date) -> FetchedBcvRa
 
     rate_date = fallback_date
     raw_updated = payload.get("fechaActualizacion")
+
     if isinstance(raw_updated, str) and raw_updated.strip():
         iso_str = raw_updated.strip()
+
         if iso_str.endswith("Z"):
             iso_str = iso_str[:-1] + "+00:00"
+
         try:
             parsed_dt = datetime.fromisoformat(iso_str)
+
             if parsed_dt.tzinfo is not None:
                 rate_date = parsed_dt.astimezone(CARACAS_TZ).date()
             else:
@@ -153,20 +171,26 @@ def parse_dolarapi_history_json(payload: object) -> list[FetchedBcvRate]:
         raise ValueError("DolarAPI history payload must be a JSON array")
 
     by_date: dict[date, FetchedBcvRate] = {}
+
     for entry in payload:
         if not isinstance(entry, dict):
             continue
+
         raw_date = entry.get("fecha")
         raw_avg = entry.get("promedio")
+
         if not isinstance(raw_date, str) or isinstance(raw_avg, bool):
             continue
+
         if not isinstance(raw_avg, int | float | str | Decimal):
             continue
+
         try:
             parsed_date = date.fromisoformat(raw_date.strip())
             rate_value = _quantize_rate(Decimal(str(raw_avg).strip()))
-        except (ValueError, InvalidOperation):
+        except ValueError, InvalidOperation:
             continue
+
         by_date[parsed_date] = FetchedBcvRate(
             rate_date=parsed_date,
             rate_ves_per_usd=rate_value,
@@ -197,6 +221,7 @@ async def fetch_official_bcv_rate(
         try:
             resp = await primary_client.get(bcv_url)
             resp.raise_for_status()
+
             return parse_bcv_html(resp.text, fallback_date=fallback_date)
         except Exception as exc:
             logger.warning("Primary BCV fetch failed (%s): %s", bcv_url, exc)
@@ -210,6 +235,7 @@ async def fetch_official_bcv_rate(
         try:
             resp = await fallback_client.get(fallback_url)
             resp.raise_for_status()
+
             return parse_dolarapi_json(resp.json(), fallback_date=fallback_date)
         except Exception as exc:
             logger.warning("Fallback BCV fetch failed (%s): %s", fallback_url, exc)
@@ -233,7 +259,9 @@ async def fetch_official_bcv_history(
         try:
             resp = await client.get(history_url)
             resp.raise_for_status()
+
             return parse_dolarapi_history_json(resp.json())
         except Exception as exc:
             logger.warning("Historical BCV fetch failed (%s): %s", history_url, exc)
+
             return []

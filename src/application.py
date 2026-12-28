@@ -29,7 +29,6 @@ from src.core.services.pg_notifications import notifications
 from src.settings.api_settings import api_settings
 from src.settings.db_settings import db_settings
 
-
 _logger = logging.getLogger(__name__)
 
 
