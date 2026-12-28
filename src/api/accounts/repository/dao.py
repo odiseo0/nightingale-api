@@ -371,8 +371,11 @@ class ProfessionalDAO(DAO[Professional, BaseModel, BaseModel]):
             .execution_options(populate_existing=True)
         )
 
-    async def rename(
-        self, db: AsyncSession, professional_id: UUID, public_name: str
+    async def revise(
+        self,
+        db: AsyncSession,
+        professional_id: UUID,
+        changes: dict[str, object],
     ) -> Professional:
         professional = await self.get_for_update(
             db, professional_id, execution_options={"populate_existing": True}
@@ -385,11 +388,16 @@ class ProfessionalDAO(DAO[Professional, BaseModel, BaseModel]):
             db,
             professional_id,
             {
-                "public_name": public_name,
+                **changes,
                 "version": professional.version + 1,
             },
             commit=False,
         )
+
+    async def rename(
+        self, db: AsyncSession, professional_id: UUID, public_name: str
+    ) -> Professional:
+        return await self.revise(db, professional_id, {"public_name": public_name})
 
 
 class AccountProfessionalDAO(DAO[AccountProfessional, BaseModel, BaseModel]):

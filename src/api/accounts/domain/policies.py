@@ -109,6 +109,12 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
             "clinical_record",
         ),
         (
+            "AddEncounterDiagnosis UpdateEncounterDiagnosis InvalidateEncounterDiagnosis",
+            False,
+            "encounters",
+            "clinical_record",
+        ),
+        (
             "CreatePatientNote UpdatePatientNote InvalidatePatientNote",
             False,
             "notes",
@@ -128,6 +134,12 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
         ),
         (
             "RecordPediatricDevelopmentAssessment UpdatePediatricDevelopmentAssessment InvalidatePediatricDevelopmentAssessment RecordPediatricScreening UpdatePediatricScreening InvalidatePediatricScreening RecordPediatricPhysicalExam UpdatePediatricPhysicalExam InvalidatePediatricPhysicalExam RecordPediatricAdolescentAssessment UpdatePediatricAdolescentAssessment InvalidatePediatricAdolescentAssessment",
+            False,
+            "encounters",
+            "clinical_record",
+        ),
+        (
+            "CaptureGeneralPhysicalExam UpdateGeneralPhysicalExam InvalidateGeneralPhysicalExam",
             False,
             "encounters",
             "clinical_record",
@@ -193,7 +205,7 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
         ),
         ("SetMemberBillingPermissions", True, None, "membership"),
         (
-            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft CreateVaccinationCertificateDraft UpdateVaccinationCertificateDraft",
+            "CreatePrescriptionDraft UpdatePrescriptionDraft CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft CreateVaccinationCertificateDraft UpdateVaccinationCertificateDraft CreateMedicalLeaveDraft UpdateMedicalLeaveDraft CreateMedicalCertificateDraft UpdateMedicalCertificateDraft CreateSpecialistReferralDraft UpdateSpecialistReferralDraft",
             False,
             None,
             "clinical_document",
@@ -476,12 +488,14 @@ def projection_audiences() -> Mapping[str, tuple[str, ...]]:
         ("pediatric_development_assessment", "RecordPediatricDevelopmentAssessment"),
         ("pediatric_screening", "RecordPediatricScreening"),
         ("pediatric_physical_exam", "RecordPediatricPhysicalExam"),
+        ("general_physical_exam", "CaptureGeneralPhysicalExam"),
     ):
         rules[entity] = tuple(
             "clinical_" + section for section in policies[action].sections
         )
 
     rules["clinical_encounter"] = ("clinical_encounters", "owner")
+    rules["encounter_diagnosis"] = ("clinical_encounters", "owner")
     rules["patient_note"] = ("clinical_notes", "owner")
     rules["pediatric_adolescent_assessment"] = ("clinical_encounters", "owner")
 

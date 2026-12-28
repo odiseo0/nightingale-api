@@ -7,8 +7,11 @@ from src.api.clinical_documents.application.document_cases import (
     _to_response,
     dao_artifacts,
     dao_documents,
+    dao_medical_certificate_details,
+    dao_medical_leave_details,
     dao_order_items,
     dao_rx_items,
+    dao_specialist_referral_details,
 )
 from src.api.sync.domain.downloads import SyncItem
 
@@ -38,6 +41,24 @@ async def snapshot_clinical_documents(
     doc_ids = [row.id for row in rows]
     rx_map = await dao_rx_items.list_for_documents(db, account_id, doc_ids)
     order_map = await dao_order_items.list_for_documents(db, account_id, doc_ids)
+    leave_ids = [row.id for row in rows if row.document_type == "medical_leave"]
+    cert_ids = [row.id for row in rows if row.document_type == "medical_certificate"]
+    ref_ids = [row.id for row in rows if row.document_type == "specialist_referral"]
+    leave_map = (
+        await dao_medical_leave_details.list_for_documents(db, account_id, leave_ids)
+        if leave_ids
+        else {}
+    )
+    cert_map = (
+        await dao_medical_certificate_details.list_for_documents(db, account_id, cert_ids)
+        if cert_ids
+        else {}
+    )
+    ref_map = (
+        await dao_specialist_referral_details.list_for_documents(db, account_id, ref_ids)
+        if ref_ids
+        else {}
+    )
     artifact_map = await dao_artifacts.list_for_documents(db, account_id, doc_ids)
 
     return [
@@ -50,6 +71,9 @@ async def snapshot_clinical_documents(
                 rx_map.get(row.id, []),
                 order_map.get(row.id, []),
                 artifact_map.get(row.id, []),
+                medical_leave=leave_map.get(row.id),
+                medical_certificate=cert_map.get(row.id),
+                specialist_referral=ref_map.get(row.id),
             ),
         )
         for row in rows

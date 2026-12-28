@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta
 from uuid import UUID, uuid7
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import delete, func, insert, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,8 +19,6 @@ from .models import (
     SyncStreamLease,
 )
 
-
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 class AccountSyncHeadDAO(DAO[AccountSyncHead, BaseModel, BaseModel]):
     async def local_date(self, db: AsyncSession, zone: str, instant: datetime) -> date:
@@ -351,9 +350,7 @@ class ChangeLogDAO(DAO[ChangeLog, BaseModel, BaseModel]):
 
         return list(rows)
 
-    async def max_sequence_for_account(
-        self, db: AsyncSession, account_id: UUID
-    ) -> int:
+    async def max_sequence_for_account(self, db: AsyncSession, account_id: UUID) -> int:
         sequence = await db.scalar(
             select(func.max(self.model.sequence)).where(
                 self.model.account_id == account_id
@@ -390,8 +387,9 @@ class SyncSnapshotDAO(DAO[SyncSnapshot, BaseModel, BaseModel]):
             return None
 
         row = (
-            await db.execute(
-                text("""
+            (
+                await db.execute(
+                    text("""
                 SELECT
                     EXISTS(SELECT 1 FROM nightingale.account_subscriptions WHERE account_id = :aid) AS subscription,
                     EXISTS(SELECT 1 FROM nightingale.appointments WHERE account_id = :aid) AS appointments,
@@ -440,9 +438,11 @@ class SyncSnapshotDAO(DAO[SyncSnapshot, BaseModel, BaseModel]):
                     EXISTS(SELECT 1 FROM nightingale.patient_measurements WHERE account_id = :aid) AS clinical_measurements,
                     EXISTS(SELECT 1 FROM nightingale.patient_notes WHERE account_id = :aid) AS clinical_notes,
                     EXISTS(SELECT 1 FROM nightingale.clinical_encounters WHERE account_id = :aid) AS clinical_encounters,
+                    EXISTS(SELECT 1 FROM nightingale.encounter_diagnoses WHERE account_id = :aid) AS encounter_diagnoses,
                     EXISTS(SELECT 1 FROM nightingale.pediatric_development_assessments WHERE account_id = :aid) AS clinical_pediatric_development,
                     EXISTS(SELECT 1 FROM nightingale.pediatric_screenings WHERE account_id = :aid) AS clinical_pediatric_screenings,
                     EXISTS(SELECT 1 FROM nightingale.pediatric_physical_exams WHERE account_id = :aid) AS clinical_pediatric_physical_exams,
+                    EXISTS(SELECT 1 FROM nightingale.general_physical_exams WHERE account_id = :aid) AS clinical_general_physical_exams,
                     EXISTS(SELECT 1 FROM nightingale.pediatric_adolescent_assessments WHERE account_id = :aid) AS clinical_pediatric_adolescent,
                     EXISTS(SELECT 1 FROM nightingale.declared_medications WHERE account_id = :aid) AS declared_medications,
                     EXISTS(SELECT 1 FROM nightingale.care_plans WHERE account_id = :aid) AS care_plans,
@@ -457,9 +457,12 @@ class SyncSnapshotDAO(DAO[SyncSnapshot, BaseModel, BaseModel]):
                         OR EXISTS(SELECT 1 FROM nightingale.pediatric_dental_preventive_records WHERE account_id = :aid)
                     ) AS dental_records
                 """),
-                {"aid": account_id},
+                    {"aid": account_id},
+                )
             )
-        ).mappings().one()
+            .mappings()
+            .one()
+        )
         return {key: bool(value) for key, value in row.items()}
 
 

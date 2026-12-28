@@ -13,15 +13,21 @@ from src.api.authorization.domain.errors import AccessDenied
 from src.api.clinical_documents.application.document_cases import (
     create_diagnostic_order_draft,
     create_informed_consent_draft,
+    create_medical_certificate_draft,
+    create_medical_leave_draft,
     create_parent_guidance_draft,
     create_prescription_draft,
+    create_specialist_referral_draft,
     create_vaccination_certificate_draft,
     emit_clinical_document,
     get_document,
     update_diagnostic_order_draft,
     update_informed_consent_draft,
+    update_medical_certificate_draft,
+    update_medical_leave_draft,
     update_parent_guidance_draft,
     update_prescription_draft,
+    update_specialist_referral_draft,
     update_vaccination_certificate_draft,
 )
 from src.api.clinical_documents.application.history_cases import (
@@ -32,15 +38,21 @@ from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
+    CreateMedicalCertificateDraftPayload,
+    CreateMedicalLeaveDraftPayload,
     CreateParentGuidanceDraftPayload,
     CreatePrescriptionDraftPayload,
+    CreateSpecialistReferralDraftPayload,
     CreateVaccinationCertificateDraftPayload,
     EmitClinicalDocumentPayload,
     SupersedeClinicalDocumentPayload,
     UpdateDiagnosticOrderDraftPayload,
     UpdateInformedConsentDraftPayload,
+    UpdateMedicalCertificateDraftPayload,
+    UpdateMedicalLeaveDraftPayload,
     UpdateParentGuidanceDraftPayload,
     UpdatePrescriptionDraftPayload,
+    UpdateSpecialistReferralDraftPayload,
     UpdateVaccinationCertificateDraftPayload,
     VoidClinicalDocumentPayload,
 )
@@ -183,6 +195,54 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_vaccination_certificate_draft(
+            db, context, entity_key, expected_version, payload, operation_id=operation_id
+        )
+    elif action == "CreateMedicalLeaveDraft":
+        if expected_version != 0 or not isinstance(
+            payload, CreateMedicalLeaveDraftPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await create_medical_leave_draft(
+            db, context, payload, document_id=entity_key, operation_id=operation_id
+        )
+    elif action == "UpdateMedicalLeaveDraft":
+        if expected_version < 1 or not isinstance(
+            payload, UpdateMedicalLeaveDraftPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await update_medical_leave_draft(
+            db, context, entity_key, expected_version, payload, operation_id=operation_id
+        )
+    elif action == "CreateMedicalCertificateDraft":
+        if expected_version != 0 or not isinstance(
+            payload, CreateMedicalCertificateDraftPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await create_medical_certificate_draft(
+            db, context, payload, document_id=entity_key, operation_id=operation_id
+        )
+    elif action == "UpdateMedicalCertificateDraft":
+        if expected_version < 1 or not isinstance(
+            payload, UpdateMedicalCertificateDraftPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await update_medical_certificate_draft(
+            db, context, entity_key, expected_version, payload, operation_id=operation_id
+        )
+    elif action == "CreateSpecialistReferralDraft":
+        if expected_version != 0 or not isinstance(
+            payload, CreateSpecialistReferralDraftPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await create_specialist_referral_draft(
+            db, context, payload, document_id=entity_key, operation_id=operation_id
+        )
+    elif action == "UpdateSpecialistReferralDraft":
+        if expected_version < 1 or not isinstance(
+            payload, UpdateSpecialistReferralDraftPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await update_specialist_referral_draft(
             db, context, entity_key, expected_version, payload, operation_id=operation_id
         )
     elif action == "EmitClinicalDocument":

@@ -206,11 +206,13 @@ async def apply_specialty_operation(
 
 
 def _specialty_module_enabled(context: AccountContext, specialty: str) -> bool:
+    if specialty == "general":
+        return True
     if specialty == "dentistry":
         return has_dentistry_module(context)
     if specialty == "pediatrics":
         return has_pediatrics_module(context)
-    return True
+    return False
 
 
 async def _apply_template(db, context, action, entity_key, expected_version, payload, operation_id):
@@ -269,6 +271,8 @@ async def _apply_template(db, context, action, entity_key, expected_version, pay
             if not isinstance(payload, UpdateSpecialtyTemplatePayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             if not payload.model_fields_set:
+                return Err(AccountRuleError("VALIDATION_ERROR"))
+            if "specialty" in payload.model_fields_set and payload.specialty != row.specialty:
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             row.version += 1
             if "name" in payload.model_fields_set:

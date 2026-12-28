@@ -16,11 +16,19 @@ from src.api.clinical_documents.application.document_cases import (
     clinical_document_scope,
     dao_artifacts,
     dao_documents,
+    dao_medical_certificate_details,
+    dao_medical_leave_details,
     dao_order_items,
     dao_rx_items,
+    dao_specialist_referral_details,
 )
 from src.api.clinical_documents.application.consent_templates import (
     render_informed_consent_pdf,
+)
+from src.api.clinical_documents.application.general_templates import (
+    render_medical_certificate_pdf,
+    render_medical_leave_pdf,
+    render_specialist_referral_pdf,
 )
 from src.api.clinical_documents.application.order_templates import (
     render_diagnostic_order_pdf,
@@ -67,7 +75,55 @@ def _copy_matches_document(document_type: str, copy_kind: CopyKind) -> bool:
         return copy_kind == "parent_guidance"
     if document_type == "vaccination_certificate":
         return copy_kind == "vaccination_certificate"
+    if document_type == "medical_leave":
+        return copy_kind == "medical_leave"
+    if document_type == "medical_certificate":
+        return copy_kind == "medical_certificate"
+    if document_type == "specialist_referral":
+        return copy_kind == "specialist_referral"
     return False
+
+
+async def _load_document_state(
+    db: AsyncSession,
+    account_id: UUID,
+    doc,
+    artifacts: list,
+):
+    rx_items = (
+        await dao_rx_items.list_for_document(db, account_id, doc.id)
+        if doc.document_type == "prescription"
+        else []
+    )
+    order_items = (
+        await dao_order_items.list_for_document(db, account_id, doc.id)
+        if doc.document_type == "diagnostic_order"
+        else []
+    )
+    medical_leave = (
+        await dao_medical_leave_details.get_for_document(db, account_id, doc.id)
+        if doc.document_type == "medical_leave"
+        else None
+    )
+    medical_certificate = (
+        await dao_medical_certificate_details.get_for_document(db, account_id, doc.id)
+        if doc.document_type == "medical_certificate"
+        else None
+    )
+    specialist_referral = (
+        await dao_specialist_referral_details.get_for_document(db, account_id, doc.id)
+        if doc.document_type == "specialist_referral"
+        else None
+    )
+    return _to_response(
+        doc,
+        rx_items,
+        order_items,
+        artifacts,
+        medical_leave=medical_leave,
+        medical_certificate=medical_certificate,
+        specialist_referral=specialist_referral,
+    )
 
 
 async def render_and_store_artifact(
@@ -103,17 +159,7 @@ async def render_and_store_artifact(
         return Ok(ClinicalDocumentArtifactResponse.model_validate(artifact))
 
     now = await clinical_server_time(db)
-    rx_items = (
-        await dao_rx_items.list_for_document(db, account_id, doc.id)
-        if doc.document_type == "prescription"
-        else []
-    )
-    order_items = (
-        await dao_order_items.list_for_document(db, account_id, doc.id)
-        if doc.document_type == "diagnostic_order"
-        else []
-    )
-    state = _to_response(doc, rx_items, order_items, [artifact])
+    state = await _load_document_state(db, account_id, doc, [artifact])
     if doc.document_type == "informed_consent":
         effective_qr_url = None
     else:
@@ -150,6 +196,21 @@ async def render_and_store_artifact(
             )
         elif doc.document_type == "vaccination_certificate":
             pdf_bytes = render_vaccination_certificate_pdf(
+                state,
+                verification_url=effective_qr_url,
+            )
+        elif doc.document_type == "medical_leave":
+            pdf_bytes = render_medical_leave_pdf(
+                state,
+                verification_url=effective_qr_url,
+            )
+        elif doc.document_type == "medical_certificate":
+            pdf_bytes = render_medical_certificate_pdf(
+                state,
+                verification_url=effective_qr_url,
+            )
+        elif doc.document_type == "specialist_referral":
+            pdf_bytes = render_specialist_referral_pdf(
                 state,
                 verification_url=effective_qr_url,
             )
@@ -290,7 +351,7 @@ async def _render_pdf_bytes_for_doc(
     else:
         effective_qr_url = verification_url
         if effective_qr_url is None and state.issued_at is not None:
-            derived = derive_document_qr_token(account_id, state.document_id, state.issued_at)
+            derived = derive_document_qr_token(account_id, state.id, state.issued_at)
             if derived is None and state.status != "draft":
                 return Err(
                     ClinicalDocumentRuleError("QR_SIGNING_KEY_NOT_CONFIGURED", state.version)
@@ -314,6 +375,12 @@ async def _render_pdf_bytes_for_doc(
             pdf_bytes = render_parent_guidance_pdf(state, verification_url=effective_qr_url)
         elif state.document_type == "vaccination_certificate":
             pdf_bytes = render_vaccination_certificate_pdf(state, verification_url=effective_qr_url)
+        elif state.document_type == "medical_leave":
+            pdf_bytes = render_medical_leave_pdf(state, verification_url=effective_qr_url)
+        elif state.document_type == "medical_certificate":
+            pdf_bytes = render_medical_certificate_pdf(state, verification_url=effective_qr_url)
+        elif state.document_type == "specialist_referral":
+            pdf_bytes = render_specialist_referral_pdf(state, verification_url=effective_qr_url)
         else:
             pdf_bytes = render_diagnostic_order_pdf(state, verification_url=effective_qr_url)
     except Exception:
@@ -361,17 +428,7 @@ async def retry_document_artifact_http(
         is_stale = doc.status in ("voided", "superseded") and artifact.updated_at < doc.updated_at
         if artifact.status == "ready" and artifact.storage_key is not None and not is_stale:
             return Ok(ClinicalDocumentArtifactResponse.model_validate(artifact))
-        rx_items = (
-            await dao_rx_items.list_for_document(db, account_id, doc.id)
-            if doc.document_type == "prescription"
-            else []
-        )
-        order_items = (
-            await dao_order_items.list_for_document(db, account_id, doc.id)
-            if doc.document_type == "diagnostic_order"
-            else []
-        )
-        state = _to_response(doc, rx_items, order_items, [artifact])
+        state = await _load_document_state(db, account_id, doc, [artifact])
         artifact_id = artifact.id
         doc_version = doc.version
         qr_token_hash = doc.qr_token_hash
@@ -469,17 +526,7 @@ async def download_document_artifact_http(
         state = None
         qr_token_hash = doc.qr_token_hash
         if needs_render:
-            rx_items = (
-                await dao_rx_items.list_for_document(db, account_id, doc.id)
-                if doc.document_type == "prescription"
-                else []
-            )
-            order_items = (
-                await dao_order_items.list_for_document(db, account_id, doc.id)
-                if doc.document_type == "diagnostic_order"
-                else []
-            )
-            state = _to_response(doc, rx_items, order_items, [artifact])
+            state = await _load_document_state(db, account_id, doc, [artifact])
         artifact_id = artifact.id
 
     # Phase 2: external render/upload/fetch strictly outside DB transaction.

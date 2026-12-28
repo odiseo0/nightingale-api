@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 import pycountry
@@ -346,6 +346,10 @@ class ProfessionalResponse(AdministrativeResponse):
     id: UUID7
     user_id: UUID7
     public_name: str
+    license_mpps: str | None = None
+    medical_board_number: str | None = None
+    specialty_title: str | None = None
+    professional_subtitle: str | None = None
     status: Literal["active", "inactive"]
     created_at: AwareDatetime
     updated_at: AwareDatetime
@@ -528,9 +532,23 @@ class AccountSpecialtyModulesPayload(BaseModel):
 
 
 class ProfessionalPayload(BaseModel):
-    public_name: str = Field(min_length=1)
+    public_name: str | None = Field(default=None, min_length=1, max_length=200)
+    license_mpps: str | None = Field(default=None, min_length=1, max_length=80)
+    medical_board_number: str | None = Field(default=None, min_length=1, max_length=80)
+    specialty_title: str | None = Field(default=None, min_length=1, max_length=160)
+    professional_subtitle: str | None = Field(default=None, min_length=1, max_length=200)
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def present_fields(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("El cambio requiere al menos un campo")
+
+        if "public_name" in self.model_fields_set and self.public_name is None:
+            raise ValueError("El nombre público presente no puede ser nulo")
+
+        return self
 
 
 class ProfessionalQuery(PageQuery):
@@ -561,6 +579,11 @@ def enabled_specialty_modules(context: AccountContext) -> set[str]:
     """Return the normalized set of enabled specialty modules on the account context."""
     account = getattr(context, "account", None)
     return set(getattr(account, "enabled_specialty_modules", ()) or ())
+
+
+def is_general_medicine_mode(context: AccountContext) -> bool:
+    """Return whether the account operates in General Medicine mode (no specialty modules enabled)."""
+    return len(enabled_specialty_modules(context)) == 0
 
 
 def has_dentistry_module(context: AccountContext) -> bool:

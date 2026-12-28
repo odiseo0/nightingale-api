@@ -3,10 +3,13 @@ from uuid import UUID
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.encounters.domain.diagnoses import EncounterDiagnosisQuery
 from src.api.encounters.domain.encounters import EncounterQuery
 from src.api.encounters.repository.models import (
     ClinicalEncounter,
     ClinicalEncounterHistory,
+    EncounterDiagnosis,
+    EncounterDiagnosisHistory,
 )
 from src.core.db import DAO
 from src.core.schema import BaseModel
@@ -172,6 +175,14 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
                 "pediatric_dental_preventive_records",
                 "SELECT 1 FROM nightingale.pediatric_dental_preventive_records WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
             ),
+            (
+                "encounter_diagnoses",
+                "SELECT 1 FROM nightingale.encounter_diagnoses WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_adolescent_confidential = false LIMIT 1",
+            ),
+            (
+                "general_physical_exams",
+                "SELECT 1 FROM nightingale.general_physical_exams WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+            ),
         )
         found: list[str] = []
         for label, sql in checks:
@@ -180,5 +191,70 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         return found
 
 
+class EncounterDiagnosisDAO(DAO[EncounterDiagnosis, BaseModel, BaseModel]):
+    async def page(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        query: EncounterDiagnosisQuery,
+        *,
+        include_confidential: bool = False,
+    ) -> tuple[list[EncounterDiagnosis], int]:
+        statement = select(self.model).where(
+            self.model.account_id == account_id, self.model.patient_id == patient_id
+        )
+        if not include_confidential:
+            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+        if query.encounter_id is not None:
+            statement = statement.where(self.model.encounter_id == query.encounter_id)
+        if query.record_status is not None:
+            statement = statement.where(self.model.record_status == query.record_status)
+        else:
+            statement = statement.where(self.model.record_status == "valid")
+
+        total = await self.count(db, statement)
+        rows = await db.scalars(
+            statement.order_by(self.model.date_added, self.model.id)
+            .offset((query.page - 1) * query.shows)
+            .limit(query.shows)
+        )
+        return list(rows), total
+
+    async def valid_snapshot(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        *,
+        include_confidential: bool = False,
+    ) -> list[EncounterDiagnosis]:
+        statement = select(self.model).where(
+            self.model.account_id == account_id, self.model.record_status == "valid"
+        )
+        if not include_confidential:
+            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+        rows = await db.scalars(statement)
+        return list(rows)
+
+    async def list_for_encounter(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        encounter_id: UUID,
+    ) -> list[EncounterDiagnosis]:
+        statement = (
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.encounter_id == encounter_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        rows = await db.scalars(statement)
+        return list(rows)
+
+
 dao_encounters = ClinicalEncounterDAO(ClinicalEncounter)
 dao_encounter_histories = DAO(ClinicalEncounterHistory)
+dao_encounter_diagnoses = EncounterDiagnosisDAO(EncounterDiagnosis)
+dao_encounter_diagnosis_histories = DAO(EncounterDiagnosisHistory)

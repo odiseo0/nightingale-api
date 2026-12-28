@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
@@ -23,10 +24,6 @@ from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.application.projection_cases import snapshot_billing
 from src.api.billing.domain.charges import ChargeResponse
 from src.api.billing.domain.payments import BillingPaymentProjection
-from src.api.clinical_documents.application.projection_cases import (
-    snapshot_clinical_documents,
-)
-from src.api.clinical_documents.domain.documents import ClinicalDocumentResponse
 from src.api.care_plans.application.snapshot_cases import snapshot_care_plans
 from src.api.care_plans.domain.goals import (
     CarePlanActionResponse,
@@ -34,6 +31,10 @@ from src.api.care_plans.domain.goals import (
     CarePlanReviewResponse,
 )
 from src.api.care_plans.domain.plans import CarePlanResponse
+from src.api.clinical_documents.application.projection_cases import (
+    snapshot_clinical_documents,
+)
+from src.api.clinical_documents.domain.documents import ClinicalDocumentResponse
 from src.api.clinical_records.application.snapshot_cases import snapshot_clinical
 from src.api.clinical_records.domain.allergies import PatientAllergyIntoleranceResponse
 from src.api.clinical_records.domain.antecedents import PatientAntecedentResponse
@@ -42,6 +43,7 @@ from src.api.clinical_records.domain.conditions import (
     ClinicalSectionReviewResponse,
     PatientConditionResponse,
 )
+from src.api.clinical_records.domain.general_exam import GeneralPhysicalExamResponse
 from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
 from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
 from src.api.clinical_records.domain.notes import PatientNoteResponse
@@ -63,7 +65,11 @@ from src.api.diagnostic_results.domain.results import (
     DiagnosticReportResultResponse,
     ReportAttachmentResponse,
 )
-from src.api.encounters.application.snapshot_cases import snapshot_encounters
+from src.api.encounters.application.snapshot_cases import (
+    snapshot_encounter_diagnoses,
+    snapshot_encounters,
+)
+from src.api.encounters.domain.diagnoses import EncounterDiagnosisResponse
 from src.api.encounters.domain.encounters import PatientEncounterResponse
 from src.api.inventory.application.snapshot_cases import snapshot_inventory
 from src.api.medications.application.snapshot_cases import (
@@ -102,7 +108,6 @@ from src.api.sync.domain.downloads import (
 from src.api.sync.domain.errors import SyncReadError
 from src.api.sync.repository.dao import dao_heads, dao_snapshot_items, dao_snapshots
 from src.core import Err, Ok, Result
-from collections.abc import Awaitable, Callable
 from src.core.db import DAOError, parallel_snapshot_reads, transaction
 from src.core.schema import PageQuery, PaginatedResponse
 from src.core.services.sync_signatures import sign_position
@@ -127,9 +132,11 @@ type SnapshotError = (
 def _snapshot_item_audience(item: SyncItem) -> str | None:
     if isinstance(item.state, PatientEncounterResponse):
         return (
-            "owner"
-            if item.state.is_adolescent_confidential
-            else "clinical_encounters"
+            "owner" if item.state.is_adolescent_confidential else "clinical_encounters"
+        )
+    if isinstance(item.state, EncounterDiagnosisResponse):
+        return (
+            "owner" if item.state.is_adolescent_confidential else "clinical_encounters"
         )
     if isinstance(item.state, PatientNoteResponse):
         return "owner" if item.state.is_adolescent_confidential else "clinical_notes"
@@ -239,9 +246,16 @@ async def create_snapshot(
             ("accounts", lambda sub: snapshot_accounts(sub, context)),
         ]
         if has("subscription"):
-            wave1.append(("subscription", lambda sub: snapshot_subscription(sub, context)))
+            wave1.append(
+                ("subscription", lambda sub: snapshot_subscription(sub, context))
+            )
         if has("appointments"):
-            wave1.append(("appointments", lambda sub: snapshot_appointments(sub, context, window)))
+            wave1.append(
+                (
+                    "appointments",
+                    lambda sub: snapshot_appointments(sub, context, window),
+                )
+            )
         if has("patients") and clinical_sections:
             wave1.append(
                 (
@@ -251,11 +265,28 @@ async def create_snapshot(
                     ),
                 )
             )
-        if has("patients") and "encounters" in clinical_sections and has("clinical_encounters"):
+        if (
+            has("patients")
+            and "encounters" in clinical_sections
+            and has("clinical_encounters")
+        ):
             wave1.append(
                 (
                     "clinical",
                     lambda sub: snapshot_encounters(
+                        sub, account_id, include_confidential=context.owner
+                    ),
+                )
+            )
+        if (
+            has("patients")
+            and "encounters" in clinical_sections
+            and has("encounter_diagnoses")
+        ):
+            wave1.append(
+                (
+                    "clinical",
+                    lambda sub: snapshot_encounter_diagnoses(
                         sub, account_id, include_confidential=context.owner
                     ),
                 )
@@ -280,10 +311,7 @@ async def create_snapshot(
             )
         if (
             has("specialty_templates")
-            or (
-                has("patients")
-                and (has("specialty_records") or has("dental_records"))
-            )
+            or (has("patients") and (has("specialty_records") or has("dental_records")))
         ) and "specialty_templates" in clinical_sections:
             wave1.append(
                 ("clinical", lambda sub: snapshot_specialty_templates(sub, context))
@@ -292,12 +320,19 @@ async def create_snapshot(
             wave1.append(("billing", lambda sub: snapshot_billing(sub, context)))
         if has("clinical_documents"):
             wave1.append(
-                ("clinical_documents", lambda sub: snapshot_clinical_documents(sub, context))
+                (
+                    "clinical_documents",
+                    lambda sub: snapshot_clinical_documents(sub, context),
+                )
             )
         if has("schedule"):
-            wave1.append(("schedule", lambda sub: snapshot_schedule(sub, context, window)))
+            wave1.append(
+                ("schedule", lambda sub: snapshot_schedule(sub, context, window))
+            )
         if has("inventory"):
-            wave1.append(("inventory", lambda sub: snapshot_inventory(sub, context, today)))
+            wave1.append(
+                ("inventory", lambda sub: snapshot_inventory(sub, context, today))
+            )
 
         wave1_results = await parallel_snapshot_reads(db, [fn for _, fn in wave1])
         items: list[SyncItem] = []
@@ -378,7 +413,9 @@ async def create_snapshot(
                     | PediatricDevelopmentAssessmentResponse
                     | PediatricScreeningResponse
                     | PediatricPhysicalExamResponse
-                    | PediatricAdolescentAssessmentResponse,
+                    | GeneralPhysicalExamResponse
+                    | PediatricAdolescentAssessmentResponse
+                    | EncounterDiagnosisResponse,
                 )
             }
             | {

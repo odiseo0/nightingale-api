@@ -6,7 +6,7 @@ from src.core.schema import BaseModel, PageQuery
 
 FieldKind = Literal["text", "number", "boolean", "date_partial"]
 TemplateStatus = Literal["active", "retired"]
-TemplateSpecialty = Literal["dentistry", "pediatrics"]
+TemplateSpecialty = Literal["general", "dentistry", "pediatrics"]
 
 
 class SpecialtyTemplateField(BaseModel):
@@ -68,6 +68,9 @@ class UpdateSpecialtyTemplatePayload(SpecialtyTemplateFields):
     def present_fields(self) -> Self:
         if not self.model_fields_set:
             raise ValueError("El cambio requiere al menos un campo")
+
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("El nombre de la plantilla no puede ser nulo")
 
         return self
 

@@ -57,14 +57,18 @@ def _gf_init() -> tuple[list[int], list[int]]:
     exp = [0] * 512
     log = [0] * 256
     value = 1
+
     for index in range(255):
         exp[index] = value
         log[value] = index
         value <<= 1
+
         if value & 0x100:
             value ^= 0x11D
+
     for index in range(255, 512):
         exp[index] = exp[index - 255]
+
     return exp, log
 
 
@@ -173,13 +177,13 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
         pad_idx += 1
 
     data_codewords = [
-        sum(bits[i + b] << (7 - b) for b in range(8))
-        for i in range(0, len(bits), 8)
+        sum(bits[i + b] << (7 - b) for b in range(8)) for i in range(0, len(bits), 8)
     ]
 
     data_blocks: list[list[int]] = []
     ec_blocks: list[list[int]] = []
     offset = 0
+
     for count, block_len in ((g1_blocks, g1_data_cw), (g2_blocks, g2_data_cw)):
         for _ in range(count):
             block = data_codewords[offset : offset + block_len]
@@ -189,15 +193,18 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
 
     stream_bits: list[int] = []
     max_data_len = max(len(block) for block in data_blocks)
+
     for idx in range(max_data_len):
         for block in data_blocks:
             if idx < len(block):
                 for shift in range(7, -1, -1):
                     stream_bits.append((block[idx] >> shift) & 1)
+
     for idx in range(ec_cw_per_block):
         for block in ec_blocks:
             for shift in range(7, -1, -1):
                 stream_bits.append((block[idx] >> shift) & 1)
+
     stream_bits.extend([0] * remainder_bits)
 
     size = 17 + 4 * version
@@ -213,6 +220,7 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
             for dc in range(-1, 8):
                 r = top + dr
                 c = left + dc
+
                 if 0 <= r < size and 0 <= c < size:
                     in_outer = 0 <= dr <= 6 and 0 <= dc <= 6
                     on_border = dr in (0, 6) or dc in (0, 6)
@@ -227,6 +235,7 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
         for ac in align_coords:
             if reserved[ar][ac]:
                 continue
+
             for dr in range(-2, 3):
                 for dc in range(-2, 3):
                     dark = max(abs(dr), abs(dc)) != 1
@@ -234,8 +243,10 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
 
     for pos in range(8, size - 8):
         dark = pos % 2 == 0
+
         if not reserved[6][pos]:
             set_module(6, pos, dark)
+
         if not reserved[pos][6]:
             set_module(pos, 6, dark)
 
@@ -246,12 +257,14 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
         if idx != 6:
             reserved[8][idx] = True
             reserved[idx][8] = True
+
     for idx in range(8):
         reserved[8][size - 1 - idx] = True
         reserved[size - 1 - idx][8] = True
 
     if version >= 7:
         v_bits = _version_bits(version)
+
         for i in range(18):
             bit = bool((v_bits >> i) & 1)
             r = i // 3
@@ -262,25 +275,38 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
     bit_index = 0
     col = size - 1
     going_up = True
+
     while col > 0:
         if col == 6:
             col -= 1
+
         rows = range(size - 1, -1, -1) if going_up else range(size)
+
         for row in rows:
             for delta in (0, -1):
                 c = col + delta
+
                 if not reserved[row][c]:
-                    bit = bool(stream_bits[bit_index]) if bit_index < len(stream_bits) else False
+                    bit = (
+                        bool(stream_bits[bit_index])
+                        if bit_index < len(stream_bits)
+                        else False
+                    )
                     bit_index += 1
+
                     if (row + c) % 2 == 0:
                         bit = not bit
+
                     modules[row][c] = bit
+
         col -= 2
         going_up = not going_up
 
     fmt = _format_bits_ecc_l_mask0()
+
     for i in range(15):
         bit = bool((fmt >> i) & 1)
+
         # First copy
         if i < 6:
             modules[8][i] = bit
@@ -290,6 +316,7 @@ def encode_qr_matrix(data: str) -> list[list[bool]]:
             modules[7][8] = bit
         else:
             modules[14 - i][8] = bit
+
         # Second copy
         if i < 8:
             modules[size - 1 - i][8] = bit
@@ -315,11 +342,14 @@ _UNICODE_FALLBACKS: tuple[tuple[str, str], ...] = (
 
 def _pdf_escape(text: str) -> str:
     normalized = text
+
     for src, dst in _UNICODE_FALLBACKS:
         if src in normalized:
             normalized = normalized.replace(src, dst)
+
     raw = normalized.encode("cp1252", errors="replace")
     parts: list[str] = []
+
     for byte in raw:
         if byte == 0x5C:  # backslash
             parts.append(r"\\")
@@ -331,6 +361,7 @@ def _pdf_escape(text: str) -> str:
             parts.append(chr(byte))
         else:
             parts.append(f"\\{byte:03o}")
+
     return "".join(parts)
 
 
@@ -376,7 +407,8 @@ class _BodyLine:
 
 def _build_body_blocks(layout: RenderedDocumentLayout) -> list[list[_BodyLine]]:
     blocks: list[list[_BodyLine]] = []
-    for block in layout.blocks:
+    total_blocks = len(layout.blocks)
+    for idx, block in enumerate(layout.blocks):
         items: list[_BodyLine] = []
         if block.heading:
             for sub in _wrap_text(block.heading, 82):
@@ -384,7 +416,8 @@ def _build_body_blocks(layout: RenderedDocumentLayout) -> list[list[_BodyLine]]:
         for line in block.lines:
             for sub in _wrap_text(line, 92):
                 items.append(_BodyLine(text=sub, bold=False))
-        items.append(_BodyLine(text="", bold=False))
+        if idx < total_blocks - 1:
+            items.append(_BodyLine(text="", bold=False))
         blocks.append(items)
     return blocks
 
@@ -400,18 +433,27 @@ def _paginate_body(
     current: list[_BodyLine] = []
     capacity = first_page_capacity
     for block in blocks:
-        # Keep a block (e.g., medication + posology) atomic unless it exceeds a whole page.
-        if current and len(current) + len(block) > capacity and len(block) <= next_page_capacity:
-            pages.append(current)
-            current = []
-            capacity = next_page_capacity
+        # Keep short blocks atomic; for long narrative blocks, only break if < 3 lines fit.
+        if current and len(current) + len(block) > capacity:
+            if len(block) <= 8 and len(block) <= next_page_capacity:
+                pages.append(current)
+                current = []
+                capacity = next_page_capacity
+            elif capacity - len(current) < min(3, len(block)):
+                pages.append(current)
+                current = []
+                capacity = next_page_capacity
         for line in block:
+            if not current and not line.text:
+                continue
             if len(current) >= capacity:
                 pages.append(current)
                 current = []
                 capacity = next_page_capacity
+                if not line.text:
+                    continue
             current.append(line)
-    if current or not pages:
+    if any(item.text for item in current) or not pages:
         pages.append(current)
     return pages
 
@@ -431,31 +473,30 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
     wrapped_account_lines: list[str] = [
         sub for acc_line in layout.account_lines for sub in _wrap_text(acc_line, 52)
     ]
-    header_lines_count = max(len(wrapped_account_lines), 2)
-    banner_height = 22.0 if layout.watermark_text else 0.0
+    header_lines_count = max(len(wrapped_account_lines), 1)
+    wrapped_watermark_lines: list[str] = (
+        _wrap_text(layout.watermark_text, 82) if layout.watermark_text else []
+    )
+    watermark_drop = (
+        22.0 + (len(wrapped_watermark_lines) - 1) * 11.0
+        if wrapped_watermark_lines
+        else 0.0
+    )
     page1_meta_lines: list[str] = []
     for meta in layout.metadata_lines:
         page1_meta_lines.extend(_wrap_text(meta, 92))
-    page1_top_y = (
-        page_height
-        - margin
-        - 16.0
-        - header_lines_count * 12.0
-        - banner_height
-        - 14.0
-        - len(page1_meta_lines) * 12.0
-        - 14.0
+    header_bottom_y = (page_height - margin) - 27.0 - header_lines_count * 12.0
+    after_banner_y = header_bottom_y - watermark_drop
+    page1_body_start_y = (
+        after_banner_y - 14.0 - len(page1_meta_lines) * 12.0 - 4.0 - 14.0
     )
-    next_top_y = (
-        page_height
-        - margin
-        - 16.0
-        - header_lines_count * 12.0
-        - banner_height
-        - 28.0
+    next_body_start_y = after_banner_y - 14.0 - 14.0 - 4.0 - 14.0
+    first_capacity = max(
+        1, int((page1_body_start_y - (footer_top + 10.0)) // line_height) + 1
     )
-    first_capacity = max(8, int((page1_top_y - (footer_top + 14.0)) // line_height))
-    next_capacity = max(10, int((next_top_y - (footer_top + 14.0)) // line_height))
+    next_capacity = max(
+        1, int((next_body_start_y - (footer_top + 10.0)) // line_height) + 1
+    )
 
     body_blocks = _build_body_blocks(layout)
     pages_body = _paginate_body(body_blocks, first_capacity, next_capacity)
@@ -498,14 +539,21 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
             y -= 12.0
 
         y = min(y, page_height - margin - 27.0 - 12.0)
-        cmds.append(f"0.6 w {margin:.2f} {y:.2f} m {page_width - margin:.2f} {y:.2f} l S")
+        cmds.append(
+            f"0.6 w {margin:.2f} {y:.2f} m {page_width - margin:.2f} {y:.2f} l S"
+        )
 
-        if layout.watermark_text:
+        if wrapped_watermark_lines:
             y -= 16.0
+            box_height = 16.0 + (len(wrapped_watermark_lines) - 1) * 11.0
+            box_y = y - (len(wrapped_watermark_lines) - 1) * 11.0 - 4.0
             cmds.append(
-                f"0.92 g {margin:.2f} {y - 4:.2f} {content_width:.2f} 16 re f 0 g"
+                f"0.92 g {margin:.2f} {box_y:.2f} {content_width:.2f} {box_height:.2f} re f 0 g"
             )
-            draw_text(margin + 6.0, y, layout.watermark_text, bold=True, size=9)
+            for wm_idx, wm_line in enumerate(wrapped_watermark_lines):
+                if wm_idx > 0:
+                    y -= 11.0
+                draw_text(margin + 6.0, y, wm_line, bold=True, size=9)
             y -= 6.0
 
         y -= 14.0
@@ -524,12 +572,20 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
             y -= 14.0
 
         y -= 4.0
-        cmds.append(f"0.4 w {margin:.2f} {y:.2f} m {page_width - margin:.2f} {y:.2f} l S")
+        cmds.append(
+            f"0.4 w {margin:.2f} {y:.2f} m {page_width - margin:.2f} {y:.2f} l S"
+        )
         y -= 14.0
 
         for item in page_lines:
             if item.text:
-                draw_text(margin, y, item.text, bold=item.bold, size=9 if not item.bold else 10)
+                draw_text(
+                    margin,
+                    y,
+                    item.text,
+                    bold=item.bold,
+                    size=9 if not item.bold else 10,
+                )
             y -= line_height
 
         # Footer divider
@@ -550,21 +606,30 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
                 bold=True,
                 size=8,
             )
-        sig_line_y = sig_y + 26.0
+        wrapped_sig_lines = [
+            wrapped
+            for sig_line in layout.signature_lines
+            for wrapped in _wrap_text(sig_line, 64)
+            if wrapped
+        ]
+        sig_line_y = sig_y + 40.0
         cmds.append(
             f"0.5 w {margin + 12.0:.2f} {sig_line_y:.2f} m {margin + sig_w - 12.0:.2f} {sig_line_y:.2f} l S"
         )
-        text_y = sig_line_y - 10.0
-        for sig_line in layout.signature_lines[:2]:
+        text_y = sig_line_y - 9.0
+        for sig_line in wrapped_sig_lines[:4]:
             draw_text(margin + 12.0, text_y, sig_line, bold=False, size=8)
-            text_y -= 9.0
+            text_y -= 8.5
 
         # Right footer: vector QR code or draft notice
         qr_box_x = page_width - margin - 148.0
         qr_box_y = margin
         qr_box_w = 148.0
         qr_box_h = 88.0
-        cmds.append(f"0.6 w {qr_box_x:.2f} {qr_box_y:.2f} {qr_box_w:.2f} {qr_box_h:.2f} re S")
+        cmds.append(
+            f"0.6 w {qr_box_x:.2f} {qr_box_y:.2f} {qr_box_w:.2f} {qr_box_h:.2f} re S"
+        )
+
         if qr_matrix is not None:
             matrix_size = len(qr_matrix)
             qr_draw_size = 64.0
@@ -572,6 +637,7 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
             qr_origin_x = qr_box_x + (qr_box_w - qr_draw_size) / 2.0
             qr_origin_y = qr_box_y + 18.0
             cmds.append("0 g")
+
             for r_idx, row in enumerate(qr_matrix):
                 for c_idx, dark in enumerate(row):
                     if dark:
@@ -580,7 +646,10 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
                         cmds.append(
                             f"{rx:.2f} {ry:.2f} {module_size:.2f} {module_size:.2f} re f"
                         )
-            draw_text(qr_box_x + 8.0, qr_box_y + 7.0, layout.qr_caption, bold=False, size=7)
+
+            draw_text(
+                qr_box_x + 8.0, qr_box_y + 7.0, layout.qr_caption, bold=False, size=7
+            )
         else:
             if layout.no_qr_title:
                 draw_text(
@@ -610,6 +679,7 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
     objects: list[bytes] = []
     page_obj_ids: list[int] = []
     first_page_obj_id = 5
+
     for i in range(total_pages):
         page_obj_ids.append(first_page_obj_id + 2 * i)
 
@@ -645,6 +715,7 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
 
     pdf = bytearray(b"%PDF-1.4\n")
     offsets: list[int] = []
+
     for number, body in enumerate(objects, start=1):
         offsets.append(len(pdf))
         pdf += f"{number} 0 obj\n".encode("ascii") + body + b"\nendobj\n"
@@ -652,10 +723,13 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
     xref_offset = len(pdf)
     pdf += f"xref\n0 {len(objects) + 1}\n".encode("ascii")
     pdf += b"0000000000 65535 f \n"
+
     for offset in offsets:
         pdf += f"{offset:010d} 00000 n \n".encode("ascii")
+
     pdf += (
         f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
         f"startxref\n{xref_offset}\n%%EOF\n"
     ).encode("ascii")
+
     return bytes(pdf)

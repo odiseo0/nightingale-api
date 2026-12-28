@@ -10,6 +10,9 @@ from src.api.clinical_records.application.clinical_cases import (
 )
 from src.api.clinical_records.application.conditions_cases import condition_response
 from src.api.clinical_records.application.entries_cases import section_review_response
+from src.api.clinical_records.application.general_exam_cases import (
+    general_physical_exam_response,
+)
 from src.api.clinical_records.application.immunizations_cases import (
     immunization_response,
 )
@@ -32,6 +35,7 @@ from src.api.clinical_records.repository.dao import (
     dao_antecedents,
     dao_clinical_profiles,
     dao_conditions,
+    dao_general_physical_exams,
     dao_immunizations,
     dao_measurements,
     dao_notes,
@@ -279,6 +283,16 @@ async def snapshot_clinical(
                     state=physical_exam_response(row),
                 )
                 for row in await dao_pediatric_physical_exams.valid_snapshot(db, account_id)
+            )
+        if has("clinical_general_physical_exams"):
+            items.extend(
+                SyncItem(
+                    entity_type="general_physical_exam",
+                    entity_key=row.id,
+                    entity_version=row.version,
+                    state=general_physical_exam_response(row),
+                )
+                for row in await dao_general_physical_exams.valid_snapshot(db, account_id)
             )
         if has("clinical_pediatric_adolescent"):
             items.extend(

@@ -48,6 +48,7 @@ from src.api.billing.application.charge_cases import (
     apply_charge_operation,
     has_active_charge_for_encounter,
 )
+from src.api.care_plans.application.plan_cases import apply_care_plan_operation
 from src.api.clinical_documents.application.offline_cases import (
     apply_clinical_document_operation,
 )
@@ -55,7 +56,6 @@ from src.api.clinical_documents.domain.documents import (
     CreatePrescriptionDraftPayload,
     UpdatePrescriptionDraftPayload,
 )
-from src.api.care_plans.application.plan_cases import apply_care_plan_operation
 from src.api.clinical_records.application.access_cases import (
     clinical_result_allowed,
     clinical_result_section,
@@ -75,6 +75,9 @@ from src.api.clinical_records.application.measurements_cases import (
     apply_measurement_operation,
 )
 from src.api.clinical_records.application.notes_cases import apply_note_operation
+from src.api.clinical_records.application.general_exam_cases import (
+    apply_general_physical_exam_operation,
+)
 from src.api.clinical_records.application.pediatric_cases import (
     apply_pediatric_adolescent_operation,
     apply_pediatric_development_operation,
@@ -85,6 +88,7 @@ from src.api.clinical_records.domain.allergies import (
     CreatePatientAllergyIntolerancePayload,
 )
 from src.api.clinical_records.domain.conditions import (
+    CreatePatientConditionPayload,
     SetPatientClinicalSectionReviewPayload,
 )
 from src.api.clinical_records.domain.notes import CreatePatientNotePayload
@@ -95,6 +99,9 @@ from src.api.clinical_records.domain.pediatric_development import (
 )
 from src.api.diagnostic_results.application.report_cases import (
     apply_diagnostic_operation,
+)
+from src.api.encounters.application.diagnoses_cases import (
+    apply_encounter_diagnosis_operation,
 )
 from src.api.encounters.application.encounters_cases import apply_encounter_operation
 from src.api.encounters.domain.encounters import CreatePatientEncounterPayload
@@ -142,16 +149,18 @@ from src.api.sync.domain.operations import (
     CONTACT_SCHEMAS,
     DENTAL_SCHEMAS,
     DIAGNOSTIC_SCHEMAS,
+    ENCOUNTER_DIAGNOSIS_SCHEMAS,
     ENCOUNTER_SCHEMAS,
     EXCEPTION_SCHEMAS,
+    GENERAL_PHYSICAL_EXAM_SCHEMAS,
     IMMUNIZATION_SCHEMAS,
     INVENTORY_SCHEMAS,
     MEASUREMENT_SCHEMAS,
     MEDICATION_SCHEMAS,
     NOTE_SCHEMAS,
     OFFER_SCHEMAS,
-    PEDIATRIC_DEVELOPMENT_SCHEMAS,
     PEDIATRIC_ADOLESCENT_SCHEMAS,
+    PEDIATRIC_DEVELOPMENT_SCHEMAS,
     PEDIATRIC_PHYSICAL_EXAM_SCHEMAS,
     PEDIATRIC_SCREENING_SCHEMAS,
     RULE_SCHEMAS,
@@ -335,9 +344,12 @@ async def _assert_receipt_confidentiality_access(
     ):
         return False
     etype = entity_type or getattr(receipt, "entity_type", None)
-    ekey = entity_key if entity_key is not None else getattr(receipt, "entity_key", None)
+    ekey = (
+        entity_key if entity_key is not None else getattr(receipt, "entity_key", None)
+    )
     if etype not in (
         "clinical_encounter",
+        "encounter_diagnosis",
         "patient_note",
         "pediatric_adolescent_assessment",
     ) or not isinstance(ekey, str):
@@ -346,14 +358,23 @@ async def _assert_receipt_confidentiality_access(
         eid = UUID(ekey)
     except ValueError:
         return True
-    from src.api.encounters.application.encounters_cases import is_encounter_confidential
     from src.api.clinical_records.application.notes_cases import is_note_confidential
     from src.api.clinical_records.application.pediatric_cases import (
         is_adolescent_assessment_confidential,
     )
+    from src.api.encounters.application.diagnoses_cases import (
+        is_encounter_diagnosis_confidential,
+    )
+    from src.api.encounters.application.encounters_cases import (
+        is_encounter_confidential,
+    )
 
     if etype == "clinical_encounter":
         return not await is_encounter_confidential(db, context.account.id, eid)
+    if etype == "encounter_diagnosis":
+        return not await is_encounter_diagnosis_confidential(
+            db, context.account.id, eid
+        )
     if etype == "patient_note":
         return not await is_note_confidential(db, context.account.id, eid)
     return not await is_adolescent_assessment_confidential(db, context.account.id, eid)
@@ -422,6 +443,10 @@ def _operation_fingerprint(
             and payload.is_adolescent_confidential is False
         ):
             exclude_fields["is_adolescent_confidential"] = True
+        elif isinstance(payload, CreatePatientConditionPayload):
+            for field_name in ("icd10_code", "icd10_display"):
+                if getattr(payload, field_name) is None:
+                    exclude_fields[field_name] = True
         elif isinstance(payload, RecordPediatricDevelopmentAssessmentPayload):
             for field_name, legacy_default in (
                 ("milestones_achieved_codes", []),
@@ -431,7 +456,10 @@ def _operation_fingerprint(
                 if getattr(payload, field_name) == legacy_default:
                     exclude_fields[field_name] = True
         elif isinstance(payload, RecordPediatricScreeningPayload):
-            for field_name in ("self_harm_ideation_positive", *ASQ3_DOMAIN_SCORE_FIELDS):
+            for field_name in (
+                "self_harm_ideation_positive",
+                *ASQ3_DOMAIN_SCORE_FIELDS,
+            ):
                 if getattr(payload, field_name) is None:
                     exclude_fields[field_name] = True
         elif isinstance(
@@ -501,6 +529,9 @@ _ACTION_ENTITY_TYPES: dict[str, str] = {
     "CreatePatientEncounter": "clinical_encounter",
     "UpdatePatientEncounter": "clinical_encounter",
     "InvalidatePatientEncounter": "clinical_encounter",
+    "AddEncounterDiagnosis": "encounter_diagnosis",
+    "UpdateEncounterDiagnosis": "encounter_diagnosis",
+    "InvalidateEncounterDiagnosis": "encounter_diagnosis",
     "CreatePatientNote": "patient_note",
     "UpdatePatientNote": "patient_note",
     "InvalidatePatientNote": "patient_note",
@@ -560,6 +591,9 @@ _ACTION_ENTITY_TYPES: dict[str, str] = {
     "RecordPediatricPhysicalExam": "pediatric_physical_exam",
     "UpdatePediatricPhysicalExam": "pediatric_physical_exam",
     "InvalidatePediatricPhysicalExam": "pediatric_physical_exam",
+    "CaptureGeneralPhysicalExam": "general_physical_exam",
+    "UpdateGeneralPhysicalExam": "general_physical_exam",
+    "InvalidateGeneralPhysicalExam": "general_physical_exam",
     "RecordPediatricAdolescentAssessment": "pediatric_adolescent_assessment",
     "UpdatePediatricAdolescentAssessment": "pediatric_adolescent_assessment",
     "InvalidatePediatricAdolescentAssessment": "pediatric_adolescent_assessment",
@@ -680,6 +714,24 @@ async def accept_operation(
             return Err(AccessDenied())
 
         if (
+            policy is not None
+            and policy.clinical_document is not None
+            and not context.owner
+            and not context.clinical_document_permissions.granted(
+                policy.clinical_document
+            )
+        ):
+            return Err(AccessDenied())
+
+        if (
+            policy is not None
+            and policy.inventory is not None
+            and not context.owner
+            and not context.inventory_permissions.granted(policy.inventory)
+        ):
+            return Err(AccessDenied())
+
+        if (
             operation.action == "RegisterAccountDevice"
             and context.device_status is None
             and operation.entity_key != actor.device_id
@@ -731,7 +783,9 @@ async def accept_operation(
                 db,
                 context,
                 receipt,
-                entity_key=str(operation.entity_key) if operation.entity_key is not None else None,
+                entity_key=str(operation.entity_key)
+                if operation.entity_key is not None
+                else None,
             ):
                 return Err(AccessDenied())
 
@@ -832,12 +886,14 @@ async def accept_operation(
                 or operation.action in CONDITION_SCHEMAS
                 or operation.action in ALLERGY_SCHEMAS
                 or operation.action in ENCOUNTER_SCHEMAS
+                or operation.action in ENCOUNTER_DIAGNOSIS_SCHEMAS
                 or operation.action in NOTE_SCHEMAS
                 or operation.action in MEASUREMENT_SCHEMAS
                 or operation.action in IMMUNIZATION_SCHEMAS
                 or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
                 or operation.action in PEDIATRIC_SCREENING_SCHEMAS
                 or operation.action in PEDIATRIC_PHYSICAL_EXAM_SCHEMAS
+                or operation.action in GENERAL_PHYSICAL_EXAM_SCHEMAS
                 or operation.action in PEDIATRIC_ADOLESCENT_SCHEMAS
                 or operation.action in ANTECEDENT_SCHEMAS
                 or operation.action in MEDICATION_SCHEMAS
@@ -881,12 +937,14 @@ async def accept_operation(
                     operation.action in CONDITION_SCHEMAS
                     or operation.action in ALLERGY_SCHEMAS
                     or operation.action in ENCOUNTER_SCHEMAS
+                    or operation.action in ENCOUNTER_DIAGNOSIS_SCHEMAS
                     or operation.action in NOTE_SCHEMAS
                     or operation.action in MEASUREMENT_SCHEMAS
                     or operation.action in IMMUNIZATION_SCHEMAS
                     or operation.action in PEDIATRIC_DEVELOPMENT_SCHEMAS
                     or operation.action in PEDIATRIC_SCREENING_SCHEMAS
                     or operation.action in PEDIATRIC_PHYSICAL_EXAM_SCHEMAS
+                    or operation.action in GENERAL_PHYSICAL_EXAM_SCHEMAS
                     or operation.action in PEDIATRIC_ADOLESCENT_SCHEMAS
                     or operation.action in ANTECEDENT_SCHEMAS
                     or operation.action in MEDICATION_SCHEMAS
@@ -896,7 +954,8 @@ async def accept_operation(
                     or operation.action in DENTAL_SCHEMAS
                     or operation.action in CLINICAL_DOCUMENT_SCHEMAS
                     or operation.action in INVENTORY_SCHEMAS
-                    or operation.action in ("SetPatientSexAtBirth", "SetPatientPerinatalProfile")
+                    or operation.action
+                    in ("SetPatientSexAtBirth", "SetPatientPerinatalProfile")
                 ) and not isinstance(operation.entity_key, UUID):
                     return Err(AccountRuleError("VALIDATION_ERROR"))
 
@@ -1063,6 +1122,19 @@ async def accept_operation(
                         ),
                     ),
                     (
+                        GENERAL_PHYSICAL_EXAM_SCHEMAS,
+                        lambda: apply_general_physical_exam_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation.operation_id,
+                            occurred_at_local=operation.occurred_at_local,
+                        ),
+                    ),
+                    (
                         PEDIATRIC_ADOLESCENT_SCHEMAS,
                         lambda: apply_pediatric_adolescent_operation(
                             db,
@@ -1172,6 +1244,18 @@ async def accept_operation(
                             operation.operation_id,
                             operation.occurred_at_local,
                             extra_linked_child_checker=_encounter_billing_linked_children,
+                        ),
+                    ),
+                    (
+                        ENCOUNTER_DIAGNOSIS_SCHEMAS,
+                        lambda: apply_encounter_diagnosis_operation(
+                            db,
+                            context,
+                            operation.action,
+                            operation.entity_key,
+                            operation.expected_version,
+                            payload,
+                            operation.operation_id,
                         ),
                     ),
                     (
@@ -1434,7 +1518,9 @@ async def accept_operation(
                                 else change.state
                             ).model_dump(mode="json", by_alias=True)
                         except ValidationError as error:
-                            raise DAOError("La proyección no cumple su esquema") from error
+                            raise DAOError(
+                                "La proyección no cumple su esquema"
+                            ) from error
 
                     change_rows.append(
                         {
@@ -1626,7 +1712,9 @@ async def submit_batch(
                         per_op_codes[type(err.error)],
                     )
                 )
-            case Err(InvalidCredential() | AccountNotFound() | CommerciallySuspended()) as err:
+            case Err(
+                InvalidCredential() | AccountNotFound() | CommerciallySuspended()
+            ) as err:
                 if not results:
                     return err
                 results.append(
@@ -1689,6 +1777,24 @@ async def get_operation(
             and policy.billing is not None
             and not context.owner
             and not context.billing_permissions.granted(policy.billing)
+        ):
+            return Err(AccessDenied())
+
+        if (
+            policy is not None
+            and policy.clinical_document is not None
+            and not context.owner
+            and not context.clinical_document_permissions.granted(
+                policy.clinical_document
+            )
+        ):
+            return Err(AccessDenied())
+
+        if (
+            policy is not None
+            and policy.inventory is not None
+            and not context.owner
+            and not context.inventory_permissions.granted(policy.inventory)
         ):
             return Err(AccessDenied())
 

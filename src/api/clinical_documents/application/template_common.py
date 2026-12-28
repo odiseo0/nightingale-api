@@ -61,6 +61,19 @@ def account_header_lines(header: AccountHeaderSnapshot) -> tuple[str, ...]:
     )
 
 
+def professional_credentials_line(professional: ProfessionalSnapshot) -> str | None:
+    parts: list[str] = []
+    if professional.specialty_title and professional.specialty_title.strip():
+        parts.append(professional.specialty_title.strip())
+    if professional.license_mpps and professional.license_mpps.strip():
+        parts.append(f"MPPS: {professional.license_mpps.strip()}")
+    if professional.medical_board_number and professional.medical_board_number.strip():
+        parts.append(f"Colegio Médico: {professional.medical_board_number.strip()}")
+    if professional.professional_subtitle and professional.professional_subtitle.strip():
+        parts.append(professional.professional_subtitle.strip())
+    return " | ".join(parts) if parts else None
+
+
 def document_metadata_lines(
     professional: ProfessionalSnapshot,
     patient: PatientSnapshot,
@@ -72,14 +85,27 @@ def document_metadata_lines(
     )
     sex = patient.sex_at_birth or CLINICAL_DOCUMENT_NOT_REGISTERED
     doc_id = patient.document_label or CLINICAL_DOCUMENT_NOT_REGISTERED
-    return (
-        f"Profesional: {professional.public_name}",
-        f"Paciente: {patient.full_name} | Documento: {doc_id}",
-        f"Nacimiento: {birth} | Sexo: {sex}",
+    lines: list[str] = [f"Profesional: {professional.public_name}"]
+    creds = professional_credentials_line(professional)
+    if creds is not None:
+        lines.append(creds)
+    lines.extend(
+        (
+            f"Paciente: {patient.full_name} | Documento: {doc_id}",
+            f"Nacimiento: {birth} | Sexo: {sex}",
+        )
     )
+    return tuple(lines)
 
 
 def professional_signature_lines(professional: ProfessionalSnapshot) -> tuple[str, ...]:
+    creds = professional_credentials_line(professional)
+    if creds is not None:
+        return (
+            professional.public_name,
+            creds,
+            "Espacio reservado para firma y sello manuscritos",
+        )
     return (
         professional.public_name,
         "Espacio reservado para firma y sello manuscritos",

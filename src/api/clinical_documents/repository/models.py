@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Date,
     DateTime,
     Integer,
@@ -179,3 +180,54 @@ class PatientDocumentGrant(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()
     )
+
+
+class MedicalLeaveDetail(Base):
+    __tablename__: str = "medical_leave_details"
+    __table_args__ = {"schema": "nightingale"}
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(primary_key=True)
+    document_type: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default="medical_leave"
+    )
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    rest_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    include_diagnosis: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    diagnosis_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recommendations: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class MedicalCertificateDetail(Base):
+    __tablename__: str = "medical_certificate_details"
+    __table_args__ = {"schema": "nightingale"}
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(primary_key=True)
+    document_type: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default="medical_certificate"
+    )
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)
+    certificate_body: Mapped[str] = mapped_column(Text, nullable=False)
+    recipient: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class SpecialistReferralDetail(Base):
+    __tablename__: str = "specialist_referral_details"
+    __table_args__ = {"schema": "nightingale"}
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(primary_key=True)
+    document_type: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default="specialist_referral"
+    )
+    target_specialty: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[str] = mapped_column(Text, nullable=False, server_default="routine")
+    referral_reason: Mapped[str] = mapped_column(Text, nullable=False)
+    clinical_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    studies_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_professional_name: Mapped[str | None] = mapped_column(Text, nullable=True)

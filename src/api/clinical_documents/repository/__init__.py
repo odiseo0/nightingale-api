@@ -4,8 +4,11 @@ from src.api.clinical_documents.repository.dao import (
     ClinicalDocumentHistoryDAO,
     ClinicalDocumentSequenceDAO,
     DiagnosticOrderItemDAO,
+    MedicalCertificateDetailDAO,
+    MedicalLeaveDetailDAO,
     PatientDocumentGrantDAO,
     PrescriptionItemDAO,
+    SpecialistReferralDetailDAO,
 )
 from src.api.clinical_documents.repository.models import (
     ClinicalDocument,
@@ -13,8 +16,11 @@ from src.api.clinical_documents.repository.models import (
     ClinicalDocumentHistory,
     ClinicalDocumentSequence,
     DiagnosticOrderItem,
+    MedicalCertificateDetail,
+    MedicalLeaveDetail,
     PatientDocumentGrant,
     PrescriptionItem,
+    SpecialistReferralDetail,
 )
 
 __all__ = [
@@ -28,8 +34,14 @@ __all__ = [
     "ClinicalDocumentSequenceDAO",
     "DiagnosticOrderItem",
     "DiagnosticOrderItemDAO",
+    "MedicalCertificateDetail",
+    "MedicalCertificateDetailDAO",
+    "MedicalLeaveDetail",
+    "MedicalLeaveDetailDAO",
     "PatientDocumentGrant",
     "PatientDocumentGrantDAO",
     "PrescriptionItem",
     "PrescriptionItemDAO",
+    "SpecialistReferralDetail",
+    "SpecialistReferralDetailDAO",
 ]

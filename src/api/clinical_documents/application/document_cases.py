@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import secrets
 from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
@@ -43,20 +42,31 @@ from src.api.clinical_documents.domain.documents import (
     CopyKind,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
+    CreateMedicalCertificateDraftPayload,
+    CreateMedicalLeaveDraftPayload,
     CreateParentGuidanceDraftPayload,
     CreatePrescriptionDraftPayload,
+    CreateSpecialistReferralDraftPayload,
     CreateVaccinationCertificateDraftPayload,
     DocumentEventKind,
     DocumentStatus,
     DocumentType,
     EmitClinicalDocumentPayload,
     GuardianSnapshot,
+    MedicalCertificateDetailResponse,
+    MedicalLeaveDetailResponse,
+    MedicalLeaveScope,
     PatientSnapshot,
     ProfessionalSnapshot,
+    ReferralPriority,
+    SpecialistReferralDetailResponse,
     UpdateDiagnosticOrderDraftPayload,
     UpdateInformedConsentDraftPayload,
+    UpdateMedicalCertificateDraftPayload,
+    UpdateMedicalLeaveDraftPayload,
     UpdateParentGuidanceDraftPayload,
     UpdatePrescriptionDraftPayload,
+    UpdateSpecialistReferralDraftPayload,
     UpdateVaccinationCertificateDraftPayload,
     VaccinationSnapshot,
     can_edit_draft,
@@ -82,8 +92,14 @@ from src.api.clinical_documents.repository import (
     ClinicalDocumentSequenceDAO,
     DiagnosticOrderItem,
     DiagnosticOrderItemDAO,
+    MedicalCertificateDetail,
+    MedicalCertificateDetailDAO,
+    MedicalLeaveDetail,
+    MedicalLeaveDetailDAO,
     PrescriptionItem,
     PrescriptionItemDAO,
+    SpecialistReferralDetail,
+    SpecialistReferralDetailDAO,
 )
 from src.api.clinical_records.application.immunizations_cases import (
     default_schedule_profile_for_account,
@@ -96,7 +112,6 @@ from src.api.patients.application.patients_cases import (
     clinical_server_time,
     lock_clinical_patient,
 )
-from src.api.authorization.domain.errors import AccessDenied
 from src.core import Err, Ok, Result
 from src.core.constants import CLINICAL_DOCUMENT_TEMPLATE_VERSION
 from src.core.db import transaction
@@ -112,6 +127,9 @@ dao_order_items = DiagnosticOrderItemDAO(DiagnosticOrderItem)
 dao_histories = ClinicalDocumentHistoryDAO(ClinicalDocumentHistory)
 dao_sequences = ClinicalDocumentSequenceDAO(ClinicalDocumentSequence)
 dao_artifacts = ClinicalDocumentArtifactDAO(ClinicalDocumentArtifact)
+dao_medical_leave_details = MedicalLeaveDetailDAO(MedicalLeaveDetail)
+dao_medical_certificate_details = MedicalCertificateDetailDAO(MedicalCertificateDetail)
+dao_specialist_referral_details = SpecialistReferralDetailDAO(SpecialistReferralDetail)
 
 
 def _document_type(value: str) -> DocumentType:
@@ -125,6 +143,12 @@ def _document_type(value: str) -> DocumentType:
         return "informed_consent"
     if value == "vaccination_certificate":
         return "vaccination_certificate"
+    if value == "medical_leave":
+        return "medical_leave"
+    if value == "medical_certificate":
+        return "medical_certificate"
+    if value == "specialist_referral":
+        return "specialist_referral"
     raise ValueError(f"Unsupported document_type: {value}")
 
 
@@ -230,11 +254,33 @@ def _build_order_item_rows(
     ]
 
 
+def _leave_scope(value: str) -> MedicalLeaveScope:
+    if value == "work":
+        return "work"
+    if value == "school":
+        return "school"
+    if value == "physical_activity":
+        return "physical_activity"
+    return "other"
+
+
+def _referral_priority(value: str) -> ReferralPriority:
+    if value == "urgent":
+        return "urgent"
+    if value == "priority":
+        return "priority"
+    return "routine"
+
+
 def _to_response(
     doc: ClinicalDocument,
     rx_items: list[PrescriptionItem],
     order_items: list[DiagnosticOrderItem],
     artifacts: list[ClinicalDocumentArtifact],
+    *,
+    medical_leave: MedicalLeaveDetail | None = None,
+    medical_certificate: MedicalCertificateDetail | None = None,
+    specialist_referral: SpecialistReferralDetail | None = None,
 ) -> ClinicalDocumentResponse:
     header_snapshot = (
         AccountHeaderSnapshot.model_validate(doc.header_snapshot_json)
@@ -292,6 +338,40 @@ def _to_response(
         schedule_profile=getattr(doc, "schedule_profile", None),
         guardian_snapshot=guardian_snapshot,
         vaccination_snapshot=vaccination_snapshot,
+        medical_leave=(
+            MedicalLeaveDetailResponse(
+                scope=_leave_scope(medical_leave.scope),
+                start_date=medical_leave.start_date,
+                end_date=medical_leave.end_date,
+                rest_days=medical_leave.rest_days,
+                include_diagnosis=medical_leave.include_diagnosis,
+                diagnosis_text=medical_leave.diagnosis_text,
+                recommendations=medical_leave.recommendations,
+            )
+            if medical_leave is not None
+            else None
+        ),
+        medical_certificate=(
+            MedicalCertificateDetailResponse(
+                purpose=medical_certificate.purpose,
+                certificate_body=medical_certificate.certificate_body,
+                recipient=medical_certificate.recipient,
+            )
+            if medical_certificate is not None
+            else None
+        ),
+        specialist_referral=(
+            SpecialistReferralDetailResponse(
+                target_specialty=specialist_referral.target_specialty,
+                priority=_referral_priority(specialist_referral.priority),
+                referral_reason=specialist_referral.referral_reason,
+                clinical_summary=specialist_referral.clinical_summary,
+                studies_summary=specialist_referral.studies_summary,
+                target_professional_name=specialist_referral.target_professional_name,
+            )
+            if specialist_referral is not None
+            else None
+        ),
         template_version=doc.template_version,
         supersedes_document_id=doc.supersedes_document_id,
         superseded_by_document_id=doc.superseded_by_document_id,
@@ -1120,6 +1200,534 @@ async def update_vaccination_certificate_draft(
     return Ok(state)
 
 
+async def create_medical_leave_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreateMedicalLeaveDraftPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    links = await _validate_links(
+        db,
+        context.account.id,
+        payload.patient_id,
+        payload.appointment_id,
+        payload.encounter_id,
+        lock_patient=True,
+    )
+    if isinstance(links, Err):
+        return links
+    if document_id is not None:
+        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        if existing is not None:
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
+
+    now = await clinical_server_time(db)
+    doc_id = document_id or uuid7()
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=payload.patient_id,
+        document_type="medical_leave",
+        status="draft",
+        appointment_id=payload.appointment_id,
+        encounter_id=payload.encounter_id,
+        draft_author_user_id=context.actor.user_id,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+    detail = MedicalLeaveDetail(
+        account_id=context.account.id,
+        document_id=doc.id,
+        document_type="medical_leave",
+        scope=payload.scope,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        rest_days=(payload.end_date - payload.start_date).days + 1,
+        include_diagnosis=payload.include_diagnosis,
+        diagnosis_text=payload.diagnosis_text if payload.include_diagnosis else None,
+        recommendations=payload.recommendations,
+    )
+    await dao_medical_leave_details.upsert_for_document(db, detail)
+    state = _to_response(doc, [], [], [], medical_leave=detail)
+    await _record_history(
+        db,
+        doc,
+        event_kind="created",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def update_medical_leave_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: UpdateMedicalLeaveDraftPayload,
+    *,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None or doc.document_type != "medical_leave":
+        return Err(ClinicalDocumentNotFound())
+    if not can_edit_draft(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+    detail = await dao_medical_leave_details.get_for_document(
+        db, context.account.id, doc.id
+    )
+    if detail is None:
+        return Err(ClinicalDocumentRuleError("MEDICAL_LEAVE_FIELDS_REQUIRED", doc.version))
+
+    fields = payload.model_fields_set
+    new_appointment_id = (
+        payload.appointment_id if "appointment_id" in fields else doc.appointment_id
+    )
+    new_encounter_id = (
+        payload.encounter_id if "encounter_id" in fields else doc.encounter_id
+    )
+    new_scope = (
+        payload.scope
+        if "scope" in fields and payload.scope is not None
+        else detail.scope
+    )
+    new_start = (
+        payload.start_date
+        if "start_date" in fields and payload.start_date is not None
+        else detail.start_date
+    )
+    new_end = (
+        payload.end_date
+        if "end_date" in fields and payload.end_date is not None
+        else detail.end_date
+    )
+    if new_end < new_start or (new_end - new_start).days + 1 > 365:
+        return Err(ClinicalDocumentRuleError("VALIDATION_ERROR", doc.version))
+    new_rest_days = (new_end - new_start).days + 1
+    new_include = (
+        payload.include_diagnosis
+        if "include_diagnosis" in fields and payload.include_diagnosis is not None
+        else detail.include_diagnosis
+    )
+    if not new_include and "diagnosis_text" in fields and payload.diagnosis_text is not None:
+        return Err(ClinicalDocumentRuleError("VALIDATION_ERROR", doc.version))
+    new_diag = (
+        (payload.diagnosis_text if "diagnosis_text" in fields else detail.diagnosis_text)
+        if new_include
+        else None
+    )
+    if new_include and not (new_diag or "").strip():
+        return Err(ClinicalDocumentRuleError("VALIDATION_ERROR", doc.version))
+    new_rec = (
+        payload.recommendations if "recommendations" in fields else detail.recommendations
+    )
+
+    if (
+        new_appointment_id == doc.appointment_id
+        and new_encounter_id == doc.encounter_id
+        and new_scope == detail.scope
+        and new_start == detail.start_date
+        and new_end == detail.end_date
+        and new_include == detail.include_diagnosis
+        and new_diag == detail.diagnosis_text
+        and new_rec == detail.recommendations
+    ):
+        return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
+
+    links = await _validate_links(
+        db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc.appointment_id = new_appointment_id
+    doc.encounter_id = new_encounter_id
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    detail.scope = new_scope
+    detail.start_date = new_start
+    detail.end_date = new_end
+    detail.rest_days = new_rest_days
+    detail.include_diagnosis = new_include
+    detail.diagnosis_text = new_diag
+    detail.recommendations = new_rec
+    await dao_medical_leave_details.upsert_for_document(db, detail)
+
+    state = _to_response(doc, [], [], [], medical_leave=detail)
+    await _record_history(
+        db,
+        doc,
+        event_kind="updated",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def create_medical_certificate_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreateMedicalCertificateDraftPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    links = await _validate_links(
+        db,
+        context.account.id,
+        payload.patient_id,
+        payload.appointment_id,
+        payload.encounter_id,
+        lock_patient=True,
+    )
+    if isinstance(links, Err):
+        return links
+    if document_id is not None:
+        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        if existing is not None:
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
+
+    now = await clinical_server_time(db)
+    doc_id = document_id or uuid7()
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=payload.patient_id,
+        document_type="medical_certificate",
+        status="draft",
+        appointment_id=payload.appointment_id,
+        encounter_id=payload.encounter_id,
+        draft_author_user_id=context.actor.user_id,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+    detail = MedicalCertificateDetail(
+        account_id=context.account.id,
+        document_id=doc.id,
+        document_type="medical_certificate",
+        purpose=payload.purpose,
+        certificate_body=payload.certificate_body,
+        recipient=payload.recipient,
+    )
+    await dao_medical_certificate_details.upsert_for_document(db, detail)
+    state = _to_response(doc, [], [], [], medical_certificate=detail)
+    await _record_history(
+        db,
+        doc,
+        event_kind="created",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def update_medical_certificate_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: UpdateMedicalCertificateDraftPayload,
+    *,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None or doc.document_type != "medical_certificate":
+        return Err(ClinicalDocumentNotFound())
+    if not can_edit_draft(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+    detail = await dao_medical_certificate_details.get_for_document(
+        db, context.account.id, doc.id
+    )
+    if detail is None:
+        return Err(
+            ClinicalDocumentRuleError("MEDICAL_CERTIFICATE_FIELDS_REQUIRED", doc.version)
+        )
+
+    fields = payload.model_fields_set
+    new_appointment_id = (
+        payload.appointment_id if "appointment_id" in fields else doc.appointment_id
+    )
+    new_encounter_id = (
+        payload.encounter_id if "encounter_id" in fields else doc.encounter_id
+    )
+    new_purpose = (
+        payload.purpose
+        if "purpose" in fields and payload.purpose is not None
+        else detail.purpose
+    )
+    new_body = (
+        payload.certificate_body
+        if "certificate_body" in fields and payload.certificate_body is not None
+        else detail.certificate_body
+    )
+    new_recipient = (
+        payload.recipient if "recipient" in fields else detail.recipient
+    )
+
+    if (
+        new_appointment_id == doc.appointment_id
+        and new_encounter_id == doc.encounter_id
+        and new_purpose == detail.purpose
+        and new_body == detail.certificate_body
+        and new_recipient == detail.recipient
+    ):
+        return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
+
+    links = await _validate_links(
+        db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc.appointment_id = new_appointment_id
+    doc.encounter_id = new_encounter_id
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    detail.purpose = new_purpose
+    detail.certificate_body = new_body
+    detail.recipient = new_recipient
+    await dao_medical_certificate_details.upsert_for_document(db, detail)
+
+    state = _to_response(doc, [], [], [], medical_certificate=detail)
+    await _record_history(
+        db,
+        doc,
+        event_kind="updated",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def create_specialist_referral_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreateSpecialistReferralDraftPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    links = await _validate_links(
+        db,
+        context.account.id,
+        payload.patient_id,
+        payload.appointment_id,
+        payload.encounter_id,
+        lock_patient=True,
+    )
+    if isinstance(links, Err):
+        return links
+    if document_id is not None:
+        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        if existing is not None:
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
+
+    now = await clinical_server_time(db)
+    doc_id = document_id or uuid7()
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=payload.patient_id,
+        document_type="specialist_referral",
+        status="draft",
+        appointment_id=payload.appointment_id,
+        encounter_id=payload.encounter_id,
+        draft_author_user_id=context.actor.user_id,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+    detail = SpecialistReferralDetail(
+        account_id=context.account.id,
+        document_id=doc.id,
+        document_type="specialist_referral",
+        target_specialty=payload.target_specialty,
+        priority=payload.priority,
+        referral_reason=payload.referral_reason,
+        clinical_summary=payload.clinical_summary,
+        studies_summary=payload.studies_summary,
+        target_professional_name=payload.target_professional_name,
+    )
+    await dao_specialist_referral_details.upsert_for_document(db, detail)
+    state = _to_response(doc, [], [], [], specialist_referral=detail)
+    await _record_history(
+        db,
+        doc,
+        event_kind="created",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
+async def update_specialist_referral_draft(
+    db: AsyncSession,
+    context: AccountContext,
+    document_id: UUID,
+    expected_version: int,
+    payload: UpdateSpecialistReferralDraftPayload,
+    *,
+    operation_id: UUID | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    if not _can_draft(context):
+        return Err(AccessDenied())
+    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    if doc is None or doc.document_type != "specialist_referral":
+        return Err(ClinicalDocumentNotFound())
+    if not can_edit_draft(_document_status(doc.status)):
+        return Err(ClinicalDocumentRuleError("DOCUMENT_NOT_EDITABLE", doc.version))
+    if doc.version != expected_version:
+        return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
+    detail = await dao_specialist_referral_details.get_for_document(
+        db, context.account.id, doc.id
+    )
+    if detail is None:
+        return Err(
+            ClinicalDocumentRuleError("SPECIALIST_REFERRAL_FIELDS_REQUIRED", doc.version)
+        )
+
+    fields = payload.model_fields_set
+    new_appointment_id = (
+        payload.appointment_id if "appointment_id" in fields else doc.appointment_id
+    )
+    new_encounter_id = (
+        payload.encounter_id if "encounter_id" in fields else doc.encounter_id
+    )
+    new_specialty = (
+        payload.target_specialty
+        if "target_specialty" in fields and payload.target_specialty is not None
+        else detail.target_specialty
+    )
+    new_priority = (
+        payload.priority
+        if "priority" in fields and payload.priority is not None
+        else detail.priority
+    )
+    new_reason = (
+        payload.referral_reason
+        if "referral_reason" in fields and payload.referral_reason is not None
+        else detail.referral_reason
+    )
+    new_summary = (
+        payload.clinical_summary
+        if "clinical_summary" in fields
+        else detail.clinical_summary
+    )
+    new_studies = (
+        payload.studies_summary
+        if "studies_summary" in fields
+        else detail.studies_summary
+    )
+    new_target_prof = (
+        payload.target_professional_name
+        if "target_professional_name" in fields
+        else detail.target_professional_name
+    )
+
+    if (
+        new_appointment_id == doc.appointment_id
+        and new_encounter_id == doc.encounter_id
+        and new_specialty == detail.target_specialty
+        and new_priority == detail.priority
+        and new_reason == detail.referral_reason
+        and new_summary == detail.clinical_summary
+        and new_studies == detail.studies_summary
+        and new_target_prof == detail.target_professional_name
+    ):
+        return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
+
+    links = await _validate_links(
+        db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
+    )
+    if isinstance(links, Err):
+        return links
+
+    now = await clinical_server_time(db)
+    doc.appointment_id = new_appointment_id
+    doc.encounter_id = new_encounter_id
+    doc.updated_at = now
+    doc.version += 1
+    await dao_documents.flush(db)
+
+    detail.target_specialty = new_specialty
+    detail.priority = new_priority
+    detail.referral_reason = new_reason
+    detail.clinical_summary = new_summary
+    detail.studies_summary = new_studies
+    detail.target_professional_name = new_target_prof
+    await dao_specialist_referral_details.upsert_for_document(db, detail)
+
+    state = _to_response(doc, [], [], [], specialist_referral=detail)
+    await _record_history(
+        db,
+        doc,
+        event_kind="updated",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    return Ok(state)
+
+
 async def emit_clinical_document(
     db: AsyncSession,
     context: AccountContext,
@@ -1164,6 +1772,9 @@ async def emit_clinical_document(
 
     rx_items: list[PrescriptionItem] = []
     order_items: list[DiagnosticOrderItem] = []
+    medical_leave_detail: MedicalLeaveDetail | None = None
+    medical_certificate_detail: MedicalCertificateDetail | None = None
+    specialist_referral_detail: SpecialistReferralDetail | None = None
     if doc.document_type == "prescription":
         rx_items = await dao_rx_items.list_for_document(db, context.account.id, doc.id)
         if not rx_items:
@@ -1191,6 +1802,42 @@ async def emit_clinical_document(
     elif doc.document_type == "vaccination_certificate":
         if not has_pediatrics_module(context):
             return Err(AccessDenied())
+    elif doc.document_type == "medical_leave":
+        medical_leave_detail = await dao_medical_leave_details.get_for_document(
+            db, context.account.id, doc.id
+        )
+        if medical_leave_detail is None:
+            return Err(
+                ClinicalDocumentRuleError("MEDICAL_LEAVE_FIELDS_REQUIRED", doc.version)
+            )
+    elif doc.document_type == "medical_certificate":
+        medical_certificate_detail = (
+            await dao_medical_certificate_details.get_for_document(
+                db, context.account.id, doc.id
+            )
+        )
+        if medical_certificate_detail is None:
+            return Err(
+                ClinicalDocumentRuleError(
+                    "MEDICAL_CERTIFICATE_FIELDS_REQUIRED", doc.version
+                )
+            )
+    elif doc.document_type == "specialist_referral":
+        specialist_referral_detail = (
+            await dao_specialist_referral_details.get_for_document(
+                db, context.account.id, doc.id
+            )
+        )
+        if (
+            specialist_referral_detail is None
+            or not specialist_referral_detail.target_specialty.strip()
+            or not specialist_referral_detail.referral_reason.strip()
+        ):
+            return Err(
+                ClinicalDocumentRuleError(
+                    "SPECIALIST_REFERRAL_FIELDS_REQUIRED", doc.version
+                )
+            )
     elif doc.document_type == "diagnostic_order":
         if not (doc.clinical_reason or "").strip():
             return Err(
@@ -1306,6 +1953,12 @@ async def emit_clinical_document(
         if doc_type == "parent_guidance"
         else ("vaccination_certificate",)
         if doc_type == "vaccination_certificate"
+        else ("medical_leave",)
+        if doc_type == "medical_leave"
+        else ("medical_certificate",)
+        if doc_type == "medical_certificate"
+        else ("specialist_referral",)
+        if doc_type == "specialist_referral"
         else ("diagnostic_order",)
     )
     artifacts = [
@@ -1324,7 +1977,15 @@ async def emit_clinical_document(
     ]
     await dao_artifacts.add_many(db, artifacts)
 
-    state = _to_response(doc, rx_items, order_items, artifacts)
+    state = _to_response(
+        doc,
+        rx_items,
+        order_items,
+        artifacts,
+        medical_leave=medical_leave_detail,
+        medical_certificate=medical_certificate_detail,
+        specialist_referral=specialist_referral_detail,
+    )
     await _record_history(
         db,
         doc,
@@ -1371,8 +2032,37 @@ async def get_document(
         if doc.document_type == "diagnostic_order"
         else []
     )
+    medical_leave = (
+        await dao_medical_leave_details.get_for_document(db, context.account.id, doc.id)
+        if doc.document_type == "medical_leave"
+        else None
+    )
+    medical_certificate = (
+        await dao_medical_certificate_details.get_for_document(
+            db, context.account.id, doc.id
+        )
+        if doc.document_type == "medical_certificate"
+        else None
+    )
+    specialist_referral = (
+        await dao_specialist_referral_details.get_for_document(
+            db, context.account.id, doc.id
+        )
+        if doc.document_type == "specialist_referral"
+        else None
+    )
     artifacts = await dao_artifacts.list_for_document(db, context.account.id, doc.id)
-    return Ok(_to_response(doc, rx_items, order_items, artifacts))
+    return Ok(
+        _to_response(
+            doc,
+            rx_items,
+            order_items,
+            artifacts,
+            medical_leave=medical_leave,
+            medical_certificate=medical_certificate,
+            specialist_referral=specialist_referral,
+        )
+    )
 
 
 async def list_documents(
@@ -1399,6 +2089,30 @@ async def list_documents(
     doc_ids = [row.id for row in rows]
     rx_map = await dao_rx_items.list_for_documents(db, context.account.id, doc_ids)
     order_map = await dao_order_items.list_for_documents(db, context.account.id, doc_ids)
+    leave_ids = [row.id for row in rows if row.document_type == "medical_leave"]
+    cert_ids = [row.id for row in rows if row.document_type == "medical_certificate"]
+    ref_ids = [row.id for row in rows if row.document_type == "specialist_referral"]
+    leave_map = (
+        await dao_medical_leave_details.list_for_documents(
+            db, context.account.id, leave_ids
+        )
+        if leave_ids
+        else {}
+    )
+    cert_map = (
+        await dao_medical_certificate_details.list_for_documents(
+            db, context.account.id, cert_ids
+        )
+        if cert_ids
+        else {}
+    )
+    ref_map = (
+        await dao_specialist_referral_details.list_for_documents(
+            db, context.account.id, ref_ids
+        )
+        if ref_ids
+        else {}
+    )
     artifact_map = await dao_artifacts.list_for_documents(db, context.account.id, doc_ids)
     items = [
         _to_response(
@@ -1406,6 +2120,9 @@ async def list_documents(
             rx_map.get(row.id, []),
             order_map.get(row.id, []),
             artifact_map.get(row.id, []),
+            medical_leave=leave_map.get(row.id),
+            medical_certificate=cert_map.get(row.id),
+            specialist_referral=ref_map.get(row.id),
         )
         for row in rows
     ]
@@ -1438,7 +2155,12 @@ async def clinical_document_scope(
     identity = await authenticate(db, credential)
     if isinstance(identity, Err):
         return identity
-    return await account_context(db, identity.value, account_id, require_device=True)
+    scope = await account_context(db, identity.value, account_id, require_device=True)
+    if isinstance(scope, Err):
+        return scope
+    if scope.value.account.status != "active":
+        return Err(AccessDenied())
+    return scope
 
 
 async def read_documents_http(

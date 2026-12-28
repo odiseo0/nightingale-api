@@ -17,8 +17,11 @@ from src.api.clinical_documents.application.document_cases import (
     _to_response,
     dao_artifacts,
     dao_documents,
+    dao_medical_certificate_details,
+    dao_medical_leave_details,
     dao_order_items,
     dao_rx_items,
+    dao_specialist_referral_details,
 )
 from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
@@ -53,8 +56,31 @@ async def _load_full_response(
         if doc.document_type == "diagnostic_order"
         else []
     )
+    medical_leave = (
+        await dao_medical_leave_details.get_for_document(db, account_id, doc.id)
+        if doc.document_type == "medical_leave"
+        else None
+    )
+    medical_certificate = (
+        await dao_medical_certificate_details.get_for_document(db, account_id, doc.id)
+        if doc.document_type == "medical_certificate"
+        else None
+    )
+    specialist_referral = (
+        await dao_specialist_referral_details.get_for_document(db, account_id, doc.id)
+        if doc.document_type == "specialist_referral"
+        else None
+    )
     artifacts = await dao_artifacts.list_for_document(db, account_id, doc.id)
-    return _to_response(doc, rx_items, order_items, artifacts)
+    return _to_response(
+        doc,
+        rx_items,
+        order_items,
+        artifacts,
+        medical_leave=medical_leave,
+        medical_certificate=medical_certificate,
+        specialist_referral=specialist_referral,
+    )
 
 
 async def _invalidate_document_artifacts(
@@ -187,6 +213,21 @@ async def supersede_clinical_document(
             date_precision="day",
             accepted_at=now,
             entity_version=original.version,
+            record_status="valid",
+        )
+    if replacement.issued_date is not None:
+        await project_stage3_entry(
+            db,
+            context.account.id,
+            patient_id=replacement.patient_id,
+            entry_type="clinical_document",
+            entry_id=replacement.id,
+            source_section="clinical_documents",
+            occurrence_date=replacement.issued_date.isoformat(),
+            occurred_at=replacement.issued_at or now,
+            date_precision="day",
+            accepted_at=now,
+            entity_version=replacement.version,
             record_status="valid",
         )
     return Ok(original_state)

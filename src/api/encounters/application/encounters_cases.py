@@ -18,7 +18,10 @@ from src.api.clinical_records.application.access_cases import (
     clinical_read_scope,
     record_clinical_read,
 )
-from src.api.clinical_records.application.timeline_cases import project_encounter
+from src.api.clinical_records.application.timeline_cases import (
+    project_encounter,
+    project_stage3_entry,
+)
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
 from src.api.encounters.domain.encounters import (
     CreatePatientEncounterPayload,
@@ -29,7 +32,11 @@ from src.api.encounters.domain.encounters import (
     PatientEncounterResponse,
     UpdatePatientEncounterPayload,
 )
-from src.api.encounters.repository.dao import dao_encounter_histories, dao_encounters
+from src.api.encounters.repository.dao import (
+    dao_encounter_diagnoses,
+    dao_encounter_histories,
+    dao_encounters,
+)
 from src.api.encounters.repository.models import (
     ClinicalEncounter,
     ClinicalEncounterHistory,
@@ -275,6 +282,7 @@ async def apply_encounter_operation(
             return Err(AccountObjectNotFound())
 
         was_confidential = bool(getattr(row, "is_adolescent_confidential", False))
+        previous_occurred_at = getattr(row, "occurred_at", None)
         if was_confidential and not context.owner:
             return Err(AccessDenied())
         if (
@@ -364,6 +372,28 @@ async def apply_encounter_operation(
     await record_history(db, context, row, event, operation_id)
     state = encounter_response(row)
     await project_encounter(db, context.account.id, state)
+    if event == "updated" and row.occurred_at != previous_occurred_at:
+        linked_diagnoses = await dao_encounter_diagnoses.list_for_encounter(
+            db, context.account.id, row.id
+        )
+        for diag in linked_diagnoses:
+            await project_stage3_entry(
+                db,
+                context.account.id,
+                patient_id=diag.patient_id,
+                entry_type="encounter_diagnosis",
+                entry_id=diag.id,
+                source_section="encounters",
+                occurrence_date=None,
+                occurred_at=row.occurred_at,
+                date_precision="instant",
+                accepted_at=diag.date_updated,
+                entity_version=diag.version,
+                record_status=diag.record_status,
+                is_confidential=bool(
+                    getattr(diag, "is_adolescent_confidential", False)
+                ),
+            )
 
     effect_changes: list[AccountChange] = []
     if event == "updated" and not was_confidential and state.is_adolescent_confidential:

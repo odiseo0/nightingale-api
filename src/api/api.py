@@ -43,7 +43,11 @@ from src.api.clinical_records.infrastructure.clinical_api import (
 from src.api.clinical_records.infrastructure.conditions_api import (
     router as conditions_router,
 )
+from src.api.clinical_records.infrastructure.general_exam_api import (
+    router as general_exam_router,
+)
 from src.api.clinical_records.infrastructure.history_api import router as history_router
+from src.api.clinical_records.infrastructure.icd10_api import router as icd10_router
 from src.api.clinical_records.infrastructure.immunizations_api import (
     router as immunizations_router,
 )
@@ -133,12 +137,14 @@ router.include_router(downloads_router)
 router.include_router(events_router)
 router.include_router(snapshots_router)
 router.include_router(clinical_router)
+router.include_router(icd10_router)
 router.include_router(encounters_router)
 router.include_router(conditions_router)
 router.include_router(notes_router)
 router.include_router(measurements_router)
 router.include_router(immunizations_router)
 router.include_router(clinical_pediatrics_router)
+router.include_router(general_exam_router)
 router.include_router(history_router)
 router.include_router(antecedents_router)
 router.include_router(allergies_router)

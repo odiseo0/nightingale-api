@@ -87,6 +87,9 @@ class EntryAdapter:
     history: Callable[[AccountContext, ClinicalEntry, str, UUID], Awaitable[None]]
     valid: Callable[[EntryPayload, ClinicalEntry | EmptyType], bool]
     has_pertinent: Callable[[UUID], Awaitable[bool]]
+    normalize_changes: (
+        Callable[[ClinicalEntry, dict[str, object]], dict[str, object] | None] | None
+    ) = None
 
 
 def section_review_response(
@@ -455,6 +458,12 @@ async def apply_entry_write(
             "correction_reason": payload.correction_reason,
         }
     )
+
+    if kind == "update" and adapter.normalize_changes is not None:
+        normalized = adapter.normalize_changes(entry, changes)
+        if normalized is None:
+            return Err(AccountRuleError("VALIDATION_ERROR", entry.version))
+        changes = normalized
 
     if all(getattr(entry, name) == value for name, value in changes.items()):
         return Err(AccountRuleError("NO_CHANGES", entry.version))

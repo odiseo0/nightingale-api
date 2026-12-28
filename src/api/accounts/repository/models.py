@@ -66,6 +66,10 @@ class Professional(Date, Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     user_id: Mapped[UUID]
     public_name: Mapped[str] = mapped_column(Text)
+    license_mpps: Mapped[str | None] = mapped_column(Text)
+    medical_board_number: Mapped[str | None] = mapped_column(Text)
+    specialty_title: Mapped[str | None] = mapped_column(Text)
+    professional_subtitle: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="active")
     version: Mapped[int] = mapped_column(server_default="1")
 

@@ -1,0 +1,16 @@
+{
+  "filename": "icd10_dataset.json",
+  "sha256": "f8fe760f6f1e73029527832fee73b1f24162d6f48841d19485545efc4669da33",
+  "entryCount": 14485,
+  "catalogVersion": "DGIS CAT_DIAGNOSTICOS 2024.04.16",
+  "source": {
+    "name": "Catálogo de Diagnósticos (CAT_DIAGNOSTICOS / CIE-10)",
+    "authority": "Dirección General de Información en Salud (DGIS) / Secretaría de Salud de México (CEMECE - OMS/OPS)",
+    "url": "http://www.dgis.salud.gob.mx/contenidos/intercambio/diagnostico_gobmx.html",
+    "archiveUrl": "http://gobi.salud.gob.mx/gobi/catalogos/catalogosmaestros/DIAGNOSTICOS_20240416.zip?V=2024.04.16",
+    "consultedDate": "2026-12-27",
+    "license": "Términos de Libre Uso MX",
+    "licenseUrl": "https://datos.gob.mx/libreusomx",
+    "scope": "Ambulatory Spanish ICD-10 (3-4 characters only)"
+  }
+}

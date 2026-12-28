@@ -49,6 +49,7 @@ from src.api.clinical_records.domain.pediatric_development import (
 from src.api.clinical_records.domain.pediatric_adolescent import (
     PediatricAdolescentAssessmentResponse,
 )
+from src.api.clinical_records.domain.general_exam import GeneralPhysicalExamResponse
 from src.api.clinical_records.domain.pediatric_physical_exam import (
     PediatricPhysicalExamResponse,
 )
@@ -58,6 +59,7 @@ from src.api.diagnostic_results.domain.results import (
     DiagnosticReportResultResponse,
     ReportAttachmentResponse,
 )
+from src.api.encounters.domain.diagnoses import EncounterDiagnosisResponse
 from src.api.encounters.domain.encounters import PatientEncounterResponse
 from src.api.medications.domain.medications import DeclaredMedicationResponse
 from src.api.schedule.domain.schedule import AbsoluteInterval, ScheduleRuleFields
@@ -115,11 +117,13 @@ PROJECTION_SCHEMAS: dict[str, type[BaseModel]] = {
     "patient_clinical_section_review": ClinicalSectionReviewResponse,
     "patient_allergy_intolerance": PatientAllergyIntoleranceResponse,
     "clinical_encounter": PatientEncounterResponse,
+    "encounter_diagnosis": EncounterDiagnosisResponse,
     "patient_note": PatientNoteResponse,
     "patient_measurement": PatientMeasurementResponse,
     "patient_immunization": PatientImmunizationResponse,
     "pediatric_development_assessment": PediatricDevelopmentAssessmentResponse,
     "pediatric_screening": PediatricScreeningResponse,
+    "general_physical_exam": GeneralPhysicalExamResponse,
     "pediatric_physical_exam": PediatricPhysicalExamResponse,
     "pediatric_adolescent_assessment": PediatricAdolescentAssessmentResponse,
     "patient_antecedent": PatientAntecedentResponse,

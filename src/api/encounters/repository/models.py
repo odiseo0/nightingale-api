@@ -69,3 +69,45 @@ class ClinicalEncounterHistory(Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
+
+
+class EncounterDiagnosis(Date, Base):
+    __tablename__ = "encounter_diagnoses"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID]
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID]
+    condition_id: Mapped[UUID | None]
+    icd10_code: Mapped[str | None] = mapped_column(Text)
+    icd10_display: Mapped[str | None] = mapped_column(Text)
+    label: Mapped[str] = mapped_column(Text)
+    diagnosis_role: Mapped[str] = mapped_column(Text, server_default="primary")
+    is_adolescent_confidential: Mapped[bool] = mapped_column(server_default="false")
+    record_status: Mapped[str] = mapped_column(Text, server_default="valid")
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[UUID]
+    updated_by_user_id: Mapped[UUID]
+    version: Mapped[int] = mapped_column(server_default="1")
+
+
+class EncounterDiagnosisHistory(Base):
+    __tablename__ = "encounter_diagnosis_histories"
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID]
+    condition_id: Mapped[UUID | None]
+    icd10_code: Mapped[str | None] = mapped_column(Text)
+    icd10_display: Mapped[str | None] = mapped_column(Text)
+    label: Mapped[str] = mapped_column(Text)
+    diagnosis_role: Mapped[str] = mapped_column(Text)
+    is_adolescent_confidential: Mapped[bool]
+    record_status: Mapped[str] = mapped_column(Text)
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(Text)
+    actor_user_id: Mapped[UUID]
+    operation_id: Mapped[UUID]
+    changed_at: Mapped[datetime]

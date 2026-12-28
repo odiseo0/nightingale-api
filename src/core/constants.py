@@ -29,6 +29,12 @@ OFFLINE_ALLOWED_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
         "UpdateParentGuidanceDraft",
         "CreateVaccinationCertificateDraft",
         "UpdateVaccinationCertificateDraft",
+        "CreateMedicalLeaveDraft",
+        "UpdateMedicalLeaveDraft",
+        "CreateMedicalCertificateDraft",
+        "UpdateMedicalCertificateDraft",
+        "CreateSpecialistReferralDraft",
+        "UpdateSpecialistReferralDraft",
     }
 )
 ONLINE_ONLY_DOCUMENT_ACTIONS: frozenset[str] = frozenset(

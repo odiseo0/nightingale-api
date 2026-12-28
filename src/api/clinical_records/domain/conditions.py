@@ -13,6 +13,7 @@ from pydantic import (
 )
 
 from src.api.clinical_records.domain.clinical import ClinicalSourceType
+from src.api.clinical_records.domain.icd10 import lookup_icd10_code, normalize_icd10_code
 from src.core.schema import BaseModel, PageQuery
 
 
@@ -51,6 +52,8 @@ def partial_dates_in_order(start: str, end: str) -> bool:
 
 class ConditionFields(BaseModel):
     name: str = Field(min_length=1)
+    icd10_code: str | None = Field(default=None, min_length=3, max_length=5)
+    icd10_display: str | None = Field(default=None, min_length=1, max_length=300)
     clinical_status: ConditionClinicalStatus = "active"
     verification_status: ConditionVerificationStatus = "unconfirmed"
     onset_date: ClinicalDate | None = None
@@ -77,6 +80,15 @@ class CreatePatientConditionPayload(ConditionFields):
     @model_validator(mode="after")
     def check_date_order(self) -> Self:
         _check_condition_date_order(self)
+        if self.icd10_code is not None:
+            entry = lookup_icd10_code(self.icd10_code)
+            if entry is None:
+                raise ValueError("El código CIE-10 no existe en el catálogo ambulatorio")
+            self.icd10_code = entry.code
+            if self.icd10_display is None:
+                self.icd10_display = entry.display
+        elif self.icd10_display is not None:
+            raise ValueError("icd10_display requiere un icd10_code")
         return self
 
     @field_validator("verification_status")
@@ -115,6 +127,19 @@ class UpdatePatientConditionPayload(ConditionFields):
         for name in ("name", "clinical_status", "verification_status", "source_type"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
+
+        if "icd10_code" in self.model_fields_set:
+            if self.icd10_code is not None:
+                if "icd10_display" in self.model_fields_set and self.icd10_display is None:
+                    raise ValueError(
+                        "icd10_display no puede ser nulo cuando icd10_code está presente"
+                    )
+                entry = lookup_icd10_code(self.icd10_code)
+                if entry is None:
+                    raise ValueError("El código CIE-10 no existe en el catálogo ambulatorio")
+                self.icd10_code = normalize_icd10_code(entry.code)
+            elif "icd10_display" in self.model_fields_set and self.icd10_display is not None:
+                raise ValueError("icd10_display requiere un icd10_code")
 
         return self
 

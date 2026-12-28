@@ -12,6 +12,8 @@ class PatientCondition(Date, Base):
     account_id: Mapped[UUID]
     patient_id: Mapped[UUID]
     name: Mapped[str] = mapped_column(Text)
+    icd10_code: Mapped[str | None] = mapped_column(Text)
+    icd10_display: Mapped[str | None] = mapped_column(Text)
     clinical_status: Mapped[str] = mapped_column(Text, server_default="active")
     verification_status: Mapped[str] = mapped_column(Text, server_default="unconfirmed")
     onset_date: Mapped[str | None] = mapped_column(Text)
@@ -29,6 +31,8 @@ class PatientConditionHistory(Base):
     patient_id: Mapped[UUID]
     version: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(Text)
+    icd10_code: Mapped[str | None] = mapped_column(Text)
+    icd10_display: Mapped[str | None] = mapped_column(Text)
     clinical_status: Mapped[str] = mapped_column(Text)
     verification_status: Mapped[str] = mapped_column(Text)
     onset_date: Mapped[str | None] = mapped_column(Text)

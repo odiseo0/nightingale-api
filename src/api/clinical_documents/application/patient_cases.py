@@ -150,6 +150,18 @@ async def issue_document_grant(
         return Err(
             ClinicalDocumentRuleError("VACCINATION_CERTIFICATE_HUB_FORBIDDEN", doc.version)
         )
+    if doc.document_type == "medical_leave":
+        return Err(
+            ClinicalDocumentRuleError("MEDICAL_LEAVE_HUB_FORBIDDEN", doc.version)
+        )
+    if doc.document_type == "medical_certificate":
+        return Err(
+            ClinicalDocumentRuleError("MEDICAL_CERTIFICATE_HUB_FORBIDDEN", doc.version)
+        )
+    if doc.document_type == "specialist_referral":
+        return Err(
+            ClinicalDocumentRuleError("SPECIALIST_REFERRAL_HUB_FORBIDDEN", doc.version)
+        )
     if doc.document_type == "parent_guidance":
         return Err(
             ClinicalDocumentRuleError("PARENT_GUIDANCE_HUB_FORBIDDEN", doc.version)
@@ -283,7 +295,7 @@ async def _accessible_documents(
         root is None
         or root.patient_id != grant.patient_id
         or root.status == "draft"
-        or root.document_type in ("informed_consent", "vaccination_certificate", "parent_guidance")
+        or root.document_type not in ("prescription", "diagnostic_order")
     ):
         return []
 
@@ -300,7 +312,7 @@ async def _accessible_documents(
             or nxt.patient_id != grant.patient_id
             or nxt.appointment_id != root.appointment_id
             or nxt.status == "draft"
-            or nxt.document_type in ("informed_consent", "vaccination_certificate", "parent_guidance")
+            or nxt.document_type not in ("prescription", "diagnostic_order")
         ):
             break
         visited.add(nxt.id)

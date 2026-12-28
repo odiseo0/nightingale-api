@@ -27,6 +27,7 @@ from src.api.clinical_records.application.entries_cases import (
     read_section_review as read_entry_review,
 )
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
+from src.api.clinical_records.domain.icd10 import normalize_icd10_update_changes
 from src.api.clinical_records.domain.conditions import (
     ClinicalSectionReviewResponse,
     ConditionQuery,
@@ -48,7 +49,7 @@ from src.api.clinical_records.repository.dao import (
 from src.api.patients.application.patients_cases import clinical_today
 from src.core import Err, Result
 from src.core.schema import PageQuery
-from src.core.utils.utils import EmptyType
+from src.core.utils.utils import Empty, EmptyType
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -59,6 +60,8 @@ def condition_response(condition: PatientCondition) -> PatientConditionResponse:
         condition_id=condition.id,
         patient_id=condition.patient_id,
         name=condition.name,
+        icd10_code=getattr(condition, "icd10_code", None),
+        icd10_display=getattr(condition, "icd10_display", None),
         clinical_status=condition.clinical_status,
         verification_status=condition.verification_status,
         onset_date=condition.onset_date,
@@ -78,6 +81,8 @@ def condition_history_response(
         condition_id=row.id,
         patient_id=row.patient_id,
         name=row.name,
+        icd10_code=getattr(row, "icd10_code", None),
+        icd10_display=getattr(row, "icd10_display", None),
         clinical_status=row.clinical_status,
         verification_status=row.verification_status,
         onset_date=row.onset_date,
@@ -163,6 +168,8 @@ async def record_condition_history(
             patient_id=condition.patient_id,
             version=condition.version,
             name=condition.name,
+            icd10_code=getattr(condition, "icd10_code", None),
+            icd10_display=getattr(condition, "icd10_display", None),
             clinical_status=condition.clinical_status,
             verification_status=condition.verification_status,
             onset_date=condition.onset_date,
@@ -225,6 +232,19 @@ async def apply_condition_operation(
 
         values = data.model_dump(exclude_unset=True) if kind == "update" else {}
 
+        if kind == "update":
+            if (
+                normalize_icd10_update_changes(
+                    values,
+                    getattr(entry, "icd10_code", None),
+                    getattr(entry, "icd10_display", None),
+                )
+                is None
+            ):
+                return False
+        elif (data.icd10_code is None) != (data.icd10_display is None):
+            return False
+
         try:
             validate_condition_dates(
                 values.get("onset_date", getattr(entry, "onset_date", data.onset_date)),
@@ -250,6 +270,8 @@ async def apply_condition_operation(
             account_id=ctx.account.id,
             patient_id=data.patient_id,
             name=data.name,
+            icd10_code=data.icd10_code,
+            icd10_display=data.icd10_display,
             clinical_status=data.clinical_status,
             verification_status=data.verification_status,
             onset_date=data.onset_date,
@@ -278,9 +300,7 @@ async def apply_condition_operation(
         EntryAdapter(
             read=lambda key: dao_conditions.get_by(db, where={"account_id": context.account.id, "id": key}, execution_options={"populate_existing": True}),
             create=create,
-            revise=lambda entry, changes, now: dao_conditions.revise(
-                db, entry, changes, now
-            ),
+            revise=lambda entry, changes, now: dao_conditions.revise(db, entry, changes, now),
             response=condition_response,
             history=lambda ctx, entry, event, op: record_condition_history(
                 db, ctx, entry, event, op
@@ -288,6 +308,9 @@ async def apply_condition_operation(
             valid=valid,
             has_pertinent=lambda patient_id: dao_conditions.has_pertinent(
                 db, context.account.id, patient_id
+            ),
+            normalize_changes=lambda entry, changes: normalize_icd10_update_changes(
+                changes, entry.icd10_code, entry.icd10_display
             ),
         ),
     )
@@ -386,6 +409,21 @@ async def read_section_review(
         history,
         "ReadClinicalSectionReview",
         lambda: dao_conditions.active_count(db, account_id, patient_id),
+    )
+
+
+async def condition_belongs_to_patient(
+    db: AsyncSession, account_id: UUID, patient_id: UUID, condition_id: UUID
+) -> bool:
+    row = await dao_conditions.get_by(
+        db,
+        where={"account_id": account_id, "id": condition_id},
+        execution_options={"populate_existing": True},
+    )
+    return (
+        row is not Empty
+        and row.patient_id == patient_id
+        and row.verification_status != "entered-in-error"
     )
 
 

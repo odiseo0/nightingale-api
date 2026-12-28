@@ -9,6 +9,7 @@ from src.core.schema.http import SerializedInstant
 
 type ClinicalEntryType = Literal[
     "encounter",
+    "encounter_diagnosis",
     "note",
     "measurement",
     "immunization",
@@ -21,6 +22,7 @@ type ClinicalEntryType = Literal[
     "specialty_record",
     "clinical_document",
     "pediatric_physical_exam",
+    "general_physical_exam",
     "pediatric_adolescent_assessment",
     "pediatric_development_assessment",
     "pediatric_screening",

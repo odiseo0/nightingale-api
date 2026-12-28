@@ -4,6 +4,7 @@ from uuid import UUID
 from src.api.clinical_records.domain.allergies import PatientAllergyIntoleranceResponse
 from src.api.clinical_records.domain.antecedents import PatientAntecedentResponse
 from src.api.clinical_records.domain.conditions import PatientConditionResponse
+from src.api.clinical_records.domain.general_exam import GeneralPhysicalExamResponse
 from src.api.clinical_records.domain.immunizations import PatientImmunizationResponse
 from src.api.clinical_records.domain.measurements import PatientMeasurementResponse
 from src.api.clinical_records.domain.notes import PatientNoteResponse
@@ -18,6 +19,7 @@ from src.api.clinical_records.domain.pediatric_physical_exam import (
     PediatricPhysicalExamResponse,
 )
 from src.api.clinical_records.repository.dao import dao_clinical_timeline
+from src.api.encounters.domain.diagnoses import EncounterDiagnosisResponse
 from src.api.encounters.domain.encounters import PatientEncounterResponse
 
 if TYPE_CHECKING:
@@ -28,6 +30,30 @@ async def project_encounter(
     db: AsyncSession, account_id: UUID, encounter: PatientEncounterResponse
 ) -> None:
     await dao_clinical_timeline.project_encounter(db, account_id, encounter)
+
+
+async def project_encounter_diagnosis(
+    db: AsyncSession,
+    account_id: UUID,
+    diagnosis: EncounterDiagnosisResponse,
+    *,
+    occurred_at,
+) -> None:
+    await dao_clinical_timeline.project_generic(
+        db,
+        account_id,
+        patient_id=diagnosis.patient_id,
+        entry_type="encounter_diagnosis",
+        entry_id=diagnosis.diagnosis_id,
+        source_section="encounters",
+        occurrence_date=None,
+        occurred_at=occurred_at,
+        date_precision="instant",
+        accepted_at=diagnosis.updated_at,
+        entity_version=diagnosis.version,
+        record_status=diagnosis.record_status,
+        is_confidential=diagnosis.is_adolescent_confidential,
+    )
 
 
 async def project_note(
@@ -103,6 +129,26 @@ async def project_pediatric_physical_exam(
         account_id,
         patient_id=exam.patient_id,
         entry_type="pediatric_physical_exam",
+        entry_id=exam.exam_id,
+        source_section="encounters",
+        occurrence_date=None,
+        occurred_at=exam.examined_at,
+        date_precision="instant",
+        accepted_at=exam.updated_at,
+        entity_version=exam.version,
+        record_status=exam.record_status,
+        is_confidential=False,
+    )
+
+
+async def project_general_physical_exam(
+    db: AsyncSession, account_id: UUID, exam: GeneralPhysicalExamResponse
+) -> None:
+    await dao_clinical_timeline.project_generic(
+        db,
+        account_id,
+        patient_id=exam.patient_id,
+        entry_type="general_physical_exam",
         entry_id=exam.exam_id,
         source_section="encounters",
         occurrence_date=None,

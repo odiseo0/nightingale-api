@@ -510,3 +510,83 @@ class PediatricAdolescentAssessmentHistory(Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
+
+
+class GeneralPhysicalExam(Date, Base):
+    __tablename__ = "general_physical_exams"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID]
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    examined_at: Mapped[datetime]
+    captured_at_local: Mapped[datetime | None]
+    general_appearance_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    general_appearance_note: Mapped[str | None] = mapped_column(Text)
+    head_ent_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    head_ent_note: Mapped[str | None] = mapped_column(Text)
+    neck_thyroid_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    neck_thyroid_note: Mapped[str | None] = mapped_column(Text)
+    cardiopulmonary_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    cardiopulmonary_note: Mapped[str | None] = mapped_column(Text)
+    abdomen_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    abdomen_note: Mapped[str | None] = mapped_column(Text)
+    genitourinary_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    genitourinary_note: Mapped[str | None] = mapped_column(Text)
+    musculoskeletal_extremities_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    musculoskeletal_extremities_note: Mapped[str | None] = mapped_column(Text)
+    neurological_skin_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    neurological_skin_note: Mapped[str | None] = mapped_column(Text)
+    summary_notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text, server_default="valid")
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[UUID]
+    updated_by_user_id: Mapped[UUID]
+    version: Mapped[int] = mapped_column(server_default="1")
+
+
+class GeneralPhysicalExamHistory(Base):
+    __tablename__ = "general_physical_exam_histories"
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    patient_id: Mapped[UUID]
+    encounter_id: Mapped[UUID | None]
+    examined_at: Mapped[datetime]
+    captured_at_local: Mapped[datetime | None]
+    general_appearance_status: Mapped[str] = mapped_column(Text)
+    general_appearance_note: Mapped[str | None] = mapped_column(Text)
+    head_ent_status: Mapped[str] = mapped_column(Text)
+    head_ent_note: Mapped[str | None] = mapped_column(Text)
+    neck_thyroid_status: Mapped[str] = mapped_column(Text)
+    neck_thyroid_note: Mapped[str | None] = mapped_column(Text)
+    cardiopulmonary_status: Mapped[str] = mapped_column(Text)
+    cardiopulmonary_note: Mapped[str | None] = mapped_column(Text)
+    abdomen_status: Mapped[str] = mapped_column(Text)
+    abdomen_note: Mapped[str | None] = mapped_column(Text)
+    genitourinary_status: Mapped[str] = mapped_column(Text)
+    genitourinary_note: Mapped[str | None] = mapped_column(Text)
+    musculoskeletal_extremities_status: Mapped[str] = mapped_column(Text)
+    musculoskeletal_extremities_note: Mapped[str | None] = mapped_column(Text)
+    neurological_skin_status: Mapped[str] = mapped_column(Text)
+    neurological_skin_note: Mapped[str | None] = mapped_column(Text)
+    summary_notes: Mapped[str | None] = mapped_column(Text)
+    record_status: Mapped[str] = mapped_column(Text)
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(Text)
+    actor_user_id: Mapped[UUID]
+    operation_id: Mapped[UUID]
+    changed_at: Mapped[datetime]

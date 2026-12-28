@@ -225,12 +225,12 @@ async def apply_management_operation(
         if not isinstance(payload, ProfessionalPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
 
-        data = payload
+        changes = payload.model_dump(exclude_unset=True)
 
-        if data.public_name == row.public_name:
+        if all(getattr(row, name, None) == value for name, value in changes.items()):
             return Err(AccountRuleError("NO_CHANGES", row.version))
 
-        row = await dao_professionals.rename(db, entity_key, data.public_name)
+        row = await dao_professionals.revise(db, entity_key, changes)
         state = ProfessionalResponse.model_validate(row)
 
         return Ok(

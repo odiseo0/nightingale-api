@@ -32,6 +32,9 @@ type DocumentType = Literal[
     "parent_guidance",
     "informed_consent",
     "vaccination_certificate",
+    "medical_leave",
+    "medical_certificate",
+    "specialist_referral",
 ]
 type DocumentStatus = Literal["draft", "issued", "superseded", "voided"]
 type CopyKind = Literal[
@@ -41,7 +44,12 @@ type CopyKind = Literal[
     "parent_guidance",
     "informed_consent",
     "vaccination_certificate",
+    "medical_leave",
+    "medical_certificate",
+    "specialist_referral",
 ]
+type MedicalLeaveScope = Literal["work", "school", "physical_activity", "other"]
+type ReferralPriority = Literal["routine", "priority", "urgent"]
 type ArtifactStatus = Literal["pending", "ready", "failed"]
 type DocumentEventKind = Literal["created", "updated", "issued", "superseded", "voided"]
 type DocumentGrantAction = Literal["read_document", "download_pdf"]
@@ -64,6 +72,12 @@ def format_document_number(
         if document_type == "informed_consent"
         else "VAC"
         if document_type == "vaccination_certificate"
+        else "REP"
+        if document_type == "medical_leave"
+        else "CST"
+        if document_type == "medical_certificate"
+        else "REF"
+        if document_type == "specialist_referral"
         else "GUI"
     )
     return f"{prefix}-{year:04d}-{sequence:06d}"
@@ -99,6 +113,10 @@ class ProfessionalSnapshot(BaseModel):
     professional_id: UUID7
     user_id: UUID7
     public_name: str
+    license_mpps: str | None = None
+    medical_board_number: str | None = None
+    specialty_title: str | None = None
+    professional_subtitle: str | None = None
 
 
 class PatientSnapshot(BaseModel):
@@ -476,6 +494,216 @@ class UpdateVaccinationCertificateDraftPayload(BaseModel):
         return self
 
 
+class MedicalLeaveDetailResponse(BaseModel):
+    scope: MedicalLeaveScope
+    start_date: date
+    end_date: date
+    rest_days: int = Field(ge=1, le=365)
+    include_diagnosis: bool = False
+    diagnosis_text: str | None = None
+    recommendations: str | None = None
+
+
+class MedicalCertificateDetailResponse(BaseModel):
+    purpose: str
+    certificate_body: str
+    recipient: str | None = None
+
+
+class SpecialistReferralDetailResponse(BaseModel):
+    target_specialty: str
+    priority: ReferralPriority
+    referral_reason: str
+    clinical_summary: str | None = None
+    studies_summary: str | None = None
+    target_professional_name: str | None = None
+
+
+class CreateMedicalLeaveDraftPayload(BaseModel):
+    patient_id: UUID7
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    scope: MedicalLeaveScope = "work"
+    start_date: date
+    end_date: date
+    include_diagnosis: bool = Field(default=False, strict=True)
+    diagnosis_text: str | None = Field(default=None, min_length=1, max_length=300)
+    recommendations: str | None = Field(default=None, min_length=1, max_length=2000)
+
+    model_config = ConfigDict(extra="forbid", validate_default=True)
+
+    @field_validator("diagnosis_text", "recommendations")
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def validate_leave(self) -> "CreateMedicalLeaveDraftPayload":
+        if self.end_date < self.start_date:
+            raise ValueError("La fecha de fin no puede ser anterior al inicio")
+        if (self.end_date - self.start_date).days + 1 > 365:
+            raise ValueError("El reposo no puede exceder 365 días")
+        if self.include_diagnosis and not (self.diagnosis_text or "").strip():
+            raise ValueError("Debe indicar el diagnóstico si se incluye en el documento")
+        if not self.include_diagnosis and self.diagnosis_text is not None:
+            raise ValueError("No se puede indicar diagnóstico cuando include_diagnosis es falso")
+        return self
+
+
+class UpdateMedicalLeaveDraftPayload(BaseModel):
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    scope: MedicalLeaveScope | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    include_diagnosis: bool | None = Field(default=None, strict=True)
+    diagnosis_text: str | None = Field(default=None, min_length=1, max_length=300)
+    recommendations: str | None = Field(default=None, min_length=1, max_length=2000)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("diagnosis_text", "recommendations")
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def require_changes(self) -> "UpdateMedicalLeaveDraftPayload":
+        if not self.model_fields_set:
+            raise ValueError("La actualización requiere al menos un campo")
+        for name in ("scope", "start_date", "end_date", "include_diagnosis"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError("Un campo requerido presente no puede ser nulo")
+        if self.start_date is not None and self.end_date is not None:
+            if self.end_date < self.start_date:
+                raise ValueError("La fecha de fin no puede ser anterior al inicio")
+            if (self.end_date - self.start_date).days + 1 > 365:
+                raise ValueError("El reposo no puede exceder 365 días")
+        if (
+            self.include_diagnosis is False
+            and "diagnosis_text" in self.model_fields_set
+            and self.diagnosis_text is not None
+        ):
+            raise ValueError("No se puede indicar diagnóstico cuando include_diagnosis es falso")
+        return self
+
+
+class CreateMedicalCertificateDraftPayload(BaseModel):
+    patient_id: UUID7
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    purpose: str = Field(min_length=1, max_length=300)
+    certificate_body: str = Field(min_length=1, max_length=4000)
+    recipient: str | None = Field(default=None, min_length=1, max_length=200)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("purpose")
+    @classmethod
+    def check_purpose(cls, value: str) -> str:
+        return _nonblank_required(value, "El motivo de la constancia")
+
+    @field_validator("certificate_body")
+    @classmethod
+    def check_body(cls, value: str) -> str:
+        return _nonblank_required(value, "El cuerpo de la constancia")
+
+    @field_validator("recipient")
+    @classmethod
+    def check_recipient(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+
+class UpdateMedicalCertificateDraftPayload(BaseModel):
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    purpose: str | None = Field(default=None, min_length=1, max_length=300)
+    certificate_body: str | None = Field(default=None, min_length=1, max_length=4000)
+    recipient: str | None = Field(default=None, min_length=1, max_length=200)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("purpose", "certificate_body", "recipient")
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def require_changes(self) -> "UpdateMedicalCertificateDraftPayload":
+        if not self.model_fields_set:
+            raise ValueError("La actualización requiere al menos un campo")
+        for name in ("purpose", "certificate_body"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError("Un campo requerido presente no puede ser nulo")
+        return self
+
+
+class CreateSpecialistReferralDraftPayload(BaseModel):
+    patient_id: UUID7
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    target_specialty: str = Field(min_length=1, max_length=160)
+    priority: ReferralPriority = "routine"
+    referral_reason: str = Field(min_length=1, max_length=1000)
+    clinical_summary: str | None = Field(default=None, min_length=1, max_length=4000)
+    studies_summary: str | None = Field(default=None, min_length=1, max_length=2000)
+    target_professional_name: str | None = Field(
+        default=None, min_length=1, max_length=200
+    )
+
+    model_config = ConfigDict(extra="forbid", validate_default=True)
+
+    @field_validator("target_specialty")
+    @classmethod
+    def check_target_specialty(cls, value: str) -> str:
+        return _nonblank_required(value, "La especialidad destino")
+
+    @field_validator("referral_reason")
+    @classmethod
+    def check_referral_reason(cls, value: str) -> str:
+        return _nonblank_required(value, "El motivo de referencia")
+
+    @field_validator("clinical_summary", "studies_summary", "target_professional_name")
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+
+class UpdateSpecialistReferralDraftPayload(BaseModel):
+    appointment_id: UUID7 | None = None
+    encounter_id: UUID7 | None = None
+    target_specialty: str | None = Field(default=None, min_length=1, max_length=160)
+    priority: ReferralPriority | None = None
+    referral_reason: str | None = Field(default=None, min_length=1, max_length=1000)
+    clinical_summary: str | None = Field(default=None, min_length=1, max_length=4000)
+    studies_summary: str | None = Field(default=None, min_length=1, max_length=2000)
+    target_professional_name: str | None = Field(
+        default=None, min_length=1, max_length=200
+    )
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator(
+        "target_specialty",
+        "referral_reason",
+        "clinical_summary",
+        "studies_summary",
+        "target_professional_name",
+    )
+    @classmethod
+    def check_optional_text(cls, value: str | None) -> str | None:
+        return _nonblank_optional(value)
+
+    @model_validator(mode="after")
+    def require_changes(self) -> "UpdateSpecialistReferralDraftPayload":
+        if not self.model_fields_set:
+            raise ValueError("La actualización requiere al menos un campo")
+        for name in ("target_specialty", "priority", "referral_reason"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError("Un campo requerido presente no puede ser nulo")
+        return self
+
+
 class EmitClinicalDocumentPayload(BaseModel):
     selected_patient_identifier_id: UUID7 | None = None
 
@@ -544,6 +772,9 @@ class ClinicalDocumentResponse(AdministrativeResponse):
     schedule_profile: ScheduleProfile | None = None
     guardian_snapshot: GuardianSnapshot | None = None
     vaccination_snapshot: VaccinationSnapshot | None = None
+    medical_leave: MedicalLeaveDetailResponse | None = None
+    medical_certificate: MedicalCertificateDetailResponse | None = None
+    specialist_referral: SpecialistReferralDetailResponse | None = None
     template_version: str
     supersedes_document_id: UUID7 | None = None
     superseded_by_document_id: UUID7 | None = None

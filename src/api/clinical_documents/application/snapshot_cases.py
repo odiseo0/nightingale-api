@@ -82,6 +82,10 @@ def build_professional_snapshot(
         professional_id=professional.id,
         user_id=professional.user_id,
         public_name=professional.public_name,
+        license_mpps=getattr(professional, "license_mpps", None),
+        medical_board_number=getattr(professional, "medical_board_number", None),
+        specialty_title=getattr(professional, "specialty_title", None),
+        professional_subtitle=getattr(professional, "professional_subtitle", None),
     )
 
 

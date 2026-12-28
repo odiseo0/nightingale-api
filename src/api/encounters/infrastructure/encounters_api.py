@@ -5,13 +5,26 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import UUID7
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
+from src.api.accounts.domain.errors import (
+    AccountNotFound,
+    AccountObjectNotFound,
+    AccountRuleError,
+)
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
+from src.api.encounters.application.diagnoses_cases import (
+    read_encounter_diagnoses,
+    read_encounter_diagnosis_history,
+)
 from src.api.encounters.application.encounters_cases import (
     read_encounter_history,
     read_encounters,
     read_last_visit,
+)
+from src.api.encounters.domain.diagnoses import (
+    EncounterDiagnosisHistoryResponse,
+    EncounterDiagnosisQuery,
+    EncounterDiagnosisResponse,
 )
 from src.api.encounters.domain.encounters import (
     EncounterQuery,
@@ -141,6 +154,107 @@ async def get_last_visit(
 ) -> LastVisitResponse:
     result = await read_last_visit(
         db, authorization.credentials if authorization else None, account_id, patient_id
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get("/encounter-diagnoses", operation_id="listPatientEncounterDiagnoses")
+async def list_encounter_diagnoses(
+    account_id: UUID7,
+    patient_id: UUID7,
+    query: Annotated[EncounterDiagnosisQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PaginatedResponse[EncounterDiagnosisResponse]:
+    result = await read_encounter_diagnoses(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        query,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case Err(AccountRuleError()):
+            raise HTTPException(422)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get(
+    "/encounter-diagnoses/{diagnosis_id}",
+    operation_id="getPatientEncounterDiagnosis",
+    dependencies=[Depends(no_query_parameters)],
+)
+async def get_encounter_diagnosis(
+    account_id: UUID7,
+    patient_id: UUID7,
+    diagnosis_id: UUID7,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> EncounterDiagnosisResponse:
+    result = await read_encounter_diagnoses(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        PageQuery(),
+        diagnosis_id,
+    )
+
+    match result:
+        case Ok(response):
+            return response
+        case Err(InvalidCredential()):
+            raise HTTPException(401)
+        case Err(AccessDenied()):
+            raise HTTPException(403)
+        case Err(AccountNotFound() | AccountObjectNotFound()):
+            raise HTTPException(404)
+        case Err(AccountRuleError()):
+            raise HTTPException(422)
+        case unexpected:
+            assert_never(unexpected)
+
+
+@router.get(
+    "/encounter-diagnoses/{diagnosis_id}/history",
+    operation_id="listPatientEncounterDiagnosisHistory",
+)
+async def list_encounter_diagnosis_history(
+    account_id: UUID7,
+    patient_id: UUID7,
+    diagnosis_id: UUID7,
+    query: Annotated[ClinicalHistoryQuery, Query()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> PaginatedResponse[EncounterDiagnosisHistoryResponse]:
+    result = await read_encounter_diagnosis_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        diagnosis_id,
+        query,
     )
 
     match result:

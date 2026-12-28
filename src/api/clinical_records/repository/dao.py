@@ -17,6 +17,10 @@ from src.api.clinical_records.domain.conditions import (
     ConditionQuery,
     PatientConditionResponse,
 )
+from src.api.clinical_records.domain.general_exam import (
+    GeneralPhysicalExamQuery,
+    GeneralPhysicalExamResponse,
+)
 from src.api.clinical_records.domain.history import ClinicalHistoryQuery
 from src.api.clinical_records.domain.immunizations import (
     ImmunizationQuery,
@@ -30,7 +34,7 @@ from src.api.clinical_records.domain.notes import NoteQuery, PatientNoteResponse
 from src.api.encounters.domain.encounters import PatientEncounterResponse
 from src.core.db import DAO
 from src.core.schema import BaseModel
-from src.core.utils.utils import Empty
+from src.core.utils.utils import Empty, EmptyType
 
 from .allergies import PatientAllergyIntolerance, PatientAllergyIntoleranceHistory
 from .conditions import (
@@ -40,6 +44,8 @@ from .conditions import (
     PatientConditionHistory,
 )
 from .models import (
+    GeneralPhysicalExam,
+    GeneralPhysicalExamHistory,
     PatientAntecedent,
     PatientAntecedentHistory,
     PatientClinicalProfile,
@@ -895,8 +901,62 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
         return row
 
 
+class GeneralPhysicalExamDAO(
+    DAO[GeneralPhysicalExam, BaseModel, GeneralPhysicalExamResponse]
+):
+    async def page(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        query: GeneralPhysicalExamQuery,
+    ) -> tuple[list[GeneralPhysicalExam], int]:
+        where: dict[str, object] = {
+            "account_id": account_id,
+            "patient_id": patient_id,
+        }
+        if not query.include_invalidated:
+            where["record_status"] = "valid"
+        if query.encounter_id is not None:
+            where["encounter_id"] = query.encounter_id
+        return await self.get_multi(
+            db,
+            where=where,
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("examined_at", True), ("id", False)],
+        )
+
+    async def active_for_encounter(
+        self, db: AsyncSession, account_id: UUID, encounter_id: UUID
+    ) -> GeneralPhysicalExam | EmptyType:
+        return await self.get_by(
+            db,
+            where={
+                "account_id": account_id,
+                "encounter_id": encounter_id,
+                "record_status": "valid",
+            },
+            execution_options={"populate_existing": True},
+        )
+
+    async def valid_snapshot(
+        self, db: AsyncSession, account_id: UUID
+    ) -> list[GeneralPhysicalExam]:
+        rows, _ = await self.get_multi(
+            db,
+            where={"account_id": account_id, "record_status": "valid"},
+            ordering=None,
+            shows=None,
+            include_total=False,
+        )
+        return rows
+
+
 dao_antecedents = PatientAntecedentDAO(PatientAntecedent)
 dao_antecedent_histories = DAO(PatientAntecedentHistory)
+dao_general_physical_exams = GeneralPhysicalExamDAO(GeneralPhysicalExam)
+dao_general_physical_exam_histories = DAO(GeneralPhysicalExamHistory)
 dao_immunizations = PatientImmunizationDAO(PatientImmunization)
 dao_immunization_histories = DAO(PatientImmunizationHistory)
 dao_measurements = PatientMeasurementDAO(PatientMeasurement)

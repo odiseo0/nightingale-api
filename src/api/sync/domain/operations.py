@@ -93,15 +93,21 @@ from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
+    CreateMedicalCertificateDraftPayload,
+    CreateMedicalLeaveDraftPayload,
     CreateParentGuidanceDraftPayload,
     CreatePrescriptionDraftPayload,
+    CreateSpecialistReferralDraftPayload,
     CreateVaccinationCertificateDraftPayload,
     EmitClinicalDocumentPayload,
     SupersedeClinicalDocumentPayload,
     UpdateDiagnosticOrderDraftPayload,
     UpdateInformedConsentDraftPayload,
+    UpdateMedicalCertificateDraftPayload,
+    UpdateMedicalLeaveDraftPayload,
     UpdateParentGuidanceDraftPayload,
     UpdatePrescriptionDraftPayload,
+    UpdateSpecialistReferralDraftPayload,
     UpdateVaccinationCertificateDraftPayload,
     VoidClinicalDocumentPayload,
 )
@@ -179,6 +185,12 @@ from src.api.clinical_records.domain.pediatric_adolescent import (
     RecordPediatricAdolescentAssessmentPayload,
     UpdatePediatricAdolescentAssessmentPayload,
 )
+from src.api.clinical_records.domain.general_exam import (
+    CaptureGeneralPhysicalExamPayload,
+    GeneralPhysicalExamResponse,
+    InvalidateGeneralPhysicalExamPayload,
+    UpdateGeneralPhysicalExamPayload,
+)
 from src.api.clinical_records.domain.pediatric_physical_exam import (
     InvalidatePediatricPhysicalExamPayload,
     PediatricPhysicalExamResponse,
@@ -205,6 +217,12 @@ from src.api.diagnostic_results.domain.results import (
     ReportAttachmentResponse,
     UpdateDiagnosticReportResultPayload,
     UploadReportAttachmentPayload,
+)
+from src.api.encounters.domain.diagnoses import (
+    AddEncounterDiagnosisPayload,
+    EncounterDiagnosisResponse,
+    InvalidateEncounterDiagnosisPayload,
+    UpdateEncounterDiagnosisPayload,
 )
 from src.api.encounters.domain.encounters import (
     CreatePatientEncounterPayload,
@@ -394,6 +412,13 @@ PEDIATRIC_PHYSICAL_EXAM_SCHEMAS: dict[str, type[BaseModel]] = {
     "InvalidatePediatricPhysicalExam": InvalidatePediatricPhysicalExamPayload,
 }
 
+
+GENERAL_PHYSICAL_EXAM_SCHEMAS: dict[str, type[BaseModel]] = {
+    "CaptureGeneralPhysicalExam": CaptureGeneralPhysicalExamPayload,
+    "UpdateGeneralPhysicalExam": UpdateGeneralPhysicalExamPayload,
+    "InvalidateGeneralPhysicalExam": InvalidateGeneralPhysicalExamPayload,
+}
+
 PEDIATRIC_ADOLESCENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "RecordPediatricAdolescentAssessment": RecordPediatricAdolescentAssessmentPayload,
     "UpdatePediatricAdolescentAssessment": UpdatePediatricAdolescentAssessmentPayload,
@@ -492,6 +517,13 @@ ENCOUNTER_SCHEMAS: dict[str, type[BaseModel]] = {
 }
 
 
+ENCOUNTER_DIAGNOSIS_SCHEMAS: dict[str, type[BaseModel]] = {
+    "AddEncounterDiagnosis": AddEncounterDiagnosisPayload,
+    "UpdateEncounterDiagnosis": UpdateEncounterDiagnosisPayload,
+    "InvalidateEncounterDiagnosis": InvalidateEncounterDiagnosisPayload,
+}
+
+
 APPOINTMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreateAppointment": CreateAppointmentPayload,
     "ConfirmAppointment": EmptyAppointmentPayload,
@@ -512,6 +544,12 @@ CLINICAL_DOCUMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "UpdateParentGuidanceDraft": UpdateParentGuidanceDraftPayload,
     "CreateVaccinationCertificateDraft": CreateVaccinationCertificateDraftPayload,
     "UpdateVaccinationCertificateDraft": UpdateVaccinationCertificateDraftPayload,
+    "CreateMedicalLeaveDraft": CreateMedicalLeaveDraftPayload,
+    "UpdateMedicalLeaveDraft": UpdateMedicalLeaveDraftPayload,
+    "CreateMedicalCertificateDraft": CreateMedicalCertificateDraftPayload,
+    "UpdateMedicalCertificateDraft": UpdateMedicalCertificateDraftPayload,
+    "CreateSpecialistReferralDraft": CreateSpecialistReferralDraftPayload,
+    "UpdateSpecialistReferralDraft": UpdateSpecialistReferralDraftPayload,
     "EmitClinicalDocument": EmitClinicalDocumentPayload,
     "SupersedeClinicalDocument": SupersedeClinicalDocumentPayload,
     "VoidClinicalDocument": VoidClinicalDocumentPayload,
@@ -563,12 +601,14 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     **CONDITION_SCHEMAS,
     **ALLERGY_SCHEMAS,
     **ENCOUNTER_SCHEMAS,
+    **ENCOUNTER_DIAGNOSIS_SCHEMAS,
     **NOTE_SCHEMAS,
     **MEASUREMENT_SCHEMAS,
     **IMMUNIZATION_SCHEMAS,
     **PEDIATRIC_DEVELOPMENT_SCHEMAS,
     **PEDIATRIC_SCREENING_SCHEMAS,
     **PEDIATRIC_PHYSICAL_EXAM_SCHEMAS,
+    **GENERAL_PHYSICAL_EXAM_SCHEMAS,
     **PEDIATRIC_ADOLESCENT_SCHEMAS,
     **ANTECEDENT_SCHEMAS,
     **MEDICATION_SCHEMAS,
@@ -689,6 +729,7 @@ type OperationState = (
     | PediatricDevelopmentAssessmentResponse
     | PediatricScreeningResponse
     | PediatricPhysicalExamResponse
+    | GeneralPhysicalExamResponse
     | PediatricAdolescentAssessmentResponse
     | InvitationResponse
     | InvitationAcceptanceResult
@@ -727,6 +768,7 @@ type OperationState = (
     | ClinicalSectionReviewResponse
     | PatientAllergyIntoleranceResponse
     | PatientEncounterResponse
+    | EncounterDiagnosisResponse
     | PatientNoteResponse
     | PatientMeasurementResponse
     | PatientImmunizationResponse
