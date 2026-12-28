@@ -1,8 +1,8 @@
 # P-20261227-01-general-medicine-core-api: Medicina General Fluida y Base Clínica Transversal (API)
 
-**Status:** Approved
+**Status:** In progress
 **Created:** 2026-12-27
-**Updated:** 2026-12-27
+**Updated:** 2026-12-28
 **Task list:** [todo.md](todo.md)
 **Related plans:**
 - Espejo de escritorio: [P-20261227-01-general-medicine-core-desktop](../../../nightingale/tasks/P-20261227-01-general-medicine-core-desktop/plan.md)
@@ -50,12 +50,12 @@ El plan se organiza en **3 Olas secuenciales**:
   - Se define el helper `is_general_medicine_mode(context)` (`len(enabled_specialty_modules) == 0`). Habilita la captura activa de `general_physical_exams` (8 sistemas en tabla tipada separada de `pediatric_physical_exams`, iniciando en `not_examined`, nota prohibida si `not_examined`, índice único parcial por `encounter_id` válido). Si luego se activan otros módulos, los registros históricos permanecen legibles en solo lectura (`D31`).
   - `TemplateSpecialty` amplía su dominio a `Literal["general", "dentistry", "pediatrics"]`.
 - **`D62` · Sala de espera (`arrival_status`) y cierre formal de atenciones con adendas (enmienda explícita a `D13`):**
-  - `appointments` añade `arrival_status` (`not_arrived | waiting | in_consultation | checked_out`, default `not_arrived`) y timestamps operativos (`arrived_at`, `consultation_started_at`, `checked_out_at`) sin tocar el enum cerrado `Appointment.status`. `appointments` **nunca** importa ni consulta `billing` (`D25`).
-  - Matriz cruzada estricta: `CheckIn` prohibido sobre `cancelled | completed | no_show` (`409 INVALID_STATE_TRANSITION`); `Reschedule` y `Cancel` (prohibido si está `in_consultation`) reinician `arrival_status` a `not_arrived`; médico solo puede ejecutar `StartConsultation` desde `not_arrived` y `CompleteAppointment` directamente sin `CheckIn` previo.
-  - **Enmienda a `D13`:** `clinical_encounters` incorpora `clinical_lock_status` (`open | closed`, default `open`), `closed_at` y `closed_by_user_id`. Solo el profesional propietario activo puede cerrar (`ClosePatientEncounter`). Una atención `closed` rechaza `UpdatePatientEncounter` (`409 ENCOUNTER_CLOSED`), admite adendas inmutables en `clinical_encounter_addenda` (`AddPatientEncounterAddendum`) y **conserva `InvalidatePatientEncounter` (`entered-in-error`) para `owner` exigiendo `correction_reason` obligatorio**. Cerrar la atención no bloquea vincular informes diagnósticos tardíos ni documentos de seguimiento.
+  - `appointments` añade `arrival_status` (`not_arrived | waiting | in_consultation | checked_out`, default `not_arrived`) y timestamps operativos (`arrived_at`, `consultation_started_at`, `checked_out_at`) sin tocar el enum cerrado `Appointment.status`. Las 3 acciones nuevas (`CheckInAppointment`, `StartAppointmentConsultation`, `CheckOutAppointment`) **nunca** importan ni consultan `billing`; `CancelAppointment` conserva únicamente su revocación local de grants de `billing` (`D28`).
+  - Matriz cruzada estricta (rechazos devueltos en lote HTTP `200` con `OperationResult(status="rejected", error.code="INVALID_STATE_TRANSITION")`): `ConfirmAppointment` exige `status = scheduled` y `arrival_status = not_arrived`; `CheckInAppointment` exige `status in (scheduled, confirmed)` y `arrival_status = not_arrived` (prohibido sobre `cancelled | completed | no_show`); `StartAppointmentConsultation` admite `not_arrived | waiting` (médico operando solo puede saltar recepción); `CheckOutAppointment` exige `arrival_status = in_consultation` tanto si `Appointment.status` sigue `scheduled | confirmed` como si ya pasó a `completed`; `RescheduleAppointment` y `CancelAppointment` solo se permiten en `not_arrived | waiting` (prohibidos en `in_consultation | checked_out`) y reinician `arrival_status` a `not_arrived` limpiando `arrived_at`, `consultation_started_at` y `checked_out_at`; `CompleteAppointment` admite `not_arrived | in_consultation | checked_out` (prohibido desde `waiting`, sin exigir `CheckIn` previo); `MarkAppointmentNoShow` exige `arrival_status = not_arrived`. Se amplía `AppointmentHistoryResponse.action` con `"checked_in"`, `"consultation_started"` y `"checked_out"`.
+  - **Enmienda a `D13`:** `clinical_encounters` incorpora `clinical_lock_status` (`open | closed`, default `open`), `closed_at` y `closed_by_user_id`. Solo el profesional propietario activo puede cerrar (`ClosePatientEncounter`). Una atención `closed` rechaza `UpdatePatientEncounter` (`409 ENCOUNTER_CLOSED`), admite adendas inmutables en `clinical_encounter_addenda` (`AddPatientEncounterAddendum`, solo permitida sobre consultas `closed` y siempre rechazada sobre `entered-in-error`) y **conserva `InvalidatePatientEncounter` (`entered-in-error`) para `owner` exigiendo `correction_reason` obligatorio**. Cerrar la atención no bloquea vincular informes diagnósticos tardíos ni documentos de seguimiento.
 - **Invariantes transversales de implementación:**
   - Todas las nuevas entidades hijas (`encounter_diagnoses`, `general_physical_exams`, `clinical_encounter_addenda`) se registran en `linked_non_confidential_child_types` de `D58` y en las barreras `owner` de `sync` / timeline.
-  - Ejecución **estrictamente secuencial** (una tarea a la vez) por convergencia en `src/api/sync/domain/operations.py`, `KNOWN_DAO_NAMES` (`tests/test_accounts_structure.py`) y ratchets (`tests/test_project_structure.py`: `type: ignore <= 4`, `Any <= 17`, `cast <= 11`, `dict routes <= 18`, cero `commit=True` en DAOs).
+  - Ejecución **estrictamente secuencial** (una tarea a la vez) por convergencia en `src/api/sync/domain/operations.py`, `KNOWN_DAO_NAMES` (`tests/test_accounts_structure.py`) y ratchets (`tests/test_project_structure.py`, actualmente en margen **cero**: `type: ignore = 4/4`, `Any = 17/17`, `cast = 11/11`; `dict routes = 14/18`, cero `commit=True` en DAOs). Olas 2 y 3 deben añadir cero supresiones y usar respuestas tipadas (`StreamingResponse` / Pydantic).
 
 ## Dependency Order
 
@@ -96,14 +96,14 @@ Fase 3 · Ola 3: Confianza Médico-Legal y Portabilidad
 - [x] T08: Crear migración Alembic consolidada de Ola 1, registrar DAOs y exportar contratos `api-v1`
 
 ### C01: Checkpoint API Ola 1
-- [ ] Estructura (20 componentes + ratchets), unitarias, PostgreSQL, licencia CIE-10 y `export_contracts.py --check` aprobados por el usuario
+- [x] Estructura (20 componentes + ratchets), unitarias, PostgreSQL, licencia CIE-10 y `export_contracts.py --check` aprobados por el usuario (2026-12-28)
 
 ### Phase 2: Ola 2 — Operación Diaria Recepción ↔ Consultorio
-- [ ] T09: Implementar `arrival_status` y acciones `CheckIn`/`StartConsultation`/`CheckOut` en `appointments` y `sync`
-- [ ] T10: Crear migración Alembic de Ola 2, exportar contratos `api-v1` y verificar PostgreSQL
+- [x] T09: Implementar `arrival_status` y acciones `CheckIn`/`StartConsultation`/`CheckOut` en `appointments` y `sync`
+- [x] T10: Crear migración Alembic de Ola 2, exportar contratos `api-v1` y verificar PostgreSQL
 
 ### C02: Checkpoint API Ola 2
-- [ ] Estructura, unitarias, matriz de estados, aislamiento de `billing`, PostgreSQL y contratos aprobados por el usuario
+- [x] Estructura, unitarias, matriz de estados, aislamiento de `billing`, PostgreSQL 18 vivo y contratos aprobados por el usuario (2026-12-28)
 
 ### Phase 3: Ola 3 — Confianza Médico-Legal y Portabilidad
 - [ ] T11: Implementar cierre formal de atenciones (`D62`, enmienda `D13`) y `clinical_encounter_addenda` inmutables
@@ -118,7 +118,8 @@ Fase 3 · Ola 3: Confianza Médico-Legal y Portabilidad
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Selección de fuente CIE-10 con licencia restrictiva o exceso de códigos hospitalarios | High | Gate explícito en `T01`: verificar licencia abierta compatible antes de empaquetar y restringir a códigos ambulatorios de 3–4 caracteres con manifiesto SHA-256. |
-| Colisión en `src/api/sync/domain/operations.py` o superación de ratchets de `test_project_structure.py` | Medium | Ejecución estrictamente secuencial (una tarea a la vez) y verificación continua con `test_*structure*.py` en cada tarea. |
+| Colisión en `src/api/sync/domain/operations.py` o superación de ratchets de `test_project_structure.py` | Medium | Ejecución estrictamente secuencial (una tarea a la vez), cero supresiones nuevas (`type: ignore = 4/4`, `Any = 17/17`, `cast = 11/11` sin margen), respuestas tipadas y verificación continua con `test_*structure*.py` en cada tarea. |
+| Imports circulares en exportación portable (`T12`) | Medium | Mantener `patients.csv` en `patients` (generador de `StreamingResponse` en `application/`, sin helpers ni `Request` en `infrastructure/`) y ubicar el export JSON clínico por paciente en un componente superior del DAG (ej. `clinical_records` o un orquestador dedicado) que consuma casos de uso públicos. |
 | Fuga de registros confidenciales LOPNNA (`D52`/`D58`) en nuevas tablas hijas o nuevos documentos | High | Registrar `encounter_diagnoses`, `general_physical_exams` y `clinical_encounter_addenda` en `D58` (`linked_non_confidential_child_types`), audiencia `owner` en `sync` y revalidación previa en `EmitClinicalDocument`. |
 | Inyección de fórmulas en exportación CSV o timeout por JSON masivo | Medium | Sanitización de celdas (`=`, `+`, `-`, `@`) en CSV streaming y JSON acotado por paciente (adjuntos binarios aparte). |
 

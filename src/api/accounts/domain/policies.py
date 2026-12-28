@@ -84,12 +84,17 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
             "block",
         ),
         (
-            "CreateAppointment ConfirmAppointment RescheduleAppointment CancelAppointment CompleteAppointment MarkAppointmentNoShow",
+            "CreateAppointment ConfirmAppointment RescheduleAppointment CancelAppointment CompleteAppointment MarkAppointmentNoShow CheckInAppointment StartAppointmentConsultation CheckOutAppointment",
             False,
             None,
             "appointment",
         ),
-        ("SetPatientSexAtBirth SetPatientPerinatalProfile", False, "profile", "clinical_record"),
+        (
+            "SetPatientSexAtBirth SetPatientPerinatalProfile",
+            False,
+            "profile",
+            "clinical_record",
+        ),
         (
             "CreatePatientCondition UpdatePatientCondition InvalidatePatientCondition SetPatientClinicalSectionReview",
             False,
@@ -190,7 +195,12 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
         ),
         ("RevokeAccountDevice RestoreAccountDevice", True, None, "account_device"),
         ("UpdateProfessionalProfile", True, None, "own_professional"),
-        ("CreateService UpdateService SetServiceStatus SetServicePrice", True, None, "own_catalog"),
+        (
+            "CreateService UpdateService SetServiceStatus SetServicePrice",
+            True,
+            None,
+            "own_catalog",
+        ),
         (
             "OfferService UpdateServiceOffer SetServiceOfferStatus SetServiceOfferPrice RemoveServiceOfferPrice",
             True,
@@ -225,14 +235,16 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
             "inventory",
         ),
         (
-            "CreateInventoryLocation UpdateInventoryLocation SetInventoryLocationStatus "
-            "CreateInventorySupplier UpdateInventorySupplier SetInventorySupplierStatus "
-            "CreateInventoryItem UpdateInventoryItem SetInventoryItemStatus "
-            "ApplyInventoryTemplate RecordInventoryRestockIn RecordInventoryWaste "
-            "SetInventoryBatchQuarantine UpdateInventoryInstrumentStatus "
-            "CreateInventoryRestockOrder UpdateInventoryRestockOrder "
-            "MarkInventoryRestockOrderSent ReceiveInventoryRestockOrder "
-            "CancelInventoryRestockOrder",
+            (
+                "CreateInventoryLocation UpdateInventoryLocation SetInventoryLocationStatus "
+                "CreateInventorySupplier UpdateInventorySupplier SetInventorySupplierStatus "
+                "CreateInventoryItem UpdateInventoryItem SetInventoryItemStatus "
+                "ApplyInventoryTemplate RecordInventoryRestockIn RecordInventoryWaste "
+                "SetInventoryBatchQuarantine UpdateInventoryInstrumentStatus "
+                "CreateInventoryRestockOrder UpdateInventoryRestockOrder "
+                "MarkInventoryRestockOrderSent ReceiveInventoryRestockOrder "
+                "CancelInventoryRestockOrder"
+            ),
             False,
             None,
             "inventory",
@@ -415,9 +427,8 @@ def clinical_audiences() -> Mapping[str, ClinicalSection]:
 
 @lru_cache(maxsize=1)
 def projection_audiences() -> Mapping[str, tuple[str, ...]]:
-    rules: dict[str, tuple[str, ...]] = {
-        entity: ("members",)
-        for entity in [
+    rules: dict[str, tuple[str, ...]] = dict.fromkeys(
+        (
             "account",
             "professional",
             "patient_profile",
@@ -432,17 +443,22 @@ def projection_audiences() -> Mapping[str, tuple[str, ...]]:
             "appointment",
             "appointment_history",
             "subscription",
-        ]
-    }
+        ),
+        ("members",),
+    )
 
     rules.update(
-        {
-            entity: ("owner",)
-            for entity in [
-                "account_device", "membership", "invitation", "service",
-                "service_price", "subscription_admin",
-            ]
-        }
+        dict.fromkeys(
+            (
+                "account_device",
+                "membership",
+                "invitation",
+                "service",
+                "service_price",
+                "subscription_admin",
+            ),
+            ("owner",),
+        )
     )
     rules["billing_charge"] = ("billing",)
     rules["billing_payment"] = ("billing",)

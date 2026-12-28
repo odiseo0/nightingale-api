@@ -501,6 +501,26 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     "clinical_documents": False,
                     "inventory": False,
                     "specialty_templates": False,
+                    "clinical_profiles": False,
+                    "clinical_conditions": False,
+                    "clinical_section_reviews": False,
+                    "clinical_allergies": False,
+                    "clinical_antecedents": False,
+                    "clinical_immunizations": False,
+                    "clinical_measurements": False,
+                    "clinical_notes": False,
+                    "clinical_encounters": False,
+                    "encounter_diagnoses": False,
+                    "clinical_pediatric_development": False,
+                    "clinical_pediatric_screenings": False,
+                    "clinical_pediatric_physical_exams": False,
+                    "clinical_general_physical_exams": False,
+                    "clinical_pediatric_adolescent": False,
+                    "declared_medications": False,
+                    "care_plans": False,
+                    "diagnostic_reports": False,
+                    "specialty_records": False,
+                    "dental_records": False,
                 },
             )
 
@@ -762,7 +782,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                 )
                 self.assertEqual(r.value.status, "accepted", r)
 
-            # Case B: Draft minor without birthDate + valid responsible -> books, then turns 18 -> reschedule rejected.
+            # Case B: Draft minor with valid responsible -> books, then turns 18 -> reschedule rejected.
             minor_id = uuid7()
             async with maker() as db:
                 r = await accept_operation(
@@ -775,6 +795,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                         0,
                         {
                             "fullName": "Menor Borrador",
+                            "birthDate": "2012-06-01",
                             "identificationBasis": "minor_without_document",
                         },
                     ),

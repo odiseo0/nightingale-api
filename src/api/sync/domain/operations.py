@@ -54,6 +54,147 @@ from src.api.billing.domain.charges import (
     UpdatePatientChargePayload,
 )
 from src.api.billing.domain.payments import BillingPaymentProjection
+from src.api.care_plans.domain.goals import (
+    AddCarePlanActionPayload,
+    AddCarePlanGoalPayload,
+    AddCarePlanReviewPayload,
+    CarePlanActionResponse,
+    CarePlanGoalResponse,
+    CarePlanReviewResponse,
+    CompleteCarePlanActionPayload,
+    EvaluateCarePlanGoalPayload,
+    InvalidateCarePlanActionPayload,
+    InvalidateCarePlanGoalPayload,
+    InvalidateCarePlanReviewPayload,
+    UpdateCarePlanActionPayload,
+    UpdateCarePlanGoalPayload,
+)
+from src.api.care_plans.domain.plans import (
+    CarePlanResponse,
+    CreatePatientCarePlanPayload,
+    InvalidatePatientCarePlanPayload,
+    UpdatePatientCarePlanPayload,
+)
+from src.api.clinical_documents.domain.documents import (
+    ClinicalDocumentResponse,
+    CreateDiagnosticOrderDraftPayload,
+    CreateInformedConsentDraftPayload,
+    CreateMedicalCertificateDraftPayload,
+    CreateMedicalLeaveDraftPayload,
+    CreateParentGuidanceDraftPayload,
+    CreatePrescriptionDraftPayload,
+    CreateSpecialistReferralDraftPayload,
+    CreateVaccinationCertificateDraftPayload,
+    EmitClinicalDocumentPayload,
+    SupersedeClinicalDocumentPayload,
+    UpdateDiagnosticOrderDraftPayload,
+    UpdateInformedConsentDraftPayload,
+    UpdateMedicalCertificateDraftPayload,
+    UpdateMedicalLeaveDraftPayload,
+    UpdateParentGuidanceDraftPayload,
+    UpdatePrescriptionDraftPayload,
+    UpdateSpecialistReferralDraftPayload,
+    UpdateVaccinationCertificateDraftPayload,
+    VoidClinicalDocumentPayload,
+)
+from src.api.clinical_records.domain.allergies import (
+    CreatePatientAllergyIntolerancePayload,
+    InvalidatePatientAllergyIntolerancePayload,
+    PatientAllergyIntoleranceResponse,
+    UpdatePatientAllergyIntolerancePayload,
+)
+from src.api.clinical_records.domain.antecedents import (
+    CreatePatientAntecedentPayload,
+    InvalidatePatientAntecedentPayload,
+    PatientAntecedentResponse,
+    UpdatePatientAntecedentPayload,
+)
+from src.api.clinical_records.domain.clinical import (
+    ClinicalProfileResponse,
+    SetPatientPerinatalProfilePayload,
+    SetPatientSexAtBirthPayload,
+)
+from src.api.clinical_records.domain.conditions import (
+    ClinicalSectionReviewResponse,
+    CreatePatientConditionPayload,
+    InvalidatePatientConditionPayload,
+    PatientConditionResponse,
+    SetPatientClinicalSectionReviewPayload,
+    UpdatePatientConditionPayload,
+)
+from src.api.clinical_records.domain.general_exam import (
+    CaptureGeneralPhysicalExamPayload,
+    GeneralPhysicalExamResponse,
+    InvalidateGeneralPhysicalExamPayload,
+    UpdateGeneralPhysicalExamPayload,
+)
+from src.api.clinical_records.domain.immunizations import (
+    InvalidatePatientImmunizationPayload,
+    PatientImmunizationResponse,
+    RecordPatientImmunizationPayload,
+    UpdatePatientImmunizationPayload,
+)
+from src.api.clinical_records.domain.measurements import (
+    CorrectPatientMeasurementPayload,
+    InvalidatePatientMeasurementPayload,
+    PatientMeasurementResponse,
+    RecordPatientMeasurementPayload,
+)
+from src.api.clinical_records.domain.notes import (
+    CreatePatientNotePayload,
+    InvalidatePatientNotePayload,
+    PatientNoteResponse,
+    UpdatePatientNotePayload,
+)
+from src.api.clinical_records.domain.pediatric_adolescent import (
+    InvalidatePediatricAdolescentAssessmentPayload,
+    PediatricAdolescentAssessmentResponse,
+    RecordPediatricAdolescentAssessmentPayload,
+    UpdatePediatricAdolescentAssessmentPayload,
+)
+from src.api.clinical_records.domain.pediatric_development import (
+    InvalidatePediatricDevelopmentAssessmentPayload,
+    InvalidatePediatricScreeningPayload,
+    PediatricDevelopmentAssessmentResponse,
+    PediatricScreeningResponse,
+    RecordPediatricDevelopmentAssessmentPayload,
+    RecordPediatricScreeningPayload,
+    UpdatePediatricDevelopmentAssessmentPayload,
+    UpdatePediatricScreeningPayload,
+)
+from src.api.clinical_records.domain.pediatric_physical_exam import (
+    InvalidatePediatricPhysicalExamPayload,
+    PediatricPhysicalExamResponse,
+    RecordPediatricPhysicalExamPayload,
+    UpdatePediatricPhysicalExamPayload,
+)
+from src.api.diagnostic_results.domain.reports import (
+    CorrectDiagnosticReportPayload,
+    CreateDiagnosticReportPayload,
+    DiagnosticReportResponse,
+    UpdateDiagnosticReportPayload,
+)
+from src.api.diagnostic_results.domain.results import (
+    AddDiagnosticReportResultPayload,
+    DiagnosticReportResultResponse,
+    InvalidateDiagnosticReportResultPayload,
+    InvalidateReportAttachmentPayload,
+    ReportAttachmentResponse,
+    UpdateDiagnosticReportResultPayload,
+    UploadReportAttachmentPayload,
+)
+from src.api.encounters.domain.diagnoses import (
+    AddEncounterDiagnosisPayload,
+    EncounterDiagnosisResponse,
+    InvalidateEncounterDiagnosisPayload,
+    UpdateEncounterDiagnosisPayload,
+)
+from src.api.encounters.domain.encounters import (
+    CreatePatientEncounterPayload,
+    InvalidatePatientEncounterPayload,
+    PatientEncounterResponse,
+    UpdatePatientEncounterPayload,
+)
 from src.api.inventory.domain.items import (
     CreateInventoryItemPayload,
     CreateInventoryLocationPayload,
@@ -88,147 +229,6 @@ from src.api.inventory.domain.restock import (
 from src.api.inventory.domain.templates import (
     ApplyInventoryTemplatePayload,
     ApplyInventoryTemplateResult,
-)
-from src.api.clinical_documents.domain.documents import (
-    ClinicalDocumentResponse,
-    CreateDiagnosticOrderDraftPayload,
-    CreateInformedConsentDraftPayload,
-    CreateMedicalCertificateDraftPayload,
-    CreateMedicalLeaveDraftPayload,
-    CreateParentGuidanceDraftPayload,
-    CreatePrescriptionDraftPayload,
-    CreateSpecialistReferralDraftPayload,
-    CreateVaccinationCertificateDraftPayload,
-    EmitClinicalDocumentPayload,
-    SupersedeClinicalDocumentPayload,
-    UpdateDiagnosticOrderDraftPayload,
-    UpdateInformedConsentDraftPayload,
-    UpdateMedicalCertificateDraftPayload,
-    UpdateMedicalLeaveDraftPayload,
-    UpdateParentGuidanceDraftPayload,
-    UpdatePrescriptionDraftPayload,
-    UpdateSpecialistReferralDraftPayload,
-    UpdateVaccinationCertificateDraftPayload,
-    VoidClinicalDocumentPayload,
-)
-from src.api.care_plans.domain.goals import (
-    AddCarePlanActionPayload,
-    AddCarePlanGoalPayload,
-    AddCarePlanReviewPayload,
-    CarePlanActionResponse,
-    CarePlanGoalResponse,
-    CarePlanReviewResponse,
-    CompleteCarePlanActionPayload,
-    EvaluateCarePlanGoalPayload,
-    InvalidateCarePlanActionPayload,
-    InvalidateCarePlanGoalPayload,
-    InvalidateCarePlanReviewPayload,
-    UpdateCarePlanActionPayload,
-    UpdateCarePlanGoalPayload,
-)
-from src.api.care_plans.domain.plans import (
-    CarePlanResponse,
-    CreatePatientCarePlanPayload,
-    InvalidatePatientCarePlanPayload,
-    UpdatePatientCarePlanPayload,
-)
-from src.api.clinical_records.domain.allergies import (
-    CreatePatientAllergyIntolerancePayload,
-    InvalidatePatientAllergyIntolerancePayload,
-    PatientAllergyIntoleranceResponse,
-    UpdatePatientAllergyIntolerancePayload,
-)
-from src.api.clinical_records.domain.antecedents import (
-    CreatePatientAntecedentPayload,
-    InvalidatePatientAntecedentPayload,
-    PatientAntecedentResponse,
-    UpdatePatientAntecedentPayload,
-)
-from src.api.clinical_records.domain.clinical import (
-    ClinicalProfileResponse,
-    SetPatientPerinatalProfilePayload,
-    SetPatientSexAtBirthPayload,
-)
-from src.api.clinical_records.domain.conditions import (
-    ClinicalSectionReviewResponse,
-    CreatePatientConditionPayload,
-    InvalidatePatientConditionPayload,
-    PatientConditionResponse,
-    SetPatientClinicalSectionReviewPayload,
-    UpdatePatientConditionPayload,
-)
-from src.api.clinical_records.domain.immunizations import (
-    InvalidatePatientImmunizationPayload,
-    PatientImmunizationResponse,
-    RecordPatientImmunizationPayload,
-    UpdatePatientImmunizationPayload,
-)
-from src.api.clinical_records.domain.measurements import (
-    CorrectPatientMeasurementPayload,
-    InvalidatePatientMeasurementPayload,
-    PatientMeasurementResponse,
-    RecordPatientMeasurementPayload,
-)
-from src.api.clinical_records.domain.pediatric_development import (
-    InvalidatePediatricDevelopmentAssessmentPayload,
-    InvalidatePediatricScreeningPayload,
-    PediatricDevelopmentAssessmentResponse,
-    PediatricScreeningResponse,
-    RecordPediatricDevelopmentAssessmentPayload,
-    RecordPediatricScreeningPayload,
-    UpdatePediatricDevelopmentAssessmentPayload,
-    UpdatePediatricScreeningPayload,
-)
-from src.api.clinical_records.domain.pediatric_adolescent import (
-    InvalidatePediatricAdolescentAssessmentPayload,
-    PediatricAdolescentAssessmentResponse,
-    RecordPediatricAdolescentAssessmentPayload,
-    UpdatePediatricAdolescentAssessmentPayload,
-)
-from src.api.clinical_records.domain.general_exam import (
-    CaptureGeneralPhysicalExamPayload,
-    GeneralPhysicalExamResponse,
-    InvalidateGeneralPhysicalExamPayload,
-    UpdateGeneralPhysicalExamPayload,
-)
-from src.api.clinical_records.domain.pediatric_physical_exam import (
-    InvalidatePediatricPhysicalExamPayload,
-    PediatricPhysicalExamResponse,
-    RecordPediatricPhysicalExamPayload,
-    UpdatePediatricPhysicalExamPayload,
-)
-from src.api.clinical_records.domain.notes import (
-    CreatePatientNotePayload,
-    InvalidatePatientNotePayload,
-    PatientNoteResponse,
-    UpdatePatientNotePayload,
-)
-from src.api.diagnostic_results.domain.reports import (
-    CorrectDiagnosticReportPayload,
-    CreateDiagnosticReportPayload,
-    DiagnosticReportResponse,
-    UpdateDiagnosticReportPayload,
-)
-from src.api.diagnostic_results.domain.results import (
-    AddDiagnosticReportResultPayload,
-    DiagnosticReportResultResponse,
-    InvalidateDiagnosticReportResultPayload,
-    InvalidateReportAttachmentPayload,
-    ReportAttachmentResponse,
-    UpdateDiagnosticReportResultPayload,
-    UploadReportAttachmentPayload,
-)
-from src.api.encounters.domain.diagnoses import (
-    AddEncounterDiagnosisPayload,
-    EncounterDiagnosisResponse,
-    InvalidateEncounterDiagnosisPayload,
-    UpdateEncounterDiagnosisPayload,
-)
-from src.api.encounters.domain.encounters import (
-    CreatePatientEncounterPayload,
-    InvalidatePatientEncounterPayload,
-    PatientEncounterResponse,
-    UpdatePatientEncounterPayload,
 )
 from src.api.medications.domain.medications import (
     DeclaredMedicationResponse,
@@ -531,6 +531,9 @@ APPOINTMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "CancelAppointment": AppointmentReasonPayload,
     "CompleteAppointment": AppointmentReasonPayload,
     "MarkAppointmentNoShow": AppointmentReasonPayload,
+    "CheckInAppointment": EmptyAppointmentPayload,
+    "StartAppointmentConsultation": EmptyAppointmentPayload,
+    "CheckOutAppointment": EmptyAppointmentPayload,
 }
 
 CLINICAL_DOCUMENT_SCHEMAS: dict[str, type[BaseModel]] = {

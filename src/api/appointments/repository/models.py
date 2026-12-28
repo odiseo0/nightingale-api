@@ -19,6 +19,10 @@ class Appointment(Date, Base):
     ends_at: Mapped[datetime]
     status: Mapped[str] = mapped_column(Text, server_default="scheduled")
     confirmed_at: Mapped[datetime | None]
+    arrival_status: Mapped[str] = mapped_column(Text, server_default="not_arrived")
+    arrived_at: Mapped[datetime | None]
+    consultation_started_at: Mapped[datetime | None]
+    checked_out_at: Mapped[datetime | None]
     version: Mapped[int] = mapped_column(server_default="1")
     service_name_snapshot: Mapped[str] = mapped_column(Text)
     offered_duration_minutes_snapshot: Mapped[int]
@@ -40,6 +44,10 @@ class AppointmentHistory(Base):
     starts_at: Mapped[datetime]
     ends_at: Mapped[datetime]
     confirmed_at: Mapped[datetime | None]
+    arrival_status: Mapped[str] = mapped_column(Text, server_default="not_arrived")
+    arrived_at: Mapped[datetime | None]
+    consultation_started_at: Mapped[datetime | None]
+    checked_out_at: Mapped[datetime | None]
     responsible_contact_id: Mapped[UUID | None]
     service_name_snapshot: Mapped[str] = mapped_column(Text)
     offered_duration_minutes_snapshot: Mapped[int]

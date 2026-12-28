@@ -102,7 +102,13 @@ class AppointmentDAO(DAO[Appointment, BaseModel, BaseModel]):
             query.from_ < self.model.ends_at,
         )
 
-        for name in ("professional_id", "service_id", "patient_id", "status"):
+        for name in (
+            "professional_id",
+            "service_id",
+            "patient_id",
+            "status",
+            "arrival_status",
+        ):
             value = getattr(query, name)
 
             if value is not None:

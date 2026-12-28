@@ -16,6 +16,7 @@ from src.core.schema.http import SerializedInstant
 
 type RecordStatus = Literal["valid", "entered-in-error"]
 type EncounterKind = Literal["general", "well_child", "morbidity"]
+type ClinicalLockStatus = Literal["open", "closed"]
 
 
 class EncounterFields(BaseModel):
@@ -88,6 +89,10 @@ class InvalidatePatientEncounterPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ClosePatientEncounterPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
 class PatientEncounterResponse(EncounterFields):
     encounter_id: UUID7
     patient_id: UUID7
@@ -99,6 +104,9 @@ class PatientEncounterResponse(EncounterFields):
     captured_at_local: AwareDatetime | None
     record_status: RecordStatus
     correction_reason: str | None
+    clinical_lock_status: ClinicalLockStatus = "open"
+    closed_at: AwareDatetime | None = None
+    closed_by_user_id: UUID7 | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
@@ -107,6 +115,7 @@ class PatientEncounterResponse(EncounterFields):
         "occurred_at",
         "ended_at",
         "captured_at_local",
+        "closed_at",
         "created_at",
         "updated_at",
         when_used="unless-none",
@@ -126,7 +135,10 @@ class PatientEncounterHistoryResponse(EncounterFields):
     captured_at_local: AwareDatetime | None
     record_status: RecordStatus
     correction_reason: str | None
-    action: Literal["created", "updated", "invalidated"]
+    clinical_lock_status: ClinicalLockStatus = "open"
+    closed_at: AwareDatetime | None = None
+    closed_by_user_id: UUID7 | None = None
+    action: Literal["created", "updated", "closed", "invalidated"]
     actor_user_id: UUID7
     operation_id: UUID7
     changed_at: AwareDatetime
@@ -136,6 +148,7 @@ class PatientEncounterHistoryResponse(EncounterFields):
         "occurred_at",
         "ended_at",
         "captured_at_local",
+        "closed_at",
         "changed_at",
         when_used="unless-none",
     )

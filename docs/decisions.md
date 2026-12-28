@@ -595,6 +595,52 @@ La planificación usa las reglas de `planning-task-breakdown`; datasets, bibliot
 - **Sin cascadas ocultas (`409 INVALID_STATE_TRANSITION`):** `UpdatePatientEncounter` rechaza cambiar `is_adolescent_confidential` de `false` a `true` con `409 INVALID_STATE_TRANSITION` mientras exista cualquier registro hijo activo/no confidencial vinculado al `encounter_id` en: `patient_notes`, `pediatric_adolescent_assessments`, `pediatric_physical_exams`, `pediatric_development_assessments`, `pediatric_screenings`, `patient_measurements`, `patient_antecedents`, `patient_immunizations`, `declared_medications`, `clinical_documents` o `patient_charges`. La respuesta enumera los tipos hijos vinculados para permitir una regularización explícita por el propietario.
 - **Revalidación de `VAC` y emisión documental:** `valid_immunization_details_for_certificate` excluye dosis ligadas a atenciones confidenciales, y `emit_clinical_document` re-verifica antes de emitir que `encounter_id` no haya pasado a confidencial.
 
+### D59 · Catálogo ambulatorio CIE-10 opcional y diagnósticos por atención (`encounter_diagnoses`) (2026-12-28)
+
+**Aprobada en `C01` (2026-12-28)** dentro de [P-20261227-01-general-medicine-core-api](../tasks/P-20261227-01-general-medicine-core-api/plan.md).
+
+- **Catálogo estático ambulatorio CIE-10 en español (3–4 caracteres):** dataset DGIS / Secretaría de Salud de México (`CAT_DIAGNOSTICOS` `2024.04.16`, 14.485 entradas, *Términos de Libre Uso MX* `https://datos.gob.mx/libreusomx`, SHA-256 `f8fe760f6f1e73029527832fee73b1f24162d6f48841d19485545efc4669da33`), servido en `GET /v1/accounts/{account_id}/clinical/icd10` sin dependencias de red.
+- **`patient_conditions` retrocompatible:** conserva su propósito longitudinal y añade `icd10_code` e `icd10_display` opcionales (texto libre preservado).
+- **Tabla `encounter_diagnoses` (+ `_histories`):** entidad por atención bajo permiso `encounters`, con `condition_id` opcional, `label`, `icd10_code`, `icd10_display`, `diagnosis_role: primary | secondary`, `is_adolescent_confidential` y `record_status`, sincronizada vía `sync`, proyectada en timeline y registrada en la guarda `D58` (`linked_non_confidential_child_types`).
+
+### D60 · Credenciales profesionales `CD-O02` y documentos `REP` / `CST` / `REF` en tablas satélite 1:1 (2026-12-28)
+
+**Aprobada en `C01` (2026-12-28)** dentro de [P-20261227-01-general-medicine-core-api](../tasks/P-20261227-01-general-medicine-core-api/plan.md). Cierra `CD-O02` de [docs/clinical-documents.md](clinical-documents.md).
+
+- **Credenciales legales en `professionals`:** se añaden `license_mpps`, `medical_board_number`, `specialty_title` y `professional_subtitle` opcionales; `UpdateProfessionalProfile` se extiende de forma retrocompatible y `ProfessionalSnapshot` los proyecta en nuevos PDFs preservando intactos los snapshots históricos.
+- **Tres nuevos documentos clínicos en tablas satélite 1:1:** `clinical_documents` incorpora `medical_leave` (`REP-YYYY-000001`), `medical_certificate` (`CST-YYYY-000001`) y `specialist_referral` (`REF-YYYY-000001`) mediante `medical_leave_details`, `medical_certificate_details` y `specialist_referral_details` con FK compuesta `(account_id, document_id)`.
+- **Privacidad y barreras `D30` / `D56` / `D58`:** el diagnóstico impreso en `REP` es estrictamente opcional; los tres tipos quedan excluidos de Patient Hub (`MEDICAL_LEAVE_HUB_FORBIDDEN`, `MEDICAL_CERTIFICATE_HUB_FORBIDDEN`, `SPECIALIST_REFERRAL_HUB_FORBIDDEN`) y sujetos a la guarda LOPNNA (`D58`), conservando PDF Carta privado y QR mínimo sin PHI (`D30`).
+
+### D61 · Modo Medicina General (`is_general_medicine_mode`), examen físico de adulto (`general_physical_exams`) y campos personalizados `"general"` (2026-12-28)
+
+**Aprobada en `C01` (2026-12-28)** dentro de [P-20261227-01-general-medicine-core-api](../tasks/P-20261227-01-general-medicine-core-api/plan.md). Complementa [D31](#d31--activación-modular-por-cuenta-y-gobierno-de-sub-módulos-fase-1-t01).
+
+- **Modo Medicina General y tabla `general_physical_exams` (+ `_histories`):** el helper `is_general_medicine_mode(context)` (`len(enabled_specialty_modules) == 0`) habilita la captura activa del examen físico de adulto (permiso `encounters`, 8 sistemas tipados: `general_appearance`, `head_ent`, `neck_thyroid`, `cardiopulmonary`, `abdomen`, `genitourinary`, `musculoskeletal_extremities`, `neurological_skin`; estado inicial `not_examined`, nota prohibida si `not_examined`, índice único parcial por `encounter_id` válido). Si luego se activan otros módulos, los registros históricos permanecen legibles en solo lectura (`D31`). Participa en la guarda `D58` y proyecta bajo audiencia `clinical_encounters` en `sync`/timeline.
+- **Campos personalizados `"general"`:** `TemplateSpecialty` se amplía a `Literal["general", "dentistry", "pediatrics"]` para que el médico general defina sus propios campos adicionales sin mezclar plantillas de especialidad.
+
+### D62 · Sala de espera (`arrival_status`) y cierre formal de atenciones con adendas (enmienda a `D13`) (2026-12-28)
+
+**Consolidada en Ola 2 (`C02`, 2026-12-28) y completada en Ola 3 (`T11`, 2026-12-28)** dentro de [P-20261227-01-general-medicine-core-api](../tasks/P-20261227-01-general-medicine-core-api/plan.md). Enmienda explícitamente la cláusula de [D13](#d13--registro-clínico-habitual-de-etapa-2) que excluía el cierre de atenciones; `D13` se conserva como historial.
+
+- **Sala de espera (`arrival_status`) en `appointments` (Ola 2):**
+  - Se incorporan `arrival_status` (`'not_arrived' | 'waiting' | 'in_consultation' | 'checked_out'`, default `'not_arrived'`) y los instantes `arrived_at`, `consultation_started_at` y `checked_out_at` en `appointments` y `appointment_histories`, sin alterar el enum cerrado `Appointment.status`. Se amplía `AppointmentHistoryResponse.action` con `'checked_in'`, `'consultation_started'` y `'checked_out'`.
+  - **Matriz cruzada estricta** (rechazos en lote con `OperationResult(status="rejected", error.code="INVALID_STATE_TRANSITION")`):
+    - `ConfirmAppointment`: exige `status = 'scheduled'` y `arrival_status = 'not_arrived'`.
+    - `CheckInAppointment`: exige `status IN ('scheduled', 'confirmed')` y `arrival_status = 'not_arrived'` (prohibido en `'cancelled' | 'completed' | 'no_show'`).
+    - `StartAppointmentConsultation`: admite `arrival_status IN ('not_arrived', 'waiting')` (el médico operando solo puede omitir recepción).
+    - `CheckOutAppointment`: exige `arrival_status = 'in_consultation'` tanto si `Appointment.status` sigue `'scheduled' | 'confirmed'` como si ya pasó a `'completed'`.
+    - `RescheduleAppointment` y `CancelAppointment`: permitidos solo en `arrival_status IN ('not_arrived', 'waiting')` (prohibidos en `'in_consultation' | 'checked_out'`); reinician `arrival_status` a `'not_arrived'` y limpian `arrived_at`, `consultation_started_at` y `checked_out_at`.
+    - `CompleteAppointment`: admite `arrival_status IN ('not_arrived', 'in_consultation', 'checked_out')` (prohibido desde `'waiting'`, sin exigir `CheckIn` previo).
+    - `MarkAppointmentNoShow`: exige `arrival_status = 'not_arrived'`.
+  - **Aislamiento de `billing`:** las tres acciones nuevas (`CheckInAppointment`, `StartAppointmentConsultation`, `CheckOutAppointment`) nunca importan ni consultan `billing`; `CancelAppointment` conserva únicamente su revocación local de grants (`D28`).
+- **Enmienda a `D13` — cierre formal de atenciones (`clinical_lock_status`) y adendas append-only (`clinical_encounter_addenda`):**
+  - `clinical_encounters` y `clinical_encounter_histories` añaden `clinical_lock_status` (`'open' | 'closed'`, default `'open'`), `closed_at` y `closed_by_user_id` (con defaults retrocompatibles en `PatientEncounterResponse` y `PatientEncounterHistoryResponse` para recibos y `ChangeLog` legados). `PatientEncounterHistoryResponse.action` se amplía con `'closed'`.
+  - **`ClosePatientEncounter`:** exclusivo del propietario con perfil profesional activo vinculado a la cuenta (`403 AccessDenied` en cualquier otro caso). Registra `'closed'` en el historial y bloquea ediciones posteriores sobre la atención cerrada.
+  - **`UpdatePatientEncounter` sobre atención `closed`:** se rechaza con `ENCOUNTER_CLOSED` (`409` en HTTP / `OperationResult(status="rejected", error.code="ENCOUNTER_CLOSED")` en lote).
+  - **`AddPatientEncounterAddendum` (`clinical_encounter_addenda` append-only e inmutable):** permitido **únicamente** sobre consultas válidas en estado `closed` (siempre rechazado con `INVALID_STATE_TRANSITION` en `'open'` y en `'entered-in-error'`). No admite `UPDATE` ni `DELETE` en base de datos (`guard_clinical_history` y privilegios `SELECT, INSERT`). Hereda `is_adolescent_confidential` del encuentro padre, se proyecta en `patient_clinical_timeline` y en `sync` bajo audiencia `("clinical_encounters", "owner")`, y participa en la guarda de escalamiento `D58` (`linked_non_confidential_child_types`).
+  - **`InvalidatePatientEncounter` sobre atención `closed`:** permitido únicamente al `owner`, exigiendo `correction_reason` no vacío (`VALIDATION_ERROR` en caso contrario); conserva intactos `clinical_lock_status`, `closed_at` y `closed_by_user_id`.
+  - **Vínculos posteriores:** cerrar una atención no bloquea vincular informes diagnósticos tardíos ni documentos clínicos de seguimiento mientras la atención permanezca en `record_status = 'valid'`.
+
 ## Propuestas
 
 | ID | Propuesta, motivo y alternativa | Consecuencia / revisión |

@@ -126,6 +126,64 @@ async def occupancy(
     )
 
 
+_RESET_ARRIVAL: dict[str, object] = {
+    "arrival_status": "not_arrived",
+    "arrived_at": None,
+    "consultation_started_at": None,
+    "checked_out_at": None,
+}
+
+_EMPTY_PAYLOAD_ACTIONS = frozenset(
+    {
+        "ConfirmAppointment",
+        "CheckInAppointment",
+        "StartAppointmentConsultation",
+        "CheckOutAppointment",
+    }
+)
+_REASON_PAYLOAD_ACTIONS = frozenset(
+    {"CancelAppointment", "CompleteAppointment", "MarkAppointmentNoShow"}
+)
+_MUTATION_ACTIONS = (
+    _EMPTY_PAYLOAD_ACTIONS | _REASON_PAYLOAD_ACTIONS | {"RescheduleAppointment"}
+)
+
+
+_ALLOWED_ARRIVALS: dict[str, tuple[str, ...]] = {
+    "ConfirmAppointment": ("not_arrived",),
+    "CheckInAppointment": ("not_arrived",),
+    "StartAppointmentConsultation": ("not_arrived", "waiting"),
+    "RescheduleAppointment": ("not_arrived", "waiting"),
+    "CancelAppointment": ("not_arrived", "waiting"),
+    "CompleteAppointment": ("not_arrived", "in_consultation", "checked_out"),
+    "MarkAppointmentNoShow": ("not_arrived",),
+}
+_REASON_HISTORY_ACTIONS: dict[str, str] = {
+    "CancelAppointment": "cancelled",
+    "CompleteAppointment": "completed",
+    "MarkAppointmentNoShow": "no_show",
+}
+_TIMESTAMP_FIELDS: dict[str, str] = {
+    "ConfirmAppointment": "confirmed_at",
+    "CheckInAppointment": "arrived_at",
+    "StartAppointmentConsultation": "consultation_started_at",
+    "CheckOutAppointment": "checked_out_at",
+}
+
+
+def _transition_allowed(action: str, status: str, arrival_status: str) -> bool:
+    if action == "CheckOutAppointment":
+        return (
+            status in ("scheduled", "confirmed", "completed")
+            and arrival_status == "in_consultation"
+        )
+    if status not in ("scheduled", "confirmed"):
+        return False
+    if action == "ConfirmAppointment" and status != "scheduled":
+        return False
+    return arrival_status in _ALLOWED_ARRIVALS[action]
+
+
 async def apply_appointment_operation(
     db: AsyncSession,
     context: AccountContext,
@@ -134,26 +192,26 @@ async def apply_appointment_operation(
     expected_version: int,
     payload: BaseModel | None,
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
-    """The caller locks the professional before the account control."""
+    """Occupancy/schedule mutations lock the professional before the account control; arrival-only actions serialize on the account head alone."""
     if not isinstance(entity_key, UUID):
         return Err(AccountRuleError("VALIDATION_ERROR"))
 
-    if action in (
-        "ConfirmAppointment",
-        "RescheduleAppointment",
-        "CancelAppointment",
-        "CompleteAppointment",
-        "MarkAppointmentNoShow",
-    ):
-        if not (
-            action == "ConfirmAppointment"
-            and isinstance(payload, EmptyAppointmentPayload)
-            or action == "RescheduleAppointment"
-            and isinstance(payload, AppointmentInterval)
-            or action
-            in ("CancelAppointment", "CompleteAppointment", "MarkAppointmentNoShow")
-            and isinstance(payload, AppointmentReasonPayload)
-        ):
+    if action in _MUTATION_ACTIONS:
+        payload_valid = (
+            (
+                action in _EMPTY_PAYLOAD_ACTIONS
+                and isinstance(payload, EmptyAppointmentPayload)
+            )
+            or (
+                action == "RescheduleAppointment"
+                and isinstance(payload, AppointmentInterval)
+            )
+            or (
+                action in _REASON_PAYLOAD_ACTIONS
+                and isinstance(payload, AppointmentReasonPayload)
+            )
+        )
+        if not payload_valid:
             return Err(AccountRuleError("VALIDATION_ERROR"))
 
         row = await dao_appointments.get_by(
@@ -168,14 +226,10 @@ async def apply_appointment_operation(
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
 
-        if (
-            row.status not in ("scheduled", "confirmed")
-            or action == "ConfirmAppointment"
-            and row.status != "scheduled"
-        ):
+        if not _transition_allowed(action, row.status, row.arrival_status):
             return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
 
-        changes: dict[str, object]
+        updates: dict[str, object]
 
         if isinstance(payload, AppointmentInterval):
             if payload.ends_at - payload.starts_at != row.ends_at - row.starts_at:
@@ -234,43 +288,51 @@ async def apply_appointment_operation(
             if not available.value:
                 return Err(AccountRuleError("SLOT_UNAVAILABLE", row.version))
 
-            changes = {
+            updates = {
                 "starts_at": payload.starts_at,
                 "ends_at": payload.ends_at,
                 "status": "scheduled",
                 "confirmed_at": None,
+                **_RESET_ARRIVAL,
             }
             history_action = "rescheduled"
         elif isinstance(payload, AppointmentReasonPayload):
-            history_action = {
-                "CancelAppointment": "cancelled",
-                "CompleteAppointment": "completed",
-                "MarkAppointmentNoShow": "no_show",
-            }[action]
-            changes = {"status": history_action}
+            history_action = _REASON_HISTORY_ACTIONS[action]
+            updates = {"status": history_action}
+            if action == "CancelAppointment":
+                updates.update(_RESET_ARRIVAL)
+        elif action == "CheckInAppointment":
+            updates = {"arrival_status": "waiting"}
+            history_action = "checked_in"
+        elif action == "StartAppointmentConsultation":
+            updates = {"arrival_status": "in_consultation"}
+            history_action = "consultation_started"
+        elif action == "CheckOutAppointment":
+            updates = {"arrival_status": "checked_out"}
+            history_action = "checked_out"
         else:
-            changes = {"status": "confirmed"}
+            updates = {"status": "confirmed"}
             history_action = "confirmed"
 
         now = await dao_appointments.server_time(db)
 
-        if (
-            action == "CompleteAppointment"
-            and now < row.starts_at
-            or (
-                action == "MarkAppointmentNoShow"
-                and now
-                < row.starts_at
-                + timedelta(minutes=context.account.no_show_grace_minutes)
-            )
+        if (action == "CompleteAppointment" and now < row.starts_at) or (
+            action == "MarkAppointmentNoShow"
+            and now
+            < row.starts_at + timedelta(minutes=context.account.no_show_grace_minutes)
         ):
             return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
 
-        if action == "ConfirmAppointment":
-            changes["confirmed_at"] = now
+        # Guard against minor backwards clock skew across API workers / NTP so
+        # operational timestamps and updated_at stay monotonic with row history.
+        now = max(now, row.date_updated)
+
+        timestamp_field = _TIMESTAMP_FIELDS.get(action)
+        if timestamp_field is not None:
+            updates[timestamp_field] = now
 
         previous_starts_at, previous_ends_at = row.starts_at, row.ends_at
-        row = await dao_appointments.revise(db, row, changes, now)
+        row = await dao_appointments.revise(db, row, updates, now)
         state = AppointmentResponse.model_validate(appointment_response(row))
         reason = (
             payload.change_reason
@@ -390,6 +452,7 @@ async def apply_appointment_operation(
         "account_id": account.id,
         "status": "scheduled",
         "confirmed_at": None,
+        **_RESET_ARRIVAL,
         "version": 1,
         "service_name_snapshot": service.value.name,
         "offered_duration_minutes_snapshot": service.value.effective_duration_minutes,
@@ -417,9 +480,7 @@ async def apply_appointment_operation(
     await record_history(db, context, state, "created", now)
 
     changes: list[AccountChange] = [
-        AccountChange(
-            "appointment", str(entity_key), state, state.version, "members"
-        )
+        AccountChange("appointment", str(entity_key), state, state.version, "members")
     ]
 
     if payload.booking_reason is not None:
@@ -479,6 +540,10 @@ def appointment_state_response(
         "ends_at": row.ends_at,
         "status": row.status,
         "confirmed_at": row.confirmed_at,
+        "arrival_status": row.arrival_status,
+        "arrived_at": row.arrived_at,
+        "consultation_started_at": row.consultation_started_at,
+        "checked_out_at": row.checked_out_at,
         "version": row.version,
         "service_name_snapshot": row.service_name_snapshot,
         "offered_duration_minutes_snapshot": row.offered_duration_minutes_snapshot,
@@ -517,32 +582,6 @@ def history_response(row: AppointmentHistory) -> dict[str, object]:
         "change_reason": row.change_reason,
         "changed_at": row.changed_at,
     }
-
-
-async def captured_history(
-    db: AsyncSession, state: AppointmentResponse
-) -> AppointmentHistoryProjection:
-    """Project only history confirmed by this appointment version."""
-    rows, _ = await dao_histories.get_multi(
-        db,
-        where={"appointment_id": state.id, "account_id": state.account_id},
-        ordering=[("version", False)],
-        shows=None,
-        include_total=False,
-    )
-
-    return AppointmentHistoryProjection(
-        appointment_id=state.id,
-        account_id=state.account_id,
-        version=state.version,
-        starts_at=state.starts_at,
-        ends_at=state.ends_at,
-        items=[
-            AppointmentHistoryResponse.model_validate(history_response(row))
-            for row in rows
-            if row.version <= state.version
-        ],
-    )
 
 
 async def captured_histories(
@@ -743,13 +782,22 @@ async def read_appointment_clinical_context(
         today = await clinical_today(db, scope.value.account.time_zone)
 
         is_pediatric: bool | None = None
-        if patient is not Empty and patient.birth_date is not None and patient.birth_date <= today:
+        if (
+            patient is not Empty
+            and patient.birth_date is not None
+            and patient.birth_date <= today
+        ):
             years = today.year - patient.birth_date.year
-            if (today.month, today.day) < (patient.birth_date.month, patient.birth_date.day):
+            if (today.month, today.day) < (
+                patient.birth_date.month,
+                patient.birth_date.day,
+            ):
                 years -= 1
             is_pediatric = years < 18
 
-        enabled = list(getattr(scope.value.account, "enabled_specialty_modules", []) or [])
+        enabled = list(
+            getattr(scope.value.account, "enabled_specialty_modules", []) or []
+        )
         return Ok(
             AppointmentClinicalContextResponse(
                 appointment_id=row.id,

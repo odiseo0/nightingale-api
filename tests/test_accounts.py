@@ -108,7 +108,8 @@ class AccessMatrixTests(unittest.TestCase):
                 SetPatientContactRelationshipStatus CreateScheduleRule UpdateScheduleRule SetScheduleRuleStatus
                 CreateScheduleException UpdateScheduleException SetScheduleExceptionStatus CreateScheduleBlock
                 UpdateScheduleBlock SetScheduleBlockStatus CreateAppointment ConfirmAppointment
-                RescheduleAppointment CancelAppointment CompleteAppointment MarkAppointmentNoShow""".split()
+                RescheduleAppointment CancelAppointment CompleteAppointment MarkAppointmentNoShow
+                CheckInAppointment StartAppointmentConsultation CheckOutAppointment""".split()
             clinical = """SetPatientSexAtBirth SetPatientPerinatalProfile CreatePatientCondition UpdatePatientCondition
                 InvalidatePatientCondition SetPatientClinicalSectionReview CreatePatientAllergyIntolerance
                 UpdatePatientAllergyIntolerance InvalidatePatientAllergyIntolerance SetPatientClinicalSectionReview

@@ -11,7 +11,7 @@ from src.api.patients.domain.contacts import ContactQuery, RelationshipQuery
 from src.api.patients.domain.patients import PatientQuery
 from src.core.db import DAO
 from src.core.schema import BaseModel
-from src.core.utils.utils import Empty, EmptyType, datetime_now
+from src.core.utils.utils import EmptyType, datetime_now
 
 from .models import (
     AccountMedicalRecordSequence,
@@ -265,7 +265,7 @@ class PatientContactRelationshipDAO(
             .where(
                 self.model.account_id == account_id, self.model.patient_id == patient_id
             )
-            .order_by(self.model.created_at, self.model.contact_person_id)
+            .order_by(self.model.date_added, self.model.contact_person_id)
         )
 
         return list(rows)

@@ -1,7 +1,7 @@
 # Task List: P-20261227-01-general-medicine-core-api
 
 **Plan:** [plan.md](plan.md)
-**Updated:** 2026-12-27
+**Updated:** 2026-12-28
 
 ## T01: Verificar licencia abierta e incorporar catálogo estático CIE-10 ambulatorio (3–4 caracteres) y endpoint de búsqueda
 
@@ -240,25 +240,33 @@
 - [x] Pruebas de estructura (20 componentes + ratchets), unitarias y probes PostgreSQL pasan
 - [x] `uv run python scripts/export_contracts.py --check` pasa en verde
 - [x] Licencia abierta de CIE-10 y exclusiones de privacidad (`REP`, `D56`, `D58`) verificadas
-- [ ] Revisión del usuario completada
+- [x] Revisión del usuario completada (aprobado el 2026-12-28)
 
 ---
 
 ## T09: Implementar `arrival_status` y acciones `CheckIn`/`StartConsultation`/`CheckOut` en `appointments` y `sync`
 
-**Status:** Todo
+**Status:** Done
 
-**Description:** Añadir `arrival_status` (`not_arrived | waiting | in_consultation | checked_out`, default `not_arrived`) y los instantes `arrived_at`, `consultation_started_at` y `checked_out_at` a `appointments` (+ `_histories`), sin modificar el enum cerrado `Appointment.status`. Implementar las acciones batch `CheckInAppointment`, `StartAppointmentConsultation` y `CheckOutAppointment`, respetando la matriz cruzada de estados (sin `CheckIn` en `cancelled/completed/no_show`, reschedule/cancel reinicia a `not_arrived`, prohibido cancelar en `in_consultation`, médico solo puede iniciar/completar sin `CheckIn` previo) y manteniendo cero importaciones o consultas hacia `billing` (`D25`).
+**Description:** Añadir `arrival_status` (`not_arrived | waiting | in_consultation | checked_out`, default `not_arrived`) y los instantes `arrived_at`, `consultation_started_at` y `checked_out_at` a `appointments` (+ `_histories`), sin modificar el enum cerrado `Appointment.status`. Ampliar `AppointmentHistoryResponse.action` con `"checked_in"`, `"consultation_started"` y `"checked_out"`. Implementar las acciones batch `CheckInAppointment`, `StartAppointmentConsultation` y `CheckOutAppointment`, respetando la matriz cruzada estricta (rechazos en `OperationResult(status="rejected", error.code="INVALID_STATE_TRANSITION")`):
+- `ConfirmAppointment` exige `status = scheduled` y `arrival_status = "not_arrived"`.
+- `CheckInAppointment` prohibido en `cancelled | completed | no_show` y solo desde `arrival_status = "not_arrived"`.
+- `CheckOutAppointment` permitido desde `in_consultation` tanto si `Appointment.status` sigue `scheduled | confirmed` como si ya pasó a `completed`.
+- `RescheduleAppointment` y `CancelAppointment` permitidos solo en `not_arrived | waiting` (prohibidos en `in_consultation | checked_out`), reiniciando `arrival_status = "not_arrived"` y limpiando `arrived_at`, `consultation_started_at` y `checked_out_at`.
+- `CompleteAppointment` permitido en `not_arrived | in_consultation | checked_out` (prohibido desde `waiting`, sin exigir `CheckIn` previo); `MarkAppointmentNoShow` exige `arrival_status = "not_arrived"`.
+- Un médico operando solo puede ejecutar `StartAppointmentConsultation` desde `not_arrived` o `CompleteAppointment` sin `CheckIn` previo.
+- Las 3 acciones nuevas no importan ni consultan `billing`; `CancelAppointment` conserva únicamente su revocación local de grants (`D28`). Verificar snapshots y eventos SSE de `sync`, manteniendo cero supresiones nuevas (ratchets en margen cero).
 
 **Acceptance criteria:**
-- [ ] Las transiciones válidas e inválidas entre `Appointment.status` y `arrival_status` se aplican atómicamente en `transaction(db)` con historial en `appointment_histories` y eventos `sync`.
-- [ ] Un médico operando solo puede ejecutar `StartAppointmentConsultation` desde `not_arrived` o `CompleteAppointment` sin pasar por `CheckIn`.
-- [ ] `appointments` conserva cero dependencias hacia `billing` y no expone ningún dato clínico en proyecciones de agenda.
+- [x] Las transiciones válidas e inválidas entre `Appointment.status` y `arrival_status` (incluyendo `CheckOutAppointment` tras `completed` y bloqueo de `CancelAppointment` en `in_consultation`) se aplican atómicamente en `transaction(db)` con historial en `appointment_histories` (`checked_in`, `consultation_started`, `checked_out`) y eventos/snapshots/SSE `sync`.
+- [x] Un médico operando solo puede ejecutar `StartAppointmentConsultation` desde `not_arrived` o `CompleteAppointment` sin pasar por `CheckIn`.
+- [x] `RescheduleAppointment` y `CancelAppointment` reinician `arrival_status = "not_arrived"` y limpian `arrived_at`, `consultation_started_at` y `checked_out_at`.
+- [x] Las 3 acciones nuevas no importan ni consultan `billing` (`CancelAppointment` conserva solo la revocación `D28`), y no se expone ningún dato clínico en proyecciones de agenda.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests.test_appointments_arrival -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: verificar secuencia `waiting -> in_consultation -> checked_out` y reinicio a `not_arrived` tras reprogramar.
+- [x] Focused tests: `uv run python -m unittest tests.test_appointments_arrival -v` (`9/9 OK`)
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` (`110/110 OK`, ratchets `type: ignore=4/4`, `Any=17/17`, `cast=11/11`) y regresión `appointments`/`accounts`/`downloads`/`authorization_policies` (`43/43 OK`).
+- [x] Manual check: verificar secuencia `waiting -> in_consultation -> checked_out` (incluyendo `CheckOutAppointment` tras `completed`), flujo en solitario desde `not_arrived` y reinicio a `not_arrived` tras reprogramar/cancelar.
 
 **Dependencies:** C01
 
@@ -275,19 +283,19 @@
 
 ## T10: Crear migración Alembic de Ola 2, exportar contratos `api-v1` y verificar PostgreSQL
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Generar la migración Alembic de Ola 2 con columnas y restricciones `CHECK` para `arrival_status` y sus timestamps en `appointments` y `appointment_histories`, exportar contratos con `scripts/export_contracts.py` y ejecutar pruebas unitarias, estructura y PostgreSQL.
 
 **Acceptance criteria:**
-- [ ] La migración aplica limpiamente sobre la revisión de Ola 1 con valores por defecto `not_arrived` para filas existentes.
-- [ ] `uv run python scripts/export_contracts.py --check` pasa sin diferencias.
-- [ ] Las pruebas de estructura y de citas/sync pasan en verde.
+- [x] La migración `20261227_02_appointments_arrival_status.py` revisa `20261227_01`, define valores por defecto `not_arrived` para filas existentes, añade índice parcial `ix_appointments_account_active_arrival`, constraint simétrico `ck_*_status_arrival_matrix`, lookup anclado a `attname = 'action'`, omite el scan `O(ΣV²)` en `upgrade()` y actualiza `validate_appointment_history`. Verificada en vivo en PostgreSQL 18 (`127.0.0.1:55432`): `persistence/check.py` exit `0`, upgrade/downgrade/re-upgrade limpio y upgrade sobre datos previos + 14/14 rechazos SQL `23514`.
+- [x] `uv run python scripts/export_contracts.py --check` pasa sin diferencias (`221 paths, 476 HTTP schemas, 189 batch actions`).
+- [x] Las pruebas de estructura (`110/110 OK`) y de citas/accounts/downloads/policies (`44/44 OK`) pasan en verde.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests.test_appointments_arrival -v`
-- [ ] Build or broader check: `uv run python scripts/export_contracts.py --check`
-- [ ] Manual check: confirmar en `contracts/api-v1/manifest.json` las 3 nuevas acciones batch de `appointments`.
+- [x] Focused tests: `uv run python -m unittest tests.test_appointments_arrival -v` (`10/10 OK`)
+- [x] Build or broader check: `uv run python scripts/export_contracts.py --check` (`EXPORT=0 CHECK=0`) y `uv run python test-support/persistence/check.py` (exit `0` en PostgreSQL 18 Docker `127.0.0.1:55432`)
+- [x] Manual check: confirmado en `contracts/api-v1/capabilities.json` la presencia de `CheckInAppointment`, `StartAppointmentConsultation` y `CheckOutAppointment` (`EmptyAppointmentPayload`), `alembic heads` = `20261227_02 (head)` y probe vivo `probe_wave2_pg.py` en verde (sin patches temporales).
 
 **Dependencies:** T09
 
@@ -302,10 +310,10 @@
 ---
 
 ## C02: Checkpoint API Ola 2
-- [ ] Pruebas de estructura, unitarias de matriz de estados y PostgreSQL pasan
-- [ ] `uv run python scripts/export_contracts.py --check` pasa en verde
-- [ ] Aislamiento estricto `appointments` vs `billing` verificado
-- [ ] Revisión del usuario completada
+- [x] Pruebas de estructura (`110/110 OK`, ratchets en margen cero `4/4`, `17/17`, `11/11`), unitarias de matriz de estados (`44/44 OK`), `test-support/persistence/check.py` (exit `0`) y probe vivo `probe_wave2_pg.py` (exit `0`, 14/14 rechazos SQL `23514`, `LISTEN/NOTIFY`, `read_changes`) pasan en PostgreSQL 18 Docker (`127.0.0.1:55432`)
+- [x] `uv run python scripts/export_contracts.py --check` pasa en verde (`221 paths, 476 HTTP schemas, 189 batch actions`)
+- [x] Aislamiento estricto `appointments` vs `billing` verificado (AST + runtime)
+- [x] Revisión del usuario completada (aprobado el 2026-12-28)
 
 ---
 
@@ -313,12 +321,19 @@
 
 **Status:** Todo
 
-**Description:** Documentar `D62` en `docs/decisions.md` (enmendando la cláusula de `D13` sobre ausencia de cierre) e implementar `clinical_lock_status` (`open | closed`, default `open`), `closed_at` y `closed_by_user_id` en `clinical_encounters` (+ `_histories`), junto con la tabla append-only `clinical_encounter_addenda`. Exponer `ClosePatientEncounter` (solo profesional propietario activo) y `AddPatientEncounterAddendum` en `encounters` y `sync`: una atención `closed` rechaza `UpdatePatientEncounter` con `409 ENCOUNTER_CLOSED`, admite adendas inmutables, conserva `InvalidatePatientEncounter` (`entered-in-error`) para `owner` exigiendo `correction_reason` obligatorio, no bloquea informes tardíos y participa en la guarda `D58` / audiencia `owner`.
+**Description:** Documentar `D62` en `docs/decisions.md` (enmendando la cláusula de `D13` sobre ausencia de cierre) e implementar `clinical_lock_status` (`open | closed`, default `open`), `closed_at` y `closed_by_user_id` en `clinical_encounters` (+ `_histories`), junto con la tabla append-only `clinical_encounter_addenda`. Exponer `ClosePatientEncounter` (solo profesional propietario activo) y `AddPatientEncounterAddendum` en `encounters` y `sync`: una atención `closed` rechaza `UpdatePatientEncounter` con `409 ENCOUNTER_CLOSED`, admite adendas inmutables (**solo permitidas sobre consultas `closed`, y siempre rechazadas si `record_status == "entered-in-error"`**), conserva `InvalidatePatientEncounter` (`entered-in-error`) para `owner` exigiendo `correction_reason` obligatorio y no bloquea informes tardíos.
+
+Integraciones obligatorias:
+- Registrar `"ENCOUNTER_CLOSED"` en `src/api/errors.py`.
+- Añadir `"closed"` al `Literal` de `PatientEncounterHistoryResponse.action` (`src/api/encounters/domain/encounters.py`).
+- Registrar `"clinical_encounter_addendum"` en `PROJECTION_SCHEMAS` (`src/api/sync/domain/downloads.py`) y en `src/api/sync/application/snapshot_cases.py`, respetando `is_adolescent_confidential` / audiencia `owner`.
+- Añadir `clinical_encounter_addenda` a `linked_non_confidential_child_types` (`src/api/encounters/repository/dao.py`, guarda `D58`).
+- Registrar `ClinicalEncounterAddendumDAO` en `KNOWN_DAO_NAMES` (`tests/test_accounts_structure.py`) y mantener cero supresiones nuevas (`type: ignore = 4/4`, `Any = 17/17`, `cast = 11/11`).
 
 **Acceptance criteria:**
-- [ ] `ClosePatientEncounter` exige profesional propietario activo; tras el cierre, `UpdatePatientEncounter` devuelve `409 ENCOUNTER_CLOSED`.
-- [ ] `InvalidatePatientEncounter` sobre atención `closed` solo se permite al `owner` con `correction_reason` no vacío; `AddPatientEncounterAddendum` crea registros inmutables visibles en timeline.
-- [ ] `clinical_encounter_addenda` respeta confidencialidad LOPNNA (`owner` en `sync`) y bloquea escalamiento `D58` si hay adendas activas no confidenciales.
+- [ ] `ClosePatientEncounter` exige profesional propietario activo y registra `"closed"` en el historial; tras el cierre, `UpdatePatientEncounter` devuelve `409 ENCOUNTER_CLOSED` (incluido en `src/api/errors.py`).
+- [ ] `InvalidatePatientEncounter` sobre atención `closed` solo se permite al `owner` con `correction_reason` no vacío; `AddPatientEncounterAddendum` solo se permite sobre consultas `closed` (rechazada en `open` y en `entered-in-error`) y crea registros inmutables visibles en timeline.
+- [ ] `clinical_encounter_addenda` está registrada en `PROJECTION_SCHEMAS`, `snapshot_cases.py`, `KNOWN_DAO_NAMES` y `linked_non_confidential_child_types` (`D58`), respeta confidencialidad LOPNNA (`owner` en `sync`) y bloquea escalamiento `D58` si hay adendas activas no confidenciales.
 
 **Verification:**
 - [ ] Focused tests: `uv run python -m unittest tests.test_encounters_closure_addenda -v`
@@ -329,10 +344,15 @@
 
 **Files likely touched:**
 - `docs/decisions.md`
+- `src/api/errors.py`
 - `src/api/encounters/domain/encounters.py`
 - `src/api/encounters/repository/models.py`
+- `src/api/encounters/repository/dao.py`
 - `src/api/encounters/application/encounters_cases.py`
 - `src/api/sync/domain/operations.py`
+- `src/api/sync/domain/downloads.py`
+- `src/api/sync/application/snapshot_cases.py`
+- `tests/test_accounts_structure.py`
 
 **Estimated scope:** M
 
@@ -342,12 +362,16 @@
 
 **Status:** Todo
 
-**Description:** Añadir endpoints exclusivos de `owner` (verificando dispositivo y cuenta activa, y registrando evento en `AuditEvent`) para portabilidad de datos: `GET /v1/accounts/{account_id}/exports/patients.csv` en streaming con sanitización contra *CSV/Formula Injection* (prefijando celdas que inicien en `=`, `+`, `-`, `@`, `\t`, `\r`), y `GET /v1/accounts/{account_id}/exports/patients/{patient_id}` devolviendo JSON estructurado con datos administrativos y clínicos vigentes del paciente (aclarando referencias a adjuntos binarios descargables aparte, excluyendo `entered-in-error` por defecto).
+**Description:** Añadir endpoints exclusivos de `owner` (verificando dispositivo y cuenta activa, y registrando evento en `AuditEvent`) para portabilidad de datos, respetando el DAG de dependencias (sin imports circulares ni mezcla de datos clínicos en `patients`) y `test_authorization_structure.py` (cero helpers top-level ni parámetro `Request` en `infrastructure/*.py`; el generador de `StreamingResponse` debe vivir en `application/`):
+- `GET /v1/accounts/{account_id}/exports/patients.csv` en `patients`, en streaming con sanitización contra *CSV/Formula Injection* (prefijando celdas que inicien en `=`, `+`, `-`, `@`, `\t`, `\r`).
+- `GET /v1/accounts/{account_id}/exports/patients/{patient_id}` en un componente superior del DAG (ej. `clinical_records` o un orquestador dedicado que consuma casos de uso públicos de los módulos clínicos, sin acoplar `patients` a datos clínicos), devolviendo JSON estructurado tipado (Pydantic) con datos administrativos y clínicos vigentes del paciente (aclarando referencias a adjuntos binarios descargables aparte, excluyendo `entered-in-error` por defecto).
+Registrar ambos routers en `src/api/api.py`, declarar las rutas en `docs/api-v1.md` y mantener cero supresiones nuevas (ratchets en margen cero: `type: ignore = 4/4`, `Any = 17/17`, `cast = 11/11`).
 
 **Acceptance criteria:**
 - [ ] Cualquier actor sin rol `owner` recibe `403` en ambos endpoints; toda exportación exitosa genera un registro en `AuditEvent`.
-- [ ] `patients.csv` hace streaming eficiente y neutraliza intentos de *CSV/Formula Injection* en nombres, direcciones o notas.
-- [ ] La exportación JSON por paciente incluye todas las secciones clínicas vigentes (incluyendo `encounter_diagnoses`, `general_physical_exams` y `clinical_encounter_addenda`) dentro del presupuesto `REQUEST_TIMEOUT_SECONDS`.
+- [ ] `patients.csv` vive en `patients` con su generador de `StreamingResponse` en `application/`, hace streaming eficiente y neutraliza intentos de *CSV/Formula Injection* en nombres, direcciones o notas.
+- [ ] La exportación JSON por paciente vive en un componente superior del DAG (sin imports circulares ni fuga clínica hacia `patients`), devuelve esquema Pydantic tipado e incluye todas las secciones clínicas vigentes (incluyendo `encounter_diagnoses`, `general_physical_exams` y `clinical_encounter_addenda`) dentro del presupuesto `REQUEST_TIMEOUT_SECONDS`.
+- [ ] `test_authorization_structure.py`, `test_project_structure.py` y el chequeo de rutas en `docs/api-v1.md` pasan con cero supresiones nuevas.
 
 **Verification:**
 - [ ] Focused tests: `uv run python -m unittest tests.test_account_exports -v`
@@ -360,7 +384,11 @@
 - `src/api/patients/infrastructure/exports_api.py`
 - `src/api/patients/application/export_cases.py`
 - `src/api/patients/domain/exports.py`
-- `src/application.py`
+- `src/api/clinical_records/infrastructure/exports_api.py` *(o orquestador superior equivalente)*
+- `src/api/clinical_records/application/export_cases.py` *(o orquestador superior equivalente)*
+- `src/api/clinical_records/domain/exports.py` *(o orquestador superior equivalente)*
+- `src/api/api.py`
+- `docs/api-v1.md`
 - `tests/test_account_exports.py`
 
 **Estimated scope:** M

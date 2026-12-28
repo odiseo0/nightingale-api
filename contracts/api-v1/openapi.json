@@ -715,7 +715,10 @@
               "rescheduled",
               "cancelled",
               "completed",
-              "no_show"
+              "no_show",
+              "checked_in",
+              "consultation_started",
+              "checked_out"
             ],
             "title": "Action",
             "type": "string"
@@ -758,6 +761,28 @@
             "title": "Appointmentid",
             "type": "string"
           },
+          "arrivalStatus": {
+            "default": "not_arrived",
+            "enum": [
+              "not_arrived",
+              "waiting",
+              "in_consultation",
+              "checked_out"
+            ],
+            "title": "Arrivalstatus",
+            "type": "string"
+          },
+          "arrivedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrivedat"
+          },
           "changeReason": {
             "anyOf": [
               {
@@ -773,6 +798,17 @@
             "title": "Changedat",
             "type": "string"
           },
+          "checkedOutAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedoutat"
+          },
           "confirmedAt": {
             "anyOf": [
               {
@@ -783,6 +819,17 @@
               }
             ],
             "title": "Confirmedat"
+          },
+          "consultationStartedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consultationstartedat"
           },
           "endsAt": {
             "title": "Endsat",
@@ -904,6 +951,39 @@
             "title": "Accountid",
             "type": "string"
           },
+          "arrivalStatus": {
+            "default": "not_arrived",
+            "enum": [
+              "not_arrived",
+              "waiting",
+              "in_consultation",
+              "checked_out"
+            ],
+            "title": "Arrivalstatus",
+            "type": "string"
+          },
+          "arrivedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrivedat"
+          },
+          "checkedOutAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedoutat"
+          },
           "confirmedAt": {
             "anyOf": [
               {
@@ -914,6 +994,17 @@
               }
             ],
             "title": "Confirmedat"
+          },
+          "consultationStartedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consultationstartedat"
           },
           "createdAt": {
             "anyOf": [
@@ -29572,6 +29663,28 @@
           },
           {
             "in": "query",
+            "name": "arrivalStatus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_arrived",
+                    "waiting",
+                    "in_consultation",
+                    "checked_out"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Arrivalstatus"
+            }
+          },
+          {
+            "in": "query",
             "name": "from",
             "required": true,
             "schema": {
@@ -57539,7 +57652,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "cd768c6f312345be325c3d08416c6079b0bc0fc0",
-    "sourceSha256": "cc90ae394c074e9e05ee39bc847b7429ec6d5008e0519ee64bf41a12120171da"
+    "sourceHead": "d9b8e73011e4b72dd03c99c72f9460e8b216f28c",
+    "sourceSha256": "7d5270492f928ed987c6f68f05b3cbd5748a8e7cdef1987f49a84a3c80d6087a"
   }
 }

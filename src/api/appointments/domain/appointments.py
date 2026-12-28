@@ -58,10 +58,17 @@ class AppointmentReasonPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+ArrivalStatus = Literal["not_arrived", "waiting", "in_consultation", "checked_out"]
+
+
 class AppointmentState(AppointmentInterval):
     responsible_contact_id: UUID7 | None
     status: Literal["scheduled", "confirmed", "cancelled", "completed", "no_show"]
     confirmed_at: AwareDatetime | None
+    arrival_status: ArrivalStatus = "not_arrived"
+    arrived_at: AwareDatetime | None = None
+    consultation_started_at: AwareDatetime | None = None
+    checked_out_at: AwareDatetime | None = None
     version: int = Field(ge=1)
     service_name_snapshot: str = Field(min_length=1)
     offered_duration_minutes_snapshot: int = Field(ge=1, le=1440)
@@ -75,18 +82,81 @@ class AppointmentState(AppointmentInterval):
 
     @model_validator(mode="after")
     def valid_confirmation(self) -> Self:
-        if (
-            self.status == "scheduled"
-            and self.confirmed_at is not None
-            or self.status == "confirmed"
-            and self.confirmed_at is None
+        if (self.status == "scheduled" and self.confirmed_at is not None) or (
+            self.status == "confirmed" and self.confirmed_at is None
         ):
             raise ValueError("La confirmación no corresponde al estado")
 
         return self
 
-    @field_serializer("confirmed_at", when_used="json")
-    def confirmed_instant(self, value: datetime | None) -> str | None:
+    @model_validator(mode="after")
+    def valid_arrival(self) -> Self:
+        if self.arrival_status == "not_arrived":
+            if (
+                self.arrived_at is not None
+                or self.consultation_started_at is not None
+                or self.checked_out_at is not None
+            ):
+                raise ValueError(
+                    "Los tiempos operativos deben ser nulos cuando el paciente no ha llegado"
+                )
+        elif self.arrival_status == "waiting":
+            if (
+                self.arrived_at is None
+                or self.consultation_started_at is not None
+                or self.checked_out_at is not None
+            ):
+                raise ValueError(
+                    "El estado waiting requiere arrivedAt y prohíbe tiempos de consulta o salida"
+                )
+        elif self.arrival_status == "in_consultation":
+            if (
+                self.consultation_started_at is None
+                or self.checked_out_at is not None
+                or (
+                    self.arrived_at is not None
+                    and self.arrived_at > self.consultation_started_at
+                )
+            ):
+                raise ValueError(
+                    "El estado in_consultation requiere consultationStartedAt coherente y checkedOutAt nulo"
+                )
+        elif self.arrival_status == "checked_out" and (
+            self.consultation_started_at is None
+            or self.checked_out_at is None
+            or self.consultation_started_at > self.checked_out_at
+            or (
+                self.arrived_at is not None
+                and self.arrived_at > self.consultation_started_at
+            )
+        ):
+            raise ValueError(
+                "El estado checked_out requiere tiempos de inicio y salida coherentes"
+            )
+
+        if (
+            self.status in ("cancelled", "no_show")
+            and self.arrival_status != "not_arrived"
+        ):
+            raise ValueError(
+                "Una cita cancelada o con inasistencia debe tener arrivalStatus not_arrived"
+            )
+
+        if self.status == "completed" and self.arrival_status == "waiting":
+            raise ValueError(
+                "Una cita completada no puede permanecer en arrivalStatus waiting"
+            )
+
+        return self
+
+    @field_serializer(
+        "confirmed_at",
+        "arrived_at",
+        "consultation_started_at",
+        "checked_out_at",
+        when_used="json",
+    )
+    def optional_utc_instant(self, value: datetime | None) -> str | None:
         return (
             None
             if value is None
@@ -108,7 +178,15 @@ class AppointmentHistoryResponse(AppointmentState):
     appointment_id: UUID7
     account_id: UUID7
     action: Literal[
-        "created", "confirmed", "rescheduled", "cancelled", "completed", "no_show"
+        "created",
+        "confirmed",
+        "rescheduled",
+        "cancelled",
+        "completed",
+        "no_show",
+        "checked_in",
+        "consultation_started",
+        "checked_out",
     ]
     actor_kind: Literal["staff", "patient", "contact"]
     actor_user_id: UUID7 | None
@@ -135,6 +213,7 @@ class AppointmentQuery(PageQuery):
     status: (
         Literal["scheduled", "confirmed", "cancelled", "completed", "no_show"] | None
     ) = None
+    arrival_status: ArrivalStatus | None = None
     from_: AwareDatetime = Field(alias="from")
     until: AwareDatetime
 

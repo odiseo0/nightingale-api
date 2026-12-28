@@ -199,7 +199,7 @@ async def check_appointments(runtime, administrative, client, tokens):
             FROM nightingale.professional_services WHERE account_id=:source AND service_id=:service
         """),{"second":second,"source":account_id,"service":service})
 
-    from src.api.appointments.domain.appointments import AppointmentHistoryQuery, AppointmentHistoryResponse
+    from src.api.appointments.domain.appointments import AppointmentHistoryResponse
     from src.api.appointments.repository.dao import dao_appointments
     from src.api.appointments.application.appointments_cases import appointment_response
     from src.core.db import DAOIntegrityError, transaction
@@ -344,12 +344,21 @@ async def check_appointments(runtime, administrative, client, tokens):
     assert (await submit(absence,assistant))["status"] == "duplicate"
     assert (await submit(envelope("CancelAppointment",adjacent_id,{},2)))["error"]["code"] == "INVALID_STATE_TRANSITION"
     assert (await submit(envelope("CreateAppointment",uuid7(),{**payload,"startsAt":"2026-11-02T13:45:00Z","endsAt":"2026-11-02T14:15:00Z"})))["error"]["code"] == "SLOT_UNAVAILABLE"
+    # Wave 2 arrival_status live flow and cross-state guards
+    arrival_id = uuid7()
+    assert (await submit(envelope("CreateAppointment",arrival_id,{**payload,"startsAt":"2026-11-02T21:00:00Z","endsAt":"2026-11-02T21:30:00Z"})))["status"] == "accepted"
+    assert (await submit(envelope("CheckInAppointment",arrival_id,{},1),assistant))["state"]["arrivalStatus"] == "waiting"
+    assert (await get("/appointments?from=2026-11-02T20:00:00Z&until=2026-11-02T22:00:00Z&arrivalStatus=waiting"))["total"] == 1
+    assert (await submit(envelope("StartAppointmentConsultation",arrival_id,{},2)))["state"]["arrivalStatus"] == "in_consultation"
+    assert (await submit(envelope("CancelAppointment",arrival_id,{},3)))["error"]["code"] == "INVALID_STATE_TRANSITION"
+    assert (await submit(envelope("RescheduleAppointment",arrival_id,{"startsAt":"2026-11-02T21:30:00Z","endsAt":"2026-11-02T22:00:00Z"},3)))["error"]["code"] == "INVALID_STATE_TRANSITION"
+    assert (await submit(envelope("CompleteAppointment",arrival_id,{},3)))["state"]["status"] == "completed"
+    assert (await submit(envelope("CheckOutAppointment",arrival_id,{},4),assistant))["state"]["arrivalStatus"] == "checked_out"
+    assert (await submit(envelope("CheckInAppointment",appointment,{},5)))["error"]["code"] == "INVALID_STATE_TRANSITION"
     # History constraints must reject invalid SQL, not only API payloads.
     from src.core.db import DAOError
     probe_id = UUID(retry["entityKey"])
     async with administrative() as db:
-        row = await dao_appointments.get(db,probe_id)
-        probe_state = appointment_response(row)
         probe_history = (await dao_histories.get_multi(db, where={"account_id": account_id, "appointment_id": probe_id}, ordering=[("version", False)]))[0][0]
         probe_history_values = AppointmentHistoryResponse.model_validate(probe_history).model_dump()
     async def invalid_sql(kind,session_factory=runtime):

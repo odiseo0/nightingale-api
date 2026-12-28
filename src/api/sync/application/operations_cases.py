@@ -633,6 +633,15 @@ _ACTION_ENTITY_TYPES: dict[str, str] = {
 }
 
 
+_ARRIVAL_ONLY_APPOINTMENT_ACTIONS = frozenset(
+    {
+        "CheckInAppointment",
+        "StartAppointmentConsultation",
+        "CheckOutAppointment",
+    }
+)
+
+
 async def accept_operation(
     db: AsyncSession,
     credential: str | None,
@@ -670,7 +679,10 @@ async def accept_operation(
             and operation.action in ("RevokeAccountDevice", "RestoreAccountDevice")
             else None,
             professional=operation.action in RULE_SCHEMAS
-            or operation.action in APPOINTMENT_SCHEMAS
+            or (
+                operation.action in APPOINTMENT_SCHEMAS
+                and operation.action not in _ARRIVAL_ONLY_APPOINTMENT_ACTIONS
+            )
             or operation.action in EXCEPTION_SCHEMAS
             or object_rule == "own_offer"
             or operation.action == "UpdateAccountDetails"

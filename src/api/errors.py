@@ -211,6 +211,7 @@ async def http_error(request: Request, error: HTTPException):
         in {
             "NO_CHANGES",
             "INVALID_STATE_TRANSITION",
+            "ENCOUNTER_CLOSED",
             "PARENT_GUIDANCE_HUB_FORBIDDEN",
             "MEDICAL_LEAVE_HUB_FORBIDDEN",
             "MEDICAL_CERTIFICATE_HUB_FORBIDDEN",
