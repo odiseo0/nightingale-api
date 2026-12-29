@@ -56,7 +56,9 @@ class ScheduleSchemaTests(unittest.TestCase):
 
     def test_patch_keeps_absence_and_explicit_open_end(self):
         self.assertEqual(
-            ScheduleRulePatch(validUntil=None).model_dump(exclude_unset=True),
+            ScheduleRulePatch.model_validate({"validUntil": None}).model_dump(
+                exclude_unset=True
+            ),
             {"valid_until": None},
         )
         for values in (
@@ -70,8 +72,8 @@ class ScheduleSchemaTests(unittest.TestCase):
                 ScheduleRulePatch.model_validate(values)
 
     def test_query_validates_range_and_public_filter_names(self):
-        query = ScheduleRuleQuery(
-            fromDate="2026-10-26", untilDate="2026-10-26", isoWeekday=1
+        query = ScheduleRuleQuery.model_validate(
+            {"fromDate": "2026-10-26", "untilDate": "2026-10-26", "isoWeekday": 1}
         )
         self.assertEqual(
             query.model_dump(mode="json", by_alias=True)["fromDate"], "2026-10-26"
@@ -122,8 +124,8 @@ class ExceptionSchemaTests(unittest.TestCase):
                 CreateScheduleExceptionPayload.model_validate({**base, **patch})
 
     def test_patch_preserves_explicit_null_for_combined_validation(self):
-        data = ScheduleExceptionPatch(
-            kind="closed", localStartMinute=None, localEndMinute=None
+        data = ScheduleExceptionPatch.model_validate(
+            {"kind": "closed", "localStartMinute": None, "localEndMinute": None}
         )
         self.assertEqual(
             data.model_dump(exclude_unset=True),
@@ -144,7 +146,9 @@ class ExceptionSchemaTests(unittest.TestCase):
 
     def test_exception_lists_require_a_bounded_local_date_range(self):
         self.assertEqual(
-            ScheduleExceptionQuery(fromDate="2026-01-01", untilDate="2027-01-01").shows,
+            ScheduleExceptionQuery.model_validate(
+                {"fromDate": "2026-01-01", "untilDate": "2027-01-01"}
+            ).shows,
             100,
         )
         for query in (

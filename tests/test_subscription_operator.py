@@ -71,6 +71,7 @@ class OperatorCredentialTests(unittest.TestCase):
 
         parsed = parse_token(secret)
         self.assertIsNotNone(parsed)
+        assert parsed is not None
         parsed_id, parsed_digest = parsed
         self.assertEqual(parsed_id, token_id)
         self.assertEqual(parsed_digest, digest)

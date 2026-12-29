@@ -156,12 +156,9 @@ class DownloadSchemaTests(unittest.TestCase):
         self,
     ):
         self.assertIsNone(SnapshotRequest().appointments_from)
-        self.assertEqual(
-            SnapshotRequest(
-                appointmentsFrom="2026-11-01"
-            ).appointments_from.isoformat(),
-            "2026-11-01",
-        )
+        req = SnapshotRequest.model_validate({"appointmentsFrom": "2026-11-01"})
+        assert req.appointments_from is not None
+        self.assertEqual(req.appointments_from.isoformat(), "2026-11-01")
         for data in (
             {"appointmentsFrom": None},
             {"appointmentsFrom": "20261101"},
@@ -497,6 +494,8 @@ class AppointmentSnapshotRegressionTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsInstance(items[1].state, AppointmentHistoryProjection)
         self.assertIsInstance(items[4].state, AppointmentHistoryProjection)
+        assert isinstance(items[1].state, AppointmentHistoryProjection)
+        assert isinstance(items[4].state, AppointmentHistoryProjection)
         self.assertEqual(items[1].state.appointment_id, rows[0].id)
         self.assertEqual(items[4].state.appointment_id, rows[1].id)
 
@@ -638,7 +637,9 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
                 object(),
                 "ngt_token",
                 account_id,
-                SnapshotRequest(includeClinical=bool(clinical_sections)),
+                SnapshotRequest.model_validate(
+                    {"includeClinical": bool(clinical_sections)}
+                ),
             )
 
         self.assertIsInstance(res, snapshot_cases.Ok)
@@ -939,11 +940,12 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
                 object(),
                 "ngt_token",
                 account_id,
-                SnapshotRequest(includeClinical=True),
+                SnapshotRequest.model_validate({"includeClinical": True}),
             )
 
         self.assertIsInstance(res, snapshot_cases.Ok)
         snapshot_patients_mock.assert_awaited_once()
+        assert snapshot_patients_mock.await_args is not None
         _, _, required_patients, required_contacts = (
             snapshot_patients_mock.await_args.args
         )
@@ -955,6 +957,10 @@ class SnapshotDomainPresenceTests(unittest.IsolatedAsyncioTestCase):
 class PediatricPatientSyncSchemaTests(unittest.TestCase):
     def test_sync_item_and_change_accept_ve_patient_fields_and_document_types(self):
         from src.api.sync.domain.downloads import SyncItem
+        from src.api.sync.domain.operations import (
+            PatientIdentifierResponse,
+            PatientProfileResponse,
+        )
 
         now = "2026-12-21T12:00:00Z"
         for mrn in (None, "HC-000001"):
@@ -980,6 +986,7 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 entity_version=1,
                 state=profile_payload,
             )
+            assert isinstance(item.state, PatientProfileResponse)
             self.assertEqual(item.state.home_address, profile_payload["homeAddress"])
             self.assertEqual(item.state.medical_record_number, mrn)
             change = SyncChange(
@@ -989,6 +996,7 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 change_kind="upsert",
                 state=profile_payload,
             )
+            assert isinstance(change.state, PatientProfileResponse)
             self.assertEqual(change.state.medical_record_number, mrn)
 
         for doc_type in ("school_id", "birth_certificate"):
@@ -1009,6 +1017,7 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 entity_version=1,
                 state=identifier_payload,
             )
+            assert isinstance(item.state, PatientIdentifierResponse)
             self.assertEqual(item.state.document_type, doc_type)
             change = SyncChange(
                 entity_type="patient_identifier",
@@ -1017,11 +1026,20 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 change_kind="upsert",
                 state=identifier_payload,
             )
+            assert isinstance(change.state, PatientIdentifierResponse)
             self.assertEqual(change.state.document_type, doc_type)
 
     def test_sync_item_accepts_t03_perinatal_antecedent_allergy_and_medication_fields(
         self,
     ):
+        from src.api.clinical_records.domain.allergies import (
+            PatientAllergyIntoleranceResponse,
+        )
+        from src.api.clinical_records.domain.antecedents import (
+            PatientAntecedentResponse,
+        )
+        from src.api.clinical_records.domain.clinical import ClinicalProfileResponse
+        from src.api.medications.domain.medications import DeclaredMedicationResponse
         from src.api.sync.domain.downloads import SyncItem
 
         now = "2026-12-21T12:00:00Z"
@@ -1058,6 +1076,7 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 "updatedAt": now,
             },
         )
+        assert isinstance(profile_item.state, ClinicalProfileResponse)
         self.assertEqual(profile_item.state.delivery_mode, "cesarean")
         self.assertEqual(profile_item.state.blood_type_rh, "O+")
 
@@ -1083,6 +1102,7 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 "version": 1,
             },
         )
+        assert isinstance(antecedent_item.state, PatientAntecedentResponse)
         self.assertEqual(antecedent_item.state.category, "perinatal")
 
         allergy_id = str(uuid7())
@@ -1108,6 +1128,7 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 "version": 1,
             },
         )
+        assert isinstance(allergy_item.state, PatientAllergyIntoleranceResponse)
         self.assertEqual(allergy_item.state.reaction_severity, "anaphylaxis")
 
         med_id = str(uuid7())
@@ -1139,9 +1160,15 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 "version": 1,
             },
         )
+        assert isinstance(med_item.state, DeclaredMedicationResponse)
         self.assertEqual(med_item.state.medication_category, "herbal_supplement")
 
     def test_sync_item_accepts_t04_encounter_and_pediatric_development_fields(self):
+        from src.api.clinical_records.domain.pediatric_development import (
+            PediatricDevelopmentAssessmentResponse,
+            PediatricScreeningResponse,
+        )
+        from src.api.encounters.domain.encounters import PatientEncounterResponse
         from src.api.sync.domain.downloads import SyncItem
 
         now = "2026-12-21T12:00:00Z"
@@ -1182,6 +1209,7 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 "version": 1,
             },
         )
+        assert isinstance(enc_item.state, PatientEncounterResponse)
         self.assertEqual(enc_item.state.encounter_kind, "well_child")
         self.assertEqual(str(enc_item.state.informant_contact_id), contact_id)
 
@@ -1213,6 +1241,7 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 "version": 1,
             },
         )
+        assert isinstance(dev_item.state, PediatricDevelopmentAssessmentResponse)
         self.assertEqual(dev_item.state.milestones_achieved_codes, ["walk_alone"])
 
         for inst in ("rop_screening", "headsss"):
@@ -1238,10 +1267,14 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                     "version": 1,
                 },
             )
+            assert isinstance(scr_item.state, PediatricScreeningResponse)
             self.assertEqual(scr_item.state.instrument_code, inst)
 
     def test_pediatric_physical_exam_projection_and_permission_gate(self):
         from src.api.accounts.domain.policies import projection_allowed
+        from src.api.clinical_records.domain.pediatric_physical_exam import (
+            PediatricPhysicalExamResponse,
+        )
         from src.api.sync.domain.downloads import SyncItem
 
         self.assertTrue(
@@ -1298,5 +1331,6 @@ class PediatricPatientSyncSchemaTests(unittest.TestCase):
                 "version": 1,
             },
         )
+        assert isinstance(item.state, PediatricPhysicalExamResponse)
         self.assertEqual(item.state.skin_status, "not_examined")
         self.assertEqual(item.state.anterior_fontanelle_status, "normotensive")

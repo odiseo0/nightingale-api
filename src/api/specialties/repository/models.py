@@ -38,7 +38,7 @@ class SpecialtyTemplateHistory(Date, Base):
 
 
 class SpecialtyTemplateFieldRow(Base):
-    __tablename__ = "specialty_template_fields"
+    __tablename__: str = "specialty_template_fields"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
@@ -87,7 +87,7 @@ class SpecialtyRecordHistory(Date, Base):
 
 
 class SpecialtyRecordValueRow(Base):
-    __tablename__ = "specialty_record_values"
+    __tablename__: str = "specialty_record_values"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]

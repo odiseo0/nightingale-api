@@ -230,9 +230,13 @@ async def _approval_result(
     db: AsyncSession, report_id, review, duplicate: bool
 ) -> ApprovalResultResponse:
     period = await dao_subscription_periods.period_by_origin(db, review.id)
+    assert period is not Empty
+    report_row = await dao_payment_reports.get(db, report_id)
+    assert report_row is not Empty
     subscription = await dao_account_subscriptions.by_account_for_update(
-        db, (await dao_payment_reports.get(db, report_id)).account_id
+        db, report_row.account_id
     )
+    assert subscription is not Empty
 
     return ApprovalResultResponse(
         report_id=report_id,
@@ -334,6 +338,7 @@ async def approve_report(
             return Err(PaymentMismatch())
 
         now = datetime_now()
+        assert subscription is not Empty
         last = await dao_subscription_periods.latest_period(db, subscription.id)
         period = compute_period(
             None if last is Empty else last.ends_at, now, report.periodicity

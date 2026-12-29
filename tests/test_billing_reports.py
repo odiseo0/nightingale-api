@@ -167,6 +167,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                     }
                 ),
             )
+            assert isinstance(issued, Ok)
             self.secret = issued.value.secret
 
     async def asyncTearDown(self):
@@ -183,6 +184,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             first = await submit_report(db, self.secret, data, PNG)
             self.assertIsInstance(first, Ok)
+            assert isinstance(first, Ok)
             self.assertEqual(first.value.status, "pending")
             self.assertFalse(first.value.duplicate)
 
@@ -207,11 +209,13 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             )
             conflict = await submit_report(db, self.secret, mismatched, PNG)
             self.assertIsInstance(conflict, Err)
+            assert isinstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
             # A lost response retried with the same operation id recovers the
             # same report without duplicating capture or effect.
             retry = await submit_report(db, self.secret, data, PNG)
+            assert isinstance(retry, Ok)
             self.assertTrue(retry.value.duplicate)
             count = await self.admin.fetchval(
                 "SELECT count(*) FROM nightingale.patient_payment_reports "
@@ -233,6 +237,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             async with self.sessions() as db:
                 result = await submit_report(db, self.secret, data, PNG)
                 self.assertIsInstance(result, Err)
+                assert isinstance(result, Err)
                 self.assertEqual(result.error, StorageUnavailableError())
         count = await self.admin.fetchval(
             "SELECT count(*) FROM nightingale.patient_payment_reports "
@@ -249,6 +254,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             result = await submit_report(db, self.secret, submit_payload(), PNG)
             self.assertIsInstance(result, Err)
+            assert isinstance(result, Err)
             self.assertIsInstance(result.error, ReportNotFound)
 
     async def test_capture_is_mandatory_and_validated_by_signature(self):
@@ -262,6 +268,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                         db, self.secret, submit_payload(), content
                     )
                     self.assertIsInstance(result, Err)
+                    assert isinstance(result, Err)
                     self.assertEqual(result.error, ReportRejected(reason))
             count = await self.admin.fetchval(
                 "SELECT count(*) FROM nightingale.patient_payment_reports"
@@ -273,9 +280,11 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             foreign = await submit_report(
                 db, self.secret, submit_payload(chargeId=str(OTHER_CHARGE_ID)), PNG
             )
+            assert isinstance(foreign, Err)
             self.assertIsInstance(foreign.error, ReportNotFound)
 
             bad_link = await submit_report(db, "f" * 64, submit_payload(), PNG)
+            assert isinstance(bad_link, Err)
             self.assertIsInstance(bad_link.error, GrantNotUsable)
 
     async def test_resubmission_requires_a_rejected_previous_report(self):
@@ -283,6 +292,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             bad = await submit_report(
                 db, self.secret, submit_payload(previousReportId=str(uuid7())), PNG
             )
+            assert isinstance(bad, Err)
             self.assertIsInstance(bad.error, ReportRejected)
 
             first = submit_payload()
@@ -293,6 +303,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                 submit_payload(previousReportId=str(first.operation_id)),
                 PNG,
             )
+            assert isinstance(pending_chain, Err)
             self.assertIsInstance(pending_chain.error, ReportRejected)
 
             await self.admin.execute(f"""
@@ -310,19 +321,24 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                 PNG,
             )
             self.assertIsInstance(chained, Ok)
+            assert isinstance(chained, Ok)
             self.assertEqual(chained.value.previous_report_id, first.operation_id)
 
             # latest_by_charges must return the newest report (pending), not rejected!
             from src.api.billing.application.patient_cases import read_patient_charges
 
             patient_view = await read_patient_charges(db, self.secret)
-            self.assertEqual(patient_view.value["items"][0].review_state, "pending")
+            assert isinstance(patient_view, Ok)
+            pv_items = patient_view.value["items"]
+            assert isinstance(pv_items, list)
+            self.assertEqual(pv_items[0].review_state, "pending")
 
     async def test_own_lists_and_result_never_expose_internal_notes(self):
         async with self.sessions() as db:
             data = submit_payload()
             await submit_report(db, self.secret, data, PNG)
             listed = await list_own_reports(db, self.secret)
+            assert isinstance(listed, Ok)
             self.assertEqual(listed.value["total"], 1)
 
             await self.admin.execute(f"""
@@ -341,11 +357,14 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                         'transferencia ficticia','{USER_ID}');
             """)
             detail = await read_own_report(db, self.secret, data.operation_id)
+            assert isinstance(detail, Ok)
             self.assertEqual(detail.value.status, "approved")
+            assert detail.value.result is not None
             self.assertEqual(detail.value.result.payment_amount, 40)
             self.assertNotIn("nota interna", detail.value.model_dump_json())
 
             foreign = await read_own_report(db, self.secret, uuid7())
+            assert isinstance(foreign, Err)
             self.assertIsInstance(foreign.error, ReportNotFound)
 
     async def test_submit_blocked_on_inactive_or_suspended_account_while_reads_remain(
@@ -431,10 +450,12 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             blocked_susp = await submit_report(db, self.secret, submit_payload(), PNG)
             self.assertIsInstance(blocked_susp, Err)
+            assert isinstance(blocked_susp, Err)
             self.assertIsInstance(blocked_susp.error, GrantNotUsable)
             # D24: read access remains available during commercial suspension.
             listed = await list_own_reports(db, self.secret)
             self.assertIsInstance(listed, Ok)
+            assert isinstance(listed, Ok)
             self.assertEqual(listed.value["total"], 1)
 
         files_after_susp = (
@@ -460,6 +481,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                 db, self.secret, submit_payload(), PNG
             )
             self.assertIsInstance(blocked_inactive, Err)
+            assert isinstance(blocked_inactive, Err)
             self.assertIsInstance(blocked_inactive.error, GrantNotUsable)
         files_after_inactive = (
             len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0

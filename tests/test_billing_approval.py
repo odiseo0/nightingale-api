@@ -172,6 +172,7 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             req = approval()
             result = await approve_report(db, context(), REPORT_ID, req)
             self.assertIsInstance(result, Ok)
+            assert isinstance(result, Ok)
             self.assertEqual(result.value.amount, Decimal("40.00"))
             self.assertEqual(result.value.balance.paid, Decimal("40.00"))
             self.assertEqual(result.value.balance.state, "partially_paid")
@@ -188,6 +189,7 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             # Same operationId & payload replays idempotently (duplicate=True).
             replay = await approve_report(db, context(), REPORT_ID, req)
             self.assertIsInstance(replay, Ok)
+            assert isinstance(replay, Ok)
             self.assertTrue(replay.value.duplicate)
             self.assertEqual(replay.value.payment_id, result.value.payment_id)
 
@@ -201,10 +203,12 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             )
             conflict = await approve_report(db, context(), REPORT_ID, mismatched)
             self.assertIsInstance(conflict, Err)
+            assert isinstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
             # A different reviewer/operationId cannot approve again.
             again = await approve_report(db, context(), REPORT_ID, approval())
+            assert isinstance(again, Err)
             self.assertIsInstance(again.error, ReportNotPendingError)
             count = await db.scalar(
                 text(
@@ -217,6 +221,7 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
     async def test_partial_payments_reach_paid_and_excess_is_rejected(self):
         async with self.sessions() as db, db.begin():
             first = await approve_report(db, context(), REPORT_ID, approval())
+            assert isinstance(first, Ok)
             self.assertEqual(first.value.balance.state, "partially_paid")
 
             second = await approve_report(
@@ -226,6 +231,7 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
                 approval(verifiedAmount="24015.00", verifiedCurrency="VES"),
             )
             # 24015.00 VES at 400.25 converts to exactly 60.00 USD (D25 snapshot).
+            assert isinstance(second, Ok)
             self.assertEqual(second.value.amount, Decimal("60.00"))
             self.assertEqual(second.value.balance.state, "paid")
             stored = await db.scalar(
@@ -249,6 +255,7 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             exceeded = await approve_report(
                 db, context(), extra, approval(verifiedAmount="10.00")
             )
+            assert isinstance(exceeded, Err)
             self.assertIsInstance(exceeded.error, PaymentExceedsBalanceError)
             active = await db.scalar(
                 text(
@@ -292,6 +299,7 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
                 VES_REPORT_ID,
                 approval(verifiedAmount="16010.00", verifiedCurrency="VES"),
             )
+            assert isinstance(result, Err)
             self.assertIsInstance(result.error, CurrencyMismatchError)
             untouched = await db.scalar(
                 text(

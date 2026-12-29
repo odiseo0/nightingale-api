@@ -85,6 +85,7 @@ class VademecumContractTests(unittest.TestCase):
         self.assertEqual(empty.active_ingredient_text, "")
         self.assertEqual(empty.monograph_ids, [])
         self.assertIsNotNone(reference.product_reference)
+        assert reference.product_reference is not None
         self.assertTrue(reference.combination_monograph_ids)
         self.assertEqual(
             reference.product_reference.scope,
@@ -97,6 +98,7 @@ class VademecumContractTests(unittest.TestCase):
             for product in self.dataset.products
             if product.product_monograph_reference
         ).public()
+        assert reference.product_reference is not None
         self.assertTrue(
             reference.product_reference.sources[0].url.startswith("https://")
         )

@@ -167,7 +167,9 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(result, Ok)
+        assert isinstance(result, Ok)
         self.assertIsInstance(result.value, AccountResponse)
+        assert isinstance(result.value, AccountResponse)
         self.assertEqual(result.value.owner_user_id, user_id)
         self.assertEqual(result.value.enabled_specialty_modules, ["pediatrics"])
         mock_mem.assert_awaited_once()
@@ -197,6 +199,7 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await self.cases.create_own_practice(object(), None, payload)
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, InvalidCredential)
 
         with (
@@ -213,6 +216,7 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await self.cases.create_own_practice(object(), "ngt_token", payload)
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, UnknownTimeZone)
 
         with (
@@ -234,6 +238,7 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await self.cases.create_own_practice(object(), "ngt_token", payload)
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, PracticeAlreadyExists)
 
         with (
@@ -258,6 +263,7 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await self.cases.create_own_practice(object(), "ngt_token", payload)
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, AccessDenied)
 
     async def test_bootstrap_practice_checks_time_zone_before_identity_and_rolls_back_on_error(
@@ -300,7 +306,9 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
             res = await self.cases.bootstrap_practice(object(), payload)
 
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
         self.assertIsInstance(res.error, UnknownTimeZone)
+        assert isinstance(res.error, UnknownTimeZone)
         mock_ensure.assert_not_awaited()
 
         tx_exceptions.clear()
@@ -341,6 +349,7 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
             res = await self.cases.bootstrap_practice(object(), valid_payload)
 
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
         self.assertIsInstance(res.error, PracticeAlreadyExists)
         self.assertEqual(len(tx_exceptions), 1)
         self.assertIsNotNone(tx_exceptions[0])

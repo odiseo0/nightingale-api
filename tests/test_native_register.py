@@ -14,6 +14,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from src.core.services.cache.memory import InMemoryCache
 from src.settings.oidc_settings import OIDCSettings
 
+
+def _make_settings(settings_cls, /, **kwargs: object):
+    return settings_cls(**kwargs)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 SUPPORT = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
 
@@ -95,7 +100,8 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
             """
         )
 
-        self.settings = OIDCSettings(
+        self.settings = _make_settings(
+            OIDCSettings,
             _env_file=None,
             issuer=ISSUER,
             jwks_uri=f"{ISSUER}jwks/",
@@ -125,8 +131,10 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
         self.patch_deps_cache = patch.object(
             self.cache_deps, "get_cache", return_value=self.cache
         )
+        from src.core.db import session as db_session
+
         self.patch_session_factory = patch.object(
-            self.db_session, "async_session_factory", self.sessions
+            db_session, "async_session_factory", self.sessions
         )
         self.patch_settings.start()
         self.patch_auth_settings.start()
@@ -327,7 +335,8 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_register_rate_limit_returns_429_connection_limit(self):
-        limited = OIDCSettings(
+        limited = _make_settings(
+            OIDCSettings,
             _env_file=None,
             issuer=ISSUER,
             jwks_uri=f"{ISSUER}jwks/",
@@ -363,7 +372,8 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(state["users"]), 2)
 
     async def test_register_missing_token_or_authentik_down_returns_503(self):
-        no_token = OIDCSettings(
+        no_token = _make_settings(
+            OIDCSettings,
             _env_file=None,
             issuer=ISSUER,
             jwks_uri=f"{ISSUER}jwks/",
@@ -539,7 +549,8 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
                 NativeRegisterRequest.model_validate(self._payload(**bad_overrides))
 
     async def test_register_concurrent_burst_rate_limit_and_retry_after(self):
-        limited = OIDCSettings(
+        limited = _make_settings(
+            OIDCSettings,
             _env_file=None,
             issuer=ISSUER,
             jwks_uri=f"{ISSUER}jwks/",
@@ -583,7 +594,8 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
     async def test_register_rate_limit_is_isolated_per_client(self):
         from src.api.errors import request_client_key
 
-        limited = OIDCSettings(
+        limited = _make_settings(
+            OIDCSettings,
             _env_file=None,
             issuer=ISSUER,
             jwks_uri=f"{ISSUER}jwks/",

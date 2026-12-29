@@ -208,7 +208,7 @@ async def apply_diagnostic_operation(
 
 
 def _uses_dental_report_fields(payload: object, *, is_update: bool) -> bool:
-    if is_update and hasattr(payload, "model_fields_set"):
+    if is_update and isinstance(payload, BaseModel):
         fields_set = payload.model_fields_set
         return (
             "imaging_modality" in fields_set
@@ -779,7 +779,11 @@ async def _apply_attachment(
         row.version += 1
         await dao_report_attachments.flush(db)
 
-    report_id = payload.report_id if action == "UploadReportAttachment" else None
+    report_id = (
+        payload.report_id
+        if isinstance(payload, UploadReportAttachmentPayload)
+        else None
+    )
     linked = None
     if report_id is not None:
         linked = await _link_report_attachment(

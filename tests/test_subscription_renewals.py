@@ -24,7 +24,7 @@ from src.api.subscriptions.domain.subscriptions import (
     PlanChangeRequest,
 )
 from src.api.subscriptions.repository.dao import dao_account_subscriptions
-from src.core import Ok
+from src.core import Err, Ok
 from src.core.services.device_tokens import issue_token
 from tests.test_subscription_reports import F_ACCOUNT, F_SEED, F_USER, submission
 
@@ -138,6 +138,7 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
             )
         approved = await self.approve(first_report)
         self.assertIsInstance(approved, Ok)
+        assert isinstance(approved, Ok)
         first_end = approved.value.granted_period.ends_at
         self.assertEqual(approved.value.granted_period.sequence, 1)
 
@@ -148,6 +149,7 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
                 db, ACCOUNT, USER, submission(second_report), device_id=UUID(DEVICE_ID)
             )
         renewed = await self.approve(second_report)
+        assert isinstance(renewed, Ok)
         self.assertEqual(renewed.value.granted_period.sequence, 2)
         self.assertEqual(renewed.value.granted_period.starts_at, first_end)
         self.assertEqual(
@@ -175,6 +177,7 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
             )
         before = datetime.now(UTC)
         late = await self.approve(third_report)
+        assert isinstance(late, Ok)
         self.assertEqual(late.value.granted_period.sequence, 3)
         self.assertGreaterEqual(late.value.granted_period.starts_at, before)
         self.assertGreater(late.value.granted_period.starts_at, past)
@@ -203,6 +206,7 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
                     plan_code="small_practice",
                 ),
             )
+        assert isinstance(stale, Err)
         self.assertIsInstance(stale.error, VersionConflict)
 
         async with self.sessions() as db:
@@ -217,6 +221,7 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
                     plan_code="unknown",
                 ),
             )
+        assert isinstance(unknown, Err)
         self.assertIsInstance(unknown.error, PlanUnavailable)
 
         async with self.sessions() as db:
@@ -232,6 +237,7 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
         self.assertIsInstance(changed, Ok)
+        assert isinstance(changed, Ok)
         self.assertEqual(changed.value.plan.code, "small_practice")
         self.assertEqual(changed.value.seats.limit, 5)
 
@@ -263,6 +269,7 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
         self.assertIsInstance(cancelled, Ok)
+        assert isinstance(cancelled, Ok)
         # Paid time continues: the effective status stays active until the end (§16.3).
         self.assertEqual(cancelled.value.status, "active")
         stored = await self.admin.fetchval(

@@ -7,6 +7,7 @@ from uuid import uuid7
 
 from pydantic import ValidationError
 
+from src.api.accounts.domain.errors import AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.care_plans.application.plan_cases import (
     apply_care_plan_operation,
@@ -23,6 +24,7 @@ from src.api.care_plans.domain.plans import (
 from src.api.care_plans.repository.dao import CarePlanDAO
 from src.api.care_plans.repository.models import CarePlan
 from src.core import Err, Ok
+from src.core.schema import PaginatedResponse
 from src.core.utils.utils import Empty
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -146,6 +148,8 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
+        assert isinstance(res.error, AccountRuleError)
         self.assertEqual(res.error.code, "INVALID_STATE_TRANSITION")
 
     async def test_provisional_due_date_response_marks_overdue(self):
@@ -202,6 +206,7 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(denied, Err)
+        assert isinstance(denied, Err)
         self.assertIsInstance(denied.error, AccessDenied)
 
         # General care plan succeeds without dentistry enabled
@@ -337,6 +342,8 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(bad_dates, Err)
+            assert isinstance(bad_dates, Err)
+            assert isinstance(bad_dates.error, AccountRuleError)
             self.assertEqual(bad_dates.error.code, "VALIDATION_ERROR")
 
             call_order.clear()
@@ -355,6 +362,8 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(approved, Ok)
+            assert isinstance(approved, Ok)
+            assert isinstance(approved.value.state, CarePlanResponse)
             self.assertTrue(approved.value.state.is_selected_alternative)
             self.assertEqual(call_order, ["probe", "lock_patient", "for_update"])
 
@@ -458,6 +467,8 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
                 CarePlanQuery(page=2, shows=2, only_overdue_provisionals=True),
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
+            assert isinstance(res.value, PaginatedResponse)
             self.assertEqual(res.value.total, 3)
             self.assertEqual(len(res.value.items), 1)
 
@@ -478,7 +489,7 @@ class DentalCarePlans3CMigrationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_06"', source)
         self.assertIn(
-            'down_revision: Union[str, Sequence[str], None] = "20261213_05"', source
+            'down_revision: str | Sequence[str] | None = "20261213_05"', source
         )
         self.assertIn("uq_care_plans_selected_alternative", source)
 

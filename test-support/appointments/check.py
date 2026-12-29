@@ -538,7 +538,10 @@ async def check_appointments(runtime, administrative, client, tokens):
                     commit=False,
                 )
         except DAOIntegrityError as error:
-            assert error.__cause__.orig.sqlstate == "23P01"
+            assert (
+                getattr(getattr(error.__cause__, "orig", None), "sqlstate", None)
+                == "23P01"
+            )
             return "excluded"
         raise AssertionError("Global exclusion accepted a concurrent overlap")
 
@@ -1030,7 +1033,11 @@ async def check_appointments(runtime, administrative, client, tokens):
                     await dao_histories.append(db, values)
         except (DAOError, DBAPIError) as error:
             db_error = error if isinstance(error, DBAPIError) else error.__cause__
-            assert db_error.orig.sqlstate in ("23503", "23514", "42501"), kind
+            assert getattr(getattr(db_error, "orig", None), "sqlstate", None) in (
+                "23503",
+                "23514",
+                "42501",
+            ), kind
         else:
             raise AssertionError(f"Invalid history SQL committed: {kind}")
         assert await counts() == before

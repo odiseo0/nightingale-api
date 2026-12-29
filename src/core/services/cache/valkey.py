@@ -61,7 +61,7 @@ class ValkeyCache:
         # Importing lazily keeps the in-memory provider usable before the optional
         # local Valkey environment is available.
         # also using `cast` to keep autocomplete on :)
-        from valkey.asyncio import Valkey
+        from valkey.asyncio import Valkey  # type: ignore[import-not-found]
 
         client = cast(
             AsyncValkeyClient,

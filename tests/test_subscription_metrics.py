@@ -10,7 +10,7 @@ import asyncpg
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.api.subscriptions.application.metrics_cases import subscription_metrics
-from src.core import Ok
+from src.core import Err, Ok
 from src.core.services.device_tokens import issue_token
 from tests.test_subscription_reports import F_ACCOUNT, F_SEED, F_USER, F_VERSION
 
@@ -167,14 +167,17 @@ class SubscriptionMetricsTests(unittest.IsolatedAsyncioTestCase):
         """)
         async with self.sessions() as db:
             denied = await subscription_metrics(db, secret)
+            assert isinstance(denied, Err)
             self.assertIsInstance(
                 denied.error,
                 __import__(
                     "src.api.authorization.domain.errors", fromlist=["AccessDenied"]
                 ).AccessDenied,
             )
+            unauth = await subscription_metrics(db, None)
+            assert isinstance(unauth, Err)
             self.assertEqual(
-                type((await subscription_metrics(db, None)).error).__name__,
+                type(unauth.error).__name__,
                 "InvalidCredential",
             )
 
@@ -182,6 +185,7 @@ class SubscriptionMetricsTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             result = await subscription_metrics(db, self.metrics_token)
         self.assertIsInstance(result, Ok)
+        assert isinstance(result, Ok)
         metrics = result.value
 
         by_plan = {

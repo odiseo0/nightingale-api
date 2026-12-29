@@ -128,16 +128,19 @@ class SubscriptionCatalogTests(unittest.IsolatedAsyncioTestCase):
             ):
                 result = await list_plans(db, token)
                 self.assertIsInstance(result, Err)
+                assert isinstance(result, Err)
                 self.assertEqual(type(result.error).__name__, error)
 
             denied = await list_plans(db, self.review_token)
             self.assertIsInstance(denied, Err)
+            assert isinstance(denied, Err)
             self.assertEqual(type(denied.error).__name__, "AccessDenied")
 
     async def test_catalog_lists_the_seeded_plans_with_history(self):
         async with self.sessions() as db:
             result = await list_plans(db, self.catalog_token)
             self.assertIsInstance(result, Ok)
+            assert isinstance(result, Ok)
             page = result.value
             self.assertEqual(page.total, 3)
             by_code = {plan.code: plan for plan in page.items}
@@ -155,6 +158,7 @@ class SubscriptionCatalogTests(unittest.IsolatedAsyncioTestCase):
                 db, self.catalog_token, "independent", self.version_payload()
             )
             self.assertIsInstance(result, Ok)
+            assert isinstance(result, Ok)
             plan = result.value.plan
             self.assertEqual(plan.version, 2)
             self.assertEqual([v.version for v in plan.versions], [1, 2])
@@ -166,11 +170,13 @@ class SubscriptionCatalogTests(unittest.IsolatedAsyncioTestCase):
                 db, self.catalog_token, "independent", self.version_payload(expected=1)
             )
             self.assertIsInstance(stale, Err)
+            assert isinstance(stale, Err)
             self.assertIsInstance(stale.error, VersionConflict)
 
             missing = await create_plan_version(
                 db, self.catalog_token, "unknown", self.version_payload()
             )
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, PlanNotFound)
 
     async def test_retirement_keeps_history_and_blocks_new_versions(self):
@@ -182,15 +188,18 @@ class SubscriptionCatalogTests(unittest.IsolatedAsyncioTestCase):
                 PlanRetirementRequest(operation_id=uuid7(), expected_version=1),
             )
             self.assertIsInstance(result, Ok)
+            assert isinstance(result, Ok)
             self.assertEqual(result.value.plan.status, "retired")
             self.assertEqual(len(result.value.plan.versions), 1)
 
             blocked = await create_plan_version(
                 db, self.catalog_token, "medical_center", self.version_payload()
             )
+            assert isinstance(blocked, Err)
             self.assertIsInstance(blocked.error, PlanRetired)
 
             listed = await list_plans(db, self.catalog_token)
+            assert isinstance(listed, Ok)
             retired = {p.code: p for p in listed.value.items}["medical_center"]
             self.assertEqual(retired.status, "retired")
             self.assertEqual(retired.versions[0].price_year_usd, Decimal("500.00"))

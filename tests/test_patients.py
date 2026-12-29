@@ -6,6 +6,7 @@ from uuid import uuid7
 
 from pydantic import ValidationError
 
+from src.api.accounts.domain.errors import AccountRuleError
 from src.api.patients.application.patients_cases import (
     apply_patient_operation,
     patient_identifier_label,
@@ -368,9 +369,12 @@ class PatientVenezuelanRuleTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(result, Ok)
+        assert isinstance(result, Ok)
+        assert isinstance(result.value.state, PatientProfileResponse)
         mrn_mock.assert_awaited_once()
         self.assertEqual(result.value.state.medical_record_number, "HC-000007")
         self.assertEqual(result.value.state.home_address, "Calle 2, Chacao")
+        assert isinstance(result.value.changes[0].state, PatientProfileResponse)
         emitted = result.value.changes[0].state.model_dump(mode="json", by_alias=True)
         self.assertEqual(emitted["medicalRecordNumber"], "HC-000007")
         self.assertEqual(emitted["homeAddress"], "Calle 2, Chacao")
@@ -535,6 +539,8 @@ class PatientVenezuelanRuleTests(unittest.IsolatedAsyncioTestCase):
                 payload,
             )
         self.assertIsInstance(res_rel, Err)
+        assert isinstance(res_rel, Err)
+        assert isinstance(res_rel.error, AccountRuleError)
         self.assertEqual(res_rel.error.code, "COMPLETENESS_CONFLICT")
 
         with (
@@ -572,6 +578,8 @@ class PatientVenezuelanRuleTests(unittest.IsolatedAsyncioTestCase):
                 payload,
             )
         self.assertIsInstance(res_contact, Err)
+        assert isinstance(res_contact, Err)
+        assert isinstance(res_contact.error, AccountRuleError)
         self.assertEqual(res_contact.error.code, "COMPLETENESS_CONFLICT")
 
     async def test_updating_complete_patient_birthdate_to_minor_without_responsible_conflicts(
@@ -635,6 +643,8 @@ class PatientVenezuelanRuleTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
+        assert isinstance(res.error, AccountRuleError)
         self.assertEqual(res.error.code, "COMPLETENESS_CONFLICT")
 
     def test_mrn_sequence_orm_upsert_and_migration_20261221_01_invariants(self):

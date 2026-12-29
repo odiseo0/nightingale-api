@@ -33,7 +33,9 @@ async def subscription_projections(db: AsyncSession, account_id: UUID):
         return None
 
     version = await dao_plan_versions.get(db, subscription.plan_version_id)
+    assert version is not Empty
     plan = await dao_subscription_plans.get(db, version.plan_id)
+    assert plan is not Empty
     period = await dao_subscription_periods.latest_period(db, subscription.id)
     now = datetime_now()
     ends_at = None if period is Empty else period.ends_at

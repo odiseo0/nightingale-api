@@ -86,23 +86,27 @@ class InventorySyncTests(unittest.IsolatedAsyncioTestCase):
     def test_operation_envelope_validates_inventory_payloads_and_rejects_extra_fields(
         self,
     ) -> None:
-        env = OperationEnvelope(
-            operationId=uuid7(),
-            contractVersion=1,
-            action="CreateInventoryLocation",
-            entityKey=uuid7(),
-            expectedVersion=0,
-            payload={"name": "Depósito"},
+        env = OperationEnvelope.model_validate(
+            {
+                "operationId": uuid7(),
+                "contractVersion": 1,
+                "action": "CreateInventoryLocation",
+                "entityKey": uuid7(),
+                "expectedVersion": 0,
+                "payload": {"name": "Depósito"},
+            }
         )
         self.assertIsInstance(env.validated_payload(), CreateInventoryLocationPayload)
 
-        bad_env = OperationEnvelope(
-            operationId=uuid7(),
-            contractVersion=1,
-            action="RecordInventoryUsage",
-            entityKey=uuid7(),
-            expectedVersion=1,
-            payload={"qty": 1, "unexpected": True},
+        bad_env = OperationEnvelope.model_validate(
+            {
+                "operationId": uuid7(),
+                "contractVersion": 1,
+                "action": "RecordInventoryUsage",
+                "entityKey": uuid7(),
+                "expectedVersion": 1,
+                "payload": {"qty": 1, "unexpected": True},
+            }
         )
         self.assertIsNone(bad_env.validated_payload())
 

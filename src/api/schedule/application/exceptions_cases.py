@@ -139,6 +139,7 @@ async def apply_exception_operation(
         )
         fields = payload
     else:
+        assert row is not Empty
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
 

@@ -195,6 +195,7 @@ class PaymentTests(unittest.TestCase):
         )
         self.assertEqual(payment.amount, Decimal("100.00"))
         self.assertEqual(payment.currency, "USD")
+        assert payment.conversion is not None
         self.assertEqual(payment.conversion.exchange_rate, Decimal("400.25"))
 
     def test_conversion_requires_the_rate(self):

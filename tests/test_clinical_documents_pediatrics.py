@@ -40,6 +40,7 @@ from src.api.clinical_documents.domain.prescriptions import (
     PrescriptionItemInput,
     PrescriptionItemResponse,
 )
+from src.api.clinical_documents.repository.models import ClinicalDocument
 from src.core import Err, Ok
 
 
@@ -291,6 +292,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 document_id=doc_id,
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
             self.assertEqual(created.value.document_type, "diagnostic_order")
 
             updated = await update_diagnostic_order_draft(
@@ -304,6 +306,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(updated, Ok)
+            assert isinstance(updated, Ok)
             self.assertEqual(updated.value.version, 2)
             self.assertEqual(
                 updated.value.clinical_reason, "Control febril persistente"
@@ -324,6 +327,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             document_id=doc_id,
         )
         self.assertIsInstance(denied, Err)
+        assert isinstance(denied, Err)
         self.assertIsInstance(denied.error, AccessDenied)
 
         ctx = self._ctx(["pediatrics"])
@@ -421,6 +425,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 document_id=doc_id,
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
             self.assertEqual(created.value.document_type, "parent_guidance")
 
             cleared = await update_parent_guidance_draft(
@@ -431,7 +436,9 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 UpdateParentGuidanceDraftPayload(safety_netting_notes=None),
             )
             self.assertIsInstance(cleared, Err)
+            assert isinstance(cleared, Err)
             self.assertIsInstance(cleared.error, ClinicalDocumentRuleError)
+            assert isinstance(cleared.error, ClinicalDocumentRuleError)
             self.assertEqual(cleared.error.code, "PARENT_GUIDANCE_FIELDS_REQUIRED")
 
             updated = await update_parent_guidance_draft(
@@ -444,6 +451,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(updated, Ok)
+            assert isinstance(updated, Ok)
             self.assertEqual(updated.value.version, 2)
 
             emitted = await emit_clinical_document(
@@ -454,6 +462,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 EmitClinicalDocumentPayload(),
             )
             self.assertIsInstance(emitted, Ok)
+            assert isinstance(emitted, Ok)
             self.assertEqual(emitted.value.document_number, "GUI-2026-000004")
             self.assertEqual(
                 [a.copy_kind for a in emitted.value.artifacts],
@@ -669,7 +678,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         owner_ctx = self._ctx(["pediatrics"])
-        stored: dict[str, object] = {}
+        stored: dict[str, ClinicalDocument] = {}
 
         async def _add_doc(_db, row):
             stored["doc"] = row
@@ -799,6 +808,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 document_id=doc_id,
             )
             self.assertIsInstance(denied_mod, Err)
+            assert isinstance(denied_mod, Err)
             self.assertIsInstance(denied_mod.error, AccessDenied)
 
             # Assistant with draft permission can draft & update, but cannot emit
@@ -809,6 +819,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 document_id=doc_id,
             )
             self.assertIsInstance(drafted, Ok)
+            assert isinstance(drafted, Ok)
             self.assertEqual(drafted.value.document_type, "vaccination_certificate")
 
             updated = await update_vaccination_certificate_draft(
@@ -821,6 +832,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(updated, Ok)
+            assert isinstance(updated, Ok)
             self.assertEqual(updated.value.version, 2)
 
             denied_emit = await emit_clinical_document(
@@ -832,6 +844,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 qr_token=token,
             )
             self.assertIsInstance(denied_emit, Err)
+            assert isinstance(denied_emit, Err)
             self.assertIsInstance(denied_emit.error, AccessDenied)
 
             emitted = await emit_clinical_document(
@@ -843,6 +856,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 qr_token=token,
             )
             self.assertIsInstance(emitted, Ok)
+            assert isinstance(emitted, Ok)
             self.assertEqual(emitted.value.document_number, "VAC-2026-000001")
             self.assertEqual(
                 [a.copy_kind for a in emitted.value.artifacts],
@@ -873,6 +887,8 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                     ),
                 )
             self.assertIsInstance(grant_res, Err)
+            assert isinstance(grant_res, Err)
+            assert isinstance(grant_res.error, ClinicalDocumentRuleError)
             self.assertEqual(
                 grant_res.error.code, "VACCINATION_CERTIFICATE_HUB_FORBIDDEN"
             )
@@ -884,6 +900,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ):
                 qr_res = await verify_clinical_document_qr(SimpleNamespace(), token)
             self.assertIsInstance(qr_res, Ok)
+            assert isinstance(qr_res, Ok)
             qr_dump = qr_res.value.model_dump(mode="json", by_alias=True)
             self.assertEqual(qr_dump["documentNumber"], "VAC-2026-000001")
             self.assertEqual(qr_dump["documentType"], "vaccination_certificate")
@@ -1026,7 +1043,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("administered_here", rendered_text)
         self.assertNotIn("(mother)", rendered_text)
         dose_blocks = [
-            b for b in layout.blocks if b.heading.startswith("Dosis válidas")
+            b for b in layout.blocks if (b.heading or "").startswith("Dosis válidas")
         ]
         self.assertEqual(len(dose_blocks), 3)  # 8 + 8 + 2
 
@@ -1069,7 +1086,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         patient_id = uuid7()
         doc_id = uuid7()
         owner_ctx = self._ctx(["pediatrics"])
-        stored: dict[str, object] = {}
+        stored: dict[str, ClinicalDocument] = {}
 
         async def _add_doc(_db, row):
             stored["doc"] = row
@@ -1188,6 +1205,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 qr_token="b" * 32,
             )
             self.assertIsInstance(emitted, Ok)
+            assert isinstance(emitted, Ok)
             self.assertIsNone(emitted.value.guardian_snapshot)
             guardian_mock.assert_not_awaited()
 
@@ -1232,6 +1250,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                     document_id=uuid7(),
                 )
             self.assertIsInstance(d_res, Ok)
+            assert isinstance(d_res, Ok)
             self.assertEqual(d_res.value.schedule_profile, expected_profile)
 
         # 3. AUD-21 / AUD-69: guardian ordering uses real ORM date_added (never created_at)
@@ -1283,6 +1302,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), uuid7(), uuid7(), now
             )
         self.assertIsNotNone(picked)
+        assert picked is not None
         self.assertEqual(picked["full_name"], "Padre Primero")
 
         # 4. AUD-20: voided doc with stale artifact triggers PDF watermark regeneration
@@ -1330,6 +1350,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 storage_fetch=AsyncMock(return_value=b"%PDF-ANULADO"),
             )
         self.assertIsInstance(dl_res, Ok)
+        assert isinstance(dl_res, Ok)
         regen_mock.assert_awaited_once()
         self.assertEqual(dl_res.value[1], b"%PDF-ANULADO")
 
@@ -1363,6 +1384,8 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
         self.assertIsInstance(pg_grant, Err)
+        assert isinstance(pg_grant, Err)
+        assert isinstance(pg_grant.error, ClinicalDocumentRuleError)
         self.assertEqual(pg_grant.error.code, "PARENT_GUIDANCE_HUB_FORBIDDEN")
         self.assertNotIn(
             "safety_netting_notes", PatientClinicalDocumentView.model_fields
@@ -1616,6 +1639,8 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "tok", account_id, doc_id, "diagnostic_order"
             )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
+        assert isinstance(res.error, ClinicalDocumentRuleError)
         self.assertEqual(res.error.code, "ARTIFACT_RENDER_FAILED")
         self.assertEqual(artifact.status, "failed")
         self.assertEqual(artifact.attempt_count, 1)
@@ -1673,5 +1698,7 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "tok", account_id, doc_id, "diagnostic_order"
             )
         self.assertIsInstance(res2, Err)
+        assert isinstance(res2, Err)
+        assert isinstance(res2.error, ClinicalDocumentRuleError)
         self.assertEqual(res2.error.code, "VERSION_CONFLICT")
         self.assertEqual(artifact.status, "pending")

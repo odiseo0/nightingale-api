@@ -13,6 +13,7 @@ from src.api.clinical_documents.domain.documents import (
     ProfessionalSnapshot,
 )
 from src.api.clinical_documents.domain.prescriptions import PrescriptionItemResponse
+from src.core import Ok
 from src.core.constants import MAX_DOCUMENT_PDF_BYTES
 from src.core.services import private_evidence
 from src.core.services.clinical_document_renderer import encode_qr_matrix
@@ -113,6 +114,7 @@ class DocumentArtifactsVisualTests(unittest.TestCase):
         self.assertEqual(pdf_1, pdf_2)
 
         validated = private_evidence.validate_capture(pdf_1, MAX_DOCUMENT_PDF_BYTES)
+        assert isinstance(validated, Ok)
         self.assertEqual(validated.value[0], "application/pdf")
 
         pages = _decode_pdf(pdf_1)

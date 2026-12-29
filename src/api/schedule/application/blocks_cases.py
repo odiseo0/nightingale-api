@@ -146,6 +146,7 @@ async def apply_block_operation(
             version=1,
         )
     else:
+        assert row is not Empty
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
 

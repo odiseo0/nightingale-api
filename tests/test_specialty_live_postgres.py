@@ -335,6 +335,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         self.assertEqual(res.value.status, "accepted", res.value)
         return patient_id
 
@@ -359,6 +360,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"enabledSpecialtyModules": ["pediatrics", "neonatology"]},
             )
             self.assertIsInstance(res_mod, Ok)
+            assert isinstance(res_mod, Ok)
             self.assertEqual(res_mod.value.status, "accepted")
 
             # SQL CHECK rejects unknown module & child module without parent
@@ -396,6 +398,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_peri, Ok)
+            assert isinstance(res_peri, Ok)
             self.assertEqual(res_peri.value.status, "accepted", res_peri.value)
 
             async with maker() as db:
@@ -439,6 +442,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     },
                 )
                 self.assertIsInstance(res_m, Ok)
+                assert isinstance(res_m, Ok)
                 self.assertEqual(
                     res_m.value.status, "accepted", f"{kind}: {res_m.value}"
                 )
@@ -466,6 +470,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(tpl_res, Ok)
+            assert isinstance(tpl_res, Ok)
             self.assertEqual(tpl_res.value.status, "accepted")
         finally:
             await engine.dispose()
@@ -487,6 +492,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"enabledSpecialtyModules": ["pediatrics"]},
             )
             self.assertIsInstance(res_mod, Ok)
+            assert isinstance(res_mod, Ok)
             self.assertEqual(res_mod.value.status, "accepted")
 
             patient_id = await self._register_patient(
@@ -516,6 +522,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_imm, Ok)
+            assert isinstance(res_imm, Ok)
             self.assertEqual(res_imm.value.status, "accepted", res_imm.value)
 
             # 2. Neurodevelopment & screening (2C) + append-only history guards
@@ -539,6 +546,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_dev, Ok)
+            assert isinstance(res_dev, Ok)
             self.assertEqual(res_dev.value.status, "accepted", res_dev.value)
 
             res_scr = await self._op(
@@ -557,6 +565,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_scr, Ok)
+            assert isinstance(res_scr, Ok)
             self.assertEqual(res_scr.value.status, "accepted", res_scr.value)
 
             # Runtime role cannot DELETE histories (42501); migrator UPDATE blocked by guard_history
@@ -618,6 +627,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_rx, Ok)
+            assert isinstance(res_rx, Ok)
             self.assertEqual(res_rx.value.status, "accepted", res_rx.value)
 
             pg_id = uuid7()
@@ -635,6 +645,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_pg, Ok)
+            assert isinstance(res_pg, Ok)
             self.assertEqual(res_pg.value.status, "accepted", res_pg.value)
 
             res_emit_pg = await self._op(
@@ -647,6 +658,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {},
             )
             self.assertIsInstance(res_emit_pg, Ok)
+            assert isinstance(res_emit_pg, Ok)
             self.assertEqual(res_emit_pg.value.status, "accepted", res_emit_pg.value)
 
             async with maker() as db:
@@ -682,6 +694,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"enabledSpecialtyModules": ["dentistry"]},
             )
             self.assertIsInstance(res_mod, Ok)
+            assert isinstance(res_mod, Ok)
             self.assertEqual(res_mod.value.status, "accepted")
 
             patient_id = await self._register_patient(
@@ -707,6 +720,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_pre, Ok)
+            assert isinstance(res_pre, Ok)
             self.assertEqual(res_pre.value.status, "accepted", res_pre.value)
 
             res_upd = await self._op(
@@ -719,8 +733,10 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"note": "Cambio prohibido", "correctionReason": "No debería pasar"},
             )
             self.assertIsInstance(res_upd, Ok)
+            assert isinstance(res_upd, Ok)
             self.assertEqual(res_upd.value.status, "rejected")
             self.assertIsNotNone(res_upd.value.error)
+            assert res_upd.value.error is not None
             self.assertEqual(res_upd.value.error.code, "INVALID_STATE_TRANSITION")
 
             res_res = await self._op(
@@ -733,8 +749,10 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"correctionReason": "No debería resolver"},
             )
             self.assertIsInstance(res_res, Ok)
+            assert isinstance(res_res, Ok)
             self.assertEqual(res_res.value.status, "rejected")
             self.assertIsNotNone(res_res.value.error)
+            assert res_res.value.error is not None
             self.assertEqual(res_res.value.error.code, "INVALID_STATE_TRANSITION")
 
             # Direct SQL trigger check on preexisting layer
@@ -766,6 +784,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"correctionReason": "Registro inicial en pieza equivocada"},
             )
             self.assertIsInstance(res_inv, Ok)
+            assert isinstance(res_inv, Ok)
             self.assertEqual(res_inv.value.status, "accepted", res_inv.value)
 
             # Mixed dentition (55 primary + 16 permanent)
@@ -785,6 +804,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_mix, Ok)
+            assert isinstance(res_mix, Ok)
             self.assertEqual(res_mix.value.status, "accepted")
 
             # 2. 3B: 6-point periodontogram
@@ -814,6 +834,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_perio, Ok)
+            assert isinstance(res_perio, Ok)
             self.assertEqual(res_perio.value.status, "accepted", res_perio.value)
 
             # 3. 3C: Care plans 5 biological phases + Plan A/B/C + partial unique selected alternative
@@ -838,6 +859,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_cp_a, Ok)
+            assert isinstance(res_cp_a, Ok)
             self.assertEqual(res_cp_a.value.status, "accepted", res_cp_a.value)
 
             cp_b_id = uuid7()
@@ -859,6 +881,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_cp_b, Ok)
+            assert isinstance(res_cp_b, Ok)
             self.assertEqual(res_cp_b.value.status, "accepted", res_cp_b.value)
 
             async with maker() as db:
@@ -897,6 +920,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_sess, Ok)
+            assert isinstance(res_sess, Ok)
             self.assertEqual(res_sess.value.status, "accepted", res_sess.value)
 
             res_lab = await self._op(
@@ -916,6 +940,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_lab, Ok)
+            assert isinstance(res_lab, Ok)
             self.assertEqual(res_lab.value.status, "accepted", res_lab.value)
 
             # 5. 3D: Dental imaging diagnostic report
@@ -936,6 +961,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_img, Ok)
+            assert isinstance(res_img, Ok)
             self.assertEqual(res_img.value.status, "accepted", res_img.value)
 
             # 6. 3D: Private informed consent CON without public QR
@@ -956,6 +982,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_con, Ok)
+            assert isinstance(res_con, Ok)
             self.assertEqual(res_con.value.status, "accepted", res_con.value)
 
             res_emit_con = await self._op(
@@ -968,6 +995,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {},
             )
             self.assertIsInstance(res_emit_con, Ok)
+            assert isinstance(res_emit_con, Ok)
             self.assertEqual(res_emit_con.value.status, "accepted", res_emit_con.value)
 
             async with maker() as db:
@@ -1000,6 +1028,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"enabledSpecialtyModules": ["pediatric_dentistry"]},
             )
             self.assertIsInstance(res_mod, Ok)
+            assert isinstance(res_mod, Ok)
             self.assertEqual(res_mod.value.status, "accepted")
 
             patient_id = await self._register_patient(
@@ -1032,6 +1061,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_prev, Ok)
+            assert isinstance(res_prev, Ok)
             self.assertEqual(res_prev.value.status, "accepted", res_prev.value)
 
             # Reject permanent tooth in exfoliating_teeth_fdi
@@ -1051,8 +1081,10 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_bad_exf, Ok)
+            assert isinstance(res_bad_exf, Ok)
             self.assertEqual(res_bad_exf.value.status, "rejected")
             self.assertIsNotNone(res_bad_exf.value.error)
+            assert res_bad_exf.value.error is not None
             self.assertEqual(res_bad_exf.value.error.code, "VALIDATION_ERROR")
 
             # Runtime role cannot DELETE append-only preventive history (42501)
@@ -1111,6 +1143,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_weight, Ok)
+            assert isinstance(res_weight, Ok)
             self.assertEqual(res_weight.value.status, "accepted", res_weight.value)
 
             async with maker() as db:
@@ -1118,6 +1151,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     db, cred, acc, patient_id, DentalAnestheticCeilingQuery()
                 )
             self.assertIsInstance(ceiling_res, Ok)
+            assert isinstance(ceiling_res, Ok)
             self.assertEqual(ceiling_res.value.weight_source, "measured")
             self.assertEqual(ceiling_res.value.weight_kg_used, Decimal("22.0"))
             lido = next(
@@ -1133,6 +1167,7 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     db, cred, acc, patient_id
                 )
             self.assertIsInstance(syn_res, Ok)
+            assert isinstance(syn_res, Ok)
             self.assertTrue(
                 any(
                     s.source_kind == "fluoride_varnish"

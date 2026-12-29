@@ -36,7 +36,7 @@ class AccountPatient(Date, Base):
 
 
 class AccountMedicalRecordSequence(UpdatedDate, Base):
-    __tablename__ = "account_medical_record_sequences"
+    __tablename__: str = "account_medical_record_sequences"
 
     account_id: Mapped[UUID] = mapped_column(primary_key=True)
     last_value: Mapped[int] = mapped_column(server_default="0")
@@ -55,7 +55,7 @@ class PatientIdentifier(Date, Base):
 
 
 class ContactPerson(Date, Base):
-    __tablename__ = "contact_people"
+    __tablename__: str = "contact_people"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]

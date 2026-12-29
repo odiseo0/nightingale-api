@@ -32,7 +32,7 @@ from src.api.subscriptions.domain.reviews import (
     apply_review,
     ensure_full_payment,
 )
-from src.core import Ok
+from src.core import Err, Ok
 
 
 def declared(**overrides) -> DeclaredPayment:
@@ -323,6 +323,7 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             result = await store_report(db, UUID(F_ACCOUNT), F_USER, payload)
             self.assertIsInstance(result, Ok)
+            assert isinstance(result, Ok)
             self.assertEqual(result.value.status, "pending")
             self.assertEqual(result.value.declared.reference_last4, "0071")
 
@@ -347,6 +348,8 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
                 db, UUID(F_ACCOUNT), F_USER, submission(operation_id)
             )
 
+        assert isinstance(first, Ok)
+        assert isinstance(again, Ok)
         self.assertEqual(first.value.report_id, again.value.report_id)
         count = await self.admin.fetchval(
             "SELECT count(*) FROM nightingale.payment_reports"
@@ -360,6 +363,7 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
                 F_USER,
                 submission(operation_id, declared_method="otro método ficticio"),
             )
+            assert isinstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflict)
 
     async def test_retired_or_unknown_plan_is_unavailable(self):
@@ -368,6 +372,7 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
         )
         async with self.sessions() as db:
             result = await store_report(db, UUID(F_ACCOUNT), F_USER, submission())
+            assert isinstance(result, Err)
             self.assertIsInstance(result.error, PlanUnavailable)
 
     async def test_resubmission_links_the_rejected_original(self):
@@ -390,6 +395,7 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
                 db, F_ACCOUNT, F_USER, submission(previous_report_id=operation_id)
             )
             self.assertIsInstance(again, Ok)
+            assert isinstance(again, Ok)
             self.assertEqual(again.value.previous_report_id, operation_id)
             self.assertEqual(again.value.status, "pending")
 

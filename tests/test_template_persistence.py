@@ -31,7 +31,7 @@ class TemplatePersistenceModelTests(unittest.TestCase):
         )
         for model in (SpecialtyTemplateHistory, SpecialtyRecordHistory):
             self.assertEqual(
-                set(model.__table__.primary_key.columns.keys()),
+                {col.name for col in model.__table__.primary_key},
                 {"account_id", "id", "version"},
             )
 

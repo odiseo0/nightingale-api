@@ -356,6 +356,7 @@ class GrowthProfilePermissionTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         profile_mock.assert_not_called()
         self.assertFalse(res.value.uses_corrected_age)
         self.assertIsNone(res.value.points[0].z_score)
@@ -510,6 +511,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
                 None, "tok", account_id, patient_id, attachment_id, load_content=True
             )
         self.assertIsInstance(missing_res, Err)
+        assert isinstance(missing_res, Err)
         self.assertIsInstance(missing_res.error, AccountObjectNotFound)
 
         with (
@@ -542,6 +544,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
                 None, "tok", account_id, patient_id, attachment_id, load_content=True
             )
         self.assertIsInstance(outage_res, Err)
+        assert isinstance(outage_res, Err)
         self.assertIsInstance(outage_res.error, AttachmentStorageUnavailableError)
 
     async def test_register_direct_payment_replay_uses_persisted_rate_and_detects_conflicts(
@@ -615,6 +618,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             replay = await register_direct_payment(None, ctx, charge_id, req)
         self.assertIsInstance(replay, Ok)
+        assert isinstance(replay, Ok)
         self.assertEqual(replay.value.amount, Decimal("10.00"))
         live_rate_mock.assert_not_called()
 
@@ -631,6 +635,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             conflict = await register_direct_payment(None, ctx, charge_id, mismatched)
         self.assertIsInstance(conflict, Err)
+        assert isinstance(conflict, Err)
         self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
         fresh_req = req.model_copy(
@@ -648,6 +653,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             stale = await register_direct_payment(None, ctx, charge_id, fresh_req)
         self.assertIsInstance(stale, Err)
+        assert isinstance(stale, Err)
         self.assertIsInstance(stale.error, VersionConflictError)
 
     async def test_approve_and_reject_enforce_idempotency_and_atomic_status_first(self):
@@ -733,6 +739,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             dup = await approve_report(None, ctx, report_id, approval_req)
         self.assertIsInstance(dup, Ok)
+        assert isinstance(dup, Ok)
         self.assertTrue(dup.value.duplicate)
 
         bad_replay = approval_req.model_copy(
@@ -758,6 +765,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             conflict = await approve_report(None, ctx, report_id, bad_replay)
         self.assertIsInstance(conflict, Err)
+        assert isinstance(conflict, Err)
         self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
         pending_report = SimpleNamespace(
@@ -811,7 +819,9 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
                 approval_req.model_copy(update={"operation_id": uuid7()}),
             )
         self.assertIsInstance(raced, Err)
+        assert isinstance(raced, Err)
         self.assertIsInstance(raced.error, ReportNotPendingError)
+        assert isinstance(raced.error, ReportNotPendingError)
         insert_review_mock.assert_not_called()
         insert_payment_mock.assert_not_called()
 
@@ -842,6 +852,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             raced_reject = await reject_report(None, ctx, report_id, reject_req)
         self.assertIsInstance(raced_reject, Err)
+        assert isinstance(raced_reject, Err)
         self.assertIsInstance(raced_reject.error, ReportNotPendingError)
         insert_review_mock.assert_not_called()
 
@@ -899,6 +910,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             replay = await annul_payment(None, ctx, payment_id, req)
         self.assertIsInstance(replay, Ok)
+        assert isinstance(replay, Ok)
         self.assertEqual(replay.value.status, "annulled")
 
         with (
@@ -919,6 +931,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
                 None, ctx, payment_id, req.model_copy(update={"reason": "otro motivo"})
             )
         self.assertIsInstance(conflict, Err)
+        assert isinstance(conflict, Err)
         self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
         active_payment = SimpleNamespace(
@@ -943,6 +956,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             stale = await annul_payment(None, ctx, payment_id, req)
         self.assertIsInstance(stale, Err)
+        assert isinstance(stale, Err)
         self.assertIsInstance(stale.error, VersionConflictError)
 
     async def test_submit_batch_maps_conflicts_per_op_denials_and_owner_only_get_operation(
@@ -972,10 +986,13 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await submit_batch(None, "tok", account_id, batch, corr_id)
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         self.assertEqual(res.value.results[0].status, "conflict")
+        assert res.value.results[0].error is not None
         self.assertEqual(res.value.results[0].error.code, "VERSION_CONFLICT")
         self.assertEqual(res.value.results[0].entity_version, 4)
         self.assertEqual(res.value.results[1].status, "rejected")
+        assert res.value.results[1].error is not None
         self.assertEqual(res.value.results[1].error.code, "PERMISSION_DENIED")
 
         single = OperationBatch(operations=[op1])
@@ -985,6 +1002,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             single_res = await submit_batch(None, "tok", account_id, single, corr_id)
         self.assertIsInstance(single_res, Err)
+        assert isinstance(single_res, Err)
         self.assertIsInstance(single_res.error, AccessDenied)
 
         non_owner_ctx = SimpleNamespace(
@@ -1005,6 +1023,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         ):
             op_res = await get_operation(None, "tok", account_id, uuid7())
         self.assertIsInstance(op_res, Err)
+        assert isinstance(op_res, Err)
         self.assertIsInstance(op_res.error, AccessDenied)
 
     async def test_path_aware_body_limit_middleware_routes_evidence_uploads_to_upload_limit(
@@ -1115,6 +1134,9 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             for i in items
             if i.entity_type == "billing_charge" and i.entity_key == page2[0].id
         )
+        from src.api.sync.domain.operations import ChargeResponse
+
+        assert isinstance(last_charge.state, ChargeResponse)
         self.assertEqual(last_charge.state.balance.state, "paid")
 
     async def test_read_availability_and_second_audit_api_fixes(self):
@@ -1244,6 +1266,7 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         self.assertEqual(res.value["requested_duration_minutes"], 30)
         self.assertEqual(len(res.value["available_intervals"]), 1)
 

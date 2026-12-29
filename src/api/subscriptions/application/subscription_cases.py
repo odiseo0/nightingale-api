@@ -69,7 +69,9 @@ ChangeError = (
 
 async def subscription_response(db: AsyncSession, subscription) -> SubscriptionResponse:
     version = await dao_plan_versions.get(db, subscription.plan_version_id)
+    assert version is not Empty
     plan = await dao_subscription_plans.get(db, version.plan_id)
+    assert plan is not Empty
     period = await dao_subscription_periods.latest_period(db, subscription.id)
     now = datetime_now()
     ends_at = None if period is Empty else period.ends_at
@@ -245,6 +247,7 @@ async def change_plan(
             return Err(PlanUnavailable())
 
         version = await dao_plan_versions.latest_version(db, plan.id)
+        assert version is not Empty
 
         return await _apply_change(
             db,

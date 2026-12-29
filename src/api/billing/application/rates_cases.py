@@ -186,7 +186,7 @@ async def register_exchange_rate(
         existing_global = await dao_exchange_rates.get(db, payload.operation_id)
         if existing_global is not Empty:
             if existing_global.account_id != account_id:
-                return Err(AccountNotFound())
+                return Err(AccountNotFound(account_id))
             if (
                 existing_global.rate_date == payload.rate_date
                 and existing_global.rate_ves_per_usd == payload.rate_ves_per_usd
@@ -217,7 +217,7 @@ async def register_exchange_rate(
             raced_op = await dao_exchange_rates.get(db, payload.operation_id)
             if raced_op is not Empty:
                 if raced_op.account_id != account_id:
-                    return Err(AccountNotFound())
+                    return Err(AccountNotFound(account_id))
                 if (
                     raced_op.rate_date == payload.rate_date
                     and raced_op.rate_ves_per_usd == payload.rate_ves_per_usd

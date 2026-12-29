@@ -17,8 +17,9 @@ class DocumentVerificationUnitTests(unittest.IsolatedAsyncioTestCase):
     async def test_malformed_or_empty_tokens_fail_uniformly_before_db(self) -> None:
         session = _UnusedSession()
         for bad in (None, "", "short", "x" * 129, "tökén_ñ_no_ascii_123456"):
-            result = await verify_clinical_document_qr(session, bad)  # type: ignore[arg-type]
+            result = await verify_clinical_document_qr(session, bad)
             self.assertIsInstance(result, Err)
+            assert isinstance(result, Err)
             self.assertIsInstance(result.error, ClinicalDocumentNotFound)
 
     def test_qr_verification_response_only_exposes_approved_fields(self) -> None:

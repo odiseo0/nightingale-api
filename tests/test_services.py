@@ -19,13 +19,13 @@ class ServiceSchemaTests(unittest.TestCase):
     def test_offer_null_uses_base_and_update_requires_explicit_value(self):
         self.assertIsNone(OfferServicePayload().duration_minutes_override)
         self.assertIsNone(
-            UpdateServiceOfferPayload(
-                durationMinutesOverride=None
+            UpdateServiceOfferPayload.model_validate(
+                {"durationMinutesOverride": None}
             ).duration_minutes_override
         )
         self.assertEqual(
-            UpdateServiceOfferPayload(
-                durationMinutesOverride=45
+            UpdateServiceOfferPayload.model_validate(
+                {"durationMinutesOverride": 45}
             ).duration_minutes_override,
             45,
         )

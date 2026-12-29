@@ -27,7 +27,7 @@ class AnalyticMeasurementPoint(Base):
 
 
 class AnalyticEtlState(UpdatedDate, Base):
-    __tablename__ = "etl_state"
+    __tablename__: str = "etl_state"
     __table_args__: ClassVar[dict[str, str]] = {"schema": "analytics"}
 
     account_id: Mapped[UUID] = mapped_column(primary_key=True)

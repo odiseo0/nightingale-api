@@ -78,7 +78,7 @@ class ClinicalEncounterHistory(Base):
 
 
 class ClinicalEncounterAddendum(CreatedDate, Base):
-    __tablename__ = "clinical_encounter_addenda"
+    __tablename__: str = "clinical_encounter_addenda"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
@@ -93,7 +93,7 @@ class ClinicalEncounterAddendum(CreatedDate, Base):
 
 
 class EncounterDiagnosis(Date, Base):
-    __tablename__ = "encounter_diagnoses"
+    __tablename__: str = "encounter_diagnoses"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
@@ -113,7 +113,7 @@ class EncounterDiagnosis(Date, Base):
 
 
 class EncounterDiagnosisHistory(Base):
-    __tablename__ = "encounter_diagnosis_histories"
+    __tablename__: str = "encounter_diagnosis_histories"
 
     account_id: Mapped[UUID] = mapped_column(primary_key=True)
     id: Mapped[UUID] = mapped_column(primary_key=True)

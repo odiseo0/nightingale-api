@@ -139,6 +139,7 @@ class SubscriptionAccessTests(unittest.IsolatedAsyncioTestCase):
         await self.make_period(now - timedelta(days=10))
         result = await self.gate()
         self.assertIsInstance(result, Err)
+        assert isinstance(result, Err)
         self.assertIsInstance(result.error, CommerciallySuspended)
 
         # Nothing was deleted or deactivated by the gate.
@@ -162,7 +163,9 @@ class SubscriptionAccessTests(unittest.IsolatedAsyncioTestCase):
             UPDATE nightingale.subscription_periods
             SET starts_at='{now - timedelta(days=40)}', ends_at='{now - timedelta(days=10)}'
         """)
-        self.assertIsInstance((await self.gate()).error, CommerciallySuspended)
+        gated = await self.gate()
+        assert isinstance(gated, Err)
+        self.assertIsInstance(gated.error, CommerciallySuspended)
 
 
 if __name__ == "__main__":

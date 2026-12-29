@@ -17,6 +17,10 @@ from src.core import Err, Ok
 from src.core.services.device_tokens import issue_token, parse_token
 
 
+def _make_settings(settings_cls, /, **kwargs: object):
+    return settings_cls(**kwargs)
+
+
 class OpaqueTokenTests(unittest.TestCase):
     def test_token_contains_a_uuid7_and_a_256_bit_secret_but_returns_only_its_hash(
         self,
@@ -61,15 +65,15 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         cls.environment = patch.dict(os.environ, environment, clear=True)
         cls.environment.start()
 
+        from jwt.algorithms import RSAAlgorithm
+
         from src.core.services import oidc
         from src.settings.oidc_settings import OIDCSettings
 
         cls.oidc = oidc
         cls.Settings = OIDCSettings
         cls.private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        cls.public_jwk = jwt.algorithms.RSAAlgorithm.to_jwk(
-            cls.private_key.public_key(), as_dict=True
-        )
+        cls.public_jwk = RSAAlgorithm.to_jwk(cls.private_key.public_key(), as_dict=True)
         cls.public_jwk.update({"kid": "fixture-key", "use": "sig", "alg": "RS256"})
 
     @classmethod
@@ -79,7 +83,8 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         cls.directory.cleanup()
 
     def setUp(self):
-        self.settings = self.Settings(
+        self.settings = _make_settings(
+            self.Settings,
             _env_file=None,
             issuer="https://issuer.example.invalid/realm",
             jwks_uri="https://issuer.example.invalid/keys",
@@ -138,6 +143,7 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         result = await self.oidc.verify_identity(token)
 
         self.assertIsInstance(result, Ok)
+        assert isinstance(result, Ok)
         self.assertEqual(result.value["subject"], "fixture-subject")
         self.assertEqual(result.value["display_name"], "Fixture Owner")
         self.assertEqual(await self.oidc.verify_identity(token), result)
@@ -191,6 +197,7 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         result = await self.oidc.verify_identity(self.token(sub=" fixture-subject "))
 
         self.assertIsInstance(result, Ok)
+        assert isinstance(result, Ok)
         self.assertEqual(result.value["subject"], " fixture-subject ")
 
     async def test_wrong_signature_and_algorithm_are_rejected(self):
@@ -259,28 +266,43 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
 
         from src.settings.oidc_settings import api_settings
 
-        self.Settings(_env_file=None, issuer="http://127.0.0.1:18080/realm")
+        _make_settings(
+            self.Settings, _env_file=None, issuer="http://127.0.0.1:18080/realm"
+        )
         self.assertEqual(
-            self.Settings(
+            _make_settings(
+                self.Settings,
                 _env_file=None,
                 authentik_base_url="http://127.0.0.1:19000/",
             ).authentik_base_url,
             "http://127.0.0.1:19000",
         )
         with self.assertRaises(ValidationError):
-            self.Settings(_env_file=None, issuer="http://issuer.example.invalid/realm")
-        with self.assertRaises(ValidationError):
-            self.Settings(
-                _env_file=None, authentik_base_url="http://auth.example.invalid"
+            _make_settings(
+                self.Settings,
+                _env_file=None,
+                issuer="http://issuer.example.invalid/realm",
             )
         with self.assertRaises(ValidationError):
-            self.Settings(_env_file=None, authentik_flow_slug="../bad-slug")
+            _make_settings(
+                self.Settings,
+                _env_file=None,
+                authentik_base_url="http://auth.example.invalid",
+            )
+        with self.assertRaises(ValidationError):
+            _make_settings(
+                self.Settings, _env_file=None, authentik_flow_slug="../bad-slug"
+            )
         with patch.object(api_settings, "environment", "production"):
             with self.assertRaises(ValidationError):
-                self.Settings(_env_file=None, issuer="http://127.0.0.1:18080/realm")
+                _make_settings(
+                    self.Settings, _env_file=None, issuer="http://127.0.0.1:18080/realm"
+                )
             with self.assertRaises(ValidationError):
-                self.Settings(
-                    _env_file=None, authentik_base_url="http://127.0.0.1:19000"
+                _make_settings(
+                    self.Settings,
+                    _env_file=None,
+                    authentik_base_url="http://127.0.0.1:19000",
                 )
 
     def test_native_login_schemas_forbid_extra_redact_password_and_serialize_camel_case(
@@ -306,13 +328,15 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Secret-password-should-not-leak!", repr(payload))
 
         with self.assertRaises(ValidationError):
-            NativeLoginRequest(
-                identifier="fixture-owner",
-                password="Secret-password-should-not-leak!",
-                device_name="Workstation-1",
-                client_version="0.1.0",
-                local_schema_version=1,
-                extra_field="nope",
+            NativeLoginRequest.model_validate(
+                {
+                    "identifier": "fixture-owner",
+                    "password": "Secret-password-should-not-leak!",
+                    "device_name": "Workstation-1",
+                    "client_version": "0.1.0",
+                    "local_schema_version": 1,
+                    "extra_field": "nope",
+                }
             )
 
         with self.assertRaises(ValidationError):

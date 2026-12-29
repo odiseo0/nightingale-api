@@ -12,6 +12,10 @@ from src.core import Err, Ok
 from src.core.services.cache.memory import InMemoryCache
 
 
+def _make_settings(settings_cls, /, **kwargs: object):
+    return settings_cls(**kwargs)
+
+
 class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
@@ -39,7 +43,8 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
         cls.directory.cleanup()
 
     def setUp(self):
-        self.settings = self.Settings(
+        self.settings = _make_settings(
+            self.Settings,
             _env_file=None,
             issuer="https://127.0.0.1:19443/application/o/nightingale-test/",
             authentik_base_url="https://authentik-server:9443",
@@ -301,8 +306,10 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
             cache=self.cache,
         )
         self.assertIsInstance(pending, Ok)
+        assert isinstance(pending, Ok)
         outcome = pending.value
         self.assertIsInstance(outcome, self.authentik.AuthentikMfaPending)
+        assert isinstance(outcome, self.authentik.AuthentikMfaPending)
         self.assertEqual(outcome.methods, ("totp",))
 
         cached_raw = await self.cache.get(f"auth:mfa:device:{outcome.challenge_id}")
@@ -464,10 +471,12 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
             cache=self.cache,
         )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         self.assertIsInstance(res.value, self.authentik.AuthentikMfaPending)
 
     async def test_authentik_base_url_alone_acts_as_issuer_without_oidc_provider(self):
-        base_only = self.Settings(
+        base_only = _make_settings(
+            self.Settings,
             _env_file=None,
             authentik_base_url="https://auth.example.invalid/",
             authentik_flow_slug="default-authentication-flow",
@@ -523,6 +532,8 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
+        assert isinstance(res.value, self.authentik.AuthentikAuthenticated)
         self.assertEqual(res.value.issuer, "https://auth.example.invalid")
         self.assertEqual(res.value.subject, "uid-base-only")
         self.assertEqual(res.value.display_name, "Dra. Ana")
@@ -555,7 +566,8 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
         cls.directory.cleanup()
 
     def setUp(self):
-        self.settings = self.Settings(
+        self.settings = _make_settings(
+            self.Settings,
             _env_file=None,
             issuer="https://127.0.0.1:19443/application/o/nightingale-test/",
             authentik_base_url="https://authentik-server:9443",
@@ -860,6 +872,7 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             password="Strong-Password-2026!",
         )
         self.assertIsInstance(win, Ok)
+        assert isinstance(win, Ok)
         self.assertEqual(win.value[0], 50)
 
     async def test_register_user_rejects_blank_password_and_classifies_drf_dict_unique_error(
@@ -990,7 +1003,8 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(deleted, ["/api/v3/core/users/77/"])
 
     async def test_register_user_missing_token_and_403_return_unavailable(self):
-        no_token = self.Settings(
+        no_token = _make_settings(
+            self.Settings,
             _env_file=None,
             authentik_base_url="https://authentik-server:9443",
             authentik_api_token=None,
@@ -1145,7 +1159,8 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_delete_user_failure_logs_pk_only_without_secrets(self):
         secret_password = "Never-Log-This-Password-2026!"
         secret_token = "fixture-secret-bearer-token-2026!"
-        settings = self.Settings(
+        settings = _make_settings(
+            self.Settings,
             _env_file=None,
             issuer="https://127.0.0.1:19443/application/o/nightingale-test/",
             authentik_base_url="https://authentik-server:9443",

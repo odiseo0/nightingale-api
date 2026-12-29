@@ -501,7 +501,10 @@ async def check_accounts(runtime, administrative, client, tokens):
                 data(subject="fixture-rollback-owner"),
             )
         except DAOIntegrityError as error:
-            assert error.__cause__.orig.sqlstate == "23514"
+            assert (
+                getattr(getattr(error.__cause__, "orig", None), "sqlstate", None)
+                == "23514"
+            )
         else:
             raise AssertionError("Invalid sync head was committed")
     assert await counts() == before

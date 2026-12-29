@@ -64,7 +64,7 @@ class MedicationPersistenceModelTests(unittest.TestCase):
         )
         table = DeclaredMedicationHistory.__table__
         self.assertEqual(
-            set(table.primary_key.columns.keys()), {"account_id", "id", "version"}
+            {col.name for col in table.primary_key}, {"account_id", "id", "version"}
         )
         self.assertIn("medication_category", table.columns.keys())
         self.assertTrue(table.columns["medication_category"].nullable)

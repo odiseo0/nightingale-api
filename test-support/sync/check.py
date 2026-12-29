@@ -287,7 +287,7 @@ async def check_sync(runtime, administrative, client, tokens):
     before = await counts()
     original_append = dao_changes.append
 
-    async def fail_real_constraint(db, values, **kwargs):
+    async def fail_real_constraint(db, values, **kwargs) -> object:
         return await original_append(db, {**values, "ordinal": 0}, **kwargs)
 
     with patch.object(dao_changes, "append", side_effect=fail_real_constraint):
@@ -309,7 +309,7 @@ async def check_sync(runtime, administrative, client, tokens):
     deferred_op = operation(deferred_device)
     before = await counts()
 
-    async def fail_deferred_constraint(db, values, **kwargs):
+    async def fail_deferred_constraint(db, values, **kwargs) -> object:
         return await original_append(db, {**values, "group_size": 2}, **kwargs)
 
     with patch.object(dao_changes, "append", side_effect=fail_deferred_constraint):
@@ -324,7 +324,7 @@ async def check_sync(runtime, administrative, client, tokens):
     independent = operation(independent_device)
     attempts = 0
 
-    async def fail_once(db, values, **kwargs):
+    async def fail_once(db, values, **kwargs) -> object:
         nonlocal attempts
         attempts += 1
         return await original_append(
@@ -432,6 +432,7 @@ async def check_sync(runtime, administrative, client, tokens):
 
     # The same operation key belongs to a separate account namespace.
     outside_identity = await verify_identity(tokens[2]["access_token"])
+    assert isinstance(outside_identity, Ok)
     other = await accounts.call(
         administrative,
         bootstrap_practice,

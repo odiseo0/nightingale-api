@@ -14,6 +14,7 @@ from src.api.encounters.application.encounters_cases import (
 from src.api.encounters.domain.encounters import (
     CreatePatientEncounterPayload,
     EncounterQuery,
+    PatientEncounterResponse,
     UpdatePatientEncounterPayload,
 )
 from src.api.sync.application.capabilities_cases import get_capabilities
@@ -194,6 +195,7 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(rejected, Err)
+        assert isinstance(rejected, Err)
         self.assertIsInstance(rejected.error, AccountObjectNotFound)
 
         with (
@@ -245,6 +247,8 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(created, Ok)
+        assert isinstance(created, Ok)
+        assert isinstance(created.value.state, PatientEncounterResponse)
         self.assertEqual(created.value.state.encounter_kind, "well_child")
         self.assertEqual(created.value.state.informant_contact_id, contact_id)
         dumped = created.value.state.model_dump(mode="json", by_alias=True)
@@ -309,7 +313,9 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(disabled_res, Err)
+        assert isinstance(disabled_res, Err)
         self.assertIsInstance(disabled_res.error, AccountRuleError)
+        assert isinstance(disabled_res.error, AccountRuleError)
         self.assertEqual(disabled_res.error.code, "SPECIALTY_MODULE_DISABLED")
 
         # Assistant with module enabled -> AccessDenied
@@ -339,6 +345,7 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(asst_res, Err)
+        assert isinstance(asst_res, Err)
         self.assertIsInstance(asst_res.error, AccessDenied)
 
         # Direct read & history denied for assistant; list & last_visit pass include_confidential=False
@@ -382,32 +389,26 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(),
             ),
         ):
-            self.assertIsInstance(
-                (
-                    await read_encounters(
-                        SimpleNamespace(),
-                        "tok",
-                        asst_ctx.account.id,
-                        patient_id,
-                        EncounterQuery(),
-                        encounter_id,
-                    )
-                ).error,
-                AccessDenied,
+            read_res = await read_encounters(
+                SimpleNamespace(),
+                "tok",
+                asst_ctx.account.id,
+                patient_id,
+                EncounterQuery(),
+                encounter_id,
             )
-            self.assertIsInstance(
-                (
-                    await read_encounter_history(
-                        SimpleNamespace(),
-                        "tok",
-                        asst_ctx.account.id,
-                        patient_id,
-                        encounter_id,
-                        ClinicalHistoryQuery(),
-                    )
-                ).error,
-                AccessDenied,
+            assert isinstance(read_res, Err)
+            self.assertIsInstance(read_res.error, AccessDenied)
+            hist_res = await read_encounter_history(
+                SimpleNamespace(),
+                "tok",
+                asst_ctx.account.id,
+                patient_id,
+                encounter_id,
+                ClinicalHistoryQuery(),
             )
+            assert isinstance(hist_res, Err)
+            self.assertIsInstance(hist_res.error, AccessDenied)
             await read_encounters(
                 SimpleNamespace(),
                 "tok",
@@ -418,7 +419,9 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
             await read_last_visit(
                 SimpleNamespace(), "tok", asst_ctx.account.id, patient_id
             )
+        assert page_mock.await_args is not None
         self.assertIs(page_mock.await_args.kwargs["include_confidential"], False)
+        assert latest_mock.await_args is not None
         self.assertIs(latest_mock.await_args.kwargs["include_confidential"], False)
 
         # Legacy idempotency fingerprint ignores default isAdolescentConfidential=False

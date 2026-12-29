@@ -92,6 +92,7 @@ class PriceResolutionTests(unittest.TestCase):
         base = Money(amount=Decimal("18.00"), currency="USD")
         offer = Money(amount=Decimal("15.00"), currency="USD")
         resolved = resolve_price(offer, base)
+        assert resolved is not None
         self.assertEqual(
             (resolved.amount, resolved.source), (Decimal("15.00"), "offer")
         )
@@ -99,12 +100,14 @@ class PriceResolutionTests(unittest.TestCase):
     def test_base_applies_without_offer(self):
         base = Money(amount=Decimal("18.00"), currency="USD")
         resolved = resolve_price(None, base)
+        assert resolved is not None
         self.assertEqual((resolved.amount, resolved.source), (Decimal("18.00"), "base"))
 
     def test_free_offer_overrides_a_paid_base(self):
         base = Money(amount=Decimal("18.00"), currency="USD")
         offer = Money(amount=Decimal("0.00"), currency="USD")
         resolved = resolve_price(offer, base)
+        assert resolved is not None
         self.assertEqual((resolved.amount, resolved.source), (Decimal("0.00"), "offer"))
 
 

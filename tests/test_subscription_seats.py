@@ -105,6 +105,7 @@ class SubscriptionSeatTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db, transaction(db):
             result = await ensure_seat_available(db, ACCOUNT_ID)
             self.assertIsInstance(result, Err)
+            assert isinstance(result, Err)
             self.assertEqual(result.error, SeatLimitReached(used=2, limit=2))
 
         # An inactive membership frees its seat for the check (D21).

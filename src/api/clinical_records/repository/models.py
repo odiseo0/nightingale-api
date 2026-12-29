@@ -532,7 +532,7 @@ class PediatricAdolescentAssessmentHistory(Base):
 
 
 class GeneralPhysicalExam(Date, Base):
-    __tablename__ = "general_physical_exams"
+    __tablename__: str = "general_physical_exams"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
@@ -577,7 +577,7 @@ class GeneralPhysicalExam(Date, Base):
 
 
 class GeneralPhysicalExamHistory(Base):
-    __tablename__ = "general_physical_exam_histories"
+    __tablename__: str = "general_physical_exam_histories"
 
     account_id: Mapped[UUID] = mapped_column(primary_key=True)
     id: Mapped[UUID] = mapped_column(primary_key=True)

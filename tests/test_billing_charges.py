@@ -24,6 +24,7 @@ from src.api.billing.application.charge_cases import (
 )
 from src.api.billing.domain.charges import (
     CancelPatientChargePayload,
+    ChargeResponse,
     CreatePatientChargePayload,
     IssuePatientChargePayload,
     UpdatePatientChargePayload,
@@ -277,6 +278,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(updated, Ok)
+            assert isinstance(updated, Ok)
+            assert isinstance(updated.value.state, ChargeResponse)
             self.assertEqual(updated.value.state.amount, Decimal("20.00"))
             actions = await db.scalar(
                 text(
@@ -300,6 +303,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 1,
                 IssuePatientChargePayload(),
             )
+            assert isinstance(issued, Ok)
+            assert isinstance(issued.value.state, ChargeResponse)
             self.assertEqual(issued.value.state.status, "issued")
             self.assertEqual(len(issued.value.changes), 1)
             self.assertEqual(
@@ -315,6 +320,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 2,
                 UpdatePatientChargePayload.model_validate({"description": "otra"}),
             )
+            assert isinstance(frozen, Err)
+            assert isinstance(frozen.error, AccountRuleError)
             self.assertEqual(frozen.error.code, "CHARGE_NOT_DRAFT")
 
             # An active payment blocks cancellation (D27).
@@ -342,7 +349,9 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 2,
                 CancelPatientChargePayload(reason="error ficticio"),
             )
+            assert isinstance(blocked, Err)
             self.assertIsInstance(blocked.error, AccountRuleError)
+            assert isinstance(blocked.error, AccountRuleError)
             self.assertEqual(blocked.error.code, "CHARGE_HAS_ACTIVE_PAYMENTS")
 
     async def test_cancel_without_payments_keeps_history(self):
@@ -360,6 +369,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 CancelPatientChargePayload(reason="borrador descartado"),
             )
             self.assertIsInstance(draft_cancel, Err)
+            assert isinstance(draft_cancel, Err)
+            assert isinstance(draft_cancel.error, AccountRuleError)
             self.assertEqual(draft_cancel.error.code, "CHARGE_NOT_ISSUED")
 
             await apply_charge_operation(
@@ -378,6 +389,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 2,
                 CancelPatientChargePayload(reason="cita cancelada ficticia"),
             )
+            assert isinstance(cancelled, Ok)
+            assert isinstance(cancelled.value.state, ChargeResponse)
             self.assertEqual(cancelled.value.state.status, "cancelled")
             self.assertEqual(len(cancelled.value.changes), 1)
             stale = await apply_charge_operation(
@@ -388,6 +401,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 2,
                 CancelPatientChargePayload(reason="otra"),
             )
+            assert isinstance(stale, Err)
+            assert isinstance(stale.error, AccountRuleError)
             self.assertEqual(stale.error.code, "VERSION_CONFLICT")
 
     async def test_offline_prepared_draft_revalidates_the_current_price(self):

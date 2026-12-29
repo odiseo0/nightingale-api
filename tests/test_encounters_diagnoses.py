@@ -20,6 +20,7 @@ from src.api.encounters.application.diagnoses_cases import (
 from src.api.encounters.application.encounters_cases import apply_encounter_operation
 from src.api.encounters.domain.diagnoses import (
     AddEncounterDiagnosisPayload,
+    EncounterDiagnosisResponse,
     InvalidateEncounterDiagnosisPayload,
     UpdateEncounterDiagnosisPayload,
 )
@@ -250,6 +251,8 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(add_res, Ok)
+            assert isinstance(add_res, Ok)
+            assert isinstance(add_res.value.state, EncounterDiagnosisResponse)
             self.assertEqual(add_res.value.version, 1)
             self.assertEqual(add_res.value.changes[0].audience, "clinical_encounters")
             self.assertEqual(add_res.value.state.icd10_code, "I10")
@@ -268,6 +271,8 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(upd_res, Ok)
+            assert isinstance(upd_res, Ok)
+            assert isinstance(upd_res.value.state, EncounterDiagnosisResponse)
             self.assertEqual(upd_res.value.version, 2)
             self.assertEqual(upd_res.value.state.diagnosis_role, "secondary")
             self.assertEqual(upd_res.value.state.icd10_code, "E11.9")
@@ -278,10 +283,14 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 "InvalidateEncounterDiagnosis",
                 diag_id,
                 2,
-                InvalidateEncounterDiagnosisPayload(correctionReason="Error de carga"),
+                InvalidateEncounterDiagnosisPayload.model_validate(
+                    {"correctionReason": "Error de carga"}
+                ),
                 uuid7(),
             )
             self.assertIsInstance(inv_res, Ok)
+            assert isinstance(inv_res, Ok)
+            assert isinstance(inv_res.value.state, EncounterDiagnosisResponse)
             self.assertEqual(inv_res.value.version, 3)
             self.assertEqual(inv_res.value.state.record_status, "entered-in-error")
 
@@ -306,12 +315,14 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(denied, Err)
+            assert isinstance(denied, Err)
             self.assertIsInstance(denied.error, AccessDenied)
 
             owner_ok = await apply_encounter_diagnosis_operation(
                 fake_db, ctx, "AddEncounterDiagnosis", conf_id, 0, conf_payload, uuid7()
             )
             self.assertIsInstance(owner_ok, Ok)
+            assert isinstance(owner_ok, Ok)
             self.assertEqual(owner_ok.value.changes[0].audience, "owner")
 
     async def test_d58_escalation_guard_blocks_when_encounter_diagnosis_linked(self):
@@ -378,7 +389,9 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, AccountRuleError)
+            assert isinstance(res.error, AccountRuleError)
             self.assertEqual(res.error.code, "INVALID_STATE_TRANSITION")
             self.assertIn(("linkedChildren", "encounter_diagnoses"), res.error.details)
 
@@ -398,7 +411,9 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
         encounter_id = uuid7()
         now = datetime(2026, 12, 27, 16, 0, tzinfo=UTC)
 
-        cond_payload = CreatePatientConditionPayload(patientId=patient_id, name="Asma")
+        cond_payload = CreatePatientConditionPayload.model_validate(
+            {"patientId": patient_id, "name": "Asma"}
+        )
         env_cond = OperationEnvelope.model_validate(
             {
                 "operationId": str(op_id),
@@ -514,6 +529,8 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 )
                 mock_apply.assert_awaited_once()
                 self.assertIsInstance(good_res, Ok)
+                assert isinstance(good_res, Ok)
+                assert good_res.value.error is not None
                 self.assertEqual(good_res.value.error.code, "VERSION_CONFLICT")
 
     async def test_audit_hardening_icd10_update_utc_z_and_revoked_receipt_access(self):
@@ -565,29 +582,33 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
 
         caracas_tz = timezone(timedelta(hours=-4))
         ts = datetime(2026, 12, 27, 14, 0, tzinfo=caracas_tz)
-        diag_resp = EncounterDiagnosisResponse(
-            diagnosisId=uuid7(),
-            patientId=uuid7(),
-            encounterId=uuid7(),
-            label="Faringitis",
-            recordStatus="valid",
-            createdAt=ts,
-            updatedAt=ts,
-            version=1,
+        diag_resp = EncounterDiagnosisResponse.model_validate(
+            {
+                "diagnosisId": uuid7(),
+                "patientId": uuid7(),
+                "encounterId": uuid7(),
+                "label": "Faringitis",
+                "recordStatus": "valid",
+                "createdAt": ts,
+                "updatedAt": ts,
+                "version": 1,
+            }
         ).model_dump(mode="json", by_alias=True)
         self.assertEqual(diag_resp["createdAt"], "2026-12-27T18:00:00Z")
         self.assertEqual(diag_resp["updatedAt"], "2026-12-27T18:00:00Z")
-        hist_resp = EncounterDiagnosisHistoryResponse(
-            diagnosisId=uuid7(),
-            patientId=uuid7(),
-            encounterId=uuid7(),
-            label="Faringitis",
-            recordStatus="valid",
-            action="created",
-            actorUserId=uuid7(),
-            operationId=uuid7(),
-            changedAt=ts,
-            version=1,
+        hist_resp = EncounterDiagnosisHistoryResponse.model_validate(
+            {
+                "diagnosisId": uuid7(),
+                "patientId": uuid7(),
+                "encounterId": uuid7(),
+                "label": "Faringitis",
+                "recordStatus": "valid",
+                "action": "created",
+                "actorUserId": uuid7(),
+                "operationId": uuid7(),
+                "changedAt": ts,
+                "version": 1,
+            }
         ).model_dump(mode="json", by_alias=True)
         self.assertEqual(hist_resp["changedAt"], "2026-12-27T18:00:00Z")
 

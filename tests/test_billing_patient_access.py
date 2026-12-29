@@ -194,7 +194,9 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             data = grant_request()
             issued = await issue_grant(db, context(), data)
             self.assertIsInstance(issued, Ok)
+            assert isinstance(issued, Ok)
             self.assertIsNotNone(issued.value.secret)
+            assert issued.value.secret is not None
             # The expiry of a charge grant is bounded to 30 days (D28).
             self.assertLessEqual(
                 issued.value.expires_at,
@@ -214,6 +216,7 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotEqual(stored, issued.value.secret)
 
             retry = await issue_grant(db, context(), data)
+            assert isinstance(retry, Ok)
             self.assertTrue(retry.value.duplicate)
             self.assertIsNone(retry.value.secret)
 
@@ -230,6 +233,7 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(conflict, Err)
+            assert isinstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
             count = await db.scalar(
@@ -241,6 +245,7 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db, db.begin():
             data = grant_request(chargeId=None, appointmentId=str(APPOINTMENT_ID))
             issued = await issue_grant(db, context(), data)
+            assert isinstance(issued, Ok)
             self.assertEqual(
                 issued.value.expires_at,
                 datetime(2026, 12, 31, 13, 30, tzinfo=UTC),
@@ -249,10 +254,14 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
     async def test_valid_link_reads_only_its_charge_without_drafts(self):
         async with self.sessions() as db, db.begin():
             issued = await issue_grant(db, context(), grant_request())
+            assert isinstance(issued, Ok)
             view = await read_patient_charges(db, issued.value.secret)
             self.assertIsInstance(view, Ok)
+            assert isinstance(view, Ok)
             self.assertEqual(view.value["total"], 1)
-            item = view.value["items"][0]
+            pv_items = view.value["items"]
+            assert isinstance(pv_items, list)
+            item = pv_items[0]
             self.assertEqual(item.charge_id, CHARGE_ID)
             self.assertEqual(item.outstanding, Decimal("100.00"))
             self.assertEqual(item.balance_state, "unpaid")
@@ -279,28 +288,37 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
                 APPOINTMENT_ID,
                 USER_ID,
             )
+            assert isinstance(appointment_grant, Ok)
             listed = await read_patient_charges(db, appointment_grant.value.secret)
-            ids = [item.charge_id for item in listed.value["items"]]
+            assert isinstance(listed, Ok)
+            listed_items = listed.value["items"]
+            assert isinstance(listed_items, list)
+            ids = [item.charge_id for item in listed_items]
             self.assertEqual(ids, [CHARGE_ID])
 
     async def test_expired_revoked_foreign_or_actionless_links_are_absent(self):
         async with self.sessions() as db, db.begin():
             issued = await issue_grant(db, context(), grant_request())
+            assert isinstance(issued, Ok)
             secret = issued.value.secret
 
             wrong_action = await usable_grant(db, secret, "read_receipt")
+            assert isinstance(wrong_action, Err)
             self.assertIsInstance(wrong_action.error, GrantNotUsable)
 
             missing = await usable_grant(db, "0" * 64, "read_charge")
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, GrantNotUsable)
 
-            self.assertIsInstance(
-                (await usable_grant(db, None, "read_charge")).error, GrantNotUsable
-            )
+            none_res = await usable_grant(db, None, "read_charge")
+            assert isinstance(none_res, Err)
+            self.assertIsInstance(none_res.error, GrantNotUsable)
 
             revoked = await revoke_grant(db, context(), issued.value.grant_id)
+            assert isinstance(revoked, Ok)
             self.assertEqual(revoked.value.status, "revoked")
             after = await read_patient_charges(db, secret)
+            assert isinstance(after, Err)
             self.assertIsInstance(after.error, GrantNotUsable)
             # The row and its history remain after revocation.
             kept = await db.scalar(
@@ -314,6 +332,7 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
 
             # Expiry check on a NON-revoked grant (avoids false positive from revoked_at).
             unrevoked = await issue_grant(db, context(), grant_request())
+            assert isinstance(unrevoked, Ok)
             updated = await db.execute(
                 text(
                     "UPDATE nightingale.patient_billing_grants "
@@ -322,9 +341,13 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 {"id": unrevoked.value.grant_id},
             )
+            from sqlalchemy.engine import CursorResult
+
+            assert isinstance(updated, CursorResult)
             self.assertEqual(updated.rowcount, 1)
             expired = await usable_grant(db, unrevoked.value.secret, "read_charge")
             self.assertIsInstance(expired, Err)
+            assert isinstance(expired, Err)
             self.assertIsInstance(expired.error, GrantNotUsable)
 
     async def test_cancelling_the_appointment_revokes_its_grants(self):
@@ -340,12 +363,14 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             revoked = await revoke_appointment_grants(
                 db, ACCOUNT_ID, APPOINTMENT_ID, datetime.now(UTC)
             )
+            assert isinstance(anchored, Ok)
             self.assertEqual(revoked, 1)
             # Only the anchored grant is revoked; the charge grant survives (D28).
-            self.assertIsInstance(
-                (await usable_grant(db, anchored.value.secret, "read_charge")).error,
-                GrantNotUsable,
-            )
+            assert isinstance(loose, Ok)
+            anch_res = await usable_grant(db, anchored.value.secret, "read_charge")
+            assert isinstance(anch_res, Err)
+            self.assertIsInstance(anch_res.error, GrantNotUsable)
+
             self.assertIsInstance(
                 await usable_grant(db, loose.value.secret, "read_charge"), Ok
             )
@@ -354,13 +379,17 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db, db.begin():
             with self.assertRaises(ValidationError):
                 grant_request(chargeId=None)
+
             crossed = await issue_grant(
                 db, context(), grant_request(patientId=str(OTHER_PATIENT_ID))
             )
+            assert isinstance(crossed, Err)
             self.assertIsInstance(crossed.error, AccountObjectNotFound)
+
             unknown = await issue_grant(
                 db, context(), grant_request(chargeId=str(uuid7()))
             )
+            assert isinstance(unknown, Err)
             self.assertIsInstance(unknown.error, AccountObjectNotFound)
 
             # Issuing a grant directly against a draft charge is rejected cleanly.
@@ -370,7 +399,9 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
                 db, context(), grant_request(chargeId=str(DRAFT_ID))
             )
             self.assertIsInstance(draft_grant, Err)
+            assert isinstance(draft_grant, Err)
             self.assertIsInstance(draft_grant.error, AccountRuleError)
+            assert isinstance(draft_grant.error, AccountRuleError)
             self.assertEqual(draft_grant.error.code, "CHARGE_NOT_ISSUED")
 
             # Issuing with both appointmentId and a mismatched chargeId is rejected.
@@ -391,6 +422,7 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(mismatch, Err)
+            assert isinstance(mismatch, Err)
             self.assertIsInstance(mismatch.error, AccountObjectNotFound)
 
 

@@ -113,7 +113,7 @@ class DiagnosticReportResponse(DiagnosticReportFields):
     report_id: UUID7
     patient_id: UUID7
     encounter_id: UUID7 | None
-    attachment_id: UUID7 | None
+    attachment_id: UUID7 | None = None
     record_status: Literal["valid", "entered-in-error"]
     correction_reason: str | None
     created_at: AwareDatetime

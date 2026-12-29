@@ -39,6 +39,7 @@ from src.api.clinical_records.application import general_exam_cases
 from src.api.clinical_records.application.access_cases import clinical_result_section
 from src.api.clinical_records.domain.general_exam import (
     CaptureGeneralPhysicalExamPayload,
+    GeneralPhysicalExamResponse,
     InvalidateGeneralPhysicalExamPayload,
     UpdateGeneralPhysicalExamPayload,
 )
@@ -53,6 +54,7 @@ from src.api.encounters.domain.addenda import (
 )
 from src.api.encounters.domain.diagnoses import (
     AddEncounterDiagnosisPayload,
+    EncounterDiagnosisResponse,
     InvalidateEncounterDiagnosisPayload,
     UpdateEncounterDiagnosisPayload,
 )
@@ -248,6 +250,7 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_assistant, Err)
+        assert isinstance(res_assistant, Err)
         self.assertIsInstance(res_assistant.error, AccessDenied)
 
         # Owner without active professional profile rejected before version oracle.
@@ -274,6 +277,7 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_no_prof, Err)
+        assert isinstance(res_no_prof, Err)
         self.assertIsInstance(res_no_prof.error, AccessDenied)
 
         # Active owner professional closes encounter and writes 'closed' history.
@@ -320,11 +324,14 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         state = res.value.state
+        assert isinstance(state, PatientEncounterResponse)
         self.assertEqual(state.clinical_lock_status, "closed")
         self.assertEqual(state.closed_at, now)
         self.assertEqual(state.closed_by_user_id, owner.actor.user_id)
         self.assertEqual(state.version, 2)
+        assert record_history.await_args is not None
         self.assertEqual(record_history.await_args.args[3], "closed")
         project_encounter.assert_awaited_once()
 
@@ -363,7 +370,9 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_update, Err)
+        assert isinstance(res_update, Err)
         self.assertIsInstance(res_update.error, AccountRuleError)
+        assert isinstance(res_update.error, AccountRuleError)
         self.assertEqual(res_update.error.code, "ENCOUNTER_CLOSED")
 
         with (
@@ -399,7 +408,9 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_close, Err)
+        assert isinstance(res_close, Err)
         self.assertIsInstance(res_close.error, AccountRuleError)
+        assert isinstance(res_close.error, AccountRuleError)
         self.assertEqual(res_close.error.code, "ENCOUNTER_CLOSED")
 
     async def test_invalidate_closed_encounter_requires_owner_and_reason(self) -> None:
@@ -430,6 +441,7 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_assistant, Err)
+        assert isinstance(res_assistant, Err)
         self.assertIsInstance(res_assistant.error, AccessDenied)
 
         # Owner without correction_reason rejected.
@@ -456,7 +468,9 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_missing_reason, Err)
+        assert isinstance(res_missing_reason, Err)
         self.assertIsInstance(res_missing_reason.error, AccountRuleError)
+        assert isinstance(res_missing_reason.error, AccountRuleError)
         self.assertEqual(res_missing_reason.error.code, "VALIDATION_ERROR")
 
         # Owner with correction_reason succeeds and preserves closure metadata.
@@ -498,6 +512,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_ok, Ok)
+        assert isinstance(res_ok, Ok)
+        assert isinstance(res_ok.value.state, PatientEncounterResponse)
         self.assertEqual(res_ok.value.state.record_status, "entered-in-error")
         self.assertEqual(res_ok.value.state.clinical_lock_status, "closed")
         self.assertEqual(res_ok.value.state.closed_at, closed_at)
@@ -563,7 +579,9 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                     None,
                 )
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, AccountRuleError)
+            assert isinstance(res.error, AccountRuleError)
             self.assertEqual(res.error.code, "INVALID_STATE_TRANSITION")
 
         # Assistant blocked on confidential closed encounter.
@@ -599,6 +617,7 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_conf_asst, Err)
+        assert isinstance(res_conf_asst, Err)
         self.assertIsInstance(res_conf_asst.error, AccessDenied)
 
         # Owner succeeds on closed confidential encounter; inherits confidentiality and audience 'owner'.
@@ -644,7 +663,9 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res_ok, Ok)
+        assert isinstance(res_ok, Ok)
         state = res_ok.value.state
+        assert isinstance(state, ClinicalEncounterAddendumResponse)
         self.assertTrue(state.is_adolescent_confidential)
         self.assertEqual(res_ok.value.changes[0].audience, "owner")
         self.assertEqual(
@@ -742,7 +763,9 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
         self.assertIsInstance(res.error, AccountRuleError)
+        assert isinstance(res.error, AccountRuleError)
         self.assertEqual(res.error.code, "INVALID_STATE_TRANSITION")
         self.assertIn(
             ("linkedChildren", "clinical_encounter_addenda"), res.error.details
@@ -813,11 +836,14 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         timeline_mock.assert_awaited_once()
+        assert timeline_mock.await_args is not None
         self.assertEqual(
             timeline_mock.await_args.kwargs["entry_type"],
             "clinical_encounter_addendum",
         )
+        assert timeline_mock.await_args is not None
         self.assertEqual(
             timeline_mock.await_args.kwargs["record_status"], "entered-in-error"
         )
@@ -910,6 +936,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_add, Err)
+        assert isinstance(r_add, Err)
+        assert isinstance(r_add.error, AccountRuleError)
         self.assertEqual(r_add.error.code, "ENCOUNTER_CLOSED")
 
         for action, payload in (
@@ -941,6 +969,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                     uuid7(),
                 )
             self.assertIsInstance(r_mut, Err)
+            assert isinstance(r_mut, Err)
+            assert isinstance(r_mut.error, AccountRuleError)
             self.assertEqual(r_mut.error.code, "ENCOUNTER_CLOSED")
 
         exam_row = SimpleNamespace(
@@ -987,6 +1017,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_cap, Err)
+        assert isinstance(r_cap, Err)
+        assert isinstance(r_cap.error, AccountRuleError)
         self.assertEqual(r_cap.error.code, "ENCOUNTER_CLOSED")
 
         for action, payload in (
@@ -1021,6 +1053,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                     uuid7(),
                 )
             self.assertIsInstance(r_exam, Err)
+            assert isinstance(r_exam, Err)
+            assert isinstance(r_exam.error, AccountRuleError)
             self.assertEqual(r_exam.error.code, "ENCOUNTER_CLOSED")
 
     async def test_encounter_addenda_http_routes(self) -> None:
@@ -1141,6 +1175,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_upd, Err)
+        assert isinstance(r_upd, Err)
+        assert isinstance(r_upd.error, AccountRuleError)
         self.assertEqual(r_upd.error.code, "INVALID_STATE_TRANSITION")
 
         with (
@@ -1175,6 +1211,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_inv, Ok)
+        assert isinstance(r_inv, Ok)
+        assert isinstance(r_inv.value.state, EncounterDiagnosisResponse)
         self.assertEqual(r_inv.value.state.record_status, "entered-in-error")
 
         exam_fields = {
@@ -1234,6 +1272,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_exam_upd, Err)
+        assert isinstance(r_exam_upd, Err)
+        assert isinstance(r_exam_upd.error, AccountRuleError)
         self.assertEqual(r_exam_upd.error.code, "INVALID_STATE_TRANSITION")
 
         with (
@@ -1274,6 +1314,8 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_exam_inv, Ok)
+        assert isinstance(r_exam_inv, Ok)
+        assert isinstance(r_exam_inv.value.state, GeneralPhysicalExamResponse)
         self.assertEqual(r_exam_inv.value.state.record_status, "entered-in-error")
 
     async def test_read_single_addendum_hides_invalidated_and_protects_confidential(
@@ -1342,6 +1384,7 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 add_public.id,
             )
         self.assertIsInstance(r_404, Err)
+        assert isinstance(r_404, Err)
         self.assertIsInstance(r_404.error, AccountObjectNotFound)
 
         with (
@@ -1371,6 +1414,7 @@ class EncounterClosureAndAddendaTests(unittest.IsolatedAsyncioTestCase):
                 add_conf.id,
             )
         self.assertIsInstance(r_403, Err)
+        assert isinstance(r_403, Err)
         self.assertIsInstance(r_403.error, AccessDenied)
 
 

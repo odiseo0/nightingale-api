@@ -222,6 +222,7 @@ class ImmunizationScheduleUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "tok", account_id, patient_id
             )
             self.assertIsInstance(ok, Ok)
+            assert isinstance(ok, Ok)
             bcg = next(s for s in ok.value.series if s.antigen == "bcg")
             self.assertEqual(bcg.status, "complete")
 
@@ -713,6 +714,7 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
                     SimpleNamespace(), "tok", account_id, patient_id, requested
                 )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             self.assertEqual(res.value.schedule_profile, expected)
 
     def test_dtpa_does_not_credit_pediatric_dtap_hib(self):

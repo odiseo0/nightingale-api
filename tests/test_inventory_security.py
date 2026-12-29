@@ -150,7 +150,9 @@ class InventorySecurityTests(unittest.IsolatedAsyncioTestCase):
                 use_ctx,
                 item_id,
                 1,
-                UpdateInventoryInstrumentStatusPayload(instrumentStatus="maintenance"),
+                UpdateInventoryInstrumentStatusPayload.model_validate(
+                    {"instrumentStatus": "maintenance"}
+                ),
             ),
             Err(AccessDenied()),
         )
@@ -188,12 +190,14 @@ class InventorySecurityTests(unittest.IsolatedAsyncioTestCase):
                 "CreateInventoryItem",
                 uuid7(),
                 0,
-                CreateInventoryItemPayload(
-                    name="Guantes",
-                    itemKind="consumable",
-                    category="ppe_biosafety",
-                    countingUnit="box",
-                    locationId=foreign_id,
+                CreateInventoryItemPayload.model_validate(
+                    {
+                        "name": "Guantes",
+                        "itemKind": "consumable",
+                        "category": "ppe_biosafety",
+                        "countingUnit": "box",
+                        "locationId": foreign_id,
+                    }
                 ),
             )
             self.assertEqual(r_item_upd, Err(AccountObjectNotFound()))

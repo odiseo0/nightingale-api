@@ -17,7 +17,7 @@ from src.api.subscriptions.application.evidence_cases import (
     read_evidence,
     store_evidence,
 )
-from src.core import Ok
+from src.core import Err, Ok
 from src.settings.storage_settings import storage_settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,9 +126,9 @@ class SubscriptionEvidenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(row["sha256"], hashlib.sha256(PNG).hexdigest())
             self.assertNotIn("http", row["storage_key"])
 
-            content_type, content = (
-                await read_evidence(db, ACCOUNT_ID, REPORT_ID)
-            ).value
+            ev = await read_evidence(db, ACCOUNT_ID, REPORT_ID)
+            assert isinstance(ev, Ok)
+            content_type, content = ev.value
             self.assertEqual(content_type, "image/png")
             self.assertEqual(content, PNG)
 
@@ -138,9 +138,11 @@ class SubscriptionEvidenceTests(unittest.IsolatedAsyncioTestCase):
             rejected = await store_evidence(
                 db, ACCOUNT_ID, REPORT_ID, USER_ID, b"GIF89a-not-allowed"
             )
+            assert isinstance(rejected, Err)
             self.assertEqual(rejected.error, EvidenceRejected("invalid_type"))
 
             empty = await store_evidence(db, ACCOUNT_ID, REPORT_ID, USER_ID, b"")
+            assert isinstance(empty, Err)
             self.assertEqual(empty.error, EvidenceRejected("invalid_size"))
 
             oversized = await store_evidence(
@@ -150,18 +152,21 @@ class SubscriptionEvidenceTests(unittest.IsolatedAsyncioTestCase):
                 USER_ID,
                 b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024),
             )
+            assert isinstance(oversized, Err)
             self.assertEqual(oversized.error, EvidenceRejected("invalid_size"))
 
             self.assertIsInstance(
                 await store_evidence(db, ACCOUNT_ID, REPORT_ID, USER_ID, PDF), Ok
             )
             duplicate = await store_evidence(db, ACCOUNT_ID, REPORT_ID, USER_ID, PNG)
+            assert isinstance(duplicate, Err)
             self.assertIsInstance(duplicate.error, EvidenceAlreadyPresent)
 
     async def test_evidence_never_crosses_accounts_or_decided_reports(self):
         other_report = str(uuid7())
         async with self.sessions() as db:
             missing = await store_evidence(db, ACCOUNT_ID, other_report, USER_ID, PNG)
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, ReportNotFound)
 
         await self.admin.execute(f"""
@@ -177,9 +182,11 @@ class SubscriptionEvidenceTests(unittest.IsolatedAsyncioTestCase):
         """)
         async with self.sessions() as db:
             decided = await store_evidence(db, ACCOUNT_ID, REPORT_ID, USER_ID, PNG)
+            assert isinstance(decided, Err)
             self.assertIsInstance(decided.error, ReportNotPending)
 
             nothing = await read_evidence(db, ACCOUNT_ID, REPORT_ID)
+            assert isinstance(nothing, Err)
             self.assertIsInstance(nothing.error, EvidenceNotFound)
 
 

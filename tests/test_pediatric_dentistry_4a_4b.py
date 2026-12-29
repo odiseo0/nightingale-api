@@ -287,6 +287,7 @@ class PediatricDentistry4ACaseTests(unittest.IsolatedAsyncioTestCase):
                 object(), "tok", account_id, patient_id, DentalAnestheticCeilingQuery()
             )
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, AccessDenied)
 
         patient = SimpleNamespace(birth_date=date(2019, 5, 10))
@@ -316,6 +317,7 @@ class PediatricDentistry4ACaseTests(unittest.IsolatedAsyncioTestCase):
                 object(), "tok", account_id, patient_id, DentalAnestheticCeilingQuery()
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             self.assertEqual(res.value.missing_read_sections, ["measurements"])
             self.assertEqual(res.value.weight_source, "missing")
             self.assertEqual(res.value.patient_age_years, 7)
@@ -370,6 +372,7 @@ class PediatricDentistry4ACaseTests(unittest.IsolatedAsyncioTestCase):
                 object(), "tok", account_id, patient_id, DentalAnestheticCeilingQuery()
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             self.assertEqual(res.value.weight_source, "measured")
             self.assertEqual(res.value.weight_kg_used, Decimal("22.5"))
             self.assertEqual(len(res.value.agents), 6)
@@ -494,7 +497,7 @@ class PediatricDentistry4BTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261215_01"', mig_src)
         self.assertIn(
-            'down_revision: Union[str, Sequence[str], None] = "20261213_08"', mig_src
+            'down_revision: str | Sequence[str] | None = "20261213_08"', mig_src
         )
         self.assertIn("guard_clinical_history()", mig_src)
         self.assertIn("nightingale_runtime", mig_src)
@@ -547,10 +550,11 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(denied, Err)
+        assert isinstance(denied, Err)
         self.assertIsInstance(denied.error, AccessDenied)
 
         rw = _context("read_write")
-        stored: dict[str, object] = {}
+        stored: dict[str, PediatricDentalPreventiveRecord] = {}
 
         async def _add_record(_db, row):
             stored["row"] = row
@@ -597,6 +601,7 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
             self.assertEqual(created.value.version, 1)
             self.assertEqual(
                 created.value.changes[0].entity_type,
@@ -620,6 +625,8 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(updated, Ok)
+            assert isinstance(updated, Ok)
+            assert isinstance(updated.value.state, PediatricDentalPreventiveResponse)
             self.assertEqual(updated.value.version, 2)
             self.assertEqual(updated.value.state.caries_risk_level, "moderate")
 
@@ -635,6 +642,10 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(invalidated, Ok)
+            assert isinstance(invalidated, Ok)
+            assert isinstance(
+                invalidated.value.state, PediatricDentalPreventiveResponse
+            )
             self.assertEqual(invalidated.value.version, 3)
             self.assertEqual(invalidated.value.state.record_status, "entered-in-error")
 
@@ -671,6 +682,7 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(mod_denied, Err)
+        assert isinstance(mod_denied, Err)
         self.assertIsInstance(mod_denied.error, AccessDenied)
 
         # PediatricDentalPreventiveResponse triggers patient inclusion in create_snapshot required_patients

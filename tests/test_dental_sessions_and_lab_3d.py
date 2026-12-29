@@ -14,6 +14,7 @@ from src.api.authorization.domain.errors import AccessDenied
 from src.api.specialties.application.odontogram_cases import apply_dental_operation
 from src.api.specialties.domain.dental_sessions import (
     CreateDentalLabOrderPayload,
+    DentalLabOrderResponse,
     InvalidateDentalLabOrderPayload,
     RecordDentalSessionNotePayload,
     UpdateDentalLabOrderPayload,
@@ -119,7 +120,7 @@ class DentalSessionsAndLab3DTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_07"', source)
         self.assertIn(
-            'down_revision: Union[str, Sequence[str], None] = "20261213_06"', source
+            'down_revision: str | Sequence[str] | None = "20261213_06"', source
         )
 
 
@@ -145,7 +146,9 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(denied, Err)
+        assert isinstance(denied, Err)
         self.assertIsInstance(denied.error, AccessDenied)
+        assert isinstance(denied.error, AccessDenied)
 
         with (
             patch(
@@ -179,6 +182,7 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(ok, Ok)
+        assert isinstance(ok, Ok)
         self.assertEqual(ok.value.changes[0].audience, "clinical_specialty_templates")
 
         # Disabled dentistry module rejects session & lab writes
@@ -192,6 +196,7 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(mod_denied, Err)
+        assert isinstance(mod_denied, Err)
         self.assertIsInstance(mod_denied.error, AccessDenied)
 
     async def test_lab_order_lifecycle_dates_transitions_and_appointment_edit(self):
@@ -199,7 +204,7 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
         order_id = uuid7()
         appt_id = uuid7()
         now = datetime(2026, 12, 14, 11, 0, tzinfo=UTC)
-        stored: dict[str, object] = {}
+        stored: dict[str, DentalLabOrder] = {}
 
         async def _get_lab(_db, where, **_kwargs):
             row = stored.get("order")
@@ -233,6 +238,7 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(mod_denied, Err)
+        assert isinstance(mod_denied, Err)
         self.assertIsInstance(mod_denied.error, AccessDenied)
 
         with (
@@ -275,6 +281,7 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
             self.assertEqual(created.value.version, 1)
 
             # Reject promisedDate < existing sentDate
@@ -290,7 +297,9 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(bad_dates, Err)
+            assert isinstance(bad_dates, Err)
             self.assertIsInstance(bad_dates.error, AccountRuleError)
+            assert isinstance(bad_dates.error, AccountRuleError)
             self.assertEqual(bad_dates.error.code, "VALIDATION_ERROR")
 
             from src.api.specialties.domain.dental_sessions import lab_order_dates_valid
@@ -317,6 +326,8 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(updated, Ok)
+            assert isinstance(updated, Ok)
+            assert isinstance(updated.value.state, DentalLabOrderResponse)
             self.assertEqual(updated.value.state.appointment_id, appt_id)
             self.assertEqual(updated.value.state.order_status, "cemented")
 
@@ -331,6 +342,8 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(reopen_denied, Err)
+            assert isinstance(reopen_denied, Err)
+            assert isinstance(reopen_denied.error, AccountRuleError)
             self.assertEqual(reopen_denied.error.code, "INVALID_STATE_TRANSITION")
 
             inv = await apply_dental_operation(
@@ -343,6 +356,8 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(inv, Ok)
+            assert isinstance(inv, Ok)
+            assert isinstance(inv.value.state, DentalLabOrderResponse)
             self.assertEqual(inv.value.state.record_status, "entered-in-error")
 
 

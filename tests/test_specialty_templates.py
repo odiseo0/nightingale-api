@@ -13,12 +13,14 @@ from src.api.authorization.domain.errors import AccessDenied
 from src.api.specialties.application.template_cases import apply_specialty_operation
 from src.api.specialties.domain.records import (
     CaptureSpecialtyRecordPayload,
+    SpecialtyRecordResponse,
     SpecialtyRecordValue,
     UpdateSpecialtyRecordPayload,
 )
 from src.api.specialties.domain.templates import (
     CreateSpecialtyTemplatePayload,
     SpecialtyTemplateField,
+    SpecialtyTemplateResponse,
     UpdateSpecialtyTemplatePayload,
 )
 from src.api.specialties.repository.models import (
@@ -260,7 +262,9 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             effect = res.value
+            assert isinstance(effect.state, SpecialtyTemplateResponse)
             self.assertEqual(effect.state.specialty, "general")
             self.assertEqual(effect.changes[0].entity_type, "specialty_template")
             self.assertEqual(effect.changes[0].audience, "clinical_specialty_templates")
@@ -387,6 +391,8 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
+            assert isinstance(res.value.state, SpecialtyTemplateResponse)
             self.assertEqual(res.value.state.specialty, "general")
             self.assertEqual(res.value.state.version, 2)
 
@@ -493,7 +499,9 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             effect = res.value
+            assert isinstance(effect.state, SpecialtyRecordResponse)
             self.assertEqual(effect.changes[0].entity_type, "specialty_record")
             self.assertEqual(effect.changes[0].audience, "clinical_specialty_templates")
             self.assertEqual(effect.state.values[0].value_text, "Control general")
@@ -563,6 +571,8 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
                     uuid7(),
                 )
                 self.assertIsInstance(res, Ok)
+                assert isinstance(res, Ok)
+                assert isinstance(res.value.state, SpecialtyTemplateResponse)
                 self.assertEqual(res.value.state.specialty, specialty)
 
     def test_update_specialty_template_rejects_null_name(self):

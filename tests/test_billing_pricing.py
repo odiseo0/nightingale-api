@@ -131,6 +131,7 @@ class PriceResolutionTests(unittest.IsolatedAsyncioTestCase):
             base = await resolve_service_price(
                 db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID
             )
+            assert base is not None
             self.assertEqual((base.amount, base.source), (Decimal("18.00"), "base"))
 
             # The offer price replaces the base for this account.
@@ -140,6 +141,7 @@ class PriceResolutionTests(unittest.IsolatedAsyncioTestCase):
             offer = await resolve_service_price(
                 db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID
             )
+            assert offer is not None
             self.assertEqual((offer.amount, offer.source), (Decimal("15.00"), "offer"))
 
             # A free offer overrides a paid base with a valid zero.
@@ -157,6 +159,7 @@ class PriceResolutionTests(unittest.IsolatedAsyncioTestCase):
             free = await resolve_service_price(
                 db, ACCOUNT_ID, PROFESSIONAL_ID, OTHER_SERVICE_ID
             )
+            assert free is not None
             self.assertEqual((free.amount, free.source), (Decimal("0.00"), "offer"))
 
     async def test_updates_increment_version_and_removal_returns_to_base(self):
@@ -180,6 +183,7 @@ class PriceResolutionTests(unittest.IsolatedAsyncioTestCase):
             resolved = await resolve_service_price(
                 db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID
             )
+            assert resolved is not None
             self.assertEqual(
                 (resolved.amount, resolved.source), (Decimal("20.00"), "base")
             )

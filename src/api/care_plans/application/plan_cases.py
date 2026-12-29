@@ -2,6 +2,8 @@ from datetime import date
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from pydantic import BaseModel
+
 from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
@@ -63,7 +65,6 @@ from src.api.patients.application.patients_cases import (
     lock_clinical_patient,
 )
 from src.core import Err, Ok, Result
-from src.core.schema import BaseModel
 from src.core.utils.utils import Empty, EmptyType
 
 if TYPE_CHECKING:
@@ -289,7 +290,7 @@ _DENTAL_CARE_PLAN_FIELDS = (
 
 
 def _uses_dental_care_plan_fields(payload: object, *, is_update: bool) -> bool:
-    if is_update and hasattr(payload, "model_fields_set"):
+    if is_update and isinstance(payload, BaseModel):
         fields_set = payload.model_fields_set
         return any(
             name in fields_set and getattr(payload, name, None) is not None

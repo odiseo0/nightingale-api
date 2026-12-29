@@ -516,7 +516,7 @@ async def check_patients(runtime, administrative, client, tokens):
             async with administrative() as db, db.begin():
                 await db.execute(text(statement), params)
         except DBAPIError as error:
-            assert error.orig.sqlstate == "23503"
+            assert getattr(error.orig, "sqlstate", None) == "23503"
         else:
             raise AssertionError(
                 "Cross-account contact or verifier bypassed the composite FK"
@@ -700,7 +700,7 @@ async def check_patients(runtime, administrative, client, tokens):
                 {"id": contact_id},
             )
     except DBAPIError as error:
-        assert error.orig.sqlstate == "23514"
+        assert getattr(error.orig, "sqlstate", None) == "23514"
     else:
         raise AssertionError("Removing the last required phone committed")
     assert (await get(f"/contacts/{contact_id}"))["version"] == 4
@@ -753,7 +753,7 @@ async def check_patients(runtime, administrative, client, tokens):
                 await asyncio.wait_for(gate.wait(), 5)
             return "committed"
         except DBAPIError as error:
-            assert error.orig.sqlstate == "23514"
+            assert getattr(error.orig, "sqlstate", None) == "23514"
             return "rejected"
 
     race = await asyncio.gather(remove_phone(contact_id), remove_phone(second_contact))
@@ -810,7 +810,7 @@ async def check_patients(runtime, administrative, client, tokens):
                 {"id": UUID(add["entityKey"])},
             )
     except DBAPIError as error:
-        assert error.orig.sqlstate == "23514"
+        assert getattr(error.orig, "sqlstate", None) == "23514"
     else:
         raise AssertionError("Invalidating the only document left a complete profile")
     assert (await get(f"/patients/{adult}/identifiers"))["items"][0][

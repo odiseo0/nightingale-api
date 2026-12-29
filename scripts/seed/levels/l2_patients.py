@@ -112,7 +112,7 @@ def build_level_2(ctx: SeedContext) -> None:
 
         ctx.add_op(
             level=2,
-            actor=actor,  # type: ignore[arg-type]
+            actor=actor,
             action="RegisterPatient",
             entity_key=pat_id,
             payload=payload,
@@ -123,7 +123,7 @@ def build_level_2(ctx: SeedContext) -> None:
         if extra_passport is not None:
             ctx.add_op(
                 level=2,
-                actor=actor,  # type: ignore[arg-type]
+                actor=actor,
                 action="AddPatientIdentifier",
                 entity_key=ctx.entity_id(f"id:{key}_passport"),
                 payload={
@@ -140,7 +140,7 @@ def build_level_2(ctx: SeedContext) -> None:
             cnt_key, rel_kind, is_responsible = contact
             ctx.add_op(
                 level=2,
-                actor=actor,  # type: ignore[arg-type]
+                actor=actor,
                 action="CreatePatientContactRelationship",
                 entity_key={
                     "patientId": pat_id,
@@ -158,7 +158,7 @@ def build_level_2(ctx: SeedContext) -> None:
         if complete:
             ctx.add_op(
                 level=2,
-                actor=actor,  # type: ignore[arg-type]
+                actor=actor,
                 action="SetPatientCompletion",
                 entity_key=pat_id,
                 payload={"completionStatus": "complete"},
@@ -169,7 +169,7 @@ def build_level_2(ctx: SeedContext) -> None:
         if inactive:
             ctx.add_op(
                 level=2,
-                actor=actor,  # type: ignore[arg-type]
+                actor=actor,
                 action="SetPatientProfileStatus",
                 entity_key=pat_id,
                 payload={"status": "inactive"},

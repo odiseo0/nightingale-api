@@ -109,21 +109,25 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with self.assertRaises(ValidationError):
-            CreateMedicalLeaveDraftPayload(
-                patientId=uuid7(),
-                scope="work",
-                startDate=date(2026, 12, 28),
-                endDate=date(2026, 12, 27),
+            CreateMedicalLeaveDraftPayload.model_validate(
+                {
+                    "patientId": uuid7(),
+                    "scope": "work",
+                    "startDate": date(2026, 12, 28),
+                    "endDate": date(2026, 12, 27),
+                }
             )
 
         with self.assertRaises(ValidationError):
-            CreateMedicalLeaveDraftPayload(
-                patientId=uuid7(),
-                scope="work",
-                startDate=date(2026, 12, 27),
-                endDate=date(2026, 12, 29),
-                includeDiagnosis=True,
-                diagnosisText=None,
+            CreateMedicalLeaveDraftPayload.model_validate(
+                {
+                    "patientId": uuid7(),
+                    "scope": "work",
+                    "startDate": date(2026, 12, 27),
+                    "endDate": date(2026, 12, 29),
+                    "includeDiagnosis": True,
+                    "diagnosisText": None,
+                }
             )
 
         caps = get_capabilities().value
@@ -204,6 +208,7 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(hidden_diag, text_hidden)
         self.assertNotIn("Diagnóstico:", text_hidden)
 
+        assert doc_hidden.medical_leave is not None
         doc_visible = doc_hidden.model_copy(
             update={
                 "medical_leave": doc_hidden.medical_leave.model_copy(
@@ -368,15 +373,19 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
             leave_draft = await create_medical_leave_draft(
                 fake_db,
                 ctx,
-                CreateMedicalLeaveDraftPayload(
-                    patientId=patient_id,
-                    scope="school",
-                    startDate=date(2026, 12, 27),
-                    endDate=date(2026, 12, 28),
-                    includeDiagnosis=False,
+                CreateMedicalLeaveDraftPayload.model_validate(
+                    {
+                        "patientId": patient_id,
+                        "scope": "school",
+                        "startDate": date(2026, 12, 27),
+                        "endDate": date(2026, 12, 28),
+                        "includeDiagnosis": False,
+                    }
                 ),
             )
             self.assertIsInstance(leave_draft, Ok)
+            assert isinstance(leave_draft, Ok)
+            assert leave_draft.value.medical_leave is not None
             self.assertEqual(leave_draft.value.medical_leave.rest_days, 2)
 
             emitted_leave = await emit_clinical_document(
@@ -388,18 +397,22 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
                 qr_token="test-qr-token-rep-123456",
             )
             self.assertIsInstance(emitted_leave, Ok)
+            assert isinstance(emitted_leave, Ok)
             self.assertEqual(emitted_leave.value.document_number, "REP-2026-000001")
 
             cert_draft = await create_medical_certificate_draft(
                 fake_db,
                 ctx,
-                CreateMedicalCertificateDraftPayload(
-                    patientId=patient_id,
-                    purpose="Constancia de asistencia",
-                    certificateBody="Asistió a consulta médica hoy.",
+                CreateMedicalCertificateDraftPayload.model_validate(
+                    {
+                        "patientId": patient_id,
+                        "purpose": "Constancia de asistencia",
+                        "certificateBody": "Asistió a consulta médica hoy.",
+                    }
                 ),
             )
             self.assertIsInstance(cert_draft, Ok)
+            assert isinstance(cert_draft, Ok)
 
             emitted_cert = await emit_clinical_document(
                 fake_db,
@@ -410,6 +423,7 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
                 qr_token="test-qr-token-cst-123456",
             )
             self.assertIsInstance(emitted_cert, Ok)
+            assert isinstance(emitted_cert, Ok)
             self.assertEqual(emitted_cert.value.document_number, "CST-2026-000001")
 
             # D56: Hub grant forbidden for REP and CST
@@ -426,25 +440,33 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
                 rep_grant = await issue_document_grant(
                     fake_db,
                     ctx,
-                    DocumentGrantCreateRequest(
-                        operationId=uuid7(),
-                        documentId=leave_draft.value.id,
-                        actions=["read_document"],
+                    DocumentGrantCreateRequest.model_validate(
+                        {
+                            "operationId": uuid7(),
+                            "documentId": leave_draft.value.id,
+                            "actions": ["read_document"],
+                        }
                     ),
                 )
                 self.assertIsInstance(rep_grant, Err)
+                assert isinstance(rep_grant, Err)
+                assert isinstance(rep_grant.error, ClinicalDocumentRuleError)
                 self.assertEqual(rep_grant.error.code, "MEDICAL_LEAVE_HUB_FORBIDDEN")
 
                 cst_grant = await issue_document_grant(
                     fake_db,
                     ctx,
-                    DocumentGrantCreateRequest(
-                        operationId=uuid7(),
-                        documentId=cert_draft.value.id,
-                        actions=["read_document"],
+                    DocumentGrantCreateRequest.model_validate(
+                        {
+                            "operationId": uuid7(),
+                            "documentId": cert_draft.value.id,
+                            "actions": ["read_document"],
+                        }
                     ),
                 )
                 self.assertIsInstance(cst_grant, Err)
+                assert isinstance(cst_grant, Err)
+                assert isinstance(cst_grant.error, ClinicalDocumentRuleError)
                 self.assertEqual(
                     cst_grant.error.code, "MEDICAL_CERTIFICATE_HUB_FORBIDDEN"
                 )
@@ -458,6 +480,7 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
                     fake_db, "test-qr-token-rep-123456"
                 )
                 self.assertIsInstance(qr_res, Ok)
+                assert isinstance(qr_res, Ok)
                 self.assertEqual(qr_res.value.document_number, "REP-2026-000001")
                 self.assertEqual(qr_res.value.document_type, "medical_leave")
 
@@ -465,15 +488,18 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
             enc_leave = await create_medical_leave_draft(
                 fake_db,
                 ctx,
-                CreateMedicalLeaveDraftPayload(
-                    patientId=patient_id,
-                    encounterId=uuid7(),
-                    scope="work",
-                    startDate=date(2026, 12, 27),
-                    endDate=date(2026, 12, 27),
+                CreateMedicalLeaveDraftPayload.model_validate(
+                    {
+                        "patientId": patient_id,
+                        "encounterId": uuid7(),
+                        "scope": "work",
+                        "startDate": date(2026, 12, 27),
+                        "endDate": date(2026, 12, 27),
+                    }
                 ),
             )
             self.assertIsInstance(enc_leave, Ok)
+            assert isinstance(enc_leave, Ok)
             with patch(
                 "src.api.clinical_documents.application.document_cases.encounter_for_record",
                 new=AsyncMock(return_value=False),
@@ -487,33 +513,41 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
                     qr_token="test-qr-token-blocked-123",
                 )
                 self.assertIsInstance(blocked_emit, Err)
+                assert isinstance(blocked_emit, Err)
                 self.assertIsInstance(blocked_emit.error, ClinicalDocumentRuleError)
+                assert isinstance(blocked_emit.error, ClinicalDocumentRuleError)
                 self.assertEqual(blocked_emit.error.code, "INVALID_ENCOUNTER_LINK")
 
             # Contradictory create payload (include_diagnosis=False with diagnosisText) is rejected
             with self.assertRaises(ValidationError):
-                CreateMedicalLeaveDraftPayload(
-                    patientId=patient_id,
-                    scope="work",
-                    startDate=date(2026, 12, 27),
-                    endDate=date(2026, 12, 27),
-                    includeDiagnosis=False,
-                    diagnosisText="Secreto",
+                CreateMedicalLeaveDraftPayload.model_validate(
+                    {
+                        "patientId": patient_id,
+                        "scope": "work",
+                        "startDate": date(2026, 12, 27),
+                        "endDate": date(2026, 12, 27),
+                        "includeDiagnosis": False,
+                        "diagnosisText": "Secreto",
+                    }
                 )
 
             # Draft PDF omits QR and renders singular 1-day rest label
             one_day_leave = await create_medical_leave_draft(
                 fake_db,
                 ctx,
-                CreateMedicalLeaveDraftPayload(
-                    patientId=patient_id,
-                    scope="work",
-                    startDate=date(2026, 12, 27),
-                    endDate=date(2026, 12, 27),
-                    includeDiagnosis=False,
+                CreateMedicalLeaveDraftPayload.model_validate(
+                    {
+                        "patientId": patient_id,
+                        "scope": "work",
+                        "startDate": date(2026, 12, 27),
+                        "endDate": date(2026, 12, 27),
+                        "includeDiagnosis": False,
+                    }
                 ),
             )
             self.assertIsInstance(one_day_leave, Ok)
+            assert isinstance(one_day_leave, Ok)
+            assert one_day_leave.value.medical_leave is not None
             self.assertIsNone(one_day_leave.value.medical_leave.diagnosis_text)
             draft_pdf = render_medical_leave_pdf(
                 one_day_leave.value,
@@ -658,6 +692,7 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
                             fake_db, "tok", ctx.account.id, doc_id, expected_copy
                         )
                         self.assertIsInstance(dl, Ok)
+                        assert isinstance(dl, Ok)
                         self.assertTrue(dl.value[1].startswith(b"%PDF-1.4"))
 
                         art.status = "failed"
@@ -666,6 +701,7 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
                             fake_db, "tok", ctx.account.id, doc_id, expected_copy
                         )
                         self.assertIsInstance(rt, Ok)
+                        assert isinstance(rt, Ok)
                         self.assertEqual(rt.value.status, "ready")
 
                 with patch(
@@ -720,7 +756,7 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
         ):
             resp = await http_error(req, HTTPException(status_code=409, detail=code))
             self.assertEqual(resp.status_code, 409)
-            self.assertIn(f'"code":"{code}"', resp.body.decode("utf-8"))
+            self.assertIn(f'"code":"{code}"', bytes(resp.body).decode("utf-8"))
 
         # 2. Inactive account rejected on clinical_document_scope
         inactive_ctx = SimpleNamespace(account=SimpleNamespace(status="inactive"))
@@ -786,9 +822,12 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
                 owner_ctx,
                 doc_id,
                 1,
-                UpdateMedicalLeaveDraftPayload(diagnosisText="Lumbalgia aguda"),
+                UpdateMedicalLeaveDraftPayload.model_validate(
+                    {"diagnosisText": "Lumbalgia aguda"}
+                ),
             )
             self.assertIsInstance(upd_res, Err)
+            assert isinstance(upd_res, Err)
             self.assertEqual(
                 upd_res.error, ClinicalDocumentRuleError("VALIDATION_ERROR", 1)
             )
@@ -799,29 +838,33 @@ class ClinicalDocumentsLeaveCertTests(unittest.IsolatedAsyncioTestCase):
             f"Párrafo {i}: Paciente evaluado en consulta externa con evolución clínica estable y seguimiento ambulatorio indicado."
             for i in range(1, 55)
         )
-        cert_doc = ClinicalDocumentResponse(
-            id=uuid7(),
-            accountId=uuid7(),
-            patientId=uuid7(),
-            documentType="medical_certificate",
-            status="voided",
-            draftAuthorUserId=uuid7(),
-            documentNumber="CST-2026-000099",
-            issuedAt=now,
-            issuedDate=date(2026, 12, 27),
-            issuedTimeZone="America/Caracas",
-            voidedAt=now,
-            voidReason="Anulación por corrección extensa de datos administrativos y clínicos registrados en el borrador original. "
-            * 3,
-            medicalCertificate=MedicalCertificateDetailResponse(
-                purpose="Constancia extensa",
-                certificateBody=long_body,
-                recipient="A quien corresponda",
-            ),
-            templateVersion="v1",
-            createdAt=now,
-            updatedAt=now,
-            version=3,
+        cert_doc = ClinicalDocumentResponse.model_validate(
+            {
+                "id": uuid7(),
+                "accountId": uuid7(),
+                "patientId": uuid7(),
+                "documentType": "medical_certificate",
+                "status": "voided",
+                "draftAuthorUserId": uuid7(),
+                "documentNumber": "CST-2026-000099",
+                "issuedAt": now,
+                "issuedDate": date(2026, 12, 27),
+                "issuedTimeZone": "America/Caracas",
+                "voidedAt": now,
+                "voidReason": "Anulación por corrección extensa de datos administrativos y clínicos registrados en el borrador original. "
+                * 3,
+                "medicalCertificate": MedicalCertificateDetailResponse.model_validate(
+                    {
+                        "purpose": "Constancia extensa",
+                        "certificateBody": long_body,
+                        "recipient": "A quien corresponda",
+                    }
+                ),
+                "templateVersion": "v1",
+                "createdAt": now,
+                "updatedAt": now,
+                "version": 3,
+            }
         )
         pdf_bytes = render_medical_certificate_pdf(
             cert_doc,

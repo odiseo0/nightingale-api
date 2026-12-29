@@ -350,6 +350,7 @@ class PediatricDentistrySynergy4CCaseTests(unittest.IsolatedAsyncioTestCase):
                 object(), "tok", account_id, patient_id
             )
             self.assertIsInstance(denied, Err)
+            assert isinstance(denied, Err)
             self.assertIsInstance(denied.error, AccessDenied)
 
         partial = _context(
@@ -414,6 +415,7 @@ class PediatricDentistrySynergy4CCaseTests(unittest.IsolatedAsyncioTestCase):
                 object(), "tok", account_id, patient_id
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             self.assertEqual(
                 res.value.missing_read_sections,
                 ["encounters", "immunizations", "care_plans"],
@@ -471,6 +473,7 @@ class PediatricDentistrySynergy4CCaseTests(unittest.IsolatedAsyncioTestCase):
                 object(), "tok", ctx.account.id, appt_id
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             self.assertEqual(res.value.recommended_module, "pediatric_dentistry")
             self.assertIs(res.value.is_pediatric_patient, True)
             self.assertEqual(res.value.service_name, "Odontopediatría primera vez")

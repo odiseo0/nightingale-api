@@ -73,7 +73,9 @@ SubmitError = (
 
 async def report_view(db: AsyncSession, row) -> PaymentReportResponse:
     version = await dao_plan_versions.get(db, row.plan_version_id)
+    assert version is not Empty
     plan = await dao_subscription_plans.get(db, version.plan_id)
+    assert plan is not Empty
     evidence = await dao_report_evidence.by_report(db, row.id)
 
     return PaymentReportResponse(
@@ -178,6 +180,7 @@ async def _persist_report(
         return Err(PlanUnavailable())
 
     version = await dao_plan_versions.latest_version(db, plan.id)
+    assert version is not Empty
     existing = await dao_payment_reports.get(db, payload.operation_id)
 
     if existing is not Empty:

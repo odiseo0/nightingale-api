@@ -159,9 +159,12 @@ class NoteConfidentialityUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_mod, Err)
+        assert isinstance(r_mod, Err)
         self.assertIsInstance(r_mod.error, AccountRuleError)
+        assert isinstance(r_mod.error, AccountRuleError)
         self.assertEqual(r_mod.error.code, "SPECIALTY_MODULE_DISABLED")
         self.assertIsInstance(r_asst, Err)
+        assert isinstance(r_asst, Err)
         self.assertIsInstance(r_asst.error, AccessDenied)
 
         @asynccontextmanager
@@ -197,35 +200,30 @@ class NoteConfidentialityUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(),
             ),
         ):
-            self.assertIsInstance(
-                (
-                    await read_notes(
-                        SimpleNamespace(),
-                        "tok",
-                        asst.account.id,
-                        patient_id,
-                        NoteQuery(),
-                        note_id,
-                    )
-                ).error,
-                AccessDenied,
+            read_res = await read_notes(
+                SimpleNamespace(),
+                "tok",
+                asst.account.id,
+                patient_id,
+                NoteQuery(),
+                note_id,
             )
-            self.assertIsInstance(
-                (
-                    await read_note_history(
-                        SimpleNamespace(),
-                        "tok",
-                        asst.account.id,
-                        patient_id,
-                        note_id,
-                        ClinicalHistoryQuery(),
-                    )
-                ).error,
-                AccessDenied,
+            assert isinstance(read_res, Err)
+            self.assertIsInstance(read_res.error, AccessDenied)
+            hist_res = await read_note_history(
+                SimpleNamespace(),
+                "tok",
+                asst.account.id,
+                patient_id,
+                note_id,
+                ClinicalHistoryQuery(),
             )
+            assert isinstance(hist_res, Err)
+            self.assertIsInstance(hist_res.error, AccessDenied)
             await read_notes(
                 SimpleNamespace(), "tok", asst.account.id, patient_id, NoteQuery()
             )
+        assert page_mock.await_args is not None
         self.assertIs(page_mock.await_args.kwargs["include_confidential"], False)
 
 

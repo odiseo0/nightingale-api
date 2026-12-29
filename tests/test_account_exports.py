@@ -196,6 +196,7 @@ class AccountExportsTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "ngt_tok", assistant.account.id, uuid7()
             )
         self.assertIsInstance(res_asst, Err)
+        assert isinstance(res_asst, Err)
         self.assertIsInstance(res_asst.error, AccessDenied)
 
         # Owner gets streaming CSV with sanitized cells + AuditEvent recorded.
@@ -252,9 +253,11 @@ class AccountExportsTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "ngt_tok", owner.account.id, uuid7()
             )
             self.assertIsInstance(res_ok, Ok)
+            assert isinstance(res_ok, Ok)
             chunks = [chunk async for chunk in res_ok.value]
 
         audit_mock.assert_awaited_once()
+        assert audit_mock.await_args is not None
         self.assertEqual(audit_mock.await_args.args[1].action, "ExportPatientsCsv")
         rows = list(csv.reader(io.StringIO("".join(chunks))))
         self.assertEqual(rows[0], list(PATIENTS_CSV_HEADERS))
@@ -294,6 +297,7 @@ class AccountExportsTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(res_asst, Err)
+        assert isinstance(res_asst, Err)
         self.assertIsInstance(res_asst.error, AccessDenied)
 
         # Unknown patient returns AccountObjectNotFound.
@@ -324,6 +328,7 @@ class AccountExportsTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(res_404, Err)
+        assert isinstance(res_404, Err)
         self.assertIsInstance(res_404.error, AccountObjectNotFound)
 
         patient = PatientProfileResponse(
@@ -564,8 +569,10 @@ class AccountExportsTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         data = res.value
         audit_mock.assert_awaited_once()
+        assert audit_mock.await_args is not None
         self.assertEqual(
             audit_mock.await_args.args[1].action, "ExportPatientClinicalRecord"
         )
@@ -612,6 +619,7 @@ class AccountExportsTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "tok", inactive_owner.account.id, uuid7()
             )
         self.assertIsInstance(r_csv, Err)
+        assert isinstance(r_csv, Err)
         self.assertIsInstance(r_csv.error, AccessDenied)
 
         with (
@@ -636,6 +644,7 @@ class AccountExportsTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_json, Err)
+        assert isinstance(r_json, Err)
         self.assertIsInstance(r_json.error, AccessDenied)
 
     async def test_stream_patients_csv_multibatch(self) -> None:
@@ -909,6 +918,7 @@ class AccountExportsTests(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertEqual(r_json.status_code, 200)
                     self.assertTrue(r_json.json()["includeEnteredInError"])
+                    assert json_mock.await_args is not None
                     self.assertTrue(
                         json_mock.await_args.args[4].include_entered_in_error
                     )

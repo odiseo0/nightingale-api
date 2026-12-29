@@ -15,6 +15,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from src.core.services.cache.memory import InMemoryCache
 from src.settings.oidc_settings import OIDCSettings
 
+
+def _make_settings(settings_cls, /, **kwargs: object):
+    return settings_cls(**kwargs)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 SUPPORT = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
 
@@ -91,7 +96,8 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
             """
         )
 
-        self.settings = OIDCSettings(
+        self.settings = _make_settings(
+            OIDCSettings,
             _env_file=None,
             issuer=ISSUER,
             jwks_uri=f"{ISSUER}jwks/",
@@ -120,8 +126,10 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         self.patch_deps_cache = patch.object(
             self.cache_deps, "get_cache", return_value=self.cache
         )
+        from src.core.db import session as db_session
+
         self.patch_session_factory = patch.object(
-            self.db_session, "async_session_factory", self.sessions
+            db_session, "async_session_factory", self.sessions
         )
         self.patch_settings.start()
         self.patch_auth_settings.start()
@@ -331,7 +339,8 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(body["mfaSupported"], True)
         self.assertIs(body["registrationSupported"], False)
 
-        with_token = OIDCSettings(
+        with_token = _make_settings(
+            OIDCSettings,
             _env_file=None,
             issuer=ISSUER,
             jwks_uri=f"{ISSUER}jwks/",

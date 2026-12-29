@@ -188,6 +188,7 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(rejected, Ok)
+            assert isinstance(rejected, Ok)
             self.assertEqual(rejected.value.status, "rejected")
 
             payments = await db.scalar(
@@ -214,6 +215,7 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
                     }
                 ),
             )
+            assert isinstance(again, Err)
             self.assertIsInstance(again.error, ReportNotPendingError)
             missing = await reject_report(
                 db,
@@ -227,14 +229,17 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
                     }
                 ),
             )
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, AccountObjectNotFound)
 
     async def test_direct_payment_has_its_own_origin_and_respects_the_balance(self):
         async with self.sessions() as db, db.begin():
             paid = await register_direct_payment(db, context(), CHARGE_ID, direct())
             self.assertIsInstance(paid, Ok)
+            assert isinstance(paid, Ok)
             self.assertEqual(paid.value.origin, "staff_entry")
             self.assertEqual(paid.value.evidence_note, "recibo interno ficticio 12")
+            assert paid.value.balance is not None
             self.assertEqual(paid.value.balance.paid, Decimal("25.00"))
             self.assertEqual(paid.value.balance.state, "partially_paid")
 
@@ -259,6 +264,7 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
                 db, context(), CHARGE_ID, direct(operationId=str(paid.value.payment_id))
             )
             self.assertIsInstance(replay, Ok)
+            assert isinstance(replay, Ok)
             self.assertEqual(replay.value.payment_id, paid.value.payment_id)
             conflict = await register_direct_payment(
                 db,
@@ -269,6 +275,7 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(conflict, Err)
+            assert isinstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
             # A VES direct payment converts with the frozen BCV snapshot (D25).
@@ -278,20 +285,25 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
                 CHARGE_ID,
                 direct(amount="30018.75", currency="VES"),
             )
+            assert isinstance(ves, Ok)
             self.assertEqual(ves.value.amount, Decimal("75.00"))
             self.assertEqual(ves.value.exchange_rate, Decimal("400.25"))
+            assert ves.value.balance is not None
             self.assertEqual(ves.value.balance.state, "paid")
 
             exceeded = await register_direct_payment(
                 db, context(), CHARGE_ID, direct(amount="1.00")
             )
+            assert isinstance(exceeded, Err)
             self.assertIsInstance(exceeded.error, PaymentExceedsBalanceError)
 
     async def test_direct_payment_needs_an_issued_charge(self):
         async with self.sessions() as db, db.begin():
             draft = await register_direct_payment(db, context(), DRAFT_ID, direct())
+            assert isinstance(draft, Err)
             self.assertIsInstance(draft.error, ChargeNotIssuedError)
             missing = await register_direct_payment(db, context(), uuid7(), direct())
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, AccountObjectNotFound)
 
 

@@ -90,6 +90,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
     def test_birth_weight_matches_official_median(self):
         row = lookup_who2006_day_lms("weight_for_age", "male", 0)
         self.assertIsNotNone(row)
+        assert row is not None
         self.assertEqual(row.mu, Decimal("3.3464"))
         result = compute_growth(
             GrowthInput(
@@ -101,6 +102,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(result, GrowthResult)
+        assert isinstance(result, GrowthResult)
         self.assertEqual(result.z_score, Decimal("0.0000"))
         self.assertEqual(result.percentile, Decimal("50.00"))
         self.assertEqual(result.reference_sha256, WHO_LMS_DATASET_SHA256)
@@ -407,6 +409,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
                     )
                 )
                 self.assertIsInstance(result, GrowthResult)
+                assert isinstance(result, GrowthResult)
                 self.assertEqual(result.z_score, exp_z)
                 self.assertEqual(result.percentile, exp_pct)
 
@@ -455,6 +458,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
                     )
                 )
                 self.assertIsInstance(result, GrowthResult)
+                assert isinstance(result, GrowthResult)
                 self.assertEqual(result.z_score, exp_z)
 
         # Extreme restricted tails (Z < -3 and Z > +3) with fixed expected values
@@ -479,11 +483,13 @@ class WhoGrowthGoldenTests(unittest.TestCase):
                     )
                 )
                 self.assertIsInstance(result, GrowthResult)
+                assert isinstance(result, GrowthResult)
                 self.assertEqual(result.z_score, exp_z)
 
     def test_sd23_extreme_tail_adjustment_for_abs_z_gt_3(self):
         row = lookup_who2006_day_lms("weight_for_age", "male", 365)
         self.assertIsNotNone(row)
+        assert row is not None
         for value in (Decimal("16.5"), Decimal("5.5")):
             raw = z_score_from_lms(value, row)
             self.assertGreater(abs(raw), Decimal(3))
@@ -510,6 +516,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(med_wfa, GrowthResult)
+        assert isinstance(med_wfa, GrowthResult)
         self.assertLess(abs(float(med_wfa.z_score)), 0.05)
 
         # Extreme tail |Z| > 3 through compute_growth (not only direct z_score_from_lms)
@@ -523,6 +530,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(ext_wfa, GrowthResult)
+        assert isinstance(ext_wfa, GrowthResult)
         self.assertEqual(ext_wfa.z_score, Decimal("5.3257"))
 
         # WHO 2007 girl 10y (3650d) BMI 16.5 -> slightly below median (-0.0540)
@@ -536,6 +544,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(who2007_bfa, GrowthResult)
+        assert isinstance(who2007_bfa, GrowthResult)
         self.assertEqual(who2007_bfa.z_score, Decimal("-0.0540"))
 
     def test_progressive_percentile_lane_crossing_signal(self):
@@ -611,6 +620,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(negative_corrected_who, GrowthLimit)
+        assert isinstance(negative_corrected_who, GrowthLimit)
         self.assertEqual(negative_corrected_who.corrected_age_days, -42)
         self.assertIn("no se extrapola", negative_corrected_who.limit_explanation)
 
@@ -625,6 +635,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(negative_corrected_auto, GrowthResult)
+        assert isinstance(negative_corrected_auto, GrowthResult)
         self.assertEqual(
             negative_corrected_auto.reference_code, "intergrowth21_preterm"
         )
@@ -677,7 +688,9 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(standing_under_2, GrowthResult)
+        assert isinstance(standing_under_2, GrowthResult)
         self.assertIsInstance(recumbent_under_2, GrowthResult)
+        assert isinstance(recumbent_under_2, GrowthResult)
         self.assertEqual(standing_under_2.length_height_adjustment_cm, Decimal("0.7"))
         self.assertEqual(standing_under_2.z_score, Decimal("0.0087"))
         self.assertEqual(recumbent_under_2.z_score, Decimal("-0.2206"))
@@ -701,7 +714,9 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(recumbent_over_2, GrowthResult)
+        assert isinstance(recumbent_over_2, GrowthResult)
         self.assertIsInstance(standing_over_2, GrowthResult)
+        assert isinstance(standing_over_2, GrowthResult)
         self.assertEqual(recumbent_over_2.length_height_adjustment_cm, Decimal("-0.7"))
         self.assertEqual(recumbent_over_2.z_score, Decimal("-0.2389"))
         self.assertEqual(standing_over_2.z_score, Decimal("-0.0099"))
@@ -795,6 +810,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
                     )
                 )
                 self.assertIsInstance(res, GrowthResult)
+                assert isinstance(res, GrowthResult)
                 self.assertEqual(res.x_unit, "cm")
                 self.assertEqual(res.z_score, exp_z)
                 self.assertEqual(res.length_height_adjustment_cm, exp_adj)
@@ -837,6 +853,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
                 age_m = Decimal(age_days) / WHO_DAYS_PER_MONTH
                 row = lookup_who2007_month_lms(indicator, sex, age_m)
                 self.assertIsNotNone(row)
+                assert row is not None
                 adjusted = indicator in ("weight_for_age", "bmi_for_age")
                 expected = _who_anthro_reference_z(
                     float(val),
@@ -854,6 +871,7 @@ class WhoGrowthGoldenTests(unittest.TestCase):
                     )
                 )
                 self.assertIsInstance(res, GrowthResult)
+                assert isinstance(res, GrowthResult)
                 self.assertEqual(res.reference_code, "who2007")
                 self.assertLessEqual(abs(float(res.z_score) - expected), 0.0001)
 
@@ -952,6 +970,7 @@ class Intergrowth21PretermAndBandsTests(unittest.TestCase):
                     )
                 )
                 self.assertIsInstance(res, GrowthResult)
+                assert isinstance(res, GrowthResult)
                 self.assertEqual(res.reference_code, "intergrowth21_preterm")
                 self.assertEqual(res.reference_version, INTERGROWTH21_PRETERM_VERSION)
                 self.assertEqual(
@@ -973,6 +992,7 @@ class Intergrowth21PretermAndBandsTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(below, GrowthLimit)
+        assert isinstance(below, GrowthLimit)
         self.assertEqual(below.x_value, "188")
         self.assertIn("no se extrapola", below.limit_explanation)
 
@@ -988,6 +1008,7 @@ class Intergrowth21PretermAndBandsTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(above, GrowthLimit)
+        assert isinstance(above, GrowthLimit)
         self.assertEqual(above.x_value, "449")
         self.assertIn("no se extrapola", above.limit_explanation)
 
@@ -1194,6 +1215,7 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ):
                 res = await read_growth(None, "tok", account_id, patient_id, indicator)
                 self.assertIsInstance(res, Ok)
+                assert isinstance(res, Ok)
                 resp = res.value
                 self.assertTrue(resp.uses_corrected_age)
                 self.assertEqual(resp.reference_code, "who2006")
@@ -1265,6 +1287,7 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 None, "tok", account_id, patient_id, "weight_for_age"
             )
         self.assertIsInstance(mixed, Ok)
+        assert isinstance(mixed, Ok)
         self.assertIsNone(mixed.value.reference_code)
         self.assertEqual(
             [p.reference_code for p in mixed.value.points], ["who2006", "who2007"]
@@ -1330,6 +1353,7 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         resp = res.value
         self.assertEqual(resp.reference_code, "intergrowth21_preterm")
         self.assertEqual(resp.reference_version, INTERGROWTH21_PRETERM_VERSION)
@@ -1364,7 +1388,9 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.assertIsInstance(p_ig, GrowthResult)
+        assert isinstance(p_ig, GrowthResult)
         self.assertIsInstance(p_who, GrowthResult)
+        assert isinstance(p_who, GrowthResult)
         self.assertEqual(p_ig.reference_code, "intergrowth21_preterm")
         self.assertEqual(p_who.reference_code, "who2006")
         from src.api.analytics.domain.growth import GrowthPoint
@@ -1490,6 +1516,7 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 None, "tok", account_id, patient_id, "weight_for_age"
             )
         self.assertIsInstance(sorted_res, Ok)
+        assert isinstance(sorted_res, Ok)
         self.assertEqual(
             [p.measured_at for p in sorted_res.value.points],
             ["2026-02-01", "2026-04-01"],
@@ -1549,6 +1576,7 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 reference_code="intergrowth21_preterm",
             )
         self.assertIsInstance(term_ig, Ok)
+        assert isinstance(term_ig, Ok)
         self.assertEqual(term_ig.value.reference_bands, [])
         self.assertIsNone(term_ig.value.reference_code)
 
@@ -1608,6 +1636,7 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 include_reference_bands=True,
             )
         self.assertIsInstance(empty_4yo, Ok)
+        assert isinstance(empty_4yo, Ok)
         self.assertEqual(len(empty_4yo.value.reference_bands), 50)
         self.assertEqual(empty_4yo.value.reference_bands[0].x_value, "65.0")
         self.assertEqual(empty_4yo.value.reference_bands[-1].x_value, "120.0")

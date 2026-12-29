@@ -18,6 +18,7 @@ from src.api.billing.application.review_cases import (
     review_detail,
     review_inbox,
 )
+from src.core import Err, Ok
 from src.settings.storage_settings import storage_settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -139,6 +140,8 @@ class BillingReviewTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             await store_report_evidence(db, ACCOUNT_ID, REPORT_ID, PNG)
             detail = await review_detail(db, ACCOUNT_ID, REPORT_ID)
+            assert isinstance(detail, Ok)
+            assert detail.value.evidence is not None
             self.assertEqual(detail.value.evidence.content_type, "image/png")
             self.assertIsNone(detail.value.review)
             # Same partial reference on the sibling report only warns (§10.5).
@@ -162,6 +165,8 @@ class BillingReviewTests(unittest.IsolatedAsyncioTestCase):
         """)
         async with self.sessions() as db:
             detail = await review_detail(db, ACCOUNT_ID, REPORT_ID)
+            assert isinstance(detail, Ok)
+            assert detail.value.review is not None
             self.assertEqual(detail.value.review.decision, "rejected")
             self.assertEqual(
                 detail.value.review.internal_note, "nota interna del revisor"
@@ -171,21 +176,26 @@ class BillingReviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(pending.total, 2)
 
             foreign = await review_detail(db, OTHER_ACCOUNT_ID, REPORT_ID)
+            assert isinstance(foreign, Err)
             self.assertIsInstance(foreign.error, AccountObjectNotFound)
 
     async def test_evidence_download_is_account_scoped(self):
         async with self.sessions() as db:
             await store_report_evidence(db, ACCOUNT_ID, REPORT_ID, PNG)
             location = await read_report_evidence_location(db, ACCOUNT_ID, REPORT_ID)
+            assert isinstance(location, Ok)
             content_type, storage_key = location.value
             fetched = await fetch_evidence_bytes(content_type, storage_key)
+            assert isinstance(fetched, Ok)
             self.assertEqual(fetched.value, ("image/png", PNG))
 
             crossed = await read_report_evidence_location(
                 db, OTHER_ACCOUNT_ID, REPORT_ID
             )
+            assert isinstance(crossed, Err)
             self.assertIsInstance(crossed.error, ReportNotFound)
             missing = await read_report_evidence_location(db, ACCOUNT_ID, uuid7())
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, ReportNotFound)
 
 

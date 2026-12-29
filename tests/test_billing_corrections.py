@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.api.accounts.domain.accounts import AccountContext, AccountResponse
-from src.api.accounts.domain.errors import AccountObjectNotFound
+from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.audit.application.audit_cases import (
     find_control_event as real_find_control_event,
 )
@@ -28,7 +28,7 @@ from src.api.billing.application.direct_payment_cases import (
     register_direct_payment,
 )
 from src.api.billing.application.review_cases import IdempotencyConflictError
-from src.api.billing.domain.charges import CancelPatientChargePayload
+from src.api.billing.domain.charges import CancelPatientChargePayload, ChargeResponse
 from src.core import Err, Ok
 from src.core.utils.utils import Empty
 
@@ -175,16 +175,20 @@ class BillingCorrectionTests(unittest.IsolatedAsyncioTestCase):
             )
             await register_direct_payment(db, context(), CHARGE_ID, direct("25.00"))
 
+            assert isinstance(first, Ok)
             annulled = await annul_payment(
                 db, context(), first.value.payment_id, annulment()
             )
             self.assertIsInstance(annulled, Ok)
+            assert isinstance(annulled, Ok)
             self.assertEqual(annulled.value.status, "annulled")
             # The annulled 40.00 stops summing; the active 25.00 remains (§13.5).
+            assert annulled.value.balance is not None
             self.assertEqual(annulled.value.balance.paid, Decimal("25.00"))
             self.assertEqual(annulled.value.balance.outstanding, Decimal("75.00"))
             self.assertNotIn("refund", annulled.value.model_dump_json().lower())
 
+            assert isinstance(first, Ok)
             row = await db.execute(
                 text(
                     "SELECT annulled_by, annulment_reason, version "
@@ -196,11 +200,14 @@ class BillingCorrectionTests(unittest.IsolatedAsyncioTestCase):
                 (actor, reason, version), (USER_ID, "duplicado ficticio", 2)
             )
 
+            assert isinstance(first, Ok)
             again = await annul_payment(
                 db, context(), first.value.payment_id, annulment()
             )
+            assert isinstance(again, Err)
             self.assertIsInstance(again.error, PaymentAlreadyAnnulledError)
             missing = await annul_payment(db, context(), uuid7(), annulment())
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, AccountObjectNotFound)
 
     async def test_charge_with_annulled_payments_can_be_cancelled(self):
@@ -216,10 +223,13 @@ class BillingCorrectionTests(unittest.IsolatedAsyncioTestCase):
                 1,
                 CancelPatientChargePayload(reason="error ficticio"),
             )
+            assert isinstance(blocked, Err)
+            assert isinstance(blocked.error, AccountRuleError)
             self.assertEqual(blocked.error.code, "CHARGE_HAS_ACTIVE_PAYMENTS")
 
             # D27: annul the payments first, then the charge can be cancelled
             # keeping all history.
+            assert isinstance(paid, Ok)
             await annul_payment(db, context(), paid.value.payment_id, annulment())
             cancelled = await apply_charge_operation(
                 db,
@@ -230,6 +240,8 @@ class BillingCorrectionTests(unittest.IsolatedAsyncioTestCase):
                 CancelPatientChargePayload(reason="cargo duplicado ficticio"),
             )
             self.assertIsInstance(cancelled, Ok)
+            assert isinstance(cancelled, Ok)
+            assert isinstance(cancelled.value.state, ChargeResponse)
             self.assertEqual(cancelled.value.state.status, "cancelled")
             kept = await db.scalar(
                 text(
@@ -256,7 +268,9 @@ class BillingCorrectionTests(unittest.IsolatedAsyncioTestCase):
             p2 = await register_direct_payment(
                 db, context(), charge_2_id, direct("40.00")
             )
+            assert isinstance(p1, Ok)
             p1_id = p1.value.payment_id
+            assert isinstance(p2, Ok)
             p2_id = p2.value.payment_id
 
         async with self.sessions() as db, db.begin():
@@ -302,6 +316,7 @@ class BillingCorrectionTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(calls, 2)
                 self.assertIsInstance(raced, Err)
+                assert isinstance(raced, Err)
                 self.assertIsInstance(raced.error, IdempotencyConflictError)
 
         row = await self.admin.fetchrow(

@@ -24,6 +24,7 @@ from src.api.inventory.domain.restock import (
     CreateInventoryRestockOrderPayload,
     MarkInventoryRestockOrderSentPayload,
     ReceiveInventoryRestockOrderPayload,
+    RestockOrderResponse,
 )
 from src.core import Err, Ok
 from src.core.utils.utils import Empty
@@ -254,15 +255,19 @@ class InventoryRestockCasesTests(unittest.IsolatedAsyncioTestCase):
                 "CreateInventoryRestockOrder",
                 order_id,
                 0,
-                CreateInventoryRestockOrderPayload(
-                    supplierId=sup_id,
-                    lines=[
-                        {"itemId": cons.id, "requestedQty": 5},
-                        {"itemId": exp.id, "requestedQty": 4},
-                    ],
+                CreateInventoryRestockOrderPayload.model_validate(
+                    {
+                        "supplierId": sup_id,
+                        "lines": [
+                            {"itemId": cons.id, "requestedQty": 5},
+                            {"itemId": exp.id, "requestedQty": 4},
+                        ],
+                    }
                 ),
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
+            assert isinstance(created.value.state, RestockOrderResponse)
             self.assertEqual(created.value.state.status, "draft")
 
             sent = await restock_cases.apply_restock_order_operation(
@@ -274,6 +279,8 @@ class InventoryRestockCasesTests(unittest.IsolatedAsyncioTestCase):
                 MarkInventoryRestockOrderSentPayload(),
             )
             self.assertIsInstance(sent, Ok)
+            assert isinstance(sent, Ok)
+            assert isinstance(sent.value.state, RestockOrderResponse)
             self.assertEqual(sent.value.state.status, "sent")
 
             # Missing batch/expiry on expirable item rejected
@@ -291,6 +298,7 @@ class InventoryRestockCasesTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(bad_recv, Err)
+            assert isinstance(bad_recv, Err)
             self.assertEqual(bad_recv.error, AccountRuleError("VALIDATION_ERROR", 2))
 
             received = await restock_cases.apply_restock_order_operation(
@@ -317,6 +325,8 @@ class InventoryRestockCasesTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(received, Ok)
+            assert isinstance(received, Ok)
+            assert isinstance(received.value.state, RestockOrderResponse)
             self.assertEqual(received.value.state.status, "received")
             self.assertEqual(cons.current_qty, 6)
             self.assertEqual(cons.last_unit_cost, Decimal("8.00"))
@@ -334,6 +344,7 @@ class InventoryRestockCasesTests(unittest.IsolatedAsyncioTestCase):
                 CancelInventoryRestockOrderPayload(reason="Duplicado"),
             )
             self.assertIsInstance(rerecv, Err)
+            assert isinstance(rerecv, Err)
             self.assertEqual(
                 rerecv.error, AccountRuleError("INVALID_STATE_TRANSITION", 3)
             )

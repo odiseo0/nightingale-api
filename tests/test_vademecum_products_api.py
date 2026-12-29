@@ -106,6 +106,7 @@ class VademecumProductsApiTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     response.json()["product"]["registrationNumber"], registration
                 )
+                assert read.await_args is not None
                 self.assertEqual(read.await_args.args[-1], registration)
 
     async def test_errors_distinguish_access_missing_and_unavailable(self):

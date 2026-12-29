@@ -375,6 +375,7 @@ async def check_row_timestamps() -> None:
 async def check_transactions():
     from typing import ClassVar
 
+    from fastapi.responses import JSONResponse
     from sqlalchemy.orm import Mapped, mapped_column
 
     from src.api.accounts.repository.dao import dao_accounts
@@ -385,7 +386,7 @@ async def check_transactions():
     from src.core.utils.utils import Empty
 
     class TransactionProbe(Base):
-        __tablename__ = "transaction_probe"
+        __tablename__: str = "transaction_probe"
         __table_args__: ClassVar[dict[str, str]] = {"schema": "nightingale"}
 
         id: Mapped[int] = mapped_column(primary_key=True)
@@ -396,10 +397,10 @@ async def check_transactions():
     try:
         async with async_session_factory() as db:
             readiness = await ready(db)
-            if hasattr(readiness, "status_code"):
+            if isinstance(readiness, JSONResponse):
                 assert (
                     readiness.status_code == 503
-                    and b'"database":"available"' in readiness.body
+                    and b'"database":"available"' in bytes(readiness.body)
                 )
             else:
                 assert readiness.status == "ready" and readiness.database == "available"
@@ -527,7 +528,7 @@ async def check_transactions():
                     async with db.begin_nested():
                         await db.execute(text(statement))
                 except DBAPIError as error:
-                    assert error.orig.sqlstate == "42501", (
+                    assert getattr(error.orig, "sqlstate", None) == "42501", (
                         "Expected insufficient privilege"
                     )
                 else:

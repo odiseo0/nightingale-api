@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .dao import DAO, DAOError, DAOIntegrityError, StrategyOptions
@@ -18,6 +20,9 @@ __all__ = [
     "session",
     "transaction",
 ]
+
+if TYPE_CHECKING:
+    from .deps import get_db, session
 
 
 def __getattr__(name: str) -> object:

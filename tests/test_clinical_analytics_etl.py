@@ -14,7 +14,7 @@ class ClinicalAnalyticsEtlModelTests(unittest.TestCase):
     def test_models_map_analytics_schema(self):
         self.assertEqual(AnalyticMeasurementPoint.__table__.schema, "analytics")
         self.assertEqual(AnalyticEtlState.__table__.schema, "analytics")
-        primary = set(AnalyticMeasurementPoint.__table__.primary_key.columns.keys())
+        primary = {col.name for col in AnalyticMeasurementPoint.__table__.primary_key}
         self.assertEqual(
             primary,
             {

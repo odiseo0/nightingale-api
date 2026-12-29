@@ -136,6 +136,9 @@ class BillingSnapshotTests(unittest.IsolatedAsyncioTestCase):
             items = await snapshot_billing(db, context())
             kinds = {(item.entity_type, str(item.entity_key)) for item in items}
             self.assertIn(("billing_charge", str(CHARGE_ID)), kinds)
+            from src.core import Ok
+
+            assert isinstance(paid, Ok)
             self.assertIn(("billing_payment", str(paid.value.payment_id)), kinds)
             # Drafts never travel; nothing carries bytes or storage keys.
             self.assertNotIn(
@@ -146,14 +149,21 @@ class BillingSnapshotTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("storage", body)
                 self.assertNotIn("referenceLast4", body)
 
+            from src.api.sync.domain.operations import (
+                BillingPaymentProjection,
+                ChargeResponse,
+            )
+
             charge = next(
                 item for item in items if item.entity_type == "billing_charge"
             )
+            assert isinstance(charge.state, ChargeResponse)
             self.assertEqual(charge.state.balance.paid, 40)
             self.assertEqual(charge.state.balance.state, "partially_paid")
             payment = next(
                 item for item in items if item.entity_type == "billing_payment"
             )
+            assert isinstance(payment.state, BillingPaymentProjection)
             self.assertEqual(payment.state.version, payment.entity_version)
 
     async def test_snapshot_is_empty_without_the_financial_grant(self):

@@ -91,10 +91,12 @@ class PediatricVitalsTests(unittest.TestCase):
     def test_hr_and_rr_age_brackets(self):
         hr_nb = evaluate_heart_rate(10, 145, "2026-01-11")
         self.assertIsNotNone(hr_nb)
+        assert hr_nb is not None
         self.assertEqual(hr_nb.status, "within_reference")
 
         rr_preschool = evaluate_respiratory_rate(1500, 34, "2026-01-11")
         self.assertIsNotNone(rr_preschool)
+        assert rr_preschool is not None
         self.assertEqual(rr_preschool.status, "above_reference")
 
     def test_aap2017_bp_under_3_vs_child_height_percentile_vs_adolescent(self):
@@ -266,7 +268,11 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(result, Ok)
+        assert isinstance(result, Ok)
         resp = result.value
+        assert resp.heart_rate is not None
+        assert resp.respiratory_rate is not None
+        assert resp.blood_pressure is not None
         self.assertEqual(resp.heart_rate.status, "within_reference")
         self.assertEqual(resp.respiratory_rate.status, "within_reference")
         self.assertEqual(resp.blood_pressure.category, "stage_1_range")
@@ -339,10 +345,12 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(result, Ok)
+        assert isinstance(result, Ok)
         self.assertNotIn("length", queried_kinds)
         self.assertNotIn("height", queried_kinds)
         bp = result.value.blood_pressure
         self.assertIsNotNone(bp)
+        assert bp is not None
         self.assertEqual(bp.category, "below_hypotension_threshold")
         self.assertEqual(bp.reference_source, "neonatal_under_3y_orientative")
         self.assertEqual(bp.hypotension_threshold_sbp, "60")
@@ -360,7 +368,9 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         hr_18 = evaluate_heart_rate(6575, 72.0, "2025-06-10")
         rr_18 = evaluate_respiratory_rate(6575, 16.0, "2025-06-10")
         self.assertIsNotNone(hr_18)
+        assert hr_18 is not None
         self.assertIsNotNone(rr_18)
+        assert rr_18 is not None
         self.assertEqual(hr_18.status, "within_reference")
         self.assertEqual(rr_18.status, "within_reference")
 
@@ -510,6 +520,8 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "token", account_id, patient_id
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
+        assert res.value.blood_pressure is not None
         self.assertEqual(res.value.blood_pressure.category, "unavailable")
 
     def test_bp_audit_regressions_leap_year_missing_sex_and_concurrent_dbp(self):
@@ -607,6 +619,8 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "tok", account_id, patient_id
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         self.assertIsNone(res.value.age_days)
+        assert res.value.blood_pressure is not None
         self.assertEqual(res.value.blood_pressure.category, "unavailable")
         self.assertIn("precede", res.value.blood_pressure.message)

@@ -253,9 +253,9 @@ def monograph_summary(
         {
             "id": row.id,
             "name": row.name,
-            "sismedAliases": row.sismed_aliases,
-            "atc": row.atc,
-            "review": row.review,
+            "sismedAliases": getattr(row, "sismed_aliases", []),
+            "atc": getattr(row, "atc", None),
+            "review": getattr(row, "review", None),
         }
     )
 

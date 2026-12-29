@@ -418,7 +418,7 @@ async def check_services(runtime, administrative, client, tokens):
     original_projection = services_cases.offer_response
 
     def invalid_second_projection(row, service_row):
-        value = original_projection(row, service_row)
+        value = dict(original_projection(row, service_row))
         if row.account_id == second:
             del value["service_version"]
         return value
@@ -462,6 +462,7 @@ async def check_services(runtime, administrative, client, tokens):
         context = await get_account_context(
             db, owner["accessToken"], UUID(base.rsplit("/", 1)[1]), True
         )
+        assert isinstance(context, Ok)
         assert not isinstance(
             await booking_service(db, context.value, UUID(professional), offered), Ok
         )
@@ -476,6 +477,7 @@ async def check_services(runtime, administrative, client, tokens):
         context = await get_account_context(
             db, owner["accessToken"], UUID(base.rsplit("/", 1)[1]), True
         )
+        assert isinstance(context, Ok)
         assert not isinstance(
             await booking_service(db, context.value, UUID(professional), offered), Ok
         )

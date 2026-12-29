@@ -120,6 +120,7 @@ async def apply_service_operation(
         return scope
 
     if isinstance(data, SetServicePricePayload):
+        assert row is not Empty
         # Only the professional who owns the catalog sets its base price (D25/D27).
         price = await dao_service_prices.by_service(db, professional_id, row.id)
 
@@ -156,6 +157,7 @@ async def apply_service_operation(
             commit=False,
         )
     else:
+        assert row is not Empty
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
 

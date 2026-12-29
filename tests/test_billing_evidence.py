@@ -17,7 +17,7 @@ from src.api.billing.application.evidence_cases import (
     read_report_evidence_location,
     store_report_evidence,
 )
-from src.core import Ok
+from src.core import Err, Ok
 from src.core.services.private_evidence import EvidenceRejected
 from src.settings.storage_settings import storage_settings
 
@@ -137,10 +137,11 @@ class BillingEvidenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("http", row["storage_key"])
 
             location = await read_report_evidence_location(db, ACCOUNT_ID, REPORT_ID)
+            assert isinstance(location, Ok)
             content_type, storage_key = location.value
-            content_type, content = (
-                await fetch_evidence_bytes(content_type, storage_key)
-            ).value
+            fetched = await fetch_evidence_bytes(content_type, storage_key)
+            assert isinstance(fetched, Ok)
+            content_type, content = fetched.value
             self.assertEqual((content_type, content), ("image/png", PNG))
 
     async def test_signature_size_and_single_capture_rules(self):
@@ -148,29 +149,35 @@ class BillingEvidenceTests(unittest.IsolatedAsyncioTestCase):
             rejected = await store_report_evidence(
                 db, ACCOUNT_ID, REPORT_ID, b"GIF89a-not-allowed"
             )
+            assert isinstance(rejected, Err)
             self.assertEqual(rejected.error, EvidenceRejected("invalid_type"))
 
             empty = await store_report_evidence(db, ACCOUNT_ID, REPORT_ID, b"")
+            assert isinstance(empty, Err)
             self.assertEqual(empty.error, EvidenceRejected("invalid_size"))
 
             oversized = await store_report_evidence(
                 db, ACCOUNT_ID, REPORT_ID, b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024)
             )
+            assert isinstance(oversized, Err)
             self.assertEqual(oversized.error, EvidenceRejected("invalid_size"))
 
             self.assertIsInstance(
                 await store_report_evidence(db, ACCOUNT_ID, REPORT_ID, PDF), Ok
             )
             duplicate = await store_report_evidence(db, ACCOUNT_ID, REPORT_ID, PNG)
+            assert isinstance(duplicate, Err)
             self.assertIsInstance(duplicate.error, EvidenceAlreadyPresent)
 
     async def test_evidence_never_crosses_accounts_or_decided_reports(self):
         async with self.sessions() as db:
             # The report belongs to ACCOUNT_ID; another account sees a uniform 404.
             crossed = await store_report_evidence(db, OTHER_ACCOUNT_ID, REPORT_ID, PNG)
+            assert isinstance(crossed, Err)
             self.assertIsInstance(crossed.error, ReportNotFound)
 
             missing = await store_report_evidence(db, ACCOUNT_ID, uuid7(), PNG)
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, ReportNotFound)
 
         await self.admin.execute(f"""
@@ -183,9 +190,11 @@ class BillingEvidenceTests(unittest.IsolatedAsyncioTestCase):
         """)
         async with self.sessions() as db:
             decided = await store_report_evidence(db, ACCOUNT_ID, REPORT_ID, PNG)
+            assert isinstance(decided, Err)
             self.assertIsInstance(decided.error, ReportNotPending)
 
             nothing = await read_report_evidence_location(db, ACCOUNT_ID, REPORT_ID)
+            assert isinstance(nothing, Err)
             self.assertIsInstance(nothing.error, EvidenceNotFound)
 
 

@@ -41,10 +41,14 @@ from src.core.utils.utils import (
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from src.api.subscriptions.repository.models import (
+        PlatformOperator as PlatformOperatorRow,
+    )
+
 
 async def authenticate_operator(
     db: AsyncSession, token: str | None, action: OperatorAction
-) -> Result[PlatformOperator, InvalidCredential | AccessDenied]:
+) -> Result[PlatformOperatorRow, InvalidCredential | AccessDenied]:
     """Operator credentials follow the opaque revocable pattern (D23); every
     request re-checks credential, operator status and the platform action."""
     if token is None:

@@ -16,6 +16,7 @@ from src.api.sync.repository.dao import (
 )
 from src.core import Err, Ok, Result
 from src.core.db import transaction
+from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,10 +31,9 @@ async def create_head(
     return Ok(None)
 
 
-async def get_permission_epoch(
-    db: AsyncSession, account_id: UUID
-) -> Result[int, Never]:
+async def get_permission_epoch(db: AsyncSession, account_id: UUID) -> Ok[int]:
     head = await dao_heads.get_for_account(db, account_id)
+    assert head is not Empty
 
     return Ok(head.permission_epoch)
 

@@ -1657,12 +1657,12 @@ async def submit_batch(
 ]:
     results: list[OperationResult] = []
     temporary: set[UUID] = set()
-    per_op_codes: dict[type[Exception], str] = {
+    per_op_codes: dict[type[object], str] = {
         AccessDenied: "PERMISSION_DENIED",
         AccountObjectNotFound: "NOT_FOUND",
         ResultExpired: "RESULT_EXPIRED",
     }
-    batch_codes: dict[type[Exception], str] = {
+    batch_codes: dict[type[object], str] = {
         InvalidCredential: "AUTHENTICATION_REQUIRED",
         AccountNotFound: "NOT_FOUND",
         CommerciallySuspended: "SUBSCRIPTION_SUSPENDED",

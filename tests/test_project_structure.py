@@ -66,7 +66,7 @@ class ProjectStructureTests(unittest.TestCase):
                     self.assertTrue(issubclass(value, BaseModel), value.__name__)
                     self.assertIs(
                         value.model_config.get("alias_generator"),
-                        BaseModel.model_config["alias_generator"],
+                        BaseModel.model_config.get("alias_generator"),
                     )
                     checked += 1
         self.assertGreater(checked, 0)
@@ -89,19 +89,18 @@ class ProjectStructureTests(unittest.TestCase):
         for path in (ROOT / "src/core").rglob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
-                modules = (
-                    [node.module or ""]
-                    if isinstance(node, ast.ImportFrom)
-                    else (
-                        [n.name for n in node.names]
-                        if isinstance(node, ast.Import)
-                        else []
-                    )
-                )
+                if isinstance(node, ast.ImportFrom):
+                    modules = [node.module or ""]
+                    lineno = node.lineno
+                elif isinstance(node, ast.Import):
+                    modules = [n.name for n in node.names]
+                    lineno = node.lineno
+                else:
+                    continue
                 for module in modules:
                     self.assertFalse(
                         module == "src.api" or module.startswith("src.api."),
-                        f"Core imports API in {path}:{node.lineno} ({module})",
+                        f"Core imports API in {path}:{lineno} ({module})",
                     )
 
     def test_daos_never_commit_directly(self):

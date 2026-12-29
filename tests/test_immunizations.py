@@ -4,6 +4,7 @@ from uuid import uuid7
 from pydantic import ValidationError
 
 from src.api.clinical_records.domain.immunizations import (
+    PatientImmunizationResponse,
     RecordPatientImmunizationPayload,
     UpdatePatientImmunizationPayload,
 )
@@ -210,6 +211,8 @@ class ImmunizationUseCaseAndCertificateTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(rec, Ok)
+            assert isinstance(rec, Ok)
+            assert isinstance(rec.value.state, PatientImmunizationResponse)
             self.assertEqual(rec.value.state.record_status, "valid")
 
             upd = await apply_immunization_operation(
@@ -224,6 +227,8 @@ class ImmunizationUseCaseAndCertificateTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(upd, Ok)
+            assert isinstance(upd, Ok)
+            assert isinstance(upd.value.state, PatientImmunizationResponse)
             self.assertEqual(upd.value.state.cvx_code, "08")
 
             inv = await apply_immunization_operation(
@@ -238,6 +243,8 @@ class ImmunizationUseCaseAndCertificateTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(inv, Ok)
+            assert isinstance(inv, Ok)
+            assert isinstance(inv.value.state, PatientImmunizationResponse)
             self.assertEqual(inv.value.state.record_status, "entered-in-error")
 
         # AUD-05: confidential-encounter dose is strictly excluded from VAC snapshot

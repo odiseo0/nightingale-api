@@ -80,6 +80,7 @@ class VademecumMonographReadTests(unittest.IsolatedAsyncioTestCase):
             result = await read_cases.read_monographs(
                 Mock(), "fixture", uuid7(), VademecumMonographQuery(q="J05AF")
             )
+        assert isinstance(result, Ok)
         item = result.value.items[0]
         self.assertEqual(item.atc.code, "J05AF")
         self.assertEqual(item.review.status, "pending_local_review")
@@ -102,6 +103,7 @@ class VademecumMonographReadTests(unittest.IsolatedAsyncioTestCase):
             result = await read_cases.read_monograph(
                 Mock(), "fixture", uuid7(), document["id"]
             )
+        assert isinstance(result, Ok)
         self.assertEqual(result.value.monograph.atc.code, "")
         self.assertEqual(
             result.value.model_dump(mode="json", by_alias=True)["monograph"], document
@@ -124,6 +126,7 @@ class VademecumMonographReadTests(unittest.IsolatedAsyncioTestCase):
             result = await read_cases.read_monograph(
                 Mock(), "fixture", uuid7(), "missing"
             )
+        assert isinstance(result, Err)
         self.assertIsInstance(result.error, VademecumNotFound)
 
 

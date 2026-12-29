@@ -58,13 +58,17 @@ async def measurement_response(
     row: PatientMeasurement,
     patient: PatientProfileResponse | None = None,
 ) -> PatientMeasurementResponse:
-    patient = patient or await clinical_patient(db, context.account.id, row.patient_id)
+    resolved = (
+        patient
+        if patient is not None
+        else await clinical_patient(db, context.account.id, row.patient_id)
+    )
 
-    if patient is Empty or patient is None:
+    if resolved is Empty:
         raise DAOError("La ficha de la medición no existe")
 
     day = await clinical_date(db, context.account.time_zone, row.measured_at)
-    birth = patient.birth_date
+    birth = resolved.birth_date
     age_years = (
         None
         if birth is None
@@ -88,7 +92,7 @@ async def measurement_response(
         correction_reason=row.correction_reason,
         age_years=age_years,
         age_as_of=day,
-        patient_version=patient.version,
+        patient_version=resolved.version,
         created_at=row.date_added,
         updated_at=row.date_updated,
         version=row.version,

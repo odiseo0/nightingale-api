@@ -20,6 +20,7 @@ from src.api.accounts.domain.errors import AccountRuleError
 from src.api.authorization.domain.authorization import AuthenticatedActor
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.inventory.application import movement_cases
+from src.api.inventory.domain.items import InventoryItemResponse
 from src.api.inventory.domain.movements import (
     RecordInventoryRestockInPayload,
     RecordInventoryUsagePayload,
@@ -242,12 +243,15 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 None, no_use_ctx, item.id, RecordInventoryUsagePayload(qty=1)
             )
             self.assertIsInstance(denied, Err)
+            assert isinstance(denied, Err)
             self.assertIsInstance(denied.error, AccessDenied)
 
             ok = await movement_cases.apply_usage_operation(
                 None, use_ctx, item.id, RecordInventoryUsagePayload(qty=2)
             )
             self.assertIsInstance(ok, Ok)
+            assert isinstance(ok, Ok)
+            assert isinstance(ok.value.state, InventoryItemResponse)
             self.assertEqual(item.current_qty, 0)
             self.assertEqual(ok.value.state.stock_status, "out_of_stock")
 
@@ -255,6 +259,7 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 None, use_ctx, item.id, RecordInventoryUsagePayload(qty=1)
             )
             self.assertIsInstance(conflict, Err)
+            assert isinstance(conflict, Err)
             self.assertEqual(conflict.error, AccountRuleError("INSUFFICIENT_STOCK", 2))
 
     async def test_fefo_usage_skips_expired_and_quarantined_batches(self) -> None:
@@ -287,9 +292,12 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 None,
                 use_ctx,
                 item.id,
-                RecordInventoryUsagePayload(qty=1, batchId=b_exp.id),
+                RecordInventoryUsagePayload.model_validate(
+                    {"qty": 1, "batchId": b_exp.id}
+                ),
             )
             self.assertIsInstance(bad_exp, Err)
+            assert isinstance(bad_exp, Err)
             self.assertEqual(bad_exp.error, AccountRuleError("BATCH_EXPIRED"))
 
             # FEFO deducts 2 from b_soon (becomes depleted) and 1 from b_later
@@ -320,15 +328,18 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 None,
                 mgr_ctx,
                 item.id,
-                RecordInventoryRestockInPayload(
-                    qty=5,
-                    batchCode="L-2026",
-                    expiresAt=date(2027, 5, 1),
-                    unitCost=Decimal("14.50"),
-                    costCurrency="USD",
+                RecordInventoryRestockInPayload.model_validate(
+                    {
+                        "qty": 5,
+                        "batchCode": "L-2026",
+                        "expiresAt": date(2027, 5, 1),
+                        "unitCost": Decimal("14.50"),
+                        "costCurrency": "USD",
+                    }
                 ),
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             self.assertEqual(item.current_qty, 5)
             self.assertEqual(moves.rows[-1].qty_before, 0)
             self.assertEqual(moves.rows[-1].qty_after, 5)
@@ -353,13 +364,12 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 None,
                 mgr_ctx,
                 item.id,
-                RecordInventoryRestockInPayload(
-                    qty=2,
-                    batchCode="L-2026",
-                    expiresAt=date(2027, 5, 1),
+                RecordInventoryRestockInPayload.model_validate(
+                    {"qty": 2, "batchCode": "L-2026", "expiresAt": date(2027, 5, 1)}
                 ),
             )
             self.assertIsInstance(blocked_restock, Err)
+            assert isinstance(blocked_restock, Err)
             self.assertEqual(
                 blocked_restock.error, AccountRuleError("BATCH_UNAVAILABLE", 2)
             )
@@ -368,8 +378,8 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 None,
                 mgr_ctx,
                 item.id,
-                RecordInventoryWastePayload(
-                    kind="waste_damaged", qty=2, batchId=batch.id
+                RecordInventoryWastePayload.model_validate(
+                    {"kind": "waste_damaged", "qty": 2, "batchId": batch.id}
                 ),
             )
             self.assertIsInstance(waste, Ok)
@@ -404,6 +414,7 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 RecordInventoryWastePayload(kind="waste_expired", qty=1),
             )
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertEqual(res.error, AccountRuleError("INSUFFICIENT_STOCK"))
             self.assertEqual(b_valid.qty_remaining, 5)
 

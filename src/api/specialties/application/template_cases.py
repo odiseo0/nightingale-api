@@ -313,7 +313,7 @@ async def _apply_template(
             ):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             row.version += 1
-            if "name" in payload.model_fields_set:
+            if "name" in payload.model_fields_set and payload.name is not None:
                 row.name = payload.name
             if "change_note" in payload.model_fields_set:
                 row.change_note = payload.change_note

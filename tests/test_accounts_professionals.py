@@ -7,7 +7,11 @@ from uuid import uuid7
 from pydantic import ValidationError
 
 from src.api.accounts.application.management_cases import apply_management_operation
-from src.api.accounts.domain.accounts import AccountContext, ProfessionalPayload
+from src.api.accounts.domain.accounts import (
+    AccountContext,
+    ProfessionalPayload,
+    ProfessionalResponse,
+)
 from src.api.accounts.domain.errors import AccountRuleError
 from src.api.authorization.domain.authorization import AuthenticatedActor
 from src.core import Err, Ok
@@ -109,7 +113,9 @@ class AccountsProfessionalsTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             self.assertEqual(res.value.version, 2)
+            assert isinstance(res.value.state, ProfessionalResponse)
             self.assertEqual(res.value.state.license_mpps, "MPPS-9081")
             self.assertEqual(res.value.state.medical_board_number, "CMDF-4421")
             self.assertEqual(res.value.state.specialty_title, "Médico Cirujano")
@@ -126,7 +132,9 @@ class AccountsProfessionalsTests(unittest.IsolatedAsyncioTestCase):
                 ProfessionalPayload.model_validate({"licenseMpps": "MPPS-9081"}),
             )
             self.assertIsInstance(no_changes, Err)
+            assert isinstance(no_changes, Err)
             self.assertIsInstance(no_changes.error, AccountRuleError)
+            assert isinstance(no_changes.error, AccountRuleError)
             self.assertEqual(no_changes.error.code, "NO_CHANGES")
 
 

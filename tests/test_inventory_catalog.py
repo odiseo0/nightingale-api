@@ -23,10 +23,15 @@ from src.api.inventory.domain.items import (
     CreateInventoryItemPayload,
     CreateInventoryLocationPayload,
     CreateInventorySupplierPayload,
+    InventoryItemResponse,
     InventoryStatusPayload,
     UpdateInventoryItemPayload,
 )
-from src.api.inventory.domain.templates import ApplyInventoryTemplatePayload
+from src.api.inventory.domain.movements import InventoryMovementResponse
+from src.api.inventory.domain.templates import (
+    ApplyInventoryTemplatePayload,
+    ApplyInventoryTemplateResult,
+)
 from src.core import Err, Ok
 from src.core.utils.utils import Empty
 
@@ -173,6 +178,7 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 CreateInventoryLocationPayload(name="Depósito"),
             )
             self.assertIsInstance(denied, Err)
+            assert isinstance(denied, Err)
             self.assertIsInstance(denied.error, AccessDenied)
 
             ok_loc = await catalog_cases.apply_location_operation(
@@ -194,6 +200,7 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 CreateInventoryLocationPayload(name="  depósito "),
             )
             self.assertIsInstance(dup, Err)
+            assert isinstance(dup, Err)
             self.assertEqual(dup.error, AccountRuleError("DUPLICATE_NAME"))
 
             ok_sup = await catalog_cases.apply_supplier_operation(
@@ -202,8 +209,8 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 "CreateInventorySupplier",
                 uuid7(),
                 0,
-                CreateInventorySupplierPayload(
-                    name="MedSupply", phoneCode="+58", phone="4121234567"
+                CreateInventorySupplierPayload.model_validate(
+                    {"name": "MedSupply", "phoneCode": "+58", "phone": "4121234567"}
                 ),
             )
             self.assertIsInstance(ok_sup, Ok)
@@ -238,15 +245,18 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 "CreateInventoryItem",
                 uuid7(),
                 0,
-                CreateInventoryItemPayload(
-                    name="Guantes M",
-                    itemKind="consumable",
-                    category="ppe_biosafety",
-                    countingUnit="box",
-                    locationId=foreign_loc,
+                CreateInventoryItemPayload.model_validate(
+                    {
+                        "name": "Guantes M",
+                        "itemKind": "consumable",
+                        "category": "ppe_biosafety",
+                        "countingUnit": "box",
+                        "locationId": foreign_loc,
+                    }
                 ),
             )
             self.assertIsInstance(bad_ref, Err)
+            assert isinstance(bad_ref, Err)
             self.assertIsInstance(bad_ref.error, AccountObjectNotFound)
 
             # Expirable cannot start with initialQty > 0 without batch/expiry
@@ -256,15 +266,18 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 "CreateInventoryItem",
                 uuid7(),
                 0,
-                CreateInventoryItemPayload(
-                    name="Hojas bisturí",
-                    itemKind="expirable_consumable",
-                    category="wound_care_injection",
-                    countingUnit="box",
-                    initialQty=2,
+                CreateInventoryItemPayload.model_validate(
+                    {
+                        "name": "Hojas bisturí",
+                        "itemKind": "expirable_consumable",
+                        "category": "wound_care_injection",
+                        "countingUnit": "box",
+                        "initialQty": 2,
+                    }
                 ),
             )
             self.assertIsInstance(bad_exp, Err)
+            assert isinstance(bad_exp, Err)
             self.assertEqual(bad_exp.error, AccountRuleError("VALIDATION_ERROR"))
 
             # Consumable with initialQty=4 logs initial purchase_in Kardex
@@ -275,14 +288,16 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 "CreateInventoryItem",
                 item_id,
                 0,
-                CreateInventoryItemPayload(
-                    name="Hisopos",
-                    itemKind="consumable",
-                    category="wound_care_injection",
-                    countingUnit="pack",
-                    initialQty=4,
-                    minStock=2,
-                    parLevel=6,
+                CreateInventoryItemPayload.model_validate(
+                    {
+                        "name": "Hisopos",
+                        "itemKind": "consumable",
+                        "category": "wound_care_injection",
+                        "countingUnit": "pack",
+                        "initialQty": 4,
+                        "minStock": 2,
+                        "parLevel": 6,
+                    }
                 ),
             )
             self.assertIsInstance(created, Ok)
@@ -297,9 +312,12 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 "UpdateInventoryItem",
                 item_id,
                 1,
-                UpdateInventoryItemPayload(maintenanceNotes="Afilar"),
+                UpdateInventoryItemPayload.model_validate(
+                    {"maintenanceNotes": "Afilar"}
+                ),
             )
             self.assertIsInstance(bad_kind, Err)
+            assert isinstance(bad_kind, Err)
             self.assertEqual(bad_kind.error, AccountRuleError("ITEM_KIND_MISMATCH", 1))
 
             # Inactive location is rejected on item create (ENTITY_INACTIVE)
@@ -317,15 +335,18 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 "CreateInventoryItem",
                 uuid7(),
                 0,
-                CreateInventoryItemPayload(
-                    name="Jeringa",
-                    itemKind="consumable",
-                    category="wound_care_injection",
-                    countingUnit="box",
-                    locationId=inactive_loc_id,
+                CreateInventoryItemPayload.model_validate(
+                    {
+                        "name": "Jeringa",
+                        "itemKind": "consumable",
+                        "category": "wound_care_injection",
+                        "countingUnit": "box",
+                        "locationId": inactive_loc_id,
+                    }
                 ),
             )
             self.assertIsInstance(bad_inactive, Err)
+            assert isinstance(bad_inactive, Err)
             self.assertEqual(bad_inactive.error, AccountRuleError("ENTITY_INACTIVE"))
 
     async def test_set_item_status_preserves_batches_and_template_reactivates_location(
@@ -424,6 +445,8 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 InventoryStatusPayload(status="inactive"),
             )
             self.assertIsInstance(status_res, Ok)
+            assert isinstance(status_res, Ok)
+            assert isinstance(status_res.value.state, InventoryItemResponse)
             self.assertEqual(status_res.value.state.status, "inactive")
             self.assertEqual(len(status_res.value.state.batches), 1)
             self.assertEqual(status_res.value.state.batches[0].batch_code, "LOT-1")
@@ -432,6 +455,7 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 None, owner_ctx, ApplyInventoryTemplatePayload(profiles=["general"])
             )
             self.assertIsInstance(tpl_res, Ok)
+            assert isinstance(tpl_res, Ok)
             self.assertEqual(locs.rows[archived_loc].status, "active")
             self.assertTrue(
                 any(
@@ -460,6 +484,8 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 None, owner_ctx, ApplyInventoryTemplatePayload(profiles=["general"])
             )
             self.assertIsInstance(first, Ok)
+            assert isinstance(first, Ok)
+            assert isinstance(first.value.state, ApplyInventoryTemplateResult)
             self.assertGreater(first.value.state.created_items, 15)
             self.assertGreaterEqual(first.value.state.created_locations, 3)
 
@@ -476,7 +502,9 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(kardex_changes), len(instrument_items))
             self.assertTrue(
                 all(
-                    c.state.movement_kind == "purchase_in" and c.state.qty_delta == 1
+                    isinstance(c.state, InventoryMovementResponse)
+                    and c.state.movement_kind == "purchase_in"
+                    and c.state.qty_delta == 1
                     for c in kardex_changes
                 )
             )
@@ -485,6 +513,8 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
                 None, owner_ctx, ApplyInventoryTemplatePayload(profiles=["general"])
             )
             self.assertIsInstance(second, Ok)
+            assert isinstance(second, Ok)
+            assert isinstance(second.value.state, ApplyInventoryTemplateResult)
             self.assertEqual(second.value.state.created_items, 0)
             self.assertEqual(
                 second.value.state.skipped_existing_items,

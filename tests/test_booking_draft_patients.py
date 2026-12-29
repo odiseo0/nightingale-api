@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
+from src.api.accounts.domain.errors import AccountRuleError
 from src.api.patients.application.patients_cases import (
     booking_patient,
     profile_satisfies,
@@ -157,6 +158,8 @@ class BookingDraftPatientsTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await booking_patient(AsyncMock(), ctx, row.patient_id, appt_at)
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
+            assert isinstance(res.error, AccountRuleError)
             self.assertEqual(res.error.code, "COMPLETENESS_CONFLICT")
 
     async def test_draft_adult_without_phone_or_responsible_is_rejected(self):
@@ -181,6 +184,8 @@ class BookingDraftPatientsTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await booking_patient(AsyncMock(), ctx, row.patient_id, appt_at)
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
+            assert isinstance(res.error, AccountRuleError)
             self.assertEqual(res.error.code, "COMPLETENESS_CONFLICT")
 
     async def test_adult_without_own_phone_requires_explicit_responsible_contact(self):
@@ -209,6 +214,7 @@ class BookingDraftPatientsTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await booking_patient(AsyncMock(), ctx, row.patient_id, appt_at)
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
             need_responsible = (
                 res.value.identification_basis == "minor_without_document"
                 or res.value.phone is None
@@ -224,6 +230,8 @@ class BookingDraftPatientsTests(unittest.IsolatedAsyncioTestCase):
                 required=need_responsible,
             )
             self.assertIsInstance(missing, Err)
+            assert isinstance(missing, Err)
+            assert isinstance(missing.error, AccountRuleError)
             self.assertEqual(missing.error.code, "COMPLETENESS_CONFLICT")
 
         with (
@@ -263,4 +271,6 @@ class BookingDraftPatientsTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await booking_patient(AsyncMock(), ctx, row.patient_id, appt_at)
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
+            assert isinstance(res.error, AccountRuleError)
             self.assertEqual(res.error.code, "COMPLETENESS_CONFLICT")

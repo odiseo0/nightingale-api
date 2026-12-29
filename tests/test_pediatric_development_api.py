@@ -21,7 +21,9 @@ from src.api.clinical_records.application.pediatric_cases import (
 )
 from src.api.clinical_records.domain.pediatric_development import (
     InvalidatePediatricDevelopmentAssessmentPayload,
+    PediatricDevelopmentAssessmentResponse,
     PediatricQuery,
+    PediatricScreeningResponse,
     RecordPediatricDevelopmentAssessmentPayload,
     RecordPediatricScreeningPayload,
     UpdatePediatricDevelopmentAssessmentPayload,
@@ -31,8 +33,13 @@ from src.api.clinical_records.domain.pediatric_physical_exam import (
     PHYSICAL_EXAM_SYSTEMS,
     PHYSICAL_EXAM_TARGETED_FIELDS,
     InvalidatePediatricPhysicalExamPayload,
+    PediatricPhysicalExamResponse,
     RecordPediatricPhysicalExamPayload,
     UpdatePediatricPhysicalExamPayload,
+)
+from src.api.clinical_records.repository.models import (
+    PediatricDevelopmentAssessment,
+    PediatricPhysicalExam,
 )
 from src.api.sync.application.capabilities_cases import get_capabilities
 from src.core import Err, Ok
@@ -83,6 +90,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
         self.assertIsInstance(res.error, AccessDenied)
 
     async def test_record_update_invalidate_and_terminal_conflict(self):
@@ -90,7 +98,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
         patient_id = uuid7()
         entity_id = uuid7()
         now = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
-        stored: dict[str, object] = {}
+        stored: dict[str, PediatricDevelopmentAssessment] = {}
 
         async def _add_dev(_db, row):
             stored["row"] = row
@@ -150,6 +158,10 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
+            assert isinstance(
+                created.value.state, PediatricDevelopmentAssessmentResponse
+            )
             self.assertIsNotNone(created.value.state.red_flag_signal)
 
             invalidated = await apply_pediatric_development_operation(
@@ -164,6 +176,10 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(invalidated, Ok)
+            assert isinstance(invalidated, Ok)
+            assert isinstance(
+                invalidated.value.state, PediatricDevelopmentAssessmentResponse
+            )
             self.assertEqual(invalidated.value.state.record_status, "entered-in-error")
             self.assertIsNone(invalidated.value.state.red_flag_signal)
 
@@ -179,7 +195,9 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(conflict, Err)
+            assert isinstance(conflict, Err)
             self.assertIsInstance(conflict.error, AccountRuleError)
+            assert isinstance(conflict.error, AccountRuleError)
             self.assertEqual(conflict.error.code, "INVALID_STATE_TRANSITION")
 
     async def test_record_screening_persists_with_encounters_permission(self):
@@ -229,6 +247,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
+        assert isinstance(res.value.state, PediatricScreeningResponse)
         self.assertEqual(res.value.state.instrument_code, "mchat_rf")
 
         # Disabled pediatrics module rejected
@@ -248,6 +268,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(mod_denied, Err)
+        assert isinstance(mod_denied, Err)
         self.assertIsInstance(mod_denied.error, AccessDenied)
 
     async def test_reads_missing_patient_return_not_found_without_auditing(self):
@@ -281,6 +302,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                     SimpleNamespace(), "tok", ctx.account.id, uuid7(), PediatricQuery()
                 )
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, AccountObjectNotFound)
             audit_mock.assert_not_awaited()
 
@@ -329,7 +351,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
         patient_id = uuid7()
         entity_id = uuid7()
         now = datetime(2026, 12, 21, 10, 0, tzinfo=UTC)
-        stored: dict[str, object] = {}
+        stored: dict[str, PediatricDevelopmentAssessment] = {}
 
         async def _add_dev(_db, row):
             stored["row"] = row
@@ -389,6 +411,10 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
+            assert isinstance(
+                created.value.state, PediatricDevelopmentAssessmentResponse
+            )
             self.assertEqual(
                 created.value.state.milestones_achieved_codes, ["walk_alone"]
             )
@@ -409,6 +435,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(overlap, Err)
+            assert isinstance(overlap, Err)
+            assert isinstance(overlap.error, AccountRuleError)
             self.assertEqual(overlap.error.code, "VALIDATION_ERROR")
 
         # D55: pediatrics alone cannot write rop_screening without neonatology
@@ -427,6 +455,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(rop_denied, Err)
+        assert isinstance(rop_denied, Err)
         self.assertIsInstance(rop_denied.error, AccessDenied)
 
         ctx_neo = _context("read_write", modules=["pediatrics", "neonatology"])
@@ -472,6 +501,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                     uuid7(),
                 )
             self.assertIsInstance(res, Ok)
+            assert isinstance(res, Ok)
+            assert isinstance(res.value.state, PediatricScreeningResponse)
             self.assertEqual(res.value.state.instrument_code, inst)
 
     async def test_pediatric_physical_exam_defaults_not_examined_and_enforces_encounter_uniqueness(
@@ -512,7 +543,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             )
 
         ctx = _context("read_write")
-        stored: dict[str, object] = {}
+        stored: dict[str, PediatricPhysicalExam] = {}
 
         async def _add_exam(_db, row):
             stored["row"] = row
@@ -580,6 +611,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
+            assert isinstance(created.value.state, PediatricPhysicalExamResponse)
             dumped = created.value.state.model_dump(mode="json", by_alias=True)
             self.assertEqual(dumped["skinStatus"], "abnormal")
             self.assertEqual(dumped["skinNote"], "Ictericia leve zona I")
@@ -601,6 +634,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(bad_update, Err)
+            assert isinstance(bad_update, Err)
+            assert isinstance(bad_update.error, AccountRuleError)
             self.assertEqual(bad_update.error.code, "VALIDATION_ERROR")
 
             # Setting a note while persisted status is not_examined must fail
@@ -614,6 +649,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(bad_note, Err)
+            assert isinstance(bad_note, Err)
+            assert isinstance(bad_note.error, AccountRuleError)
             self.assertEqual(bad_note.error.code, "VALIDATION_ERROR")
 
             # Simultaneously setting not_examined and clearing the note is allowed
@@ -629,6 +666,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(clear_both, Ok)
+            assert isinstance(clear_both, Ok)
+            assert isinstance(clear_both.value.state, PediatricPhysicalExamResponse)
             self.assertEqual(clear_both.value.version, 2)
             self.assertEqual(clear_both.value.state.skin_status, "not_examined")
             self.assertIsNone(clear_both.value.state.skin_note)
@@ -645,7 +684,10 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(invalidated, Ok)
+            assert isinstance(invalidated, Ok)
+            assert isinstance(invalidated.value.state, PediatricPhysicalExamResponse)
             self.assertEqual(invalidated.value.state.record_status, "entered-in-error")
+            assert history_mock.await_args is not None
             self.assertEqual(history_mock.await_args.args[1].action, "invalidated")
 
         # Duplicate active exam on the same encounter is rejected
@@ -679,6 +721,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(dup, Err)
+        assert isinstance(dup, Err)
+        assert isinstance(dup.error, AccountRuleError)
         self.assertEqual(dup.error.code, "INVALID_STATE_TRANSITION")
 
         # Duplicate entity_key reports the persisted version instead of hardcoded 1
@@ -698,6 +742,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(dup_key, Err)
+        assert isinstance(dup_key, Err)
+        assert isinstance(dup_key.error, AccountRuleError)
         self.assertEqual(dup_key.error.code, "VERSION_CONFLICT")
         self.assertEqual(dup_key.error.version, 3)
 
@@ -764,6 +810,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(dup_dev, Err)
+        assert isinstance(dup_dev, Err)
+        assert isinstance(dup_dev.error, AccountRuleError)
         self.assertEqual(dup_dev.error.code, "VERSION_CONFLICT")
         self.assertEqual(dup_dev.error.version, 4)
 
@@ -786,6 +834,8 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(dup_scr, Err)
+        assert isinstance(dup_scr, Err)
+        assert isinstance(dup_scr.error, AccountRuleError)
         self.assertEqual(dup_scr.error.code, "VERSION_CONFLICT")
         self.assertEqual(dup_scr.error.version, 4)
 
@@ -806,7 +856,9 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             mock_multi = AsyncMock(return_value=([], 0))
             with patch.object(dao, "get_multi", mock_multi):
                 await dao.valid_snapshot(SimpleNamespace(), ctx.account.id)
+            assert mock_multi.await_args is not None
             self.assertFalse(mock_multi.await_args.kwargs["include_total"])
+            assert mock_multi.await_args is not None
             self.assertIsNone(mock_multi.await_args.kwargs["ordering"])
 
         # Migration invariants for 20261221_02, 20261221_03, and 20261221_04
@@ -867,6 +919,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(denied, Err)
+            assert isinstance(denied, Err)
             self.assertIsInstance(denied.error, AccessDenied)
 
     async def test_pediatric_adolescent_assessment_domain_guards_and_audiences(self):
@@ -975,7 +1028,9 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(r_disabled, Err)
+        assert isinstance(r_disabled, Err)
         self.assertIsInstance(r_disabled.error, AccountRuleError)
+        assert isinstance(r_disabled.error, AccountRuleError)
         self.assertEqual(r_disabled.error.code, "SPECIALTY_MODULE_DISABLED")
 
         # Assistant cannot write confidential assessment
@@ -991,6 +1046,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(r_asst, Err)
+        assert isinstance(r_asst, Err)
         self.assertIsInstance(r_asst.error, AccessDenied)
 
         # Owner with adolescent_medicine creates confidential -> audience='owner'
@@ -1034,6 +1090,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_conf, Ok)
+        assert isinstance(r_conf, Ok)
         self.assertEqual(r_conf.value.changes[0].audience, "owner")
 
         # Non-confidential -> audience='clinical_encounters'
@@ -1074,6 +1131,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(r_non_conf, Ok)
+        assert isinstance(r_non_conf, Ok)
         self.assertEqual(r_non_conf.value.changes[0].audience, "clinical_encounters")
 
         # Historical reads allowed even when module disabled; assistant filtered & history 403
@@ -1112,6 +1170,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 PediatricQuery(),
             )
         self.assertIsInstance(hist_ok, Ok)
+        assert page_mock.await_args is not None
         self.assertIs(page_mock.await_args.kwargs["include_confidential"], True)
 
         conf_row = SimpleNamespace(
@@ -1150,6 +1209,7 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 patient_id,
                 PediatricQuery(),
             )
+            assert page_mock.await_args is not None
             self.assertIs(page_mock.await_args.kwargs["include_confidential"], False)
             hist_denied = await read_pediatric_adolescent_history(
                 SimpleNamespace(),
@@ -1160,4 +1220,5 @@ class PediatricDevelopmentApiTests(unittest.IsolatedAsyncioTestCase):
                 ClinicalHistoryQuery(),
             )
         self.assertIsInstance(hist_denied, Err)
+        assert isinstance(hist_denied, Err)
         self.assertIsInstance(hist_denied.error, AccessDenied)

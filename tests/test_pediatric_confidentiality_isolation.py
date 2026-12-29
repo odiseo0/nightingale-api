@@ -51,6 +51,10 @@ from src.api.clinical_records.domain.pediatric_adolescent import (
 from src.api.clinical_records.domain.pediatric_physical_exam import (
     PediatricPhysicalExamResponse,
 )
+from src.api.clinical_records.repository.models import (
+    PatientNote,
+    PediatricAdolescentAssessment,
+)
 from src.api.encounters.application.encounters_cases import apply_encounter_operation
 from src.api.encounters.application.snapshot_cases import snapshot_encounters
 from src.api.encounters.domain.encounters import (
@@ -59,6 +63,7 @@ from src.api.encounters.domain.encounters import (
     PatientEncounterResponse,
     UpdatePatientEncounterPayload,
 )
+from src.api.encounters.repository.models import ClinicalEncounter
 from src.api.specialties.application.synergy_cases import (
     read_clinical_follow_up_suggestions,
 )
@@ -75,7 +80,7 @@ from src.api.sync.domain.downloads import (
     SyncWindow,
 )
 from src.api.sync.domain.operations import OperationEnvelope
-from src.core import Ok
+from src.core import Err, Ok
 from src.core.db import DAOError
 from src.core.services.sync_signatures import sign_position
 from src.core.utils.utils import Empty
@@ -252,6 +257,7 @@ class ConfidentialChangeLogPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(), "tok", ctx.account.id, envelope, uuid7()
             )
         self.assertIsInstance(res, Ok)
+        assert append_many.await_args is not None
         rows = append_many.await_args.args[1]
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["change_kind"], "remove")
@@ -269,7 +275,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
         patient_id = uuid7()
         prof_id = uuid7()
         encounter_id = uuid7()
-        stored: dict[object, object] = {}
+        stored: dict[object, ClinicalEncounter] = {}
 
         async def _add(_db, row):
             stored[row.id] = row
@@ -339,6 +345,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
             self.assertIsInstance(c1, Ok)
+            assert isinstance(c1, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in c1.value.changes],
                 [("clinical_encounters", "upsert")],
@@ -356,6 +363,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
             self.assertIsInstance(u1, Ok)
+            assert isinstance(u1, Ok)
             self.assertEqual(
                 [
                     (c.audience, c.change_kind, c.state is None)
@@ -376,6 +384,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
             self.assertIsInstance(u2, Ok)
+            assert isinstance(u2, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in u2.value.changes],
                 [("owner", "upsert")],
@@ -393,6 +402,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
             self.assertIsInstance(u3, Ok)
+            assert isinstance(u3, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in u3.value.changes],
                 [("clinical_encounters", "upsert")],
@@ -414,6 +424,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
             self.assertIsInstance(c2, Ok)
+            assert isinstance(c2, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in c2.value.changes],
                 [("owner", "upsert")],
@@ -432,6 +443,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 None,
             )
             self.assertIsInstance(inv, Ok)
+            assert isinstance(inv, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in inv.value.changes],
                 [("owner", "upsert")],
@@ -442,7 +454,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
         now = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
         patient_id = uuid7()
         note_id = uuid7()
-        stored: dict[object, object] = {}
+        stored: dict[object, PatientNote] = {}
 
         async def _add(_db, row):
             stored[row.id] = row
@@ -493,6 +505,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 CreatePatientNotePayload(patient_id=patient_id, body="Nota general"),
                 uuid7(),
             )
+            assert isinstance(c1, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in c1.value.changes],
                 [("clinical_notes", "upsert")],
@@ -507,6 +520,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 UpdatePatientNotePayload(is_adolescent_confidential=True),
                 uuid7(),
             )
+            assert isinstance(u1, Ok)
             self.assertEqual(
                 [
                     (c.audience, c.change_kind, c.state is None)
@@ -524,6 +538,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 UpdatePatientNotePayload(body="Editada privada"),
                 uuid7(),
             )
+            assert isinstance(u2, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in u2.value.changes],
                 [("owner", "upsert")],
@@ -538,6 +553,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 UpdatePatientNotePayload(is_adolescent_confidential=False),
                 uuid7(),
             )
+            assert isinstance(u3, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in u3.value.changes],
                 [("clinical_notes", "upsert")],
@@ -556,6 +572,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 uuid7(),
             )
+            assert isinstance(c2, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in c2.value.changes],
                 [("owner", "upsert")],
@@ -571,6 +588,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 InvalidatePatientNotePayload(correction_reason="Error"),
                 uuid7(),
             )
+            assert isinstance(inv, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in inv.value.changes],
                 [("owner", "upsert")],
@@ -581,7 +599,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
         now = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
         patient_id = uuid7()
         assessment_id = uuid7()
-        stored: dict[object, object] = {}
+        stored: dict[object, PediatricAdolescentAssessment] = {}
 
         async def _add(_db, row):
             stored[row.id] = row
@@ -635,6 +653,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 uuid7(),
             )
+            assert isinstance(c1, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in c1.value.changes],
                 [("clinical_encounters", "upsert")],
@@ -649,6 +668,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 UpdatePediatricAdolescentAssessmentPayload(is_confidential=True),
                 uuid7(),
             )
+            assert isinstance(u1, Ok)
             self.assertEqual(
                 [
                     (c.audience, c.change_kind, c.state is None)
@@ -666,6 +686,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 UpdatePediatricAdolescentAssessmentPayload(summary_notes="Privado"),
                 uuid7(),
             )
+            assert isinstance(u2, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in u2.value.changes],
                 [("owner", "upsert")],
@@ -680,6 +701,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 UpdatePediatricAdolescentAssessmentPayload(is_confidential=False),
                 uuid7(),
             )
+            assert isinstance(u3, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in u3.value.changes],
                 [("clinical_encounters", "upsert")],
@@ -696,6 +718,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 uuid7(),
             )
+            assert isinstance(c2, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in c2.value.changes],
                 [("owner", "upsert")],
@@ -713,6 +736,7 @@ class ConfidentialRoutingAndTombstoneTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 uuid7(),
             )
+            assert isinstance(inv, Ok)
             self.assertEqual(
                 [(c.audience, c.change_kind) for c in inv.value.changes],
                 [("owner", "upsert")],
@@ -808,6 +832,7 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
                 _sync_cursor(asst_notes, key, ["notes"], now),
             )
         self.assertIsInstance(res_asst, Ok)
+        assert isinstance(res_asst, Ok)
         self.assertEqual(len(res_asst.value.groups), 1)
         changes = res_asst.value.groups[0].changes
         self.assertEqual(
@@ -846,6 +871,7 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
                 _sync_cursor(asst_none, key, [], now),
             )
         self.assertIsInstance(res_none, Ok)
+        assert isinstance(res_none, Ok)
         self.assertEqual(res_none.value.groups, [])
 
         # Owner -> sees ONLY owner upsert (no spurious remove)
@@ -879,6 +905,7 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
                 _sync_cursor(owner, key, ["notes"], now),
             )
         self.assertIsInstance(res_owner, Ok)
+        assert isinstance(res_owner, Ok)
         self.assertEqual(len(res_owner.value.groups), 1)
         owner_changes = res_owner.value.groups[0].changes
         self.assertEqual(
@@ -1119,8 +1146,11 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
                 SnapshotRequest(include_clinical=True),
             )
         self.assertIsInstance(res_asst, Ok)
+        assert snap_enc_mock.await_args is not None
         self.assertIs(snap_enc_mock.await_args.kwargs["include_confidential"], False)
+        assert snap_patients_mock.await_args is not None
         self.assertNotIn(conf_contact_id, snap_patients_mock.await_args.args[3])
+        assert record_many_mock.await_args is not None
         self.assertEqual(
             [r["entity_type"] for r in record_many_mock.await_args.args[1]],
             ["clinical_encounter"],
@@ -1245,9 +1275,13 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
                 SnapshotRequest(include_clinical=True),
             )
         self.assertIsInstance(res_owner, Ok)
+        assert snap_enc_owner.await_args is not None
         self.assertIs(snap_enc_owner.await_args.kwargs["include_confidential"], True)
+        assert snap_patients_owner.await_args is not None
         self.assertIn(adol_patient_id, snap_patients_owner.await_args.args[2])
+        assert snap_patients_owner.await_args is not None
         self.assertIn(conf_contact_id, snap_patients_owner.await_args.args[3])
+        assert record_many_owner.await_args is not None
         self.assertEqual(
             {r["entity_type"] for r in record_many_owner.await_args.args[1]},
             {"clinical_encounter", "patient_note", "pediatric_adolescent_assessment"},
@@ -1265,6 +1299,7 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
             await snapshot_encounters(
                 SimpleNamespace(), asst.account.id, include_confidential=False
             )
+        assert enc_dao.await_args is not None
         self.assertIs(enc_dao.await_args.kwargs["include_confidential"], False)
 
         with (
@@ -1298,7 +1333,9 @@ class DownloadAndSnapshotIsolationTests(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             await snapshot_clinical(SimpleNamespace(), asst, ["notes", "encounters"])
+        assert note_dao.await_args is not None
         self.assertIs(note_dao.await_args.kwargs["include_confidential"], False)
+        assert adol_dao.await_args is not None
         self.assertIs(adol_dao.await_args.kwargs["include_confidential"], False)
 
 
@@ -1346,6 +1383,7 @@ class TimelineSynergyAndStaticIsolationTests(unittest.IsolatedAsyncioTestCase):
                     ClinicalHistoryQuery(),
                 )
             self.assertIsInstance(res, Ok)
+            assert page_mock.await_args is not None
             self.assertIs(
                 page_mock.await_args.kwargs["include_confidential"], owner_flag
             )
@@ -1409,6 +1447,7 @@ class TimelineSynergyAndStaticIsolationTests(unittest.IsolatedAsyncioTestCase):
                     SimpleNamespace(), "tok", ctx.account.id, patient_id
                 )
             self.assertIsInstance(syn, Ok)
+            assert latest_mock.await_args is not None
             self.assertIs(
                 latest_mock.await_args.kwargs["include_confidential"], owner_flag
             )
@@ -1559,10 +1598,12 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 )
             self.assertIsInstance(res, Ok)
             if owner_flag:
+                assert enc_hist.await_args is not None
                 self.assertNotIn(
                     "is_adolescent_confidential", enc_hist.await_args.kwargs["where"]
                 )
             else:
+                assert enc_hist.await_args is not None
                 self.assertIs(
                     enc_hist.await_args.kwargs["where"]["is_adolescent_confidential"],
                     False,
@@ -1601,10 +1642,12 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 )
             self.assertIsInstance(res_note, Ok)
             if owner_flag:
+                assert note_hist.await_args is not None
                 self.assertNotIn(
                     "is_adolescent_confidential", note_hist.await_args.kwargs["where"]
                 )
             else:
+                assert note_hist.await_args is not None
                 self.assertIs(
                     note_hist.await_args.kwargs["where"]["is_adolescent_confidential"],
                     False,
@@ -1643,10 +1686,12 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 )
             self.assertIsInstance(res_adol, Ok)
             if owner_flag:
+                assert adol_hist.await_args is not None
                 self.assertNotIn(
                     "is_confidential", adol_hist.await_args.kwargs["where"]
                 )
             else:
+                assert adol_hist.await_args is not None
                 self.assertIs(
                     adol_hist.await_args.kwargs["where"]["is_confidential"], False
                 )
@@ -1726,7 +1771,9 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 owner.account.id,
                 _sync_cursor(owner, key, ["notes"], now),
             )
+        assert isinstance(non_clinical, Ok)
         self.assertEqual(non_clinical.value.groups, [])
+        assert isinstance(clinical, Ok)
         self.assertEqual(len(clinical.value.groups), 1)
 
     async def test_encounter_validators_block_confidential_by_default(self):
@@ -1828,7 +1875,10 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
                 None,
             )
+        assert isinstance(res_enc, Err)
         self.assertIsInstance(res_enc.error, AccessDenied)
+        assert isinstance(res_enc.error, AccessDenied)
+        assert isinstance(res_enc_inv, Err)
         self.assertIsInstance(res_enc_inv.error, AccessDenied)
 
         with patch(
@@ -1853,7 +1903,10 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 InvalidatePatientNotePayload(correction_reason="probe"),
                 uuid7(),
             )
+        assert isinstance(res_note, Err)
         self.assertIsInstance(res_note.error, AccessDenied)
+        assert isinstance(res_note.error, AccessDenied)
+        assert isinstance(res_note_inv, Err)
         self.assertIsInstance(res_note_inv.error, AccessDenied)
 
         # Auth runs BEFORE module check on create
@@ -1875,6 +1928,7 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
                 None,
             )
+        assert isinstance(r1, Err)
         self.assertIsInstance(r1.error, AccessDenied)
 
         with patch(
@@ -1892,6 +1946,7 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 uuid7(),
             )
+        assert isinstance(r2, Err)
         self.assertIsInstance(r2.error, AccessDenied)
 
         r3 = await apply_pediatric_adolescent_operation(
@@ -1905,6 +1960,7 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
             ),
             uuid7(),
         )
+        assert isinstance(r3, Err)
         self.assertIsInstance(r3.error, AccessDenied)
 
         # Owner can update/declassify/invalidate existing adolescent assessment even with module disabled
@@ -1995,7 +2051,9 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 UpdatePediatricAdolescentAssessmentPayload(is_confidential=True),
                 uuid7(),
             )
+            assert isinstance(re_esc, Err)
             self.assertIsInstance(re_esc.error, AccountRuleError)
+            assert isinstance(re_esc.error, AccountRuleError)
             self.assertEqual(re_esc.error.code, "SPECIALTY_MODULE_DISABLED")
 
     async def test_remove_change_with_non_null_state_raises_dao_error(self):
@@ -2143,12 +2201,14 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
             await dao_pediatric_adolescent.valid_snapshot(
                 db, aid, include_confidential=False
             )
+            assert get_multi_mock.await_args is not None
             self.assertIs(
                 get_multi_mock.await_args.kwargs["where"]["is_confidential"], False
             )
             await dao_pediatric_adolescent.page(
                 db, aid, pid, PediatricQuery(), include_confidential=False
             )
+            assert get_multi_mock.await_args is not None
             self.assertIs(
                 get_multi_mock.await_args.kwargs["where"]["is_confidential"], False
             )
@@ -2289,8 +2349,11 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 uuid7(),
             )
+        assert isinstance(c_enc, Err)
         self.assertIsInstance(c_enc.error, AccessDenied)
+        assert isinstance(c_note, Err)
         self.assertIsInstance(c_note.error, AccessDenied)
+        assert isinstance(c_adol, Err)
         self.assertIsInstance(c_adol.error, AccessDenied)
 
         # 2. Auth-first on Create*(expected_version=1) and Update*(is_confidential=True, expected_version=0) on non-confidential row
@@ -2381,6 +2444,7 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         for res in (ce, ue, cn, un, ua):
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, AccessDenied)
 
         # 3. Declassifying note or adolescent assessment linked to a still-confidential encounter is blocked
@@ -2468,9 +2532,13 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 UpdatePediatricAdolescentAssessmentPayload(is_confidential=False),
                 uuid7(),
             )
+        assert isinstance(d_note, Err)
         self.assertIsInstance(d_note.error, AccountRuleError)
+        assert isinstance(d_note.error, AccountRuleError)
         self.assertEqual(d_note.error.code, "INVALID_STATE_TRANSITION")
+        assert isinstance(d_adol, Err)
         self.assertIsInstance(d_adol.error, AccountRuleError)
+        assert isinstance(d_adol.error, AccountRuleError)
         self.assertEqual(d_adol.error.code, "INVALID_STATE_TRANSITION")
 
         # Same declassification succeeds once the linked encounter is non-confidential
@@ -2586,7 +2654,9 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 None,
                 extra_linked_child_checker=AsyncMock(return_value=["patient_charges"]),
             )
+        assert isinstance(esc_blocked, Err)
         self.assertIsInstance(esc_blocked.error, AccountRuleError)
+        assert isinstance(esc_blocked.error, AccountRuleError)
         self.assertEqual(esc_blocked.error.code, "INVALID_STATE_TRANSITION")
         self.assertEqual(esc_blocked.error.version, 1)
         self.assertEqual(
@@ -2609,6 +2679,8 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
             version=esc_blocked.error.version,
             details=esc_blocked.error.details,
         )
+        assert res_err.error is not None
+        assert res_err.error.details is not None
         self.assertEqual(
             [d.code for d in res_err.error.details],
             [
@@ -2714,9 +2786,13 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
                 InvalidatePediatricAdolescentAssessmentPayload(correction_reason="err"),
                 uuid7(),
             )
+        assert isinstance(asst_blocked, Err)
         self.assertIsInstance(asst_blocked.error, AccountRuleError)
+        assert isinstance(asst_blocked.error, AccountRuleError)
         self.assertEqual(asst_blocked.error.code, "SPECIALTY_MODULE_DISABLED")
+        assert isinstance(asst_inv_blocked, Err)
         self.assertIsInstance(asst_inv_blocked.error, AccountRuleError)
+        assert isinstance(asst_inv_blocked.error, AccountRuleError)
         self.assertEqual(asst_inv_blocked.error.code, "SPECIALTY_MODULE_DISABLED")
 
         # 4. AUD-63: get_operation denies non-owner access to a confidential receipt
@@ -2754,13 +2830,8 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
             result_expires_at=now + timedelta(days=30),
             result_json=OperationResult(
                 operation_id=op_id,
-                contract_version=1,
-                action="CreatePatientEncounter",
-                entity_key=str(enc_id),
                 status="accepted",
                 entity_version=1,
-                sequence=1,
-                accepted_at=now,
                 state=conf_state,
                 error=None,
             ).model_dump(mode="json", by_alias=True),
@@ -2787,6 +2858,7 @@ class Phase4AuditHardeningTests(unittest.IsolatedAsyncioTestCase):
             rec_res = await get_operation(
                 SimpleNamespace(), "tok", asst_no_adol.account.id, op_id
             )
+        assert isinstance(rec_res, Err)
         self.assertIsInstance(rec_res.error, AccessDenied)
 
 

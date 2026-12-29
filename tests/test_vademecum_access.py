@@ -88,6 +88,7 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
                 result = await read_cases.read_products(
                     Mock(), "fixture", uuid7(), VademecumProductQuery()
                 )
+            assert isinstance(result, Ok)
             self.assertEqual(result.value.total, 0)
             self.assertEqual(
                 result.value.catalog.registry_cutoff_date, date(2026, 11, 3)
@@ -113,8 +114,10 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
                     Mock(), "fixture", uuid7(), VademecumProductQuery()
                 )
             if isinstance(error, AccessDenied):
+                assert isinstance(result, Err)
                 self.assertIsInstance(result.error, AccessDenied)
             else:
+                assert isinstance(result, Err)
                 self.assertIs(result.error, error)
             read.assert_not_awaited()
 
@@ -136,6 +139,7 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
             result = await read_cases.read_products(
                 Mock(), "fixture", uuid7(), VademecumProductQuery()
             )
+        assert isinstance(result, Err)
         self.assertIsInstance(result.error, VademecumUnavailable)
 
     async def test_product_projection_keeps_links_ingredients_and_context(self):
@@ -176,6 +180,7 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
                 Mock(), "fixture", uuid7(), row.registration_number
             )
 
+        assert isinstance(result, Ok)
         product = result.value.product
         self.assertEqual(product.monograph_ids, ["carbocisteina"])
         self.assertEqual(product.canonical_ingredient_ids, ["carbocisteina"])
@@ -207,6 +212,7 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
             result = await read_cases.read_product(
                 Mock(), "fixture", uuid7(), "missing"
             )
+        assert isinstance(result, Err)
         self.assertIsInstance(result.error, VademecumNotFound)
 
 

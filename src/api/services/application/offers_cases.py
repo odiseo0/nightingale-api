@@ -89,6 +89,7 @@ async def booking_service(db: AsyncSession, context, professional_id, service_id
     if (
         context.account.status != "active"
         or row.status != "active"
+        or service is Empty
         or service.status != "active"
     ):
         return Err(AccountRuleError("INVALID_STATE_TRANSITION"))

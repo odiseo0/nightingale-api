@@ -2,6 +2,7 @@ import re
 import unicodedata
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from src.core.constants import TZ
 
@@ -58,8 +59,23 @@ def datetime_now() -> datetime:
     return datetime.now(tz=TZ)
 
 
-Empty = sentinel("Empty")
-Undefined = sentinel("Undefined")
+if TYPE_CHECKING:
+    from enum import Enum
+    from typing import Literal
 
-type EmptyType = Empty
-type UndefinedType = Undefined
+    class _EmptySentinel(Enum):
+        EMPTY = "Empty"
+
+    class _UndefinedSentinel(Enum):
+        UNDEFINED = "Undefined"
+
+    Empty = _EmptySentinel.EMPTY
+    Undefined = _UndefinedSentinel.UNDEFINED
+    type EmptyType = Literal[_EmptySentinel.EMPTY]
+    type UndefinedType = Literal[_UndefinedSentinel.UNDEFINED]
+else:
+    Empty = sentinel("Empty")
+    Undefined = sentinel("Undefined")
+
+    type EmptyType = Empty
+    type UndefinedType = Undefined

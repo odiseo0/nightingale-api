@@ -511,6 +511,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"name": "Estante A", "description": "Principal"},
             )
             self.assertIsInstance(res_loc, Ok)
+            assert isinstance(res_loc, Ok)
             self.assertEqual(res_loc.value.status, "accepted")
 
             res_sup = await self._op(
@@ -524,6 +525,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"name": "Suplidor Med", "phoneCode": "+58", "phone": "4141234567"},
             )
             self.assertIsInstance(res_sup, Ok)
+            assert isinstance(res_sup, Ok)
             self.assertEqual(res_sup.value.status, "accepted")
 
             res_tray = await self._op(
@@ -547,6 +549,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_tray, Ok)
+            assert isinstance(res_tray, Ok)
             self.assertEqual(res_tray.value.status, "accepted")
 
             res_inst_status = await self._op(
@@ -563,6 +566,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_inst_status, Ok)
+            assert isinstance(res_inst_status, Ok)
             self.assertEqual(res_inst_status.value.status, "accepted")
             self.assertEqual(res_inst_status.value.entity_version, 2)
 
@@ -587,6 +591,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_exp, Ok)
+            assert isinstance(res_exp, Ok)
             self.assertEqual(res_exp.value.status, "accepted")
 
             # Other account creates second item for replace_lines & cross-account checks
@@ -618,6 +623,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(cross_fk, Err)
+            assert isinstance(cross_fk, Err)
             self.assertIsInstance(cross_fk.error, AccountObjectNotFound)
 
             # Verify change_log rows have audience='inventory'
@@ -654,6 +660,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_ord_create, Ok)
+            assert isinstance(res_ord_create, Ok)
             self.assertEqual(
                 res_ord_create.value.status,
                 "accepted",
@@ -675,6 +682,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_ord_upd, Ok)
+            assert isinstance(res_ord_upd, Ok)
             self.assertEqual(
                 res_ord_upd.value.status, "accepted", msg=repr(res_ord_upd.value.error)
             )
@@ -699,6 +707,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 maker, cred, acc, dev, "MarkInventoryRestockOrderSent", order_id, 2, {}
             )
             self.assertIsInstance(res_ord_send, Ok)
+            assert isinstance(res_ord_send, Ok)
             self.assertEqual(res_ord_send.value.status, "accepted")
 
             res_ord_recv = await self._op(
@@ -725,6 +734,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(res_ord_recv, Ok)
+            assert isinstance(res_ord_recv, Ok)
             self.assertEqual(res_ord_recv.value.status, "accepted")
 
             # 3. Kardex immutability at Postgres privilege level (nightingale_app lacks UPDATE/DELETE)
@@ -741,6 +751,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     .first()
                 )
                 self.assertIsNotNone(mv)
+                assert mv is not None
                 with self.assertRaises(ProgrammingError) as upd_err:
                     await db.execute(
                         text(
@@ -795,6 +806,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
             self.assertEqual(created.value.status, "accepted")
 
             res1, res2 = await asyncio.gather(
@@ -820,11 +832,14 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(res1, Ok)
+            assert isinstance(res1, Ok)
             self.assertIsInstance(res2, Ok)
+            assert isinstance(res2, Ok)
             statuses = sorted([res1.value.status, res2.value.status])
             self.assertEqual(statuses, ["accepted", "conflict"])
             loser = res1.value if res1.value.status == "conflict" else res2.value
             self.assertIsNotNone(loser.error)
+            assert loser.error is not None
             self.assertEqual(loser.error.code, "INSUFFICIENT_STOCK")
 
             async with maker() as db:
@@ -872,6 +887,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(exp_item, Ok)
+            assert isinstance(exp_item, Ok)
             self.assertEqual(exp_item.value.status, "accepted")
             yesterday = (date.today() - timedelta(days=1)).isoformat()
             soon = (date.today() + timedelta(days=20)).isoformat()
@@ -939,7 +955,9 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"kind": "waste_expired", "qty": 3},
             )
             self.assertIsInstance(bad_waste, Ok)
+            assert isinstance(bad_waste, Ok)
             self.assertEqual(bad_waste.value.status, "conflict")
+            assert bad_waste.value.error is not None
             self.assertEqual(bad_waste.value.error.code, "INSUFFICIENT_STOCK")
 
             ok_waste = await self._op(
@@ -953,6 +971,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"kind": "waste_expired", "qty": 2},
             )
             self.assertIsInstance(ok_waste, Ok)
+            assert isinstance(ok_waste, Ok)
             self.assertEqual(ok_waste.value.status, "accepted")
 
             # Quarantine SOON-1 with reason -> blocks restock-in on SOON-1 -> unquarantine clears reason
@@ -967,7 +986,14 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"quarantined": True, "reason": "Empaque húmedo"},
             )
             self.assertIsInstance(q_res, Ok)
+            assert isinstance(q_res, Ok)
             self.assertEqual(q_res.value.status, "accepted")
+            from src.api.inventory.domain.items import (
+                InventoryBatchResponse,
+                InventoryItemResponse,
+            )
+
+            assert isinstance(q_res.value.state, InventoryBatchResponse)
             self.assertEqual(q_res.value.state.quarantine_reason, "Empaque húmedo")
 
             blocked_restock = await self._op(
@@ -981,7 +1007,9 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"qty": 1, "batchCode": "SOON-1", "expiresAt": soon},
             )
             self.assertIsInstance(blocked_restock, Ok)
+            assert isinstance(blocked_restock, Ok)
             self.assertEqual(blocked_restock.value.status, "rejected")
+            assert blocked_restock.value.error is not None
             self.assertEqual(blocked_restock.value.error.code, "BATCH_UNAVAILABLE")
 
             uq_res = await self._op(
@@ -995,7 +1023,9 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"quarantined": False},
             )
             self.assertIsInstance(uq_res, Ok)
+            assert isinstance(uq_res, Ok)
             self.assertEqual(uq_res.value.status, "accepted")
+            assert isinstance(uq_res.value.state, InventoryBatchResponse)
             self.assertIsNone(uq_res.value.state.quarantine_reason)
 
             # Cycle count surplus on expirable rejects; shortage (7 -> 4) deducts active FEFO batches
@@ -1010,9 +1040,11 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"entries": [{"itemId": str(item_id), "countedQty": 9}]},
             )
             self.assertIsInstance(surplus, Ok)
+            assert isinstance(surplus, Ok)
             self.assertEqual(
                 surplus.value.status, "rejected", msg=repr(surplus.value.error)
             )
+            assert surplus.value.error is not None
             self.assertEqual(surplus.value.error.code, "BATCH_REQUIRED_FOR_EXPIRABLE")
 
             shortage = await self._op(
@@ -1026,6 +1058,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"entries": [{"itemId": str(item_id), "countedQty": 4}]},
             )
             self.assertIsInstance(shortage, Ok)
+            assert isinstance(shortage, Ok)
             self.assertEqual(
                 shortage.value.status, "accepted", msg=repr(shortage.value.error)
             )
@@ -1042,9 +1075,11 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 {"status": "inactive"},
             )
             self.assertIsInstance(status_res, Ok)
+            assert isinstance(status_res, Ok)
             self.assertEqual(
                 status_res.value.status, "accepted", msg=repr(status_res.value.error)
             )
+            assert isinstance(status_res.value.state, InventoryItemResponse)
             self.assertEqual(len(status_res.value.state.batches), 3)
 
             async with maker() as db:
@@ -1122,6 +1157,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(item_res, Ok)
+            assert isinstance(item_res, Ok)
             self.assertEqual(item_res.value.status, "accepted")
 
             # Assistant with default none/none/none sees zero inventory in snapshot and zero inventory deltas
@@ -1130,6 +1166,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     db, asst_cred, acc, SnapshotRequest()
                 )
                 self.assertIsInstance(snap_denied, Ok)
+                assert isinstance(snap_denied, Ok)
                 page_denied = await snapshot_page(
                     db,
                     asst_cred,
@@ -1138,6 +1175,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     PageQuery(page=1, shows=50),
                 )
                 self.assertIsInstance(page_denied, Ok)
+                assert isinstance(page_denied, Ok)
                 self.assertFalse(
                     any(
                         i.entity_type.startswith("inventory_")
@@ -1163,11 +1201,13 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.assertIsInstance(perm_res, Ok)
+            assert isinstance(perm_res, Ok)
             self.assertEqual(perm_res.value.status, "accepted")
 
             async with maker() as db:
                 fetched = await get_member_inventory_permissions(db, cred, acc, asst_id)
                 self.assertIsInstance(fetched, Ok)
+                assert isinstance(fetched, Ok)
                 self.assertEqual(
                     fetched.value.inventory_permissions.inventory_read, "granted"
                 )
@@ -1181,6 +1221,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
 
                 snap_ok = await create_snapshot(db, asst_cred, acc, SnapshotRequest())
                 self.assertIsInstance(snap_ok, Ok)
+                assert isinstance(snap_ok, Ok)
                 page_ok = await snapshot_page(
                     db,
                     asst_cred,
@@ -1189,6 +1230,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     PageQuery(page=1, shows=50),
                 )
                 self.assertIsInstance(page_ok, Ok)
+                assert isinstance(page_ok, Ok)
                 self.assertTrue(
                     any(
                         i.entity_type == "inventory_item"
@@ -1205,6 +1247,7 @@ class InventoryLivePostgresTests(unittest.IsolatedAsyncioTestCase):
             async with maker() as db:
                 delta = await read_changes(db, asst_cred, acc, cursor_before)
                 self.assertIsInstance(delta, Ok)
+                assert isinstance(delta, Ok)
                 entity_types = {
                     change.entity_type
                     for group in delta.value.groups

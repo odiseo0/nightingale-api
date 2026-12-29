@@ -119,7 +119,7 @@ async def active_responsible_guardian_summary(
     instant: datetime,
 ) -> dict[str, object] | None:
     """Return the deterministically preferred active responsible legal guardian summary."""
-    eligible: list[tuple[object, object]] = [
+    eligible = [
         (relationship, contact)
         for relationship, contact in await dao_relationships.candidates(
             db, account_id, patient_id
@@ -266,6 +266,7 @@ async def apply_contact_operation(
     if not creating and all(
         getattr(row, name) == value for name, value in values.items()
     ):
+        assert row is not Empty
         return Err(AccountRuleError("NO_CHANGES", row.version))
 
     if (
@@ -287,6 +288,7 @@ async def apply_contact_operation(
         and isinstance(data, PatientStatusPayload)
         and data.status == "active"
         and link is not None
+        and link is not Empty
         and (
             link.valid_from > now
             or (link.valid_until is not None and link.valid_until <= now)
@@ -295,6 +297,7 @@ async def apply_contact_operation(
         return Err(AccountRuleError("INVALID_STATE_TRANSITION"))
 
     if not creating:
+        assert row is not Empty
         profiles = (
             [profile]
             if relationship

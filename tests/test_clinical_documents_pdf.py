@@ -61,7 +61,6 @@ def _sample_prescription_doc(
         account_id=uuid7(),
         patient_id=uuid7(),
         encounter_id=None,
-        author_professional_id=professional.professional_id,
         draft_author_user_id=professional.user_id,
         document_type="prescription",
         status="issued",
@@ -91,7 +90,7 @@ def _sample_prescription_doc(
                 id=uuid7(),
                 position=1,
                 medication_name="Ibuprofeno 400 mg",
-                presentation="Tabletas",
+                dosage_form="Tabletas",
                 dosage_instructions="1 tableta cada 8 horas por 5 días vía oral",
             )
         ],

@@ -344,6 +344,7 @@ class DentalPeriodontogram3BContractAndCaseTests(unittest.IsolatedAsyncioTestCas
             uuid7(),
         )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
         self.assertIsInstance(res.error, AccessDenied)
 
     async def test_record_periodontal_chart_and_empty_patch(self):
@@ -424,6 +425,8 @@ class DentalPeriodontogram3BContractAndCaseTests(unittest.IsolatedAsyncioTestCas
                 uuid7(),
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
+        assert isinstance(res.value.state, DentalPeriodontalChartResponse)
         self.assertEqual(res.value.state.summary.pockets_ge_4mm_count, 6)
         self.assertEqual(res.value.state.summary.bop_percent, Decimal("33.33"))
         self.assertEqual(res.value.state.teeth[0].sites[0].nic_mm, 3)
@@ -442,7 +445,7 @@ class DentalPeriodontogram3BMigrationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_05"', source)
         self.assertIn(
-            'down_revision: Union[str, Sequence[str], None] = "20261213_04"', source
+            'down_revision: str | Sequence[str] | None = "20261213_04"', source
         )
         self.assertIn("dental_periodontal_teeth", source)
         self.assertIn("dental_periodontal_sites", source)

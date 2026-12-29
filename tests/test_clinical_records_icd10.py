@@ -143,6 +143,7 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await search_icd10(fake_db, None, account_id, Icd10Query(q="I10"))
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, InvalidCredential)
 
         for perm_kwargs in ({"conditions": "read"}, {"encounters": "read"}):
@@ -165,6 +166,7 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
                     fake_db, "tok", account_id, Icd10Query(q="I10")
                 )
                 self.assertIsInstance(res, Ok)
+                assert isinstance(res, Ok)
                 self.assertEqual(res.value.items[0].code, "I10")
 
         for denied_ctx in (

@@ -215,8 +215,10 @@ class AccountChangeSchemaTests(unittest.TestCase):
                     ),
                 )
             self.assertIsInstance(res_ok, Ok)
+            assert isinstance(res_ok, Ok)
             mock_revise.assert_awaited_once()
             self.assertEqual(res_ok.value.version, 2)
+            assert isinstance(res_ok.value.state, AccountResponse)
             self.assertFalse(res_ok.value.state.reminders_enabled)
             self.assertFalse(res_ok.value.state.reminder_include_appointment_link)
 
@@ -363,7 +365,9 @@ class AccountChangeSchemaTests(unittest.TestCase):
                     payload,
                 )
             self.assertIsInstance(res_ok, Ok)
+            assert isinstance(res_ok, Ok)
             self.assertEqual(res_ok.value.version, 2)
+            assert isinstance(res_ok.value.state, AccountResponse)
             self.assertEqual(
                 res_ok.value.state.enabled_specialty_modules,
                 ["pediatrics", "neonatology"],

@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.billing.repository.models import (
@@ -72,6 +73,7 @@ class PatientChargeDAO(DAO[PatientCharge, BaseModel, BaseModel]):
             )
             .values(**changes, version=expected_version + 1, updated_at=datetime_now())
         )
+        assert isinstance(result, CursorResult)
 
         return result.rowcount == 1
 
@@ -360,6 +362,7 @@ class PatientBillingGrantDAO(DAO[PatientBillingGrant, BaseModel, BaseModel]):
             )
             .values(revoked_at=revoked_at)
         )
+        assert isinstance(result, CursorResult)
 
         return result.rowcount == 1
 
@@ -380,6 +383,7 @@ class PatientBillingGrantDAO(DAO[PatientBillingGrant, BaseModel, BaseModel]):
             )
             .values(revoked_at=revoked_at)
         )
+        assert isinstance(result, CursorResult)
 
         return result.rowcount
 
@@ -475,6 +479,7 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
                 status=status, version=expected_version + 1, updated_at=datetime_now()
             )
         )
+        assert isinstance(result, CursorResult)
 
         return result.rowcount == 1
 
@@ -752,6 +757,7 @@ class PatientPaymentDAO(DAO[PatientPayment, BaseModel, BaseModel]):
                 updated_at=datetime_now(),
             )
         )
+        assert isinstance(result, CursorResult)
 
         return result.rowcount == 1
 

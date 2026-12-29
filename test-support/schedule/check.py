@@ -20,6 +20,7 @@ async def check_schedule(runtime, administrative, client, tokens):
     )
     from src.api.accounts.application.management_cases import dao_professionals
     from src.api.accounts.domain.accounts import BootstrapPracticeInput
+    from src.api.accounts.domain.errors import AccountRuleError
     from src.api.authorization.application.authorization_cases import identified_users
     from src.api.schedule.application.schedule_cases import (
         apply_rule_operation,
@@ -206,7 +207,9 @@ async def check_schedule(runtime, administrative, client, tokens):
 
     async with runtime() as db, transaction(db):
         scope = await get_account_context(db, owner["accessToken"], account_id, True)
+        assert isinstance(scope, Ok)
         day = await weekly_day(db, scope.value, professional, date(2026, 10, 26))
+        assert isinstance(day, Ok)
         assert [
             (i.local_start_minute, i.local_end_minute) for i in day.value.intervals
         ] == [(480, 780), (840, 1440)]
@@ -217,6 +220,7 @@ async def check_schedule(runtime, administrative, client, tokens):
             professional,
             datetime.fromisoformat("2026-10-27T03:59:00Z"),
         )
+        assert isinstance(local, Ok)
         assert (
             local.value.local_date == date(2026, 10, 26)
             and local.value.intervals[-1].local_end_minute == 1440
@@ -227,11 +231,13 @@ async def check_schedule(runtime, administrative, client, tokens):
             professional,
             datetime.fromisoformat("2026-10-27T04:00:00Z"),
         )
+        assert isinstance(next_day, Ok)
         assert (
             next_day.value.local_date == date(2026, 10, 27)
             and next_day.value.intervals == []
         )
         ended = await weekly_day(db, scope.value, professional, date(2026, 11, 2))
+        assert isinstance(ended, Ok)
         assert ended.value.intervals[0].local_end_minute == 720
 
     # Controlled required intervals test the rejection case, not real bookings.
@@ -256,7 +262,11 @@ async def check_schedule(runtime, administrative, client, tokens):
                 ),
             ),
         )
-        assert isinstance(effect, Err) and effect.error.code == "SLOT_UNAVAILABLE"
+        assert (
+            isinstance(effect, Err)
+            and isinstance(effect.error, AccountRuleError)
+            and effect.error.code == "SLOT_UNAVAILABLE"
+        )
     assert await counts() == before
 
     # Observe an actual PostgreSQL wait on the professional before the API edits.
@@ -339,7 +349,7 @@ async def check_schedule(runtime, administrative, client, tokens):
                 {"id": uuid7(), "source": morning},
             )
     except DBAPIError as error:
-        assert error.orig.sqlstate == "23505"
+        assert getattr(error.orig, "sqlstate", None) == "23505"
     else:
         raise AssertionError("NULLS NOT DISTINCT did not protect the open rule")
 
@@ -375,6 +385,7 @@ async def check_schedule(runtime, administrative, client, tokens):
             scope = await get_account_context(
                 db, owner["accessToken"], account_id, True
             )
+            assert isinstance(scope, Ok)
             result = await daily_day(db, scope.value, professional, date(2026, 10, 26))
             assert isinstance(result, Ok)
             return [
@@ -512,7 +523,7 @@ async def check_schedule(runtime, administrative, client, tokens):
                     },
                 )
         except DBAPIError as error:
-            assert error.orig.sqlstate == "23514"
+            assert getattr(error.orig, "sqlstate", None) == "23514"
         else:
             raise AssertionError("SQL accepted an invalid replacement")
 
@@ -693,6 +704,7 @@ async def check_schedule(runtime, administrative, client, tokens):
         scope = await authorized_context(
             db, owner["accessToken"], account_id, blocks=True
         )
+        assert isinstance(scope, Ok)
         effect = await apply_block_operation(
             db,
             scope.value[0],
@@ -701,12 +713,19 @@ async def check_schedule(runtime, administrative, client, tokens):
             0,
             CreateScheduleBlockPayload.model_validate(block_payload),
             required_intervals=(
-                AbsoluteInterval(
-                    startsAt="2026-10-27T13:00:00Z", endsAt="2026-10-27T13:30:00Z"
+                AbsoluteInterval.model_validate(
+                    {
+                        "startsAt": "2026-10-27T13:00:00Z",
+                        "endsAt": "2026-10-27T13:30:00Z",
+                    }
                 ),
             ),
         )
-        assert isinstance(effect, Err) and effect.error.code == "SLOT_UNAVAILABLE"
+        assert (
+            isinstance(effect, Err)
+            and isinstance(effect.error, AccountRuleError)
+            and effect.error.code == "SLOT_UNAVAILABLE"
+        )
     assert await counts() == before
     service_id = uuid7()
     assert (

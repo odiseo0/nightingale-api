@@ -199,6 +199,7 @@ class ReadSeriesTimezoneTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         self.assertEqual(res.value.points[0].measured_at, date(2026, 12, 21))
 
 

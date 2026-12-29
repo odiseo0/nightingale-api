@@ -73,6 +73,7 @@ class AuthorizationStructureTests(unittest.TestCase):
                 ):
                     continue
                 self.assertIsInstance(node, ast.AsyncFunctionDef, str(path))
+                assert isinstance(node, ast.AsyncFunctionDef)
                 self.assertTrue(
                     any(
                         isinstance(decorator, ast.Call)

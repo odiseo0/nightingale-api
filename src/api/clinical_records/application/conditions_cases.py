@@ -315,8 +315,12 @@ async def apply_condition_operation(
             has_pertinent=lambda patient_id: dao_conditions.has_pertinent(
                 db, context.account.id, patient_id
             ),
-            normalize_changes=lambda entry, changes: normalize_icd10_update_changes(
-                changes, entry.icd10_code, entry.icd10_display
+            normalize_changes=lambda entry, changes: (
+                normalize_icd10_update_changes(
+                    changes, entry.icd10_code, entry.icd10_display
+                )
+                if isinstance(entry, PatientCondition)
+                else changes
             ),
         ),
     )

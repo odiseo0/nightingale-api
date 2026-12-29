@@ -300,14 +300,18 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
             draft = await create_specialist_referral_draft(
                 fake_db,
                 ctx,
-                CreateSpecialistReferralDraftPayload(
-                    patientId=patient_id,
-                    targetSpecialty="Neurología",
-                    priority="priority",
-                    referralReason="Cefalea persistente con signos de alarma",
+                CreateSpecialistReferralDraftPayload.model_validate(
+                    {
+                        "patientId": patient_id,
+                        "targetSpecialty": "Neurología",
+                        "priority": "priority",
+                        "referralReason": "Cefalea persistente con signos de alarma",
+                    }
                 ),
             )
             self.assertIsInstance(draft, Ok)
+            assert isinstance(draft, Ok)
+            assert draft.value.specialist_referral is not None
             self.assertEqual(
                 draft.value.specialist_referral.target_specialty, "Neurología"
             )
@@ -320,7 +324,9 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                 UpdateSpecialistReferralDraftPayload(priority="urgent"),
             )
             self.assertIsInstance(updated, Ok)
+            assert isinstance(updated, Ok)
             self.assertEqual(updated.value.version, 2)
+            assert updated.value.specialist_referral is not None
             self.assertEqual(updated.value.specialist_referral.priority, "urgent")
 
             emitted = await emit_clinical_document(
@@ -332,6 +338,7 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                 qr_token="test-qr-token-ref-123456",
             )
             self.assertIsInstance(emitted, Ok)
+            assert isinstance(emitted, Ok)
             self.assertEqual(emitted.value.document_number, "REF-2026-000001")
 
             with (
@@ -347,13 +354,17 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                 grant = await issue_document_grant(
                     fake_db,
                     ctx,
-                    DocumentGrantCreateRequest(
-                        operationId=uuid7(),
-                        documentId=draft.value.id,
-                        actions=["read_document"],
+                    DocumentGrantCreateRequest.model_validate(
+                        {
+                            "operationId": uuid7(),
+                            "documentId": draft.value.id,
+                            "actions": ["read_document"],
+                        }
                     ),
                 )
                 self.assertIsInstance(grant, Err)
+                assert isinstance(grant, Err)
+                assert isinstance(grant.error, ClinicalDocumentRuleError)
                 self.assertEqual(grant.error.code, "SPECIALIST_REFERRAL_HUB_FORBIDDEN")
 
             with patch(
@@ -364,19 +375,23 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                     fake_db, "test-qr-token-ref-123456"
                 )
                 self.assertIsInstance(qr_res, Ok)
+                assert isinstance(qr_res, Ok)
                 self.assertEqual(qr_res.value.document_type, "specialist_referral")
 
             conf_draft = await create_specialist_referral_draft(
                 fake_db,
                 ctx,
-                CreateSpecialistReferralDraftPayload(
-                    patientId=patient_id,
-                    encounterId=uuid7(),
-                    targetSpecialty="Psiquiatría",
-                    referralReason="Seguimiento",
+                CreateSpecialistReferralDraftPayload.model_validate(
+                    {
+                        "patientId": patient_id,
+                        "encounterId": uuid7(),
+                        "targetSpecialty": "Psiquiatría",
+                        "referralReason": "Seguimiento",
+                    }
                 ),
             )
             self.assertIsInstance(conf_draft, Ok)
+            assert isinstance(conf_draft, Ok)
             with patch(
                 "src.api.clinical_documents.application.document_cases.encounter_for_record",
                 new=AsyncMock(return_value=False),
@@ -390,7 +405,9 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                     qr_token="test-qr-token-ref-blocked",
                 )
                 self.assertIsInstance(blocked, Err)
+                assert isinstance(blocked, Err)
                 self.assertIsInstance(blocked.error, ClinicalDocumentRuleError)
+                assert isinstance(blocked.error, ClinicalDocumentRuleError)
                 self.assertEqual(blocked.error.code, "INVALID_ENCOUNTER_LINK")
 
             import hashlib
@@ -497,6 +514,7 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                         fake_db, "tok", ctx.account.id, doc_id, "specialist_referral"
                     )
                     self.assertIsInstance(dl, Ok)
+                    assert isinstance(dl, Ok)
                     self.assertTrue(dl.value[1].startswith(b"%PDF-1.4"))
 
                 with patch(

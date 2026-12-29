@@ -158,7 +158,9 @@ async def apply_charge_operation(
     account_id = context.account.id
     now = datetime_now()
 
-    if action == "CreatePatientCharge":
+    if action == "CreatePatientCharge" and isinstance(
+        payload, CreatePatientChargePayload
+    ):
         data = payload
 
         if expected_version != 0:
@@ -197,6 +199,8 @@ async def apply_charge_operation(
         if data.amount is not None:
             amount, currency = data.amount, data.currency
         else:
+            if reference is None:
+                return Err(AccountRuleError("VALIDATION_ERROR"))
             # Price resolved through the public services case; the charge freezes
             # its own snapshot and later catalog changes never rewrite it (D25).
             resolved = await resolve_service_price(
@@ -249,7 +253,9 @@ async def apply_charge_operation(
         return Err(AccountRuleError("VERSION_CONFLICT", row.version))
 
     try:
-        if action == "UpdatePatientCharge":
+        if action == "UpdatePatientCharge" and isinstance(
+            payload, UpdatePatientChargePayload
+        ):
             data = payload
             updated = update_draft(
                 _domain_charge(row),
@@ -269,11 +275,13 @@ async def apply_charge_operation(
                 "amount_adjusted" if data.amount is not None else "draft_updated"
             )
             reason = data.adjust_reason
-        elif action == "IssuePatientCharge":
+        elif action == "IssuePatientCharge" and isinstance(
+            payload, IssuePatientChargePayload
+        ):
             updated = issue(_domain_charge(row), now)
             values = {"status": "issued", "issued_at": updated.issued_at}
             history_action, reason = "issued", None
-        else:
+        elif isinstance(payload, CancelPatientChargePayload):
             active = await dao_payments.active_amounts_of(db, row.id, account_id)
             updated = cancel(
                 _domain_charge(row),
@@ -287,6 +295,8 @@ async def apply_charge_operation(
                 "cancellation_reason": updated.cancellation_reason,
             }
             history_action, reason = "cancelled", payload.reason
+        else:
+            return Err(AccountRuleError("VALIDATION_ERROR"))
     except ChargeHasActivePaymentsError:
         return Err(AccountRuleError("CHARGE_HAS_ACTIVE_PAYMENTS", row.version))
     except ChargeNotDraftError:

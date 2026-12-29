@@ -11,9 +11,11 @@ from src.api.clinical_records.application.clinical_cases import (
 )
 from src.api.clinical_records.domain.clinical import (
     ClinicalHistoryQuery,
+    ClinicalProfileResponse,
     SetPatientPerinatalProfilePayload,
     SetPatientSexAtBirthPayload,
 )
+from src.api.clinical_records.repository.models import PatientClinicalProfileHistory
 from src.api.sync.application.capabilities_cases import get_capabilities
 
 
@@ -30,11 +32,13 @@ class ClinicalProfileTests(unittest.TestCase):
             )
 
     def test_birth_history_accepts_incremental_version_filter(self):
-        self.assertEqual(ClinicalHistoryQuery(afterVersion=2).after_version, 2)
+        self.assertEqual(
+            ClinicalHistoryQuery.model_validate({"afterVersion": 2}).after_version, 2
+        )
         with self.assertRaises(ValidationError):
-            ClinicalHistoryQuery(afterVersion=-1)
+            ClinicalHistoryQuery.model_validate({"afterVersion": -1})
         with self.assertRaises(ValidationError):
-            ClinicalHistoryQuery(unknown=1)
+            ClinicalHistoryQuery.model_validate({"unknown": 1})
 
     def test_action_is_available_offline(self):
         capabilities = get_capabilities().value
@@ -133,7 +137,7 @@ class ClinicalProfileTests(unittest.TestCase):
             patient_id=patient_id, birth_date=date(2026, 8, 1), version=1
         )
         stored: dict[str, object] = {}
-        history_rows: list[object] = []
+        history_rows: list[PatientClinicalProfileHistory] = []
 
         async def fake_add(db, obj):
             if hasattr(obj, "sex_at_birth") and not hasattr(obj, "action"):
@@ -210,6 +214,7 @@ class ClinicalProfileTests(unittest.TestCase):
                     uuid7(),
                 )
                 self.assertIsInstance(denied, Err)
+                assert isinstance(denied, Err)
                 self.assertIsInstance(denied.error, AccessDenied)
 
                 res1 = await apply_clinical_operation(
@@ -229,6 +234,8 @@ class ClinicalProfileTests(unittest.TestCase):
                     uuid7(),
                 )
                 self.assertIsInstance(res1, Ok)
+                assert isinstance(res1, Ok)
+                assert isinstance(res1.value.state, ClinicalProfileResponse)
                 self.assertEqual(res1.value.version, 1)
                 self.assertEqual(res1.value.state.gestational_age_weeks, 32)
                 self.assertIsNone(res1.value.state.sex_at_birth)
@@ -245,6 +252,8 @@ class ClinicalProfileTests(unittest.TestCase):
                     uuid7(),
                 )
                 self.assertIsInstance(res2, Ok)
+                assert isinstance(res2, Ok)
+                assert isinstance(res2.value.state, ClinicalProfileResponse)
                 self.assertEqual(res2.value.version, 2)
                 self.assertEqual(res2.value.state.sex_at_birth, "female")
                 self.assertEqual(res2.value.state.gestational_age_weeks, 32)
@@ -262,6 +271,8 @@ class ClinicalProfileTests(unittest.TestCase):
                     uuid7(),
                 )
                 self.assertIsInstance(res3, Ok)
+                assert isinstance(res3, Ok)
+                assert isinstance(res3.value.state, ClinicalProfileResponse)
                 self.assertEqual(res3.value.state.source_type, "professional")
                 self.assertEqual(history_rows[-1].source_type, "professional")
                 self.assertIsNone(res3.value.state.neonatal_jaundice)
@@ -290,6 +301,8 @@ class ClinicalProfileTests(unittest.TestCase):
                     uuid7(),
                 )
                 self.assertIsInstance(res4, Ok)
+                assert isinstance(res4, Ok)
+                assert isinstance(res4.value.state, ClinicalProfileResponse)
                 self.assertEqual(res4.value.version, 4)
                 self.assertEqual(res4.value.state.delivery_mode, "cesarean")
                 self.assertEqual(res4.value.state.apgar_1min, 8)
@@ -317,6 +330,8 @@ class ClinicalProfileTests(unittest.TestCase):
                     uuid7(),
                 )
                 self.assertIsInstance(res5, Ok)
+                assert isinstance(res5, Ok)
+                assert isinstance(res5.value.state, ClinicalProfileResponse)
                 self.assertEqual(res5.value.state.delivery_mode, "cesarean")
                 self.assertEqual(res5.value.state.blood_type_rh, "O+")
                 self.assertFalse(res5.value.state.neonatal_jaundice)

@@ -18,7 +18,7 @@ from src.api.subscriptions.application.quote_cases import (
     register_rate,
 )
 from src.api.subscriptions.domain.quotes import BcvRateCreateRequest
-from src.core import Ok
+from src.core import Err, Ok
 from src.core.services.device_tokens import issue_token
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,17 +112,21 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
                 db, self.rates_token, rate_payload(date(2026, 11, 25))
             )
             self.assertIsInstance(created, Ok)
+            assert isinstance(created, Ok)
             self.assertEqual(created.value.rate_ves_per_usd, Decimal("400.25"))
 
             duplicate = await register_rate(
                 db, self.rates_token, rate_payload(date(2026, 11, 25), "401")
             )
+            assert isinstance(duplicate, Err)
             self.assertIsInstance(duplicate.error, RateDateExists)
 
             denied = await register_rate(db, None, rate_payload(date(2026, 11, 26)))
+            assert isinstance(denied, Err)
             self.assertEqual(type(denied.error).__name__, "InvalidCredential")
 
             listed = await list_rates(db, self.rates_token, 1, 100)
+            assert isinstance(listed, Ok)
             self.assertEqual(listed.value.total, 1)
 
     async def test_quote_uses_latest_rate_on_or_before_today(self):
@@ -138,6 +142,7 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
             now = datetime(2026, 11, 25, 15, 0, tzinfo=UTC)
             quote = await build_quote(db, "independent", "days_30", now)
             self.assertIsInstance(quote, Ok)
+            assert isinstance(quote, Ok)
             self.assertEqual(quote.value.amount_usd, Decimal("18.00"))
             self.assertEqual(quote.value.bcv_rate, Decimal("400.25"))
             self.assertEqual(quote.value.bcv_rate_date, date(2026, 11, 24))
@@ -145,6 +150,7 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(quote.value.rounding_rule, "ROUND_HALF_UP")
 
             annual = await build_quote(db, "medical_center", "year_1", now)
+            assert isinstance(annual, Ok)
             self.assertEqual(annual.value.amount_usd, Decimal("500.00"))
             self.assertEqual(annual.value.amount_ves, Decimal("200125.00"))
 
@@ -152,9 +158,11 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
             early = await build_quote(
                 db, "independent", "days_30", datetime(2026, 11, 1, tzinfo=UTC)
             )
+            assert isinstance(early, Err)
             self.assertIsInstance(early.error, RateUnavailable)
 
             missing = await build_quote(db, "unknown", "days_30", now)
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, PlanNotFound)
 
     async def test_a_new_rate_never_alters_an_earlier_quote(self):
@@ -176,7 +184,9 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             second = await build_quote(db, "independent", "days_30", now)
 
+        assert isinstance(first, Ok)
         self.assertEqual(first.value.amount_ves, Decimal("7204.50"))
+        assert isinstance(second, Ok)
         self.assertEqual(second.value.bcv_rate, Decimal("410.00"))
         self.assertEqual(second.value.amount_ves, Decimal("7380.00"))
         self.assertNotEqual(first.value.quote_id, second.value.quote_id)

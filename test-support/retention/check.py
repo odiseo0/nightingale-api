@@ -229,7 +229,8 @@ async def check_retention(runtime, administrative, client, tokens):
     changed = {**registrations[0], "payload": {"fullName": "Other fixture"}}
     assert (await submit([changed]))[0]["error"]["code"] == "IDEMPOTENCY_CONFLICT"
     async with administrative() as db:
-        assert (await purge_expired_results(db)).value == 105
+        purged = await purge_expired_results(db)
+        assert isinstance(purged, Ok) and purged.value == 105
         assert (
             await db.scalar(text("SELECT count(*) FROM nightingale.sync_stream_leases"))
             == 1
@@ -265,7 +266,8 @@ async def check_retention(runtime, administrative, client, tokens):
     )
     assert (await submit([registrations[0]], 410))["code"] == "RESULT_EXPIRED"
     async with administrative() as db:
-        assert (await purge_expired_results(db)).value == 0
+        purged = await purge_expired_results(db)
+        assert isinstance(purged, Ok) and purged.value == 0
         receipt = (
             await db.execute(
                 text(

@@ -21,6 +21,7 @@ from src.api.vademecum.repository.models import (
     VademecumProductIngredient,
     VademecumProductMonograph,
 )
+from src.core import Err, Ok
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,11 +49,11 @@ class VademecumPersistenceTests(unittest.TestCase):
             self.assertEqual(model.__table__.schema, "nightingale")
 
         self.assertEqual(
-            VademecumProduct.__table__.primary_key.columns.keys(),
+            [col.name for col in VademecumProduct.__table__.primary_key],
             ["dataset_id", "registration_number"],
         )
         self.assertEqual(
-            VademecumProductMonograph.__table__.primary_key.columns.keys(),
+            [col.name for col in VademecumProductMonograph.__table__.primary_key],
             ["dataset_id", "registration_number", "monograph_id"],
         )
 
@@ -119,6 +120,7 @@ class VademecumImportCaseTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_content_does_not_open_a_transaction(self):
         with patch("src.api.vademecum.application.import_cases.transaction") as begin:
             result = await import_vademecum(Mock(), b"invalid")
+        assert isinstance(result, Err)
         self.assertIsInstance(result.error, VademecumImportError)
         begin.assert_not_called()
 
@@ -146,6 +148,7 @@ class VademecumImportCaseTests(unittest.IsolatedAsyncioTestCase):
             result = await import_vademecum(db, content)
 
         get_by.assert_awaited_once_with(db, where={"source_sha256": expected_sha256})
+        assert isinstance(result, Ok)
         self.assertEqual(result.value.status, "existing")
         self.assertEqual(result.value.dataset_id, existing.id)
         insert.assert_not_awaited()

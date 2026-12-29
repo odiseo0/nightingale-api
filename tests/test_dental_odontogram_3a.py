@@ -7,10 +7,12 @@ from uuid import uuid7
 
 from pydantic import ValidationError
 
+from src.api.accounts.domain.errors import AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.specialties.application.odontogram_cases import apply_dental_operation
 from src.api.specialties.domain.odontogram import (
     AddDentalTreatmentPayload,
+    DentalFindingResponse,
     InvalidateDentalFindingPayload,
     RecordDentalFindingPayload,
     ResolveDentalFindingPayload,
@@ -119,6 +121,7 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
         self.assertIsInstance(res.error, AccessDenied)
 
     async def test_preexisting_is_immutable_except_entered_in_error_with_reason(self):
@@ -168,6 +171,8 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(upd, Err)
+            assert isinstance(upd, Err)
+            assert isinstance(upd.error, AccountRuleError)
             self.assertEqual(upd.error.code, "INVALID_STATE_TRANSITION")
 
             res = await apply_dental_operation(
@@ -180,6 +185,8 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
+            assert isinstance(res.error, AccountRuleError)
             self.assertEqual(res.error.code, "INVALID_STATE_TRANSITION")
 
             inv_missing_reason = await apply_dental_operation(
@@ -192,6 +199,8 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
             self.assertIsInstance(inv_missing_reason, Err)
+            assert isinstance(inv_missing_reason, Err)
+            assert isinstance(inv_missing_reason.error, AccountRuleError)
             self.assertEqual(inv_missing_reason.error.code, "VALIDATION_ERROR")
 
         with (
@@ -224,6 +233,8 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(inv_ok, Ok)
+        assert isinstance(inv_ok, Ok)
+        assert isinstance(inv_ok.value.state, DentalFindingResponse)
         self.assertEqual(inv_ok.value.state.record_status, "entered-in-error")
 
     async def test_cannot_reclassify_active_finding_into_preexisting(self):
@@ -271,6 +282,8 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
+        assert isinstance(res.error, AccountRuleError)
         self.assertEqual(res.error.code, "INVALID_STATE_TRANSITION")
 
     async def test_allows_same_tooth_across_distinct_layers(self):
@@ -321,6 +334,8 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
                 uuid7(),
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
+        assert isinstance(res.value.state, DentalFindingResponse)
         self.assertEqual(res.value.state.layer, "performed_treatment")
         self.assertEqual(dup_mock.call_args.kwargs["layer"], "performed_treatment")
 
@@ -340,6 +355,7 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
             uuid7(),
         )
         self.assertIsInstance(denied, Err)
+        assert isinstance(denied, Err)
         self.assertIsInstance(denied.error, AccessDenied)
 
 
@@ -351,7 +367,7 @@ class DentalOdontogram3AMigrationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_04"', source)
         self.assertIn(
-            'down_revision: Union[str, Sequence[str], None] = "20261213_03"', source
+            'down_revision: str | Sequence[str] | None = "20261213_03"', source
         )
         self.assertIn("guard_dental_preexisting_immutable", source)
         self.assertIn("'radicular'", source)

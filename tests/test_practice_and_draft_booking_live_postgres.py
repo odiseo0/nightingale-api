@@ -365,6 +365,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
             async with maker() as db:
                 res_tz = await bootstrap_practice(db, bad_tz_input)
             self.assertIsInstance(res_tz, Err)
+            assert isinstance(res_tz, Err)
             self.assertIsInstance(res_tz.error, UnknownTimeZone)
             async with maker() as db:
                 orphan_count = await db.scalar(
@@ -473,6 +474,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
             async with maker() as db:
                 dup_res = await bootstrap_practice(db, dup_input)
             self.assertIsInstance(dup_res, Err)
+            assert isinstance(dup_res, Err)
             self.assertIsInstance(dup_res.error, PracticeAlreadyExists)
 
             async with maker() as db:
@@ -571,9 +573,10 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                         db,
                         cred,
                         account_id,
-                        SnapshotRequest(includeClinical=True),
+                        SnapshotRequest.model_validate({"includeClinical": True}),
                     )
                 self.assertIsInstance(snap_res, Ok)
+                assert isinstance(snap_res, Ok)
                 self.assertGreater(snap_res.value.item_count, 0)
 
                 template_id = uuid7()
@@ -603,6 +606,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                         uuid7(),
                     )
                 self.assertIsInstance(tpl_res, Ok)
+                assert isinstance(tpl_res, Ok)
                 self.assertEqual(tpl_res.value.status, "accepted", tpl_res.value)
 
                 async with maker() as db:
@@ -616,9 +620,10 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                         db,
                         cred,
                         account_id,
-                        SnapshotRequest(includeClinical=True),
+                        SnapshotRequest.model_validate({"includeClinical": True}),
                     )
                 self.assertIsInstance(snap2, Ok)
+                assert isinstance(snap2, Ok)
 
                 async with maker() as db:
                     page_res = await snapshot_page(
@@ -629,6 +634,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                         PageQuery(page=1, shows=100),
                     )
                 self.assertIsInstance(page_res, Ok)
+                assert isinstance(page_res, Ok)
                 entity_types = {item.entity_type for item in page_res.value.items}
                 self.assertIn("specialty_template", entity_types)
         finally:
@@ -695,6 +701,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
             async with maker() as db:
                 r = await accept_operation(
@@ -709,6 +716,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
             # Every day 08:00-18:00 local (480..1080)
             for weekday in (1, 2, 3, 4, 5):
@@ -732,6 +740,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                         ),
                         uuid7(),
                     )
+                    assert isinstance(r, Ok)
                     self.assertEqual(r.value.status, "accepted", r)
 
             # Case A: Draft adult with own phone and no document.
@@ -754,6 +763,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
             async with maker() as db:
                 cs = await db.scalar(
@@ -785,6 +795,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
             async with maker() as db:
                 r = await accept_operation(
@@ -802,6 +813,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
 
             # Shared responsible contact for Cases B and C.
@@ -823,6 +835,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
 
             # Case B: Draft minor with valid responsible -> books, then turns 18 -> reschedule rejected.
@@ -844,6 +857,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
             async with maker() as db:
                 r = await accept_operation(
@@ -866,6 +880,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
 
             appt_b = uuid7()
@@ -889,6 +904,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
 
             # Update minor birthDate so they turn 18 on 2026-12-22.
@@ -905,6 +921,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
 
             async with maker() as db:
@@ -923,7 +940,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "rejected", r)
+                assert r.value.error is not None
                 self.assertEqual(r.value.error.code, "COMPLETENESS_CONFLICT")
 
             # Case C: Draft adult without own phone requires explicit responsibleContactId.
@@ -944,6 +963,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
             async with maker() as db:
                 r = await accept_operation(
@@ -966,6 +986,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(r, Ok)
                 self.assertEqual(r.value.status, "accepted", r)
 
             async with maker() as db:
@@ -987,7 +1008,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(missing_resp, Ok)
                 self.assertEqual(missing_resp.value.status, "rejected", missing_resp)
+                assert missing_resp.value.error is not None
                 self.assertEqual(missing_resp.value.error.code, "COMPLETENESS_CONFLICT")
 
             async with maker() as db:
@@ -1010,6 +1033,7 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     ),
                     uuid7(),
                 )
+                assert isinstance(with_resp, Ok)
                 self.assertEqual(with_resp.value.status, "accepted", with_resp)
         finally:
             app.dependency_overrides.pop(get_db, None)

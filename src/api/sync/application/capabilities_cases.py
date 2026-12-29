@@ -1,12 +1,10 @@
-from typing import Never
-
 from src.api.sync.domain.capabilities import CapabilitiesResponse
 from src.api.sync.domain.operations import EMPTY_PAYLOAD_ACTIONS, OPERATION_SCHEMAS
-from src.core import Ok, Result
+from src.core import Ok
 from src.core.constants import ONLINE_ONLY_INVENTORY_ACTIONS
 
 
-def get_capabilities() -> Result[CapabilitiesResponse, Never]:
+def get_capabilities() -> Ok[CapabilitiesResponse]:
     return Ok(
         CapabilitiesResponse(
             operation_catalog=sorted(

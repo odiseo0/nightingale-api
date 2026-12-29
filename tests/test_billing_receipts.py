@@ -16,7 +16,7 @@ from src.api.billing.application.direct_payment_cases import (
 )
 from src.api.billing.application.receipt_cases import read_receipt_detached
 from src.api.billing.application.report_cases import StorageUnavailableError
-from src.core import Err
+from src.core import Err, Ok
 from src.core.services import report_storage
 from src.settings.storage_settings import storage_settings
 from tests.test_billing_corrections import (
@@ -135,12 +135,14 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
                     }
                 ),
             )
+            assert isinstance(paid, Ok)
             payment_id = paid.value.payment_id
 
         async with self.sessions() as db:
-            content_type, content = (
-                await read_receipt_detached(db, ACCOUNT_ID, payment_id)
-            ).value
+            r1 = await read_receipt_detached(db, ACCOUNT_ID, payment_id)
+            assert isinstance(r1, Ok)
+            content_type, content = r1.value
+
             self.assertEqual(content_type, "application/pdf")
             self.assertTrue(content.startswith(b"%PDF-1.4"))
             self.assertIn(b"/Encoding /WinAnsiEncoding", content)
@@ -165,12 +167,14 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.sessions() as db:
             # One receipt per payment: a second download returns the same bytes.
-            again_type, again = (
-                await read_receipt_detached(db, ACCOUNT_ID, payment_id)
-            ).value
+            r2 = await read_receipt_detached(db, ACCOUNT_ID, payment_id)
+            assert isinstance(r2, Ok)
+            again_type, again = r2.value
+
             self.assertEqual((again_type, again), (content_type, content))
 
             missing = await read_receipt_detached(db, ACCOUNT_ID, uuid7())
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, AccountObjectNotFound)
 
             # Cached fetch distinguishes 404 (StorageNotFoundError) from 503 (StorageError).
@@ -181,6 +185,7 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
             ):
                 not_found = await read_receipt_detached(db, ACCOUNT_ID, payment_id)
                 self.assertIsInstance(not_found, Err)
+                assert isinstance(not_found, Err)
                 self.assertIsInstance(not_found.error, AccountObjectNotFound)
 
             with patch.object(
@@ -190,6 +195,7 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
             ):
                 unavailable = await read_receipt_detached(db, ACCOUNT_ID, payment_id)
                 self.assertIsInstance(unavailable, Err)
+                assert isinstance(unavailable, Err)
                 self.assertIsInstance(unavailable.error, StorageUnavailableError)
 
     async def test_report_storage_s3_404_raises_not_found(self):
@@ -236,19 +242,23 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
                     }
                 ),
             )
+            assert isinstance(paid, Ok)
             payment_id = paid.value.payment_id
 
         async with self.sessions() as db:
-            first_type, first_bytes = (
-                await read_receipt_detached(db, ACCOUNT_ID, payment_id)
-            ).value
+            rf = await read_receipt_detached(db, ACCOUNT_ID, payment_id)
+            assert isinstance(rf, Ok)
+            first_type, first_bytes = rf.value
+
             self.assertEqual(first_type, "application/pdf")
             self.assertTrue(first_bytes.startswith(b"%PDF-1.4"))
-            second_type, second_bytes = (
-                await read_receipt_detached(db, ACCOUNT_ID, payment_id)
-            ).value
+            rs = await read_receipt_detached(db, ACCOUNT_ID, payment_id)
+            assert isinstance(rs, Ok)
+            second_type, second_bytes = rs.value
+
             self.assertEqual((second_type, second_bytes), (first_type, first_bytes))
             missing = await read_receipt_detached(db, ACCOUNT_ID, uuid7())
+            assert isinstance(missing, Err)
             self.assertIsInstance(missing.error, AccountObjectNotFound)
 
 

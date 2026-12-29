@@ -858,11 +858,11 @@ def evaluate_growth_signals(
     if valid_pct_points:
         prev_ref = valid_pct_points[0].reference_code
         peak_pt = valid_pct_points[0]
-        peak_lane = _percentile_lane_index(Decimal(peak_pt.percentile))  # type: ignore[arg-type]
+        peak_lane = _percentile_lane_index(Decimal(peak_pt.percentile))
         trough_pt = valid_pct_points[0]
         trough_lane = peak_lane
         for curr_pt in valid_pct_points[1:]:
-            curr_lane = _percentile_lane_index(Decimal(curr_pt.percentile))  # type: ignore[arg-type]
+            curr_lane = _percentile_lane_index(Decimal(curr_pt.percentile))
             # AUD-40: keep percentile-lane tracking across who2006 <-> who2007 handoff;
             # only reset when entering or leaving intergrowth21_preterm.
             if (prev_ref == "intergrowth21_preterm") != (

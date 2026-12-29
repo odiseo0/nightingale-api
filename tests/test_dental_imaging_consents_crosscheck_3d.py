@@ -21,6 +21,8 @@ from src.api.clinical_documents.domain.documents import (
     ProfessionalSnapshot,
     format_document_number,
 )
+from src.api.clinical_documents.domain.errors import ClinicalDocumentRuleError
+from src.api.clinical_documents.repository.models import ClinicalDocument
 from src.api.diagnostic_results.domain.reports import CreateDiagnosticReportPayload
 from src.api.specialties.domain.systemic_crosscheck import (
     evaluate_dental_systemic_crosscheck,
@@ -169,7 +171,7 @@ class DentalImagingConsentsCrosscheck3DTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_08"', source)
         self.assertIn(
-            'down_revision: Union[str, Sequence[str], None] = "20261213_07"', source
+            'down_revision: str | Sequence[str] | None = "20261213_07"', source
         )
         self.assertIn("informed_consent", source)
 
@@ -212,6 +214,8 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
+        assert isinstance(res.error, ClinicalDocumentRuleError)
         self.assertEqual(res.error.code, "INFORMED_CONSENT_HUB_FORBIDDEN")
 
     def test_systemic_crosscheck_english_negation_and_ended_anticoagulants(self):
@@ -280,6 +284,7 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
         ):
             res = await verify_clinical_document_qr(SimpleNamespace(), "tok")
         self.assertIsInstance(res, Err)
+        assert isinstance(res, Err)
         self.assertIsInstance(res.error, ClinicalDocumentNotFound)
 
     async def test_read_dental_systemic_crosscheck_uses_real_allergy_and_condition_models(
@@ -402,6 +407,7 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
                 DentalSystemicCrosscheckQuery(),
             )
         self.assertIsInstance(res, Ok)
+        assert isinstance(res, Ok)
         codes = {a.code for a in res.value.alerts}
         self.assertIn("penicillin_allergy", codes)
         self.assertIn("hypertension_vasoconstrictor_precaution", codes)
@@ -447,6 +453,7 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
             document_id=doc_id,
         )
         self.assertIsInstance(denied, Err)
+        assert isinstance(denied, Err)
         self.assertIsInstance(denied.error, AccessDenied)
 
         ctx = SimpleNamespace(
@@ -465,7 +472,7 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
             actor=SimpleNamespace(user_id=uuid7(), device_id=uuid7()),
             clinical_document_permissions=SimpleNamespace(granted=lambda _k: True),
         )
-        stored: dict[str, object] = {}
+        stored: dict[str, ClinicalDocument] = {}
 
         async def _add_doc(_db, row):
             stored["doc"] = row
@@ -569,6 +576,7 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
                 EmitClinicalDocumentPayload(),
             )
             self.assertIsInstance(emitted, Ok)
+            assert isinstance(emitted, Ok)
             self.assertIsNone(stored["doc"].qr_token_hash)
             layout = build_informed_consent_layout(
                 emitted.value,

@@ -292,6 +292,7 @@ async def build_quote(
         return Err(PlanUnavailable())
 
     version = await dao_plan_versions.latest_version(db, plan.id)
+    assert version is not Empty
     today = now.astimezone(CARACAS).date()
     rate_row = await dao_bcv_rates.latest_on_or_before(db, today)
 

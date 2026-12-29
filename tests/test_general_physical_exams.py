@@ -21,6 +21,7 @@ from src.api.clinical_records.domain.general_exam import (
     GENERAL_EXAM_SYSTEMS,
     CaptureGeneralPhysicalExamPayload,
     GeneralPhysicalExamQuery,
+    GeneralPhysicalExamResponse,
     InvalidateGeneralPhysicalExamPayload,
     UpdateGeneralPhysicalExamPayload,
 )
@@ -28,6 +29,7 @@ from src.api.clinical_records.repository.models import GeneralPhysicalExam
 from src.api.encounters.repository.dao import ClinicalEncounterDAO
 from src.api.sync.application.capabilities_cases import get_capabilities
 from src.core import Err, Ok
+from src.core.schema import PaginatedResponse
 from src.core.utils.utils import Empty
 
 
@@ -56,26 +58,26 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(is_general_medicine_mode(_ctx(modules=["dentistry"])))
 
         now = datetime(2026, 12, 27, 19, 0, tzinfo=UTC)
-        payload = CaptureGeneralPhysicalExamPayload(
-            patientId=uuid7(),
-            examinedAt=now,
+        payload = CaptureGeneralPhysicalExamPayload.model_validate(
+            {"patientId": uuid7(), "examinedAt": now}
         )
         for system in GENERAL_EXAM_SYSTEMS:
             self.assertEqual(getattr(payload, f"{system}_status"), "not_examined")
             self.assertIsNone(getattr(payload, f"{system}_note"))
 
         with self.assertRaises(ValidationError):
-            CaptureGeneralPhysicalExamPayload(
-                patientId=uuid7(),
-                examinedAt=now,
-                cardiopulmonaryStatus="not_examined",
-                cardiopulmonaryNote="Ruidos cardíacos rítmicos",
+            CaptureGeneralPhysicalExamPayload.model_validate(
+                {
+                    "patientId": uuid7(),
+                    "examinedAt": now,
+                    "cardiopulmonaryStatus": "not_examined",
+                    "cardiopulmonaryNote": "Ruidos cardíacos rítmicos",
+                }
             )
 
         with self.assertRaises(ValidationError):
-            UpdateGeneralPhysicalExamPayload(
-                abdomenStatus="not_examined",
-                abdomenNote="Blando depresible",
+            UpdateGeneralPhysicalExamPayload.model_validate(
+                {"abdomenStatus": "not_examined", "abdomenNote": "Blando depresible"}
             )
 
         caps = get_capabilities().value
@@ -166,16 +168,19 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
                 "CaptureGeneralPhysicalExam",
                 exam_id,
                 0,
-                CaptureGeneralPhysicalExamPayload(
-                    patientId=patient_id,
-                    encounterId=encounter_id,
-                    examinedAt=now,
-                    cardiopulmonaryStatus="normal",
-                    cardiopulmonaryNote="Sin soplos ni agregados",
+                CaptureGeneralPhysicalExamPayload.model_validate(
+                    {
+                        "patientId": patient_id,
+                        "encounterId": encounter_id,
+                        "examinedAt": now,
+                        "cardiopulmonaryStatus": "normal",
+                        "cardiopulmonaryNote": "Sin soplos ni agregados",
+                    }
                 ),
                 uuid7(),
             )
             self.assertIsInstance(cap, Ok)
+            assert isinstance(cap, Ok)
             self.assertEqual(cap.value.version, 1)
             self.assertEqual(cap.value.changes[0].audience, "clinical_encounters")
 
@@ -186,10 +191,14 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
                 "UpdateGeneralPhysicalExam",
                 exam_id,
                 1,
-                UpdateGeneralPhysicalExamPayload(cardiopulmonaryStatus="not_examined"),
+                UpdateGeneralPhysicalExamPayload.model_validate(
+                    {"cardiopulmonaryStatus": "not_examined"}
+                ),
                 uuid7(),
             )
             self.assertIsInstance(bad_upd, Err)
+            assert isinstance(bad_upd, Err)
+            assert isinstance(bad_upd.error, AccountRuleError)
             self.assertEqual(bad_upd.error.code, "VALIDATION_ERROR")
 
             upd = await apply_general_physical_exam_operation(
@@ -198,13 +207,16 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
                 "UpdateGeneralPhysicalExam",
                 exam_id,
                 1,
-                UpdateGeneralPhysicalExamPayload(
-                    abdomenStatus="abnormal",
-                    abdomenNote="Dolor leve en fosa ilíaca derecha",
+                UpdateGeneralPhysicalExamPayload.model_validate(
+                    {
+                        "abdomenStatus": "abnormal",
+                        "abdomenNote": "Dolor leve en fosa ilíaca derecha",
+                    }
                 ),
                 uuid7(),
             )
             self.assertIsInstance(upd, Ok)
+            assert isinstance(upd, Ok)
             self.assertEqual(upd.value.version, 2)
 
             # Pediatric account cannot capture/edit general exams
@@ -214,11 +226,15 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
                 "CaptureGeneralPhysicalExam",
                 uuid7(),
                 0,
-                CaptureGeneralPhysicalExamPayload(patientId=patient_id, examinedAt=now),
+                CaptureGeneralPhysicalExamPayload.model_validate(
+                    {"patientId": patient_id, "examinedAt": now}
+                ),
                 uuid7(),
             )
             self.assertIsInstance(denied_ped, Err)
+            assert isinstance(denied_ped, Err)
             self.assertIsInstance(denied_ped.error, AccountRuleError)
+            assert isinstance(denied_ped.error, AccountRuleError)
             self.assertEqual(denied_ped.error.code, "SPECIALTY_MODULE_DISABLED")
 
             # D31: historical read remains available when Pediatrics is later enabled
@@ -259,6 +275,8 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
                     GeneralPhysicalExamQuery(),
                 )
                 self.assertIsInstance(hist_read, Ok)
+                assert isinstance(hist_read, Ok)
+                assert isinstance(hist_read.value, PaginatedResponse)
                 self.assertEqual(hist_read.value.total, 1)
 
             inv = await apply_general_physical_exam_operation(
@@ -267,10 +285,14 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
                 "InvalidateGeneralPhysicalExam",
                 exam_id,
                 2,
-                InvalidateGeneralPhysicalExamPayload(correctionReason="Corrección"),
+                InvalidateGeneralPhysicalExamPayload.model_validate(
+                    {"correctionReason": "Corrección"}
+                ),
                 uuid7(),
             )
             self.assertIsInstance(inv, Ok)
+            assert isinstance(inv, Ok)
+            assert isinstance(inv.value.state, GeneralPhysicalExamResponse)
             self.assertEqual(inv.value.state.record_status, "entered-in-error")
 
     async def test_d58_linked_non_confidential_child_types_includes_general_physical_exams(
@@ -364,10 +386,14 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
                 "InvalidateGeneralPhysicalExam",
                 exam_id,
                 1,
-                InvalidateGeneralPhysicalExamPayload(correctionReason="Limpieza D58"),
+                InvalidateGeneralPhysicalExamPayload.model_validate(
+                    {"correctionReason": "Limpieza D58"}
+                ),
                 uuid7(),
             )
             self.assertIsInstance(inv, Ok)
+            assert isinstance(inv, Ok)
+            assert isinstance(inv.value.state, GeneralPhysicalExamResponse)
             self.assertEqual(inv.value.state.record_status, "entered-in-error")
 
 

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from src.api.accounts.domain.policies import projection_allowed
 from src.api.subscriptions.application.projection_cases import subscription_projections
 from src.api.subscriptions.application.report_cases import store_report
+from src.core import Ok
 from tests.test_subscription_reports import F_ACCOUNT, F_SEED, F_USER, submission
 
 DEVICE_ID = "019c4000-0000-7000-8000-000000000060"
@@ -90,6 +91,7 @@ class SubscriptionSyncTests(unittest.IsolatedAsyncioTestCase):
                 submission(),
                 device_id=UUID(DEVICE_ID),
             )
+            assert isinstance(result, Ok)
             self.assertEqual(result.value.status, "pending")
 
         rows = await self.change_rows()
@@ -151,7 +153,9 @@ class SubscriptionSyncTests(unittest.IsolatedAsyncioTestCase):
             UPDATE nightingale.account_subscriptions SET status='active', version=2;
         """)
         async with self.sessions() as db:
-            members, admin = await subscription_projections(db, UUID(F_ACCOUNT))
+            projections = await subscription_projections(db, UUID(F_ACCOUNT))
+            assert projections is not None
+            members, admin = projections
             self.assertEqual(members.status, "active")
             self.assertIsNotNone(members.current_period_ends_at)
             self.assertIsNone(members.grace_ends_at)

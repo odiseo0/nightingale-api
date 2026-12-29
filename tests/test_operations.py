@@ -98,6 +98,9 @@ class OperationSchemaTests(unittest.TestCase):
 class SyncModelTests(unittest.TestCase):
     def test_change_log_model_matches_physical_schema(self):
         self.assertEqual(ChangeLog.__tablename__, "change_log")
+        from sqlalchemy import Table
+
+        assert isinstance(ChangeLog.__table__, Table)
         self.assertEqual(ChangeLog.__table__.name, "change_log")
         self.assertNotIn("change_logs", ChangeLog.metadata.tables)
 

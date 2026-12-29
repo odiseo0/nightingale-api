@@ -87,47 +87,57 @@ class InventoryDomainTests(unittest.TestCase):
 
     def test_item_and_supplier_validation_rules(self) -> None:
         # Reusable instrument auto-defaults operational status; consumables reject instrument fields
-        inst = CreateInventoryItemPayload(
-            name="Mango de bisturí #3",
-            itemKind="reusable_instrument",
-            category="reusable_instruments",
-            countingUnit="unit",
-            initialQty=2,
-            minStock=2,
-            parLevel=2,
+        inst = CreateInventoryItemPayload.model_validate(
+            {
+                "name": "Mango de bisturí #3",
+                "itemKind": "reusable_instrument",
+                "category": "reusable_instruments",
+                "countingUnit": "unit",
+                "initialQty": 2,
+                "minStock": 2,
+                "parLevel": 2,
+            }
         )
         self.assertEqual(inst.instrument_status, "operational")
 
         with self.assertRaises(ValidationError):
-            CreateInventoryItemPayload(
-                name="Guantes M",
-                itemKind="consumable",
-                category="ppe_biosafety",
-                countingUnit="box",
-                minStock=5,
-                parLevel=3,
+            CreateInventoryItemPayload.model_validate(
+                {
+                    "name": "Guantes M",
+                    "itemKind": "consumable",
+                    "category": "ppe_biosafety",
+                    "countingUnit": "box",
+                    "minStock": 5,
+                    "parLevel": 3,
+                }
             )
 
         with self.assertRaises(ValidationError):
-            CreateInventoryItemPayload(
-                name="Guantes M",
-                itemKind="consumable",
-                category="ppe_biosafety",
-                countingUnit="box",
-                instrumentStatus="operational",
+            CreateInventoryItemPayload.model_validate(
+                {
+                    "name": "Guantes M",
+                    "itemKind": "consumable",
+                    "category": "ppe_biosafety",
+                    "countingUnit": "box",
+                    "instrumentStatus": "operational",
+                }
             )
 
         with self.assertRaises(ValidationError):
-            CreateInventoryItemPayload(
-                name="Guantes M",
-                itemKind="consumable",
-                category="ppe_biosafety",
-                countingUnit="box",
-                lastUnitCost=Decimal("12.50"),
+            CreateInventoryItemPayload.model_validate(
+                {
+                    "name": "Guantes M",
+                    "itemKind": "consumable",
+                    "category": "ppe_biosafety",
+                    "countingUnit": "box",
+                    "lastUnitCost": Decimal("12.50"),
+                }
             )
 
         with self.assertRaises(ValidationError):
-            CreateInventorySupplierPayload(name="MedSupply", phoneCode="+58")
+            CreateInventorySupplierPayload.model_validate(
+                {"name": "MedSupply", "phoneCode": "+58"}
+            )
 
         with self.assertRaises(ValidationError):
             UpdateInventoryItemPayload()

@@ -20,6 +20,7 @@ from src.api.authorization.domain.authorization import AuthenticatedActor
 from src.api.inventory.application import cycle_count_cases
 from src.api.inventory.domain.movements import (
     SubmitInventoryCycleCountPayload,
+    SubmitInventoryCycleCountResult,
     UpdateInventoryInstrumentStatusPayload,
 )
 from src.core import Err, Ok
@@ -190,6 +191,7 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(no_diff, Err)
+            assert isinstance(no_diff, Err)
             self.assertEqual(no_diff.error, AccountRuleError("NO_CHANGES"))
 
             mixed = await cycle_count_cases.apply_cycle_count_operation(
@@ -204,6 +206,8 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(mixed, Ok)
+            assert isinstance(mixed, Ok)
+            assert isinstance(mixed.value.state, SubmitInventoryCycleCountResult)
             self.assertEqual(mixed.value.state.adjusted_items, 2)
             self.assertEqual(mixed.value.state.unchanged_items, 1)
             self.assertEqual(item_down.current_qty, 2)
@@ -230,9 +234,12 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
                 ctx,
                 cons.id,
                 1,
-                UpdateInventoryInstrumentStatusPayload(instrumentStatus="maintenance"),
+                UpdateInventoryInstrumentStatusPayload.model_validate(
+                    {"instrumentStatus": "maintenance"}
+                ),
             )
             self.assertIsInstance(bad, Err)
+            assert isinstance(bad, Err)
             self.assertEqual(bad.error, AccountRuleError("ITEM_KIND_MISMATCH", 1))
 
             ok = await cycle_count_cases.apply_instrument_status_operation(
@@ -240,10 +247,12 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
                 ctx,
                 inst.id,
                 1,
-                UpdateInventoryInstrumentStatusPayload(
-                    instrumentStatus="maintenance",
-                    maintenanceNotes="Calibración anual",
-                    nextMaintenanceDate=date(2027, 12, 1),
+                UpdateInventoryInstrumentStatusPayload.model_validate(
+                    {
+                        "instrumentStatus": "maintenance",
+                        "maintenanceNotes": "Calibración anual",
+                        "nextMaintenanceDate": date(2027, 12, 1),
+                    }
                 ),
             )
             self.assertIsInstance(ok, Ok)
@@ -305,6 +314,7 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(surplus, Err)
+            assert isinstance(surplus, Err)
             self.assertEqual(
                 surplus.error, AccountRuleError("BATCH_REQUIRED_FOR_EXPIRABLE", 1)
             )

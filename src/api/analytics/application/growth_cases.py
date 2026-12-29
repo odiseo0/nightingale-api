@@ -569,7 +569,7 @@ async def read_pediatric_vitals(
             )
 
         latest_rows = await dao_measurements_latest(db, account_id, patient_id)
-        latest_by_kind: dict[str, object] = {}
+        latest_by_kind = {}
         for row in latest_rows:
             if getattr(row, "record_status", "valid") != "valid":
                 continue

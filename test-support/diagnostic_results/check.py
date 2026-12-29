@@ -815,7 +815,7 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
                     {"attachment": other_attachment, "report": report},
                 )
         except DBAPIError as error:
-            assert error.orig.sqlstate == "23503"
+            assert getattr(error.orig, "sqlstate", None) == "23503"
         else:
             raise AssertionError("SQL directo cruzó la ficha del adjunto")
 

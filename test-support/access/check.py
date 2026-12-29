@@ -282,7 +282,7 @@ async def check_access(client, factory, tokens):
                     {"id": UUID(target_id)},
                 )
         except IntegrityError as error:
-            assert error.orig.sqlstate == "23514"
+            assert getattr(error.orig, "sqlstate", None) == "23514"
         else:
             raise AssertionError("Revoked installation was restored")
 

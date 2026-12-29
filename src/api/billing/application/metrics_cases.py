@@ -74,14 +74,16 @@ async def billing_metrics(
         currency=currency,
     )
 
-    return BillingMetricsResponse(
-        charged=_amounts(panel["charged"]),
-        collected=_amounts(panel["collected"]),
-        outstanding=_amounts(panel["outstanding"]),
-        pending_review=panel["pending_review"],
-        partially_paid=panel["partially_paid"],
-        paid_charges=panel["paid_charges"],
-        annulments=_amounts(panel["annulments"]),
-        from_=since,
-        until=until,
+    return BillingMetricsResponse.model_validate(
+        {
+            "charged": _amounts(panel["charged"]),
+            "collected": _amounts(panel["collected"]),
+            "outstanding": _amounts(panel["outstanding"]),
+            "pending_review": panel["pending_review"],
+            "partially_paid": panel["partially_paid"],
+            "paid_charges": panel["paid_charges"],
+            "annulments": _amounts(panel["annulments"]),
+            "from": since,
+            "until": until,
+        }
     )

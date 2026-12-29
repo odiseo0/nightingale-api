@@ -19,7 +19,9 @@ class AppointmentSchemaTests(unittest.TestCase):
     def test_terminal_action_reason_is_optional_administrative_text(self):
         self.assertIsNone(AppointmentReasonPayload().change_reason)
         self.assertEqual(
-            AppointmentReasonPayload(changeReason=" Fixture reason ").change_reason,
+            AppointmentReasonPayload.model_validate(
+                {"changeReason": " Fixture reason "}
+            ).change_reason,
             "Fixture reason",
         )
         for value in (

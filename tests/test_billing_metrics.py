@@ -15,6 +15,7 @@ from src.api.billing.application.direct_payment_cases import (
     register_direct_payment,
 )
 from src.api.billing.application.metrics_cases import billing_metrics
+from src.core import Ok
 from tests.test_billing_corrections import (
     ACCOUNT_ID,
     CHARGE_ID,
@@ -195,6 +196,7 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
                 PaymentAnnulmentRequest,
             )
 
+            assert isinstance(annulled, Ok)
             await annul_payment(
                 db,
                 context(),

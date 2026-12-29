@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.subscriptions.repository.models import (
@@ -17,7 +18,7 @@ from src.api.subscriptions.repository.models import (
     SubscriptionPlanVersion,
     SubscriptionReview,
 )
-from src.core.db import DAO
+from src.core.db import DAO, DAOError
 from src.core.schema import BaseModel
 from src.core.utils.utils import Empty, EmptyType, datetime_now
 
@@ -65,6 +66,7 @@ class SubscriptionPlanDAO(DAO[SubscriptionPlan, BaseModel, BaseModel]):
             )
             .values(**changes, version=expected_version + 1, updated_at=datetime_now())
         )
+        assert isinstance(result, CursorResult)
 
         return result.rowcount == 1
 
@@ -163,6 +165,8 @@ class AccountSubscriptionDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
         row = await db.scalar(
             select(AccountSubscription).where(AccountSubscription.id == subscription_id)
         )
+        if row is None:
+            raise DAOError("Account subscription not found")
         next_version = row.version + 1
         await db.execute(
             update(AccountSubscription)
@@ -472,6 +476,7 @@ class PaymentReportDAO(DAO[PaymentReport, BaseModel, BaseModel]):
                 status=decision, version=expected_version + 1, updated_at=datetime_now()
             )
         )
+        assert isinstance(result, CursorResult)
 
         return result.rowcount == 1
 

@@ -65,7 +65,9 @@ class ClinicalDocumentOfflineTests(unittest.TestCase):
         for action in ONLINE_ONLY_DOCUMENT_ACTIONS:
             res = validate_offline_submission(action, offline_queued=True)
             self.assertIsInstance(res, Err)
+            assert isinstance(res, Err)
             self.assertIsInstance(res.error, ClinicalDocumentRuleError)
+            assert isinstance(res.error, ClinicalDocumentRuleError)
             self.assertEqual(res.error.code, "ONLINE_ONLY_ACTION")
 
             online_res = validate_offline_submission(action, offline_queued=False)
