@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +20,12 @@ class ScheduleRuleDAO(DAO[ScheduleRule, BaseModel, BaseModel]):
     async def local_date(
         self, db: AsyncSession, time_zone: str, instant: datetime
     ) -> date:
+        if instant.tzinfo is not None and instant.utcoffset() is not None:
+            try:
+                return instant.astimezone(ZoneInfo(time_zone)).date()
+            except (ZoneInfoNotFoundError, ValueError):
+                pass
+
         return (
             await db.execute(
                 text(
@@ -94,16 +101,13 @@ class ScheduleRuleDAO(DAO[ScheduleRule, BaseModel, BaseModel]):
         if query.until_date is not None:
             statement = statement.where(self.model.valid_from <= query.until_date)
 
-        total = await self.count(db, statement)
-        rows = (
-            await db.scalars(
-                statement.order_by(self.model.id)
-                .offset((query.page - 1) * query.shows)
-                .limit(query.shows)
-            )
-        ).all()
-
-        return list(rows), total
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
+        )
 
     async def revise(
         self,
@@ -133,6 +137,26 @@ class ScheduleExceptionDAO(DAO[ScheduleException, BaseModel, BaseModel]):
             .execution_options(populate_existing=True)
         )
 
+    async def for_date_range(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        professional_id: UUID,
+        start_date: date,
+        end_date: date,
+    ) -> dict[date, ScheduleException]:
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.professional_id == professional_id,
+                self.model.local_date >= start_date,
+                self.model.local_date <= end_date,
+            )
+            .execution_options(populate_existing=True)
+        )
+        return {row.local_date: row for row in rows}
+
     async def page(
         self, db: AsyncSession, account_id: UUID, query: ScheduleExceptionQuery
     ) -> tuple[list[ScheduleException], int]:
@@ -150,16 +174,13 @@ class ScheduleExceptionDAO(DAO[ScheduleException, BaseModel, BaseModel]):
         if query.status is not None:
             statement = statement.where(self.model.status == query.status)
 
-        total = await self.count(db, statement)
-        rows = (
-            await db.scalars(
-                statement.order_by(self.model.id)
-                .offset((query.page - 1) * query.shows)
-                .limit(query.shows)
-            )
-        ).all()
-
-        return list(rows), total
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
+        )
 
     async def revise(
         self,
@@ -245,16 +266,13 @@ class ScheduleBlockDAO(DAO[ScheduleBlock, BaseModel, BaseModel]):
         if query.status is not None:
             statement = statement.where(self.model.status == query.status)
 
-        total = await self.count(db, statement)
-        rows = (
-            await db.scalars(
-                statement.order_by(self.model.id)
-                .offset((query.page - 1) * query.shows)
-                .limit(query.shows)
-            )
-        ).all()
-
-        return list(rows), total
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
+        )
 
     async def revise(
         self,

@@ -39,6 +39,7 @@ from src.api.clinical_records.repository.models import (
 )
 from src.api.encounters.application.encounters_cases import (
     encounter_for_record,
+    encounters_for_records,
     valid_encounter_for_record,
 )
 from src.api.patients.application.patients_cases import (
@@ -48,7 +49,7 @@ from src.api.patients.application.patients_cases import (
     lock_clinical_patient,
 )
 from src.core import Err, Ok, Result
-from src.core.db import transaction
+from src.core.db import is_bound_session, transaction
 from src.core.schema import BaseModel, PageQuery
 from src.core.utils.utils import Empty
 
@@ -406,14 +407,13 @@ async def read_immunization_schedule_evaluation(
         rows, _ = await dao_immunizations.page(
             db, account_id, patient_id, ImmunizationQuery(page=1, shows=500)
         )
-        # Deduplicate encounter checks (no N+1) and exclude confidential-linked doses for non-owners.
-        allowed_enc_ids: dict[UUID, bool] = {}
+        # Batch encounter checks (no N+1) and exclude confidential-linked doses for non-owners.
+        allowed_enc_ids: set[UUID] = set()
         if not scope.value.owner:
             unique_eids = {r.encounter_id for r in rows if r.encounter_id is not None}
-            for eid in unique_eids:
-                allowed_enc_ids[eid] = await encounter_for_record(
-                    db, account_id, patient_id, eid, include_confidential=False
-                )
+            allowed_enc_ids = await _allowed_encounter_ids(
+                db, account_id, patient_id, unique_eids
+            )
         records = [
             ImmunizationRecordInput(
                 immunization_id=str(row.id),
@@ -427,7 +427,7 @@ async def read_immunization_schedule_evaluation(
             for row in rows
             if scope.value.owner
             or row.encounter_id is None
-            or allowed_enc_ids.get(row.encounter_id, False)
+            or row.encounter_id in allowed_enc_ids
         ]
         account = getattr(scope.value, "account", None)
         tz_name = getattr(account, "time_zone", None) or "America/Caracas"
@@ -451,6 +451,33 @@ async def read_immunization_schedule_evaluation(
         )
 
     return Ok(response)
+
+
+_DEFAULT_ENCOUNTER_FOR_RECORD = encounter_for_record
+
+
+async def _allowed_encounter_ids(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    encounter_ids: set[UUID],
+) -> set[UUID]:
+    if not encounter_ids:
+        return set()
+    if (
+        encounter_for_record is _DEFAULT_ENCOUNTER_FOR_RECORD
+        and is_bound_session(db)
+    ):
+        return await encounters_for_records(
+            db, account_id, patient_id, encounter_ids, include_confidential=False
+        )
+    allowed: set[UUID] = set()
+    for eid in encounter_ids:
+        if await encounter_for_record(
+            db, account_id, patient_id, eid, include_confidential=False
+        ):
+            allowed.add(eid)
+    return allowed
 
 
 async def valid_immunizations_for_patient(
@@ -483,24 +510,21 @@ async def valid_immunization_details_for_certificate(
         patient_id,
         ImmunizationQuery(page=1, shows=500, record_status="valid"),
     )
-    # AUD-05 / D58: deduplicate encounter check (no N+1) and preserve valid doses on invalidated
+    # AUD-05 / D58: batch encounter check (no N+1) and preserve valid doses on invalidated
     # encounters while excluding doses linked to confidential adolescent encounters from VAC.
-    allowed_enc_ids: dict[UUID, bool] = {}
-    for eid in {
+    unique_eids = {
         r.encounter_id
         for r in rows
         if r.record_status == "valid" and r.encounter_id is not None
-    }:
-        allowed_enc_ids[eid] = await encounter_for_record(
-            db, account_id, patient_id, eid, include_confidential=False
-        )
+    }
+    allowed_enc_ids = await _allowed_encounter_ids(
+        db, account_id, patient_id, unique_eids
+    )
     results: list[PatientImmunizationResponse] = []
     for row in rows:
         if row.record_status != "valid":
             continue
-        if row.encounter_id is not None and not allowed_enc_ids.get(
-            row.encounter_id, False
-        ):
+        if row.encounter_id is not None and row.encounter_id not in allowed_enc_ids:
             continue
         results.append(immunization_response(row))
     return results

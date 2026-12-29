@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import weakref
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -14,6 +16,35 @@ logger = logging.getLogger(__name__)
 CARACAS_TZ = ZoneInfo("America/Caracas")
 _QUANT_6 = Decimal("0.000001")
 _MAX_RATE = Decimal("999999999999.999999")
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+
+
+class _KeepAliveTransport(httpx.AsyncHTTPTransport):
+    async def aclose(self) -> None:
+        return None
+
+
+_SHARED_TRANSPORTS: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, _KeepAliveTransport
+] = weakref.WeakKeyDictionary()
+
+
+async def close_transports() -> None:
+    loop = asyncio.get_running_loop()
+    transport = _SHARED_TRANSPORTS.pop(loop, None)
+    if transport is not None:
+        await httpx.AsyncHTTPTransport.aclose(transport)
+
+
+def _shared_transport() -> _KeepAliveTransport:
+    loop = asyncio.get_running_loop()
+    transport = _SHARED_TRANSPORTS.get(loop)
+    if transport is None:
+        transport = _KeepAliveTransport(
+            limits=httpx.Limits(max_keepalive_connections=4, max_connections=8)
+        )
+        _SHARED_TRANSPORTS[loop] = transport
+    return transport
 
 _BCV_DOLAR_BLOCK_RE = re.compile(
     r'<div[^>]+id=["\']dolar["\'][^>]*>.*?<strong[^>]*>\s*([0-9.,\s]+)\s*</strong>',
@@ -211,12 +242,16 @@ async def fetch_official_bcv_rate(
     fallback_date = datetime.now(CARACAS_TZ).date()
     headers = {"User-Agent": "NightingaleAPI/0.1 (+bcv-rate-sync)"}
 
+    use_shared = (
+        transport is None and not ca_bundle and httpx.AsyncClient is _REAL_ASYNC_CLIENT
+    )
+    shared = _shared_transport() if use_shared else None
     async with httpx.AsyncClient(
         timeout=timeout_seconds,
         follow_redirects=True,
         headers=headers,
-        verify=ca_bundle if ca_bundle else True,
-        transport=transport,
+        verify=True if use_shared else (ca_bundle if ca_bundle else True),
+        transport=shared if use_shared else transport,
     ) as primary_client:
         try:
             resp = await primary_client.get(bcv_url)
@@ -230,7 +265,7 @@ async def fetch_official_bcv_rate(
         timeout=timeout_seconds,
         follow_redirects=True,
         headers=headers,
-        transport=transport,
+        transport=shared if use_shared else transport,
     ) as fallback_client:
         try:
             resp = await fallback_client.get(fallback_url)
@@ -250,11 +285,12 @@ async def fetch_official_bcv_history(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> list[FetchedBcvRate]:
     headers = {"User-Agent": "NightingaleAPI/0.1 (+bcv-rate-sync)"}
+    use_shared = transport is None and httpx.AsyncClient is _REAL_ASYNC_CLIENT
     async with httpx.AsyncClient(
         timeout=timeout_seconds,
         follow_redirects=True,
         headers=headers,
-        transport=transport,
+        transport=_shared_transport() if use_shared else transport,
     ) as client:
         try:
             resp = await client.get(history_url)

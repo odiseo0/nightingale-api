@@ -10,6 +10,7 @@ from src.api.billing.application.report_cases import StorageUnavailableError
 from src.api.billing.repository.dao import dao_charges, dao_payments, dao_receipts
 from src.api.patients.application.patients_cases import clinical_patient
 from src.core import Err, Ok, Result
+from src.core.constants import TZ
 from src.core.db import savepoint, transaction
 from src.core.db.dao import DAOIntegrityError
 from src.core.services import report_storage
@@ -55,7 +56,7 @@ def _receipt_lines(
         )
     lines += [
         f"Fecha del pago: {payment.paid_on}",
-        f"Fecha de aprobacion/registro: {payment.created_at.isoformat()}",
+        f"Fecha de aprobacion/registro: {payment.created_at.astimezone(TZ).isoformat()}",
         f"Metodo: {payment.method}",
         f"Referencia (parcial): {payment.reference_last4 or 'n/a'}",
         f"Estado al emitir: {payment.status}",

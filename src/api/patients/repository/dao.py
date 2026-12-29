@@ -37,7 +37,7 @@ class PatientDAO(DAO[Patient, BaseModel, BaseModel]):
         if instant.tzinfo is not None and instant.utcoffset() is not None:
             try:
                 return instant.astimezone(ZoneInfo(time_zone)).date()
-            except ZoneInfoNotFoundError:
+            except (ZoneInfoNotFoundError, ValueError):
                 pass
 
         return (
@@ -139,14 +139,13 @@ class AccountPatientDAO(DAO[AccountPatient, BaseModel, BaseModel]):
                 )
             )
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.patient_id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.patient_id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def get_for_patients(
         self, db: AsyncSession, account_id: UUID, patient_ids: Sequence[UUID]
@@ -194,26 +193,42 @@ class PatientIdentifierDAO(DAO[PatientIdentifier, BaseModel, BaseModel]):
         )
 
     async def available_ids(self, db: AsyncSession, identifiers: list[UUID]) -> bool:
-        for identifier in sorted(identifiers):
-            await db.execute(
-                text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
-                {"key": f"patient_identifier:{identifier}"},
-            )
+        if not identifiers:
+            return True
 
-        return not await db.scalar(
-            select(select(self.model.id).where(self.model.id.in_(identifiers)).exists())
+        keys = [f"patient_identifier:{identifier}" for identifier in sorted(identifiers)]
+        # Execute locks first so the subsequent EXISTS acquires a fresh READ COMMITTED
+        # MVCC snapshot after every advisory lock is held.
+        await db.execute(
+            text("""
+                SELECT pg_advisory_xact_lock(hashtextextended(k, 0))
+                FROM unnest(CAST(:keys AS text[])) AS k
+            """),
+            {"keys": keys},
         )
+        exists = await db.scalar(
+            text("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM nightingale.patient_identifiers
+                    WHERE id = ANY(CAST(:ids AS uuid[]))
+                )
+            """),
+            {"ids": identifiers},
+        )
+        return not bool(exists)
 
     async def page(
         self, db: AsyncSession, patient_id: UUID, offset: int, shows: int
     ) -> tuple[list[PatientIdentifier], int]:
         statement = select(self.model).where(self.model.patient_id == patient_id)
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.id).offset(offset).limit(shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=offset,
+            limit=shows,
         )
-
-        return list(rows), total
 
     async def for_patients(
         self, db: AsyncSession, patient_ids: Sequence[UUID]
@@ -272,14 +287,13 @@ class ContactPersonDAO(DAO[ContactPerson, BaseModel, BaseModel]):
                 )
             )
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
 
 class PatientContactRelationshipDAO(
@@ -295,6 +309,7 @@ class PatientContactRelationshipDAO(
                 self.model.account_id == account_id, self.model.patient_id == patient_id
             )
             .order_by(self.model.date_added, self.model.contact_person_id)
+            .execution_options(populate_existing=True)
         )
 
         return list(rows)
@@ -360,14 +375,20 @@ class PatientContactRelationshipDAO(
         if query.status is not None:
             statement = statement.where(self.model.status == query.status)
 
-        total = await self.count(db, statement)
-        rows = await db.execute(
-            statement.order_by(self.model.patient_id, self.model.contact_person_id)
+        paged = (
+            statement.add_columns(func.count().over().label("_total_count"))
+            .order_by(self.model.patient_id, self.model.contact_person_id)
             .offset((query.page - 1) * query.shows)
             .limit(query.shows)
         )
-
-        return list(rows.mappings()), total
+        rows = (await db.execute(paged)).mappings().all()
+        if rows:
+            return [
+                {k: v for k, v in row.items() if k != "_total_count"} for row in rows
+            ], int(rows[0]["_total_count"])
+        if (query.page - 1) * query.shows > 0:
+            return [], await self.count(db, statement)
+        return [], 0
 
 
 class AccountMedicalRecordSequenceDAO(

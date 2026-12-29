@@ -1,20 +1,28 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from src.api.accounts.application.management_cases import account_professional
 from src.api.accounts.domain.accounts import AccountContext
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
-from src.api.schedule.application.exceptions_cases import daily_day
-from src.api.schedule.domain.schedule import AbsoluteInterval
-from src.api.schedule.repository.dao import dao_blocks
+from src.api.schedule.application.schedule_cases import weekly_intervals
+from src.api.schedule.domain.schedule import (
+    AbsoluteInterval,
+    MinuteInterval,
+    ScheduleRuleResponse,
+)
+from src.api.schedule.repository.dao import dao_blocks, dao_exceptions, dao_rules
 from src.core import Err, Ok, Result
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+    from src.api.schedule.repository.models import ScheduleException
 
 
 def local_instant(day: date, minute: int, zone: ZoneInfo) -> datetime:
@@ -91,6 +99,53 @@ def free_intervals(
     return result
 
 
+def _compute_available_from_loaded(
+    zone: ZoneInfo,
+    start: datetime,
+    end: datetime,
+    duration_minutes: int,
+    rules: list[ScheduleRuleResponse],
+    exceptions_by_date: dict[date, ScheduleException],
+    busy: list[AbsoluteInterval],
+    occupied: Sequence[AbsoluteInterval] = (),
+) -> list[AbsoluteInterval]:
+    day = start.astimezone(zone).date()
+    last = (end - timedelta(microseconds=1)).astimezone(zone).date()
+    opened: list[AbsoluteInterval] = []
+
+    while day <= last:
+        intervals = weekly_intervals(rules, day)
+        exception = exceptions_by_date.get(day)
+        if exception is not None and exception.status == "active":
+            intervals = []
+            if (
+                exception.kind == "replacement"
+                and exception.local_start_minute is not None
+                and exception.local_end_minute is not None
+            ):
+                intervals = [
+                    MinuteInterval(
+                        local_start_minute=exception.local_start_minute,
+                        local_end_minute=exception.local_end_minute,
+                    )
+                ]
+
+        for interval in intervals:
+            opened.append(
+                AbsoluteInterval(
+                    starts_at=local_instant(day, interval.local_start_minute, zone),
+                    ends_at=local_instant(day, interval.local_end_minute, zone),
+                )
+            )
+
+        if day == last:
+            break
+
+        day += timedelta(days=1)
+
+    return free_intervals(opened, busy + list(occupied), start, end, duration_minutes)
+
+
 async def available_schedule(
     db: AsyncSession,
     context: AccountContext,
@@ -104,40 +159,107 @@ async def available_schedule(
     list[AbsoluteInterval], AccessDenied | AccountObjectNotFound | AccountRuleError
 ]:
     """T22 must read real occupancy under the professional lock for acceptance."""
+    scope = await account_professional(db, context, professional_id)
+    if isinstance(scope, Err):
+        return scope
+    if context.account.status != "active":
+        return Err(AccessDenied())
+    if (
+        start.tzinfo is None
+        or start.utcoffset() is None
+        or end.tzinfo is None
+        or end.utcoffset() is None
+    ):
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
     try:
         zone = ZoneInfo(context.account.time_zone)
-        day = start.astimezone(zone).date()
-        last = (end - timedelta(microseconds=1)).astimezone(zone).date()
-        opened = []
-
-        while day <= last:
-            schedule = await daily_day(db, context, professional_id, day)
-
-            if isinstance(schedule, Err):
-                return schedule
-
-            for interval in schedule.value.intervals:
-                opened.append(
-                    AbsoluteInterval(
-                        starts_at=local_instant(day, interval.local_start_minute, zone),
-                        ends_at=local_instant(day, interval.local_end_minute, zone),
-                    )
-                )
-
-            if day == last:
-                break
-
-            day += timedelta(days=1)
+        start_day = start.astimezone(zone).date()
+        last_day = (end - timedelta(microseconds=1)).astimezone(zone).date()
     except ValueError, OverflowError, ZoneInfoNotFoundError:
         return Err(AccountRuleError("VALIDATION_ERROR"))
 
-    rows = await dao_blocks.overlapping(
+    rule_rows = await dao_rules.for_professional(
+        db, context.account.id, professional_id
+    )
+    rules = [ScheduleRuleResponse.model_validate(row) for row in rule_rows]
+    exceptions_by_date = await dao_exceptions.for_date_range(
+        db, context.account.id, professional_id, start_day, last_day
+    )
+    block_rows = await dao_blocks.overlapping(
         db, context.account.id, professional_id, start, end
     )
     busy = [
-        AbsoluteInterval(starts_at=row.starts_at, ends_at=row.ends_at) for row in rows
+        AbsoluteInterval(starts_at=row.starts_at, ends_at=row.ends_at)
+        for row in block_rows
     ]
 
-    return Ok(
-        free_intervals(opened, busy + list(occupied), start, end, duration_minutes)
+    try:
+        result = _compute_available_from_loaded(
+            zone, start, end, duration_minutes, rules, exceptions_by_date, busy, occupied
+        )
+    except ValueError, OverflowError:
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
+    return Ok(result)
+
+
+async def check_commitments_available(
+    db: AsyncSession,
+    context: AccountContext,
+    professional_id: UUID,
+    commitments: Sequence[tuple[datetime, datetime]],
+) -> Result[bool, AccessDenied | AccountObjectNotFound | AccountRuleError]:
+    """Validate many appointment intervals for one professional in 4 queries total."""
+    if not commitments:
+        return Ok(True)
+
+    scope = await account_professional(db, context, professional_id)
+    if isinstance(scope, Err):
+        return scope
+    if context.account.status != "active":
+        return Err(AccessDenied())
+
+    if any(
+        dt.tzinfo is None or dt.utcoffset() is None
+        for pair in commitments
+        for dt in pair
+    ):
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
+    min_start = min(start for start, _ in commitments)
+    max_end = max(end for _, end in commitments)
+
+    try:
+        zone = ZoneInfo(context.account.time_zone)
+        min_day = min_start.astimezone(zone).date()
+        max_day = (max_end - timedelta(microseconds=1)).astimezone(zone).date()
+    except ValueError, OverflowError, ZoneInfoNotFoundError:
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
+    rule_rows = await dao_rules.for_professional(
+        db, context.account.id, professional_id
     )
+    rules = [ScheduleRuleResponse.model_validate(row) for row in rule_rows]
+    exceptions_by_date = await dao_exceptions.for_date_range(
+        db, context.account.id, professional_id, min_day, max_day
+    )
+    block_rows = await dao_blocks.overlapping(
+        db, context.account.id, professional_id, min_start, max_end
+    )
+    busy = [
+        AbsoluteInterval(starts_at=row.starts_at, ends_at=row.ends_at)
+        for row in block_rows
+    ]
+
+    try:
+        for start, end in commitments:
+            duration = int((end - start).total_seconds() // 60)
+            if not _compute_available_from_loaded(
+                zone, start, end, duration, rules, exceptions_by_date, busy
+            ):
+                return Ok(False)
+    except ValueError, OverflowError:
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
+    return Ok(True)

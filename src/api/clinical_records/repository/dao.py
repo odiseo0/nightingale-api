@@ -123,13 +123,13 @@ class PatientConditionDAO(ClinicalEntryDAO[PatientCondition]):
                 self.model.verification_status != "entered-in-error"
             )
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-        return list(rows), total
 
     async def active_count(
         self, db: AsyncSession, account_id: UUID, patient_id: UUID
@@ -203,13 +203,13 @@ class PatientAllergyIntoleranceDAO(ClinicalEntryDAO[PatientAllergyIntolerance]):
                 self.model.verification_status != "entered-in-error"
             )
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-        return list(rows), total
 
     async def active_count(
         self, db: AsyncSession, account_id: UUID, patient_id: UUID
@@ -281,14 +281,13 @@ class PatientNoteDAO(DAO[PatientNote, BaseModel, BaseModel]):
         if query.encounter_id is not None:
             statement = statement.where(self.model.encounter_id == query.encounter_id)
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.date_added, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.date_added, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def valid_snapshot(
         self,
@@ -351,14 +350,13 @@ class PatientMeasurementDAO(DAO[PatientMeasurement, BaseModel, BaseModel]):
             self.model.kind == kind,
             self.model.record_status == "valid",
         )
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.measured_at, self.model.id)
-            .offset(offset)
-            .limit(shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.measured_at, self.model.id),
+            offset=offset,
+            limit=shows,
         )
-
-        return list(rows), total
 
     async def page(
         self,
@@ -385,14 +383,13 @@ class PatientMeasurementDAO(DAO[PatientMeasurement, BaseModel, BaseModel]):
         if query.until is not None:
             statement = statement.where(self.model.measured_at < query.until)
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.measured_at, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.measured_at, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def valid_snapshot(
         self, db: AsyncSession, account_id: UUID
@@ -456,14 +453,13 @@ class PatientImmunizationDAO(DAO[PatientImmunization, BaseModel, BaseModel]):
         else:
             statement = statement.where(self.model.record_status == "valid")
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.occurrence_date, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.occurrence_date, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def valid_snapshot(
         self, db: AsyncSession, account_id: UUID
@@ -497,14 +493,13 @@ class PatientAntecedentDAO(DAO[PatientAntecedent, BaseModel, BaseModel]):
         else:
             statement = statement.where(self.model.record_status == "valid")
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.date_added, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.date_added, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def valid_snapshot(
         self, db: AsyncSession, account_id: UUID
@@ -562,16 +557,15 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
                 | (self.model.occurrence_date < query.until.date().isoformat())
             )
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
                 self.model.sort_key, self.model.entry_type, self.model.entry_id
-            )
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+            ),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def project_entry(
         self,

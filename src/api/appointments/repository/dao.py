@@ -114,14 +114,31 @@ class AppointmentDAO(DAO[Appointment, BaseModel, BaseModel]):
             if value is not None:
                 statement = statement.where(getattr(self.model, name) == value)
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.starts_at, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.starts_at, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
 
-        return list(rows.all()), total
+    async def in_window(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        starts_at: datetime,
+        ends_at: datetime,
+    ) -> list[Appointment]:
+        rows = await db.scalars(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.starts_at < ends_at,
+                starts_at < self.model.ends_at,
+            )
+            .order_by(self.model.starts_at, self.model.id)
+        )
+        return list(rows.all())
 
 
 class AppointmentHistoryDAO(DAO[AppointmentHistory, BaseModel, BaseModel]):

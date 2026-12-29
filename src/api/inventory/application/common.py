@@ -5,14 +5,13 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import get_account_context
 from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     InventoryAction,
 )
 from src.api.accounts.domain.errors import AccountNotFound
-from src.api.authorization.application.authorization_cases import authenticate
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.inventory.domain.items import (
     InventoryBatchResponse,
@@ -58,11 +57,7 @@ async def inventory_scope(
     account_id: UUID,
     required: InventoryAction = "inventory_read",
 ) -> Result[AccountContext, InvalidCredential | AccountNotFound | AccessDenied]:
-    identity = await authenticate(db, credential)
-    if isinstance(identity, Err):
-        return identity
-
-    scope = await account_context(db, identity.value, account_id, require_device=True)
+    scope = await get_account_context(db, credential, account_id, require_device=True)
     if isinstance(scope, Err):
         return scope
 

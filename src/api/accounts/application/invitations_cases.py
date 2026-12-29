@@ -545,20 +545,15 @@ async def get_invitations(
     query: InvitationQuery,
     account_id: UUID | None = None,
 ):
-    from src.api.accounts.application.accounts_cases import account_context
+    from src.api.accounts.application.accounts_cases import get_account_context
 
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        actor = identity.value
-
         account_names: dict[UUID, str] = {}
 
         if account_id is not None:
-            scope = await account_context(db, actor, account_id, require_device=True)
+            scope = await get_account_context(
+                db, credential, account_id, require_device=True
+            )
 
             if isinstance(scope, Err):
                 return scope
@@ -566,7 +561,15 @@ async def get_invitations(
             if not scope.value.owner or scope.value.account.status != "active":
                 return Err(AccessDenied())
 
+            actor = scope.value.actor
             account_names[account_id] = scope.value.account.display_name
+        else:
+            identity = await authenticate(db, credential)
+
+            if isinstance(identity, Err):
+                return identity
+
+            actor = identity.value
 
         now = await dao_accounts.get_server_time(db)
         rows, total = await dao_invitations.page(

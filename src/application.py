@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import ORJSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
@@ -24,6 +25,7 @@ from src.api.subscriptions.application.quote_cases import sync_official_bcv_rate
 from src.core.constants import MAX_BODY_BYTES, MAX_EVIDENCE_BODY_BYTES
 from src.core.db import DAOError
 from src.core.db.session import async_session_factory, warm_pool
+from src.core.services import authentik, bcv_rates, oidc, report_storage
 from src.core.services.cache import close_cache, get_cache
 from src.core.services.pg_notifications import notifications
 from src.settings.api_settings import api_settings
@@ -32,7 +34,31 @@ from src.settings.db_settings import db_settings
 _logger = logging.getLogger(__name__)
 
 
+def _warmup_static_catalogs() -> None:
+    try:
+        from src.api.accounts.domain.policies import (
+            operation_policies,
+            projection_audiences,
+        )
+        from src.api.analytics.domain.pediatric_vitals import _load_aap2017_bp_dataset
+        from src.api.analytics.domain.references import (
+            _load_intergrowth21_preterm_dataset,
+            _load_who_dataset,
+        )
+        from src.api.clinical_records.domain.icd10 import load_icd10_catalog
+
+        operation_policies()
+        projection_audiences()
+        load_icd10_catalog()
+        _load_who_dataset()
+        _load_intergrowth21_preterm_dataset()
+        _load_aap2017_bp_dataset()
+    except Exception as exc:  # noqa: BLE001 - best-effort startup warmup
+        _logger.warning("Static catalog warmup failed: %s", exc)
+
+
 async def _bcv_sync_loop() -> None:
+    await asyncio.sleep(5)
     while True:
         try:
             inserted = await sync_official_bcv_rate_once(
@@ -57,20 +83,33 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     cache = get_cache()
     await cache.start()
     bcv_task: asyncio.Task[None] | None = None
+    warmup_task: asyncio.Task[None] | None = None
 
     try:
         if uri is not None:
             await notifications.start(uri)
             if api_settings.environment != "test":
-                await warm_pool(4)
+                await warm_pool(min(6, db_settings.pool_size))
+                warmup_task = asyncio.create_task(
+                    asyncio.to_thread(_warmup_static_catalogs)
+                )
                 if api_settings.bcv_sync_enabled:
                     bcv_task = asyncio.create_task(_bcv_sync_loop())
         yield
     finally:
-        if bcv_task is not None:
-            bcv_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await bcv_task
+        for task in (bcv_task, warmup_task):
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+        for close_fn in (
+            authentik.close_transports,
+            oidc.close_transports,
+            bcv_rates.close_transports,
+            report_storage.close_clients,
+        ):
+            with suppress(Exception):
+                await close_fn()
         await notifications.stop()
         await close_cache()
 
@@ -106,6 +145,7 @@ app = FastAPI(
     title="Nightingale API",
     version="0.1.0",
     lifespan=listener_lifespan,
+    default_response_class=ORJSONResponse,
     openapi_url="/openapi.json" if api_settings.environment != "production" else None,
     docs_url="/docs" if api_settings.environment != "production" else None,
     redoc_url="/redoc" if api_settings.environment != "production" else None,
@@ -118,7 +158,7 @@ app.add_middleware(
     default_max_bytes=MAX_BODY_BYTES,
     upload_max_bytes=MAX_EVIDENCE_BODY_BYTES,
 )
-app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=4)
+app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=1)
 app.add_middleware(CorrelationMiddleware)
 app.add_exception_handler(RequestValidationError, validation_error)
 app.add_exception_handler(SQLAlchemyError, database_error)

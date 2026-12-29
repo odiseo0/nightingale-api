@@ -26,14 +26,13 @@ class SpecialtyTemplateDAO(DAO[SpecialtyTemplate, BaseModel, BaseModel]):
                 self.model.template_status == query.template_status
             )
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.date_added, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.date_added, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def for_snapshot(
         self,
@@ -129,14 +128,13 @@ class SpecialtyRecordDAO(DAO[SpecialtyRecord, BaseModel, BaseModel]):
         else:
             statement = statement.where(self.model.record_status == "valid")
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.date_added, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.date_added, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def valid_snapshot(self, db, account_id: UUID) -> list[SpecialtyRecord]:
         rows = await db.scalars(

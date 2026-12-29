@@ -7,7 +7,7 @@ from uuid import UUID, uuid7
 
 from pydantic import ValidationError
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import get_account_context
 from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
@@ -16,7 +16,6 @@ from src.api.accounts.domain.accounts import (
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
-from src.api.authorization.application.authorization_cases import authenticate
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
 from src.api.patients.domain.patients import (
@@ -56,10 +55,16 @@ async def _has_valid_responsible(
     *,
     contact_change=None,
     relationship_change=None,
+    candidates: Sequence[object] | None = None,
 ) -> bool:
-    for relationship, contact in await dao_relationships.candidates(
-        db, context.account.id, profile.patient_id
-    ):
+    loaded = (
+        candidates
+        if candidates is not None
+        else await dao_relationships.candidates(
+            db, context.account.id, profile.patient_id
+        )
+    )
+    for relationship, contact in loaded:
         contact_values = (
             contact_change[1]
             if contact_change is not None and contact.id == contact_change[0]
@@ -132,12 +137,16 @@ async def profile_bookable(
     context: AccountContext,
     profile: PatientProfileResponse,
     instant: datetime,
+    *,
+    candidates: Sequence[object] | None = None,
 ) -> bool:
     """Booking eligibility allows active draft patients with name + reachable phone."""
     if not profile.full_name or not profile.full_name.strip():
         return False
 
-    responsible = await _has_valid_responsible(db, context, profile, instant)
+    responsible = await _has_valid_responsible(
+        db, context, profile, instant, candidates=candidates
+    )
 
     # AUD-31: LOPNNA requires an active responsible legal guardian for ALL minors (<18),
     # regardless of identification_basis (including own_document).
@@ -151,6 +160,38 @@ async def profile_bookable(
         return responsible and (profile.birth_date is None or minor)
 
     return responsible or (profile.phone_code is not None and profile.phone is not None)
+
+
+async def booking_patient_with_candidates(
+    db: AsyncSession, context: AccountContext, patient_id: UUID, starts_at: datetime
+):
+    """Same checks as booking_patient while returning loaded relationship candidates."""
+    if starts_at.tzinfo is None or starts_at.utcoffset() is None:
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
+    row = await dao_profiles.get_by(
+        db,
+        where={"account_id": context.account.id, "patient_id": patient_id},
+        execution_options={"populate_existing": True},
+    )
+
+    if row is Empty:
+        return Err(AccountObjectNotFound())
+
+    profile = PatientProfileResponse.model_validate(row)
+    if context.account.status != "active" or row.status != "active":
+        return Err(AccountRuleError("COMPLETENESS_CONFLICT", row.version))
+
+    candidates = await dao_relationships.candidates(
+        db, context.account.id, profile.patient_id
+    )
+
+    if not await profile_bookable(
+        db, context, profile, starts_at, candidates=candidates
+    ):
+        return Err(AccountRuleError("COMPLETENESS_CONFLICT", row.version))
+
+    return Ok((profile, candidates))
 
 
 async def booking_patient(
@@ -301,27 +342,35 @@ async def apply_patient_operation(
         )
         changes = []
 
-        for item in data.identifiers:
-            document = await dao_identifiers.create(
+        if data.identifiers:
+            documents = await dao_identifiers.add_many(
                 db,
-                obj_in={
-                    **item.model_dump(),
-                    "patient_id": entity_key,
-                    "verification_status": "declared",
-                    "verified_at": None,
-                    "verified_by_user_id": None,
-                    "version": 1,
-                    "date_added": now,
-                    "date_updated": now,
-                },
-                commit=False,
+                [
+                    dao_identifiers.model(
+                        **item.model_dump(),
+                        patient_id=entity_key,
+                        verification_status="declared",
+                        verified_at=None,
+                        verified_by_user_id=None,
+                        version=1,
+                        date_added=now,
+                        date_updated=now,
+                    )
+                    for item in data.identifiers
+                ],
+                flush=True,
             )
-            state = PatientIdentifierResponse.model_validate(document)
-            changes.append(
-                AccountChange(
-                    "patient_identifier", str(state.id), state, state.version, "members"
+            for document in documents:
+                state = PatientIdentifierResponse.model_validate(document)
+                changes.append(
+                    AccountChange(
+                        "patient_identifier",
+                        str(state.id),
+                        state,
+                        state.version,
+                        "members",
+                    )
                 )
-            )
     else:
         if row is Empty:
             return Err(AccountObjectNotFound())
@@ -418,13 +467,8 @@ async def read_patients(
     identifiers: bool = False,
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):
@@ -555,13 +599,8 @@ async def read_birth_date_changes(
     query: ClinicalHistoryQuery,
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):

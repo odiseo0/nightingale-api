@@ -17,6 +17,11 @@ class AuditEventDAO(DAO[AuditEvent, BaseModel, BaseModel]):
     async def get_server_time(self, db: AsyncSession) -> datetime:
         return datetime_now()
 
+    async def stage(
+        self, db: AsyncSession, values: dict[str, object], *, flush: bool = False
+    ) -> None:
+        await self.add(db, self.model(**values), flush=flush)
+
     async def page(
         self, db: AsyncSession, account_id: UUID, query: AuditQuery
     ) -> tuple[list[AuditEvent], int]:
@@ -40,16 +45,14 @@ class AuditEventDAO(DAO[AuditEvent, BaseModel, BaseModel]):
                 == bindparam("object_key_filter", str(query.object_id), type_=JSONB)
             )
 
-        total = await self.count(db, statement)
-        rows = (
-            await db.scalars(
-                statement.order_by(self.model.occurred_at, self.model.id)
-                .offset((query.page - 1) * query.shows)
-                .limit(query.shows)
-            )
-        ).all()
-
-        return list(rows), total
+        ordered = statement.order_by(self.model.occurred_at, self.model.id)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=ordered,
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
+        )
 
     async def find_control_by_correlation(
         self,

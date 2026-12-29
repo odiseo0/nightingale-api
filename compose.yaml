@@ -140,6 +140,8 @@ services:
         condition: service_healthy
     environment:
       API_ENVIRONMENT: development
+      PYTHONDONTWRITEBYTECODE: ""
+      PYTHONPYCACHEPREFIX: /tmp/pycache
       API_SYNC_SIGNING_KEY: ${API_SYNC_SIGNING_KEY:-fixture-local-dev-sync-signing-key-only-2026}
       SQLALCHEMY_DATABASE_URI: postgresql+asyncpg://nightingale_app:Fixture-app-2026!@postgres:5432/nightingale_local
       OIDC_ISSUER: https://localhost:${AUTHENTIK_HTTPS_PORT:-19443}/application/o/nightingale-test/

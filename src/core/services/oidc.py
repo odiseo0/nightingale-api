@@ -1,8 +1,11 @@
 import asyncio
 import math
+import os
 import ssl
 import time
+import weakref
 from enum import StrEnum
+from functools import lru_cache
 
 import httpx
 import jwt
@@ -19,19 +22,75 @@ class OIDCError(StrEnum):
 _keys: dict[str, jwt.PyJWK] = {}
 _expires_at = 0.0
 _key_lock = asyncio.Lock()
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+_SHARED_TRANSPORTS: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, dict[str | None, _KeepAliveTransport]
+] = weakref.WeakKeyDictionary()
+
+
+class _KeepAliveTransport(httpx.AsyncHTTPTransport):
+    async def aclose(self) -> None:
+        return None
+
+
+@lru_cache(maxsize=4)
+def _tls_context_for_stat(
+    cafile: str | None, mtime_ns: int | None, size: int | None
+) -> ssl.SSLContext:
+    return ssl.create_default_context(cafile=cafile)
+
+
+def _tls_context_for(cafile: str | None) -> ssl.SSLContext:
+    mtime_ns: int | None = None
+    size: int | None = None
+    if cafile:
+        try:
+            st = os.stat(cafile)
+            mtime_ns, size = st.st_mtime_ns, st.st_size
+        except OSError:
+            pass
+    return _tls_context_for_stat(cafile, mtime_ns, size)
+
+
+async def close_transports() -> None:
+    loop = asyncio.get_running_loop()
+    per_loop = _SHARED_TRANSPORTS.pop(loop, {})
+    for transport in per_loop.values():
+        await httpx.AsyncHTTPTransport.aclose(transport)
+
+
+def _shared_transport(cafile: str | None) -> _KeepAliveTransport:
+    loop = asyncio.get_running_loop()
+    per_loop = _SHARED_TRANSPORTS.setdefault(loop, {})
+    transport = per_loop.get(cafile)
+    if transport is None:
+        transport = _KeepAliveTransport(
+            verify=_tls_context_for(cafile),
+            limits=httpx.Limits(max_keepalive_connections=4, max_connections=8),
+        )
+        per_loop[cafile] = transport
+    return transport
 
 
 async def load_keys() -> bool:
     global _keys, _expires_at
 
     try:
-        tls = ssl.create_default_context(cafile=oidc_settings.tls_ca_file)
+        cafile = oidc_settings.tls_ca_file
+        if httpx.AsyncClient is _REAL_ASYNC_CLIENT:
+            client_cm = httpx.AsyncClient(
+                timeout=oidc_settings.authentik_timeout_seconds,
+                trust_env=False,
+                transport=_shared_transport(cafile),
+            )
+        else:
+            client_cm = httpx.AsyncClient(
+                timeout=oidc_settings.authentik_timeout_seconds,
+                trust_env=False,
+                verify=_tls_context_for(cafile),
+            )
 
-        async with httpx.AsyncClient(
-            timeout=oidc_settings.authentik_timeout_seconds,
-            trust_env=False,
-            verify=tls,
-        ) as client:
+        async with client_cm as client:
             response = await client.get(oidc_settings.jwks_uri)
             response.raise_for_status()
             document = response.json()

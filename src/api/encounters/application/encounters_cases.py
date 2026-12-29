@@ -567,6 +567,26 @@ async def encounter_for_record(
     )
 
 
+async def encounters_for_records(
+    db: AsyncSession,
+    account_id: UUID,
+    patient_id: UUID,
+    encounter_ids: set[UUID],
+    *,
+    include_confidential: bool = False,
+) -> set[UUID]:
+    if not encounter_ids:
+        return set()
+
+    return await dao_encounters.existing_ids_for_patient(
+        db,
+        account_id,
+        patient_id,
+        list(encounter_ids),
+        include_confidential=include_confidential,
+    )
+
+
 async def encounter_matches_charge(
     db: AsyncSession,
     account_id: UUID,

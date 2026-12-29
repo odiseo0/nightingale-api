@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import select, text
@@ -48,14 +49,13 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         if query.until is not None:
             statement = statement.where(self.model.occurred_at < query.until)
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.occurred_at, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.occurred_at, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-
-        return list(rows), total
 
     async def valid_snapshot(
         self,
@@ -103,6 +103,29 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
 
         return row
 
+    async def existing_ids_for_patient(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        patient_id: UUID,
+        encounter_ids: Sequence[UUID],
+        *,
+        include_confidential: bool = True,
+    ) -> set[UUID]:
+        if not encounter_ids:
+            return set()
+        statement = select(self.model.id).where(
+            self.model.account_id == account_id,
+            self.model.patient_id == patient_id,
+            self.model.id.in_(encounter_ids),
+        )
+        if not include_confidential:
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
+        rows = await db.scalars(statement)
+        return set(rows)
+
     async def linked_non_confidential_child_types(
         self,
         db: AsyncSession,
@@ -113,97 +136,114 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         checks: tuple[tuple[str, str], ...] = (
             (
                 "patient_notes",
-                "SELECT 1 FROM nightingale.patient_notes WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_adolescent_confidential = false LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.patient_notes WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_adolescent_confidential = false)",
             ),
             (
                 "pediatric_adolescent_assessments",
-                "SELECT 1 FROM nightingale.pediatric_adolescent_assessments WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_confidential = false LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.pediatric_adolescent_assessments WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_confidential = false)",
             ),
             (
                 "pediatric_physical_exams",
-                "SELECT 1 FROM nightingale.pediatric_physical_exams WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.pediatric_physical_exams WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "pediatric_development_assessments",
-                "SELECT 1 FROM nightingale.pediatric_development_assessments WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.pediatric_development_assessments WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "pediatric_screenings",
-                "SELECT 1 FROM nightingale.pediatric_screenings WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.pediatric_screenings WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "patient_measurements",
-                "SELECT 1 FROM nightingale.patient_measurements WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.patient_measurements WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "patient_antecedents",
-                "SELECT 1 FROM nightingale.patient_antecedents WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.patient_antecedents WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "patient_immunizations",
-                "SELECT 1 FROM nightingale.patient_immunizations WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.patient_immunizations WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "declared_medications",
-                "SELECT 1 FROM nightingale.declared_medications WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.declared_medications WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "clinical_documents",
-                "SELECT 1 FROM nightingale.clinical_documents WHERE account_id = :aid AND encounter_id = :eid AND status <> 'voided' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.clinical_documents WHERE account_id = :aid AND encounter_id = :eid AND status <> 'voided')",
             ),
             (
                 "care_plans",
-                "SELECT 1 FROM nightingale.care_plans WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.care_plans WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "diagnostic_reports",
-                "SELECT 1 FROM nightingale.diagnostic_reports WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.diagnostic_reports WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "specialty_records",
-                "SELECT 1 FROM nightingale.specialty_records WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.specialty_records WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "dental_findings",
-                "SELECT 1 FROM nightingale.dental_findings WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.dental_findings WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "dental_periodontal_charts",
-                "SELECT 1 FROM nightingale.dental_periodontal_charts WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.dental_periodontal_charts WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "dental_session_notes",
-                "SELECT 1 FROM nightingale.dental_session_notes WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.dental_session_notes WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "dental_lab_orders",
-                "SELECT 1 FROM nightingale.dental_lab_orders WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.dental_lab_orders WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "pediatric_dental_preventive_records",
-                "SELECT 1 FROM nightingale.pediatric_dental_preventive_records WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.pediatric_dental_preventive_records WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "encounter_diagnoses",
-                "SELECT 1 FROM nightingale.encounter_diagnoses WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_adolescent_confidential = false LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.encounter_diagnoses WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' AND is_adolescent_confidential = false)",
             ),
             (
                 "general_physical_exams",
-                "SELECT 1 FROM nightingale.general_physical_exams WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid' LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.general_physical_exams WHERE account_id = :aid AND encounter_id = :eid AND record_status = 'valid')",
             ),
             (
                 "clinical_encounter_addenda",
-                "SELECT 1 FROM nightingale.clinical_encounter_addenda WHERE account_id = :aid AND encounter_id = :eid AND is_adolescent_confidential = false LIMIT 1",
+                "EXISTS(SELECT 1 FROM nightingale.clinical_encounter_addenda WHERE account_id = :aid AND encounter_id = :eid AND is_adolescent_confidential = false)",
             ),
         )
-        found: list[str] = []
-        for label, sql in checks:
-            if (
-                await db.scalar(text(sql), {"aid": account_id, "eid": encounter_id})
-                is not None
-            ):
-                found.append(label)
-        return found
+        if not hasattr(db, "execute"):
+            found: list[str] = []
+            for label, expr in checks:
+                if (
+                    await db.scalar(
+                        text(f"SELECT 1 WHERE {expr}"),
+                        {"aid": account_id, "eid": encounter_id},
+                    )
+                    is not None
+                ):
+                    found.append(label)
+            return found
+
+        select_exprs = ", ".join(f"{expr} AS {label}" for label, expr in checks)
+        row = (
+            (
+                await db.execute(
+                    text(f"SELECT {select_exprs}"),
+                    {"aid": account_id, "eid": encounter_id},
+                )
+            )
+            .mappings()
+            .one()
+        )
+        return [label for label, _ in checks if row[label]]
 
 
 class EncounterDiagnosisDAO(DAO[EncounterDiagnosis, BaseModel, BaseModel]):
@@ -230,13 +270,13 @@ class EncounterDiagnosisDAO(DAO[EncounterDiagnosis, BaseModel, BaseModel]):
         else:
             statement = statement.where(self.model.record_status == "valid")
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.date_added, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.date_added, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-        return list(rows), total
 
     async def valid_snapshot(
         self,
@@ -305,13 +345,13 @@ class ClinicalEncounterAddendumDAO(
         if query.encounter_id is not None:
             statement = statement.where(self.model.encounter_id == query.encounter_id)
 
-        total = await self.count(db, statement)
-        rows = await db.scalars(
-            statement.order_by(self.model.date_added, self.model.id)
-            .offset((query.page - 1) * query.shows)
-            .limit(query.shows)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.date_added, self.model.id),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
-        return list(rows), total
 
     async def valid_snapshot(
         self,

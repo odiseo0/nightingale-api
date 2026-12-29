@@ -6,9 +6,13 @@ from src.api.billing.domain.money import charge_balance
 from src.api.billing.domain.payments import BillingPaymentProjection
 from src.api.billing.repository.dao import dao_charges, dao_payments
 from src.api.sync.domain.downloads import SyncItem
+from src.core.db import is_bound_session
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+
+_DEFAULT_PAGE_LIST = dao_charges.page_list
 
 
 async def snapshot_billing(db: AsyncSession, context: AccountContext) -> list[SyncItem]:
@@ -20,14 +24,17 @@ async def snapshot_billing(db: AsyncSession, context: AccountContext) -> list[Sy
 
     account_id = context.account.id
     items: list[SyncItem] = []
-    charges = []
-    page = 1
-    while True:
-        batch, total = await dao_charges.page_list(db, account_id, page, 500)
-        charges.extend(batch)
-        if not batch or len(charges) >= total:
-            break
-        page += 1
+    if is_bound_session(db) and dao_charges.page_list == _DEFAULT_PAGE_LIST:
+        charges = await dao_charges.for_snapshot(db, account_id)
+    else:
+        charges = []
+        page = 1
+        while True:
+            batch, total = await dao_charges.page_list(db, account_id, page, 500)
+            charges.extend(batch)
+            if not batch or len(charges) >= total:
+                break
+            page += 1
     payments_by_charge: dict = {}
 
     rows = await dao_payments.all_for_account(db, account_id)

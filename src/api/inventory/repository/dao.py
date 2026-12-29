@@ -96,15 +96,15 @@ class InventoryLocationDAO(DAO[InventoryLocation, BaseModel, BaseModel]):
             stmt = stmt.where(InventoryLocation.name.ilike(f"%{q.strip()}%"))
         if status is not None:
             stmt = stmt.where(InventoryLocation.status == status)
-        total = await self.count(db, stmt)
-        rows = (
-            await db.scalars(
-                stmt.order_by(InventoryLocation.name.asc(), InventoryLocation.id.asc())
-                .offset((page - 1) * shows)
-                .limit(shows)
-            )
-        ).all()
-        return list(rows), total
+        return await self.paginate(
+            db,
+            stmt,
+            ordered=stmt.order_by(
+                InventoryLocation.name.asc(), InventoryLocation.id.asc()
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
+        )
 
     async def all_for_account(
         self, db: AsyncSession, account_id: UUID
@@ -181,15 +181,15 @@ class InventorySupplierDAO(DAO[InventorySupplier, BaseModel, BaseModel]):
             stmt = stmt.where(InventorySupplier.name.ilike(f"%{q.strip()}%"))
         if status is not None:
             stmt = stmt.where(InventorySupplier.status == status)
-        total = await self.count(db, stmt)
-        rows = (
-            await db.scalars(
-                stmt.order_by(InventorySupplier.name.asc(), InventorySupplier.id.asc())
-                .offset((page - 1) * shows)
-                .limit(shows)
-            )
-        ).all()
-        return list(rows), total
+        return await self.paginate(
+            db,
+            stmt,
+            ordered=stmt.order_by(
+                InventorySupplier.name.asc(), InventorySupplier.id.asc()
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
+        )
 
     async def all_for_account(
         self, db: AsyncSession, account_id: UUID
@@ -273,15 +273,13 @@ class InventoryItemDAO(DAO[InventoryItem, BaseModel, BaseModel]):
             )
         elif stock_status == "ok":
             stmt = stmt.where(InventoryItem.current_qty > InventoryItem.min_stock)
-        total = await self.count(db, stmt)
-        rows = (
-            await db.scalars(
-                stmt.order_by(InventoryItem.name.asc(), InventoryItem.id.asc())
-                .offset((page - 1) * shows)
-                .limit(shows)
-            )
-        ).all()
-        return list(rows), total
+        return await self.paginate(
+            db,
+            stmt,
+            ordered=stmt.order_by(InventoryItem.name.asc(), InventoryItem.id.asc()),
+            offset=(page - 1) * shows,
+            limit=shows,
+        )
 
     async def restock_candidates(
         self,
@@ -299,19 +297,17 @@ class InventoryItemDAO(DAO[InventoryItem, BaseModel, BaseModel]):
         )
         if supplier_id is not None:
             stmt = stmt.where(InventoryItem.preferred_supplier_id == supplier_id)
-        total = await self.count(db, stmt)
-        rows = (
-            await db.scalars(
-                stmt.order_by(
-                    InventoryItem.preferred_supplier_id.asc().nulls_last(),
-                    InventoryItem.name.asc(),
-                    InventoryItem.id.asc(),
-                )
-                .offset((page - 1) * shows)
-                .limit(shows)
-            )
-        ).all()
-        return list(rows), total
+        return await self.paginate(
+            db,
+            stmt,
+            ordered=stmt.order_by(
+                InventoryItem.preferred_supplier_id.asc().nulls_last(),
+                InventoryItem.name.asc(),
+                InventoryItem.id.asc(),
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
+        )
 
     async def apply_update(
         self,
@@ -346,23 +342,23 @@ class InventoryItemDAO(DAO[InventoryItem, BaseModel, BaseModel]):
     async def summary_counts(
         self, db: AsyncSession, account_id: UUID
     ) -> tuple[int, int, int]:
-        active_stmt = select(func.count()).where(
+        stmt = select(
+            func.count(),
+            func.count().filter(
+                InventoryItem.item_kind != "reusable_instrument",
+                InventoryItem.current_qty == 0,
+            ),
+            func.count().filter(
+                InventoryItem.item_kind != "reusable_instrument",
+                InventoryItem.current_qty > 0,
+                InventoryItem.current_qty <= InventoryItem.min_stock,
+            ),
+        ).where(
             InventoryItem.account_id == account_id,
             InventoryItem.status == "active",
         )
-        out_stmt = active_stmt.where(
-            InventoryItem.item_kind != "reusable_instrument",
-            InventoryItem.current_qty == 0,
-        )
-        low_stmt = active_stmt.where(
-            InventoryItem.item_kind != "reusable_instrument",
-            InventoryItem.current_qty > 0,
-            InventoryItem.current_qty <= InventoryItem.min_stock,
-        )
-        active = int((await db.execute(active_stmt)).scalar_one())
-        out_of_stock = int((await db.execute(out_stmt)).scalar_one())
-        low_stock = int((await db.execute(low_stmt)).scalar_one())
-        return active, out_of_stock, low_stock
+        active, out_of_stock, low_stock = (await db.execute(stmt)).one()
+        return int(active), int(out_of_stock), int(low_stock)
 
     async def all_for_account(
         self, db: AsyncSession, account_id: UUID
@@ -413,6 +409,35 @@ class InventoryBatchDAO(DAO[InventoryBatch, BaseModel, BaseModel]):
             stmt = stmt.with_for_update()
         return list((await db.scalars(stmt)).all())
 
+    async def list_for_items(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        item_ids: Sequence[UUID],
+        *,
+        for_update: bool = False,
+    ) -> dict[UUID, list[InventoryBatch]]:
+        if not item_ids:
+            return {}
+        stmt = (
+            select(InventoryBatch)
+            .where(
+                InventoryBatch.account_id == account_id,
+                InventoryBatch.item_id.in_(item_ids),
+            )
+            .order_by(
+                InventoryBatch.item_id.asc(),
+                InventoryBatch.expires_at.asc(),
+                InventoryBatch.id.asc(),
+            )
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        grouped: dict[UUID, list[InventoryBatch]] = {}
+        for row in await db.scalars(stmt):
+            grouped.setdefault(row.item_id, []).append(row)
+        return grouped
+
     async def page_expiring(
         self,
         db: AsyncSession,
@@ -439,15 +464,18 @@ class InventoryBatchDAO(DAO[InventoryBatch, BaseModel, BaseModel]):
         )
         if min_date is not None:
             stmt = stmt.where(InventoryBatch.expires_at >= min_date)
-        total = await self.count(db, stmt)
-        rows = (
-            await db.execute(
-                stmt.order_by(InventoryBatch.expires_at.asc(), InventoryBatch.id.asc())
-                .offset((page - 1) * shows)
-                .limit(shows)
-            )
-        ).all()
-        return [(batch, item) for batch, item in rows], total
+        paged = (
+            stmt.add_columns(func.count().over().label("_total_count"))
+            .order_by(InventoryBatch.expires_at.asc(), InventoryBatch.id.asc())
+            .offset((page - 1) * shows)
+            .limit(shows)
+        )
+        rows = (await db.execute(paged)).all()
+        if rows:
+            return [(row[0], row[1]) for row in rows], int(rows[0][2])
+        if (page - 1) * shows > 0:
+            return [], await self.count(db, stmt)
+        return [], 0
 
     async def by_code_and_expiry(
         self,
@@ -497,8 +525,14 @@ class InventoryBatchDAO(DAO[InventoryBatch, BaseModel, BaseModel]):
         today_local: date,
         until_30d: date,
     ) -> tuple[int, int]:
-        base = (
-            select(func.count())
+        stmt = (
+            select(
+                func.count().filter(InventoryBatch.expires_at < today_local),
+                func.count().filter(
+                    InventoryBatch.expires_at >= today_local,
+                    InventoryBatch.expires_at <= until_30d,
+                ),
+            )
             .select_from(InventoryBatch)
             .join(
                 InventoryItem,
@@ -511,22 +545,8 @@ class InventoryBatchDAO(DAO[InventoryBatch, BaseModel, BaseModel]):
                 InventoryItem.status == "active",
             )
         )
-        expired = int(
-            (
-                await db.execute(base.where(InventoryBatch.expires_at < today_local))
-            ).scalar_one()
-        )
-        expiring_30d = int(
-            (
-                await db.execute(
-                    base.where(
-                        InventoryBatch.expires_at >= today_local,
-                        InventoryBatch.expires_at <= until_30d,
-                    )
-                )
-            ).scalar_one()
-        )
-        return expired, expiring_30d
+        expired, expiring_30d = (await db.execute(stmt)).one()
+        return int(expired), int(expiring_30d)
 
     async def all_for_account(
         self, db: AsyncSession, account_id: UUID
@@ -576,18 +596,16 @@ class InventoryMovementDAO(DAO[InventoryMovement, BaseModel, BaseModel]):
         )
         if movement_kind is not None:
             stmt = stmt.where(InventoryMovement.movement_kind == movement_kind)
-        total = await self.count(db, stmt)
-        rows = (
-            await db.scalars(
-                stmt.order_by(
-                    InventoryMovement.occurred_at.desc(),
-                    InventoryMovement.id.desc(),
-                )
-                .offset((page - 1) * shows)
-                .limit(shows)
-            )
-        ).all()
-        return list(rows), total
+        return await self.paginate(
+            db,
+            stmt,
+            ordered=stmt.order_by(
+                InventoryMovement.occurred_at.desc(),
+                InventoryMovement.id.desc(),
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
+        )
 
     async def all_for_account(
         self, db: AsyncSession, account_id: UUID
@@ -635,18 +653,16 @@ class InventoryRestockOrderDAO(DAO[InventoryRestockOrder, BaseModel, BaseModel])
             stmt = stmt.where(InventoryRestockOrder.status == status)
         if supplier_id is not None:
             stmt = stmt.where(InventoryRestockOrder.supplier_id == supplier_id)
-        total = await self.count(db, stmt)
-        rows = (
-            await db.scalars(
-                stmt.order_by(
-                    InventoryRestockOrder.date_added.desc(),
-                    InventoryRestockOrder.id.desc(),
-                )
-                .offset((page - 1) * shows)
-                .limit(shows)
-            )
-        ).all()
-        return list(rows), total
+        return await self.paginate(
+            db,
+            stmt,
+            ordered=stmt.order_by(
+                InventoryRestockOrder.date_added.desc(),
+                InventoryRestockOrder.id.desc(),
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
+        )
 
     async def all_for_account(
         self, db: AsyncSession, account_id: UUID

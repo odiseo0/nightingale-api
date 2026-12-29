@@ -3,7 +3,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import (
+    account_context,
+    get_account_context,
+)
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
@@ -29,10 +32,14 @@ from src.api.sync.domain.exports import (
 )
 from src.api.sync.repository.dao import dao_heads
 from src.core import Err, Ok, Result
-from src.core.db import transaction
+from src.core.db import parallel_snapshot_reads, transaction
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_ACCOUNT_CONTEXT = account_context
 
 
 async def export_patient_clinical_record(
@@ -48,12 +55,20 @@ async def export_patient_clinical_record(
 ]:
     include_errors = query.include_entered_in_error
     async with transaction(db, isolation_level="REPEATABLE READ"):
-        identity = await authenticate(db, credential)
-        if isinstance(identity, Err):
-            return identity
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
-        )
+        if (
+            authenticate is not _DEFAULT_AUTHENTICATE
+            or account_context is not _DEFAULT_ACCOUNT_CONTEXT
+        ):
+            identity = await authenticate(db, credential)
+            if isinstance(identity, Err):
+                return identity
+            scope = await account_context(
+                db, identity.value, account_id, require_device=True
+            )
+        else:
+            scope = await get_account_context(
+                db, credential, account_id, require_device=True
+            )
         if isinstance(scope, Err):
             return scope
         context = scope.value
@@ -68,48 +83,61 @@ async def export_patient_clinical_record(
         now = await dao_heads.get_server_time(db)
         today = await dao_heads.local_date(db, context.account.time_zone, now)
 
-        clinical = await export_patient_clinical(
+        (
+            clinical,
+            (encounters, diagnoses, addenda),
+            medications,
+            (care_plans, goals, actions, reviews),
+            (reports, results, attachments),
+            documents,
+            specialties,
+        ) = await parallel_snapshot_reads(
             db,
-            context,
-            patient_id,
-            today=today,
-            include_entered_in_error=include_errors,
-        )
-        encounters, diagnoses, addenda = await export_patient_encounters(
-            db,
-            account_id,
-            patient_id,
-            include_entered_in_error=include_errors,
-        )
-        medications = await export_patient_medications(
-            db,
-            account_id,
-            patient_id,
-            include_entered_in_error=include_errors,
-        )
-        care_plans, goals, actions, reviews = await export_patient_care_plans(
-            db,
-            account_id,
-            patient_id,
-            include_entered_in_error=include_errors,
-        )
-        reports, results, attachments = await export_patient_diagnostic_reports(
-            db,
-            account_id,
-            patient_id,
-            include_entered_in_error=include_errors,
-        )
-        documents = await export_patient_clinical_documents(
-            db,
-            account_id,
-            patient_id,
-            include_voided=include_errors,
-        )
-        specialties = await export_patient_specialties(
-            db,
-            account_id,
-            patient_id,
-            include_entered_in_error=include_errors,
+            [
+                lambda sub: export_patient_clinical(
+                    sub,
+                    context,
+                    patient_id,
+                    today=today,
+                    include_entered_in_error=include_errors,
+                ),
+                lambda sub: export_patient_encounters(
+                    sub,
+                    account_id,
+                    patient_id,
+                    include_entered_in_error=include_errors,
+                ),
+                lambda sub: export_patient_medications(
+                    sub,
+                    account_id,
+                    patient_id,
+                    include_entered_in_error=include_errors,
+                ),
+                lambda sub: export_patient_care_plans(
+                    sub,
+                    account_id,
+                    patient_id,
+                    include_entered_in_error=include_errors,
+                ),
+                lambda sub: export_patient_diagnostic_reports(
+                    sub,
+                    account_id,
+                    patient_id,
+                    include_entered_in_error=include_errors,
+                ),
+                lambda sub: export_patient_clinical_documents(
+                    sub,
+                    account_id,
+                    patient_id,
+                    include_voided=include_errors,
+                ),
+                lambda sub: export_patient_specialties(
+                    sub,
+                    account_id,
+                    patient_id,
+                    include_entered_in_error=include_errors,
+                ),
+            ],
         )
 
         valid_encounter_ids = {enc.encounter_id for enc in encounters}

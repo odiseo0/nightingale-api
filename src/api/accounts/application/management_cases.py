@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import get_account_context
 from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
@@ -37,7 +37,6 @@ from src.api.accounts.repository.dao import (
     dao_professionals,
 )
 from src.api.authorization.application.authorization_cases import (
-    authenticate,
     device_details,
     device_summaries,
     identified_users,
@@ -319,13 +318,8 @@ async def get_team(
     devices: bool = False,
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):
@@ -386,13 +380,8 @@ async def get_professionals(
     db: AsyncSession, credential: str | None, account_id: UUID, query: ProfessionalQuery
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):
@@ -419,13 +408,8 @@ async def get_member_clinical_permissions(
     user_id: UUID,
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):
@@ -475,13 +459,8 @@ async def get_member_inventory_permissions(
     user_id: UUID,
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):
@@ -522,13 +501,8 @@ async def get_member_billing_permissions(
     user_id: UUID,
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):

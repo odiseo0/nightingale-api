@@ -138,18 +138,22 @@ def lookup_icd10_code(code: str) -> Icd10EntryResponse | None:
     return Icd10EntryResponse(code=entry.code, display=entry.display)
 
 
-def search_icd10_catalog(
+@lru_cache(maxsize=256)
+def _search_icd10_cached(
     query: str | None,
     page: int,
     shows: int,
-) -> tuple[list[Icd10EntryResponse], int]:
+) -> tuple[tuple[Icd10EntryResponse, ...], int]:
     catalog = load_icd10_catalog()
     offset = (page - 1) * shows
 
     if query is None or not query.strip():
         slice_entries = catalog.entries[offset : offset + shows]
         return (
-            [Icd10EntryResponse(code=e.code, display=e.display) for e in slice_entries],
+            tuple(
+                Icd10EntryResponse(code=e.code, display=e.display)
+                for e in slice_entries
+            ),
             len(catalog.entries),
         )
 
@@ -177,11 +181,20 @@ def search_icd10_catalog(
 
     ranked.sort(key=lambda item: (item[0], item[1], item[2]))
     total = len(ranked)
-    page_items = [
+    page_items = tuple(
         Icd10EntryResponse(code=item[3].code, display=item[3].display)
         for item in ranked[offset : offset + shows]
-    ]
+    )
     return page_items, total
+
+
+def search_icd10_catalog(
+    query: str | None,
+    page: int,
+    shows: int,
+) -> tuple[list[Icd10EntryResponse], int]:
+    items, total = _search_icd10_cached(query, page, shows)
+    return list(items), total
 
 
 def normalize_icd10_update_changes(

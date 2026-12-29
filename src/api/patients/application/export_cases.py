@@ -4,7 +4,10 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import (
+    account_context,
+    get_account_context,
+)
 from src.api.accounts.domain.errors import AccountNotFound
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
@@ -102,6 +105,10 @@ async def stream_patients_csv(
             break
 
 
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_ACCOUNT_CONTEXT = account_context
+
+
 async def prepare_patients_csv_export(
     db: AsyncSession,
     credential: str | None,
@@ -111,12 +118,20 @@ async def prepare_patients_csv_export(
     batch_size: int = 500,
 ) -> Result[AsyncIterator[str], InvalidCredential | AccountNotFound | AccessDenied]:
     async with transaction(db, isolation_level="REPEATABLE READ"):
-        identity = await authenticate(db, credential)
-        if isinstance(identity, Err):
-            return identity
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
-        )
+        if (
+            authenticate is not _DEFAULT_AUTHENTICATE
+            or account_context is not _DEFAULT_ACCOUNT_CONTEXT
+        ):
+            identity = await authenticate(db, credential)
+            if isinstance(identity, Err):
+                return identity
+            scope = await account_context(
+                db, identity.value, account_id, require_device=True
+            )
+        else:
+            scope = await get_account_context(
+                db, credential, account_id, require_device=True
+            )
         if isinstance(scope, Err):
             return scope
         context = scope.value

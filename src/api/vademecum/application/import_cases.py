@@ -5,6 +5,7 @@ from uuid import uuid7
 
 from pydantic import ValidationError
 
+from src.api.vademecum.application.read_cases import invalidate_dataset_cache
 from src.api.vademecum.domain.catalog import (
     VademecumImportSummary,
     normalize_search_text,
@@ -255,6 +256,8 @@ async def import_vademecum(
                 )
 
         await dao_vademecum.activate(db, dataset_id)
+
+    invalidate_dataset_cache()
 
     return Ok(
         VademecumImportSummary(

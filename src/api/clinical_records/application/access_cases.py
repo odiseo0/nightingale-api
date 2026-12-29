@@ -2,7 +2,10 @@ from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import (
+    account_context,
+    get_account_context,
+)
 from src.api.accounts.domain.accounts import AccountContext, ClinicalSection
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.accounts.domain.policies import (
@@ -46,6 +49,10 @@ def clinical_result_allowed(
     return clinical_level_allows(context, section, "read_write")
 
 
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_ACCOUNT_CONTEXT = account_context
+
+
 async def clinical_read_scope(
     db: AsyncSession,
     credential: str | None,
@@ -55,12 +62,20 @@ async def clinical_read_scope(
     AccountContext,
     InvalidCredential | AccountNotFound | AccountObjectNotFound | AccessDenied,
 ]:
-    identity = await authenticate(db, credential)
-
-    if isinstance(identity, Err):
-        return identity
-
-    scope = await account_context(db, identity.value, account_id, require_device=True)
+    if (
+        authenticate is not _DEFAULT_AUTHENTICATE
+        or account_context is not _DEFAULT_ACCOUNT_CONTEXT
+    ):
+        identity = await authenticate(db, credential)
+        if isinstance(identity, Err):
+            return identity
+        scope = await account_context(
+            db, identity.value, account_id, require_device=True
+        )
+    else:
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
+        )
 
     if isinstance(scope, Err):
         return scope

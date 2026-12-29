@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import get_account_context
 from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
@@ -16,7 +16,6 @@ from src.api.accounts.domain.errors import (
     AccountRuleError,
 )
 from src.api.appointments.application.appointments_cases import encounter_appointment
-from src.api.authorization.application.authorization_cases import authenticate
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.billing.domain.charges import (
     BalanceView,
@@ -450,12 +449,7 @@ async def billing_scope(
 ) -> Result[AccountContext, InvalidCredential | AccessDenied | AccountNotFound]:
     """Financial routes re-authorize on every request; the owner always passes
     and assistants need at least one of the specified D27 grants."""
-    identity = await authenticate(db, credential)
-
-    if isinstance(identity, Err):
-        return identity
-
-    scope = await account_context(db, identity.value, account_id, require_device=True)
+    scope = await get_account_context(db, credential, account_id, require_device=True)
 
     if isinstance(scope, Err):
         return scope

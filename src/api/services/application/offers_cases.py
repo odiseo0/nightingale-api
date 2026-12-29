@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import get_account_context
 from src.api.accounts.application.management_cases import account_professional
 from src.api.accounts.domain.accounts import (
     AccountChange,
@@ -15,7 +15,6 @@ from src.api.accounts.domain.errors import (
     AccountObjectNotFound,
     AccountRuleError,
 )
-from src.api.authorization.application.authorization_cases import authenticate
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.services.domain.offers import (
     OfferServicePayload,
@@ -277,13 +276,8 @@ async def read_offers(
     InvalidCredential | AccountNotFound | AccountObjectNotFound | AccessDenied,
 ]:
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):

@@ -101,6 +101,8 @@ async def event_status(
     db: AsyncSession,
     credential: str | None,
     connection: EventConnection,
+    *,
+    renew_lease: bool = True,
 ) -> Result[EventStatus, EventError]:
     position = connection.position
 
@@ -144,7 +146,12 @@ async def event_status(
         ):
             return Err(SyncReadError("CURSOR_EXPIRED"))
 
-        if not await dao_streams.renew(db, connection.lease_id, now):
+        active = (
+            await dao_streams.renew(db, connection.lease_id, now)
+            if renew_lease
+            else await dao_streams.is_active(db, connection.lease_id, now)
+        )
+        if not active:
             return Err(SyncReadError("STREAM_EXPIRED"))
 
         # This is a download hint, never an acknowledgment. Keep the supplied
@@ -171,14 +178,21 @@ async def stream_events(
     last_sequence = connection.position.sequence
     loop = asyncio.get_running_loop()
     heartbeat_at = loop.time()
+    renew_at = loop.time() + 15
 
     while not notifications.closing:
+        should_renew = loop.time() >= renew_at
         try:
             with fail_after(3, shield=True):
                 async with session() as db:
-                    checked = await event_status(db, credential, connection)
+                    checked = await event_status(
+                        db, credential, connection, renew_lease=should_renew
+                    )
         except DAOError, OSError, TimeoutError:
             return
+
+        if should_renew:
+            renew_at = loop.time() + 15
 
         if isinstance(checked, Err):
             if not isinstance(checked.error, SyncReadError):
@@ -208,7 +222,8 @@ async def stream_events(
             return
 
         try:
-            async with asyncio.timeout(max(0, heartbeat_at - loop.time())):
+            next_wake = min(heartbeat_at, renew_at)
+            async with asyncio.timeout(max(0, next_wake - loop.time())):
                 await slot.pending.get()
         except TimeoutError:
             pass

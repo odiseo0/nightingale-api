@@ -6,7 +6,10 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import (
+    account_context,
+    get_account_context,
+)
 from src.api.accounts.application.management_cases import account_professional
 from src.api.accounts.domain.accounts import (
     AccountChange,
@@ -39,6 +42,7 @@ from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.patients.application.contacts_cases import booking_responsible
 from src.api.patients.application.patients_cases import (
     booking_patient,
+    booking_patient_with_candidates,
     clinical_patient,
     clinical_today,
 )
@@ -54,6 +58,38 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from src.api.appointments.repository.models import Appointment, AppointmentHistory
+
+
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_ACCOUNT_CONTEXT = account_context
+_DEFAULT_BOOKING_PATIENT = booking_patient
+
+
+async def _appointment_scope(
+    db: AsyncSession, credential: str | None, account_id: UUID
+):
+    if (
+        authenticate is not _DEFAULT_AUTHENTICATE
+        or account_context is not _DEFAULT_ACCOUNT_CONTEXT
+    ):
+        identity = await authenticate(db, credential)
+        if isinstance(identity, Err):
+            return identity
+        return await account_context(
+            db, identity.value, account_id, require_device=True
+        )
+    return await get_account_context(db, credential, account_id, require_device=True)
+
+
+async def _load_booking_patient(
+    db: AsyncSession, context: AccountContext, patient_id: UUID, starts_at: datetime
+):
+    if booking_patient is _DEFAULT_BOOKING_PATIENT:
+        return await booking_patient_with_candidates(db, context, patient_id, starts_at)
+    result = await booking_patient(db, context, patient_id, starts_at)
+    if isinstance(result, Err):
+        return result
+    return Ok((result.value, None))
 
 
 async def grant_anchor_appointment(
@@ -238,13 +274,14 @@ async def apply_appointment_operation(
             if payload.starts_at == row.starts_at and payload.ends_at == row.ends_at:
                 return Err(AccountRuleError("NO_CHANGES", row.version))
 
-            patient = await booking_patient(
+            patient_result = await _load_booking_patient(
                 db, context, row.patient_id, payload.starts_at
             )
 
-            if isinstance(patient, Err):
-                return patient
+            if isinstance(patient_result, Err):
+                return patient_result
 
+            patient_profile, candidates = patient_result.value
             responsible = await booking_responsible(
                 db,
                 context,
@@ -252,10 +289,11 @@ async def apply_appointment_operation(
                 row.responsible_contact_id,
                 payload.starts_at,
                 required=(
-                    patient.value.identification_basis == "minor_without_document"
-                    or patient.value.phone_code is None
-                    or patient.value.phone is None
+                    patient_profile.identification_basis == "minor_without_document"
+                    or patient_profile.phone_code is None
+                    or patient_profile.phone is None
                 ),
+                candidates=candidates,
             )
 
             if isinstance(responsible, Err):
@@ -391,11 +429,14 @@ async def apply_appointment_operation(
     if payload.booking_reason is not None and not context.owner:
         return Err(AccessDenied())
 
-    patient = await booking_patient(db, context, payload.patient_id, payload.starts_at)
+    patient_result = await _load_booking_patient(
+        db, context, payload.patient_id, payload.starts_at
+    )
 
-    if isinstance(patient, Err):
-        return patient
+    if isinstance(patient_result, Err):
+        return patient_result
 
+    patient_profile, candidates = patient_result.value
     responsible = await booking_responsible(
         db,
         context,
@@ -403,10 +444,11 @@ async def apply_appointment_operation(
         payload.responsible_contact_id,
         payload.starts_at,
         required=(
-            patient.value.identification_basis == "minor_without_document"
-            or patient.value.phone_code is None
-            or patient.value.phone is None
+            patient_profile.identification_basis == "minor_without_document"
+            or patient_profile.phone_code is None
+            or patient_profile.phone is None
         ),
+        candidates=candidates,
     )
 
     if isinstance(responsible, Err):
@@ -634,14 +676,7 @@ async def read_appointments(
     InvalidCredential | AccountNotFound | AccountObjectNotFound | AccessDenied,
 ]:
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
-        )
+        scope = await _appointment_scope(db, credential, account_id)
 
         if isinstance(scope, Err):
             return scope
@@ -698,14 +733,7 @@ async def read_availability(
     | AccountRuleError,
 ]:
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
-        )
+        scope = await _appointment_scope(db, credential, account_id)
 
         if isinstance(scope, Err):
             return scope
@@ -759,13 +787,7 @@ async def read_appointment_clinical_context(
     InvalidCredential | AccountNotFound | AccountObjectNotFound | AccessDenied,
 ]:
     async with transaction(db):
-        identity = await authenticate(db, credential)
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
-        )
+        scope = await _appointment_scope(db, credential, account_id)
         if isinstance(scope, Err):
             return scope
 

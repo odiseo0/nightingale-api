@@ -60,7 +60,26 @@ async def apply_cycle_count_operation(
             return Err(AccountRuleError("ITEM_INACTIVE", row.version))
 
     # Pre-validate expirable batch invariants before applying any mutation.
-    locked_batches_by_item: dict[UUID, list[InventoryBatch]] = {}
+    expirable_item_ids = sorted(
+        {
+            entry.item_id
+            for entry in payload.entries
+            if (row := by_id[entry.item_id]).item_kind == "expirable_consumable"
+            and compute_cycle_count_delta(row.current_qty, entry.counted_qty) < 0
+        }
+    )
+    locked_batches_by_item: dict[UUID, list[InventoryBatch]]
+    if expirable_item_ids and hasattr(dao_inventory_batches, "list_for_items"):
+        locked_batches_by_item = await dao_inventory_batches.list_for_items(
+            db, context.account.id, expirable_item_ids, for_update=True
+        )
+    else:
+        locked_batches_by_item = {
+            item_id: await dao_inventory_batches.list_for_item(
+                db, context.account.id, item_id, for_update=True
+            )
+            for item_id in expirable_item_ids
+        }
     for entry in payload.entries:
         row = by_id[entry.item_id]
         delta = compute_cycle_count_delta(row.current_qty, entry.counted_qty)
@@ -68,12 +87,9 @@ async def apply_cycle_count_operation(
             continue
         if delta > 0:
             return Err(AccountRuleError("BATCH_REQUIRED_FOR_EXPIRABLE", row.version))
-        batches = await dao_inventory_batches.list_for_item(
-            db, context.account.id, row.id, for_update=True
-        )
+        batches = locked_batches_by_item.get(row.id, [])
         if sum(b.qty_remaining for b in batches if b.qty_remaining > 0) < abs(delta):
             return Err(AccountRuleError("INSUFFICIENT_STOCK", row.version))
-        locked_batches_by_item[row.id] = batches
 
     now = datetime_now()
     today_local = account_local_date(context, now)
@@ -143,10 +159,7 @@ async def apply_cycle_count_operation(
             updated = await dao_inventory_items.apply_update(
                 db, row, {"current_qty": entry.counted_qty}, now
             )
-            refreshed_batches = await dao_inventory_batches.list_for_item(
-                db, context.account.id, row.id
-            )
-            item_state = item_projection(updated, refreshed_batches, today_local)
+            item_state = item_projection(updated, batches, today_local)
             changes.append(
                 inventory_change(
                     "inventory_item",

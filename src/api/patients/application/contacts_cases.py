@@ -1,19 +1,19 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pydantic import ValidationError
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import get_account_context
 from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
     AccountEffect,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
-from src.api.authorization.application.authorization_cases import authenticate
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.patients.application.patients_cases import profile_satisfies
 from src.api.patients.domain.contacts import (
@@ -53,27 +53,41 @@ async def booking_responsible(
     instant: datetime,
     *,
     required: bool,
+    candidates: Sequence[tuple[object, object]] | None = None,
 ) -> Result[None, AccountObjectNotFound | AccountRuleError]:
     if contact_id is None:
         return Err(AccountRuleError("COMPLETENESS_CONFLICT")) if required else Ok(None)
 
-    link = await dao_relationships.get_by(
-        db,
-        where={
-            "account_id": context.account.id,
-            "patient_id": patient_id,
-            "contact_person_id": contact_id,
-        },
-        execution_options={"populate_existing": True},
-    )
-    contact = await dao_contacts.get_by(
-        db,
-        where={"account_id": context.account.id, "id": contact_id},
-        execution_options={"populate_existing": True},
-    )
+    if candidates is not None:
+        matched = next(
+            (
+                (rel, person)
+                for rel, person in candidates
+                if getattr(rel, "contact_person_id", None) == contact_id
+            ),
+            None,
+        )
+        if matched is None:
+            return Err(AccountObjectNotFound())
+        link, contact = matched
+    else:
+        link = await dao_relationships.get_by(
+            db,
+            where={
+                "account_id": context.account.id,
+                "patient_id": patient_id,
+                "contact_person_id": contact_id,
+            },
+            execution_options={"populate_existing": True},
+        )
+        contact = await dao_contacts.get_by(
+            db,
+            where={"account_id": context.account.id, "id": contact_id},
+            execution_options={"populate_existing": True},
+        )
 
-    if link is Empty or contact is Empty:
-        return Err(AccountObjectNotFound())
+        if link is Empty or contact is Empty:
+            return Err(AccountObjectNotFound())
 
     if (
         link.status != "active"
@@ -382,13 +396,8 @@ async def read_contacts(
     relationships: bool = False,
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
 
         if isinstance(scope, Err):

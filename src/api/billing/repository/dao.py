@@ -104,18 +104,29 @@ class PatientChargeDAO(DAO[PatientCharge, BaseModel, BaseModel]):
         if appointment_id is not None:
             filters.append(PatientCharge.appointment_id == appointment_id)
 
-        total = await db.scalar(
-            select(func.count()).select_from(PatientCharge).where(*filters)
-        )
-        rows = await db.scalars(
-            select(PatientCharge)
-            .where(*filters)
-            .order_by(PatientCharge.created_at.desc(), PatientCharge.id)
-            .offset((page - 1) * shows)
-            .limit(shows)
+        statement = select(PatientCharge).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
+                PatientCharge.created_at.desc(), PatientCharge.id
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
 
-        return list(rows), total or 0
+    async def for_snapshot(
+        self, db: AsyncSession, account_id: UUID
+    ) -> list[PatientCharge]:
+        rows = await db.scalars(
+            select(PatientCharge)
+            .where(
+                PatientCharge.account_id == account_id,
+                PatientCharge.status != "draft",
+            )
+            .order_by(PatientCharge.created_at.desc(), PatientCharge.id)
+        )
+        return list(rows)
 
     async def page_by_patient(
         self,
@@ -133,18 +144,16 @@ class PatientChargeDAO(DAO[PatientCharge, BaseModel, BaseModel]):
         if status is not None:
             filters.append(PatientCharge.status == status)
 
-        total = await db.scalar(
-            select(func.count()).select_from(PatientCharge).where(*filters)
+        statement = select(PatientCharge).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
+                PatientCharge.created_at.desc(), PatientCharge.id
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
-        rows = await db.scalars(
-            select(PatientCharge)
-            .where(*filters)
-            .order_by(PatientCharge.created_at.desc(), PatientCharge.id)
-            .offset((page - 1) * shows)
-            .limit(shows)
-        )
-
-        return list(rows), total or 0
 
     async def has_active_for_encounter(
         self,
@@ -306,18 +315,14 @@ class BillingExchangeRateDAO(DAO[BillingExchangeRate, BaseModel, BaseModel]):
         if date_until is not None:
             filters.append(BillingExchangeRate.rate_date <= date_until)
 
-        total = await db.scalar(
-            select(func.count()).select_from(BillingExchangeRate).where(*filters)
+        statement = select(BillingExchangeRate).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(BillingExchangeRate.rate_date.desc()),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
-        rows = await db.scalars(
-            select(BillingExchangeRate)
-            .where(*filters)
-            .order_by(BillingExchangeRate.rate_date.desc())
-            .offset((page - 1) * shows)
-            .limit(shows)
-        )
-
-        return list(rows), total or 0
 
     async def dates_in_range(
         self,
@@ -414,18 +419,16 @@ class PatientBillingGrantDAO(DAO[PatientBillingGrant, BaseModel, BaseModel]):
                 filters.append(PatientBillingGrant.revoked_at.is_(None))
                 filters.append(PatientBillingGrant.expires_at > ref)
 
-        total = await db.scalar(
-            select(func.count()).select_from(PatientBillingGrant).where(*filters)
+        statement = select(PatientBillingGrant).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
+                PatientBillingGrant.created_at.desc(), PatientBillingGrant.id
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
-        rows = await db.scalars(
-            select(PatientBillingGrant)
-            .where(*filters)
-            .order_by(PatientBillingGrant.created_at.desc(), PatientBillingGrant.id)
-            .offset((page - 1) * shows)
-            .limit(shows)
-        )
-
-        return list(rows), total or 0
 
 
 class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
@@ -507,18 +510,16 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
         if created_until is not None:
             filters.append(PatientPaymentReport.created_at < created_until)
 
-        total = await db.scalar(
-            select(func.count()).select_from(PatientPaymentReport).where(*filters)
+        statement = select(PatientPaymentReport).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
+                PatientPaymentReport.created_at, PatientPaymentReport.id
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
-        rows = await db.scalars(
-            select(PatientPaymentReport)
-            .where(*filters)
-            .order_by(PatientPaymentReport.created_at, PatientPaymentReport.id)
-            .offset((page - 1) * shows)
-            .limit(shows)
-        )
-
-        return list(rows), total or 0
 
     async def matching_reference(
         self,
@@ -813,18 +814,16 @@ class PatientPaymentDAO(DAO[PatientPayment, BaseModel, BaseModel]):
         if paid_until is not None:
             filters.append(PatientPayment.paid_on <= paid_until)
 
-        total = await db.scalar(
-            select(func.count()).select_from(PatientPayment).where(*filters)
+        statement = select(PatientPayment).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
+                PatientPayment.created_at.desc(), PatientPayment.id
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
-        rows = await db.scalars(
-            select(PatientPayment)
-            .where(*filters)
-            .order_by(PatientPayment.created_at.desc(), PatientPayment.id)
-            .offset((page - 1) * shows)
-            .limit(shows)
-        )
-
-        return list(rows), total or 0
 
 
 class PaymentReceiptDAO(DAO[PaymentReceipt, BaseModel, BaseModel]):
@@ -899,22 +898,14 @@ class BillingMetricsDAO(DAO[PatientCharge, BaseModel, BaseModel]):
         if currency is not None:
             charge_filters.append(PatientCharge.currency == currency)
 
-        charged_stmt = (
-            select(
-                PatientCharge.currency,
-                func.coalesce(func.sum(PatientCharge.amount), 0),
-            )
-            .where(*charge_filters)
-            .group_by(PatientCharge.currency)
-        )
-        charged_rows = (await db.execute(charged_stmt)).all()
-
-        balances_stmt = (
+        charge_cte = (
             select(
                 PatientCharge.id,
                 PatientCharge.currency,
                 PatientCharge.amount,
-                func.coalesce(func.sum(PatientPayment.amount), 0),
+                func.coalesce(func.sum(PatientPayment.amount), Decimal("0.00")).label(
+                    "paid"
+                ),
             )
             .outerjoin(
                 PatientPayment,
@@ -924,17 +915,33 @@ class BillingMetricsDAO(DAO[PatientCharge, BaseModel, BaseModel]):
             )
             .where(*charge_filters)
             .group_by(PatientCharge.id, PatientCharge.currency, PatientCharge.amount)
+            .cte("billing_panel_charges")
         )
-        partially_paid = paid_charges = 0
+        remaining_expr = func.greatest(
+            charge_cte.c.amount - charge_cte.c.paid, Decimal("0.00")
+        )
+        panel_charge_stmt = (
+            select(
+                charge_cte.c.currency,
+                func.coalesce(func.sum(charge_cte.c.amount), Decimal("0.00")),
+                func.coalesce(func.sum(remaining_expr), Decimal("0.00")),
+                func.count().filter(remaining_expr == 0),
+                func.count().filter((remaining_expr > 0) & (charge_cte.c.paid > 0)),
+            )
+            .select_from(charge_cte)
+            .group_by(charge_cte.c.currency)
+        )
+        charged: dict[str, Decimal] = {}
         outstanding: dict[str, Decimal] = {}
+        partially_paid = paid_charges = 0
 
-        for _, cur, total, paid in (await db.execute(balances_stmt)).all():
-            rem = max(total - paid, Decimal("0.00"))
-            outstanding[cur] = outstanding.get(cur, Decimal("0.00")) + rem
-            if rem == 0:
-                paid_charges += 1
-            elif paid > 0:
-                partially_paid += 1
+        for cur, total_amt, rem_amt, paid_cnt, partial_cnt in (
+            await db.execute(panel_charge_stmt)
+        ).all():
+            charged[cur] = total_amt
+            outstanding[cur] = rem_amt
+            paid_charges += int(paid_cnt)
+            partially_paid += int(partial_cnt)
 
         collected_filters = [
             PatientPayment.account_id == account_id,
@@ -1012,7 +1019,7 @@ class BillingMetricsDAO(DAO[PatientCharge, BaseModel, BaseModel]):
         pending = await db.scalar(pending_stmt.where(*pending_filters))
 
         return {
-            "charged": {row[0]: row[1] for row in charged_rows},
+            "charged": charged,
             "collected": {row[0]: row[1] for row in collected_rows},
             "annulments": {row[0]: row[1] for row in annulment_rows},
             "pending_review": pending or 0,

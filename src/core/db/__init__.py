@@ -4,7 +4,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .dao import DAO, DAOError, DAOIntegrityError, StrategyOptions
 from .model import Base, Date
-from .transaction import parallel_snapshot_reads, savepoint, transaction
+from .transaction import (
+    export_snapshot,
+    is_bound_session,
+    parallel_snapshot_reads,
+    savepoint,
+    transaction,
+)
 
 __all__ = [
     "DAO",
@@ -14,7 +20,9 @@ __all__ = [
     "DAOIntegrityError",
     "Date",
     "StrategyOptions",
+    "export_snapshot",
     "get_db",
+    "is_bound_session",
     "parallel_snapshot_reads",
     "savepoint",
     "session",

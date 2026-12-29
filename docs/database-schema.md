@@ -3620,3 +3620,25 @@ Par de tablas tipadas (estado actual + historia inmutable append-only, sin JSON 
   - Constraints e índices: `uq_enc_addenda_account_id`, FKs compuestas a `account_patients`, `clinical_encounters(account_id, id, patient_id)`, `account_memberships`, y FK diferida `fk_enc_addenda_receipt` a `operation_receipts`; índices `ix_enc_addenda_patient`, `ix_enc_addenda_encounter` e `ix_enc_addenda_receipt`.
   - Inmutabilidad: trigger `guard_history` (`BEFORE UPDATE OR DELETE`, `nightingale.guard_clinical_history()`) y privilegios mínimos `GRANT SELECT, INSERT` a `nightingale_runtime` (sin `UPDATE`/`DELETE`).
 - **`patient_clinical_timeline`:** amplía `patient_clinical_timeline_check1` y `patient_clinical_timeline_entry_type_check` con `entry_type = 'clinical_encounter_addendum'` emparejado con `source_section = 'encounters'`.
+
+## 29. Índices de rendimiento (`20261229_01`)
+
+La migración reversible `migrations/versions/20261229_01_performance_indexes.py` (`down_revision = '20261227_03'`) añade **28 índices** (`CREATE INDEX IF NOT EXISTS`) en el esquema `nightingale`, sin alterar tablas, restricciones ni datos. La extensión `pg_trgm` (esquema `nightingale`) fue introducida previamente en `20261218_01` y no se elimina en `downgrade()`.
+
+- **Búsqueda insensible a mayúsculas con `pg_trgm` (GIN, `nightingale.gin_trgm_ops`) — 9 índices:**
+  - `account_patients`: `ix_account_patients_full_name_trgm` (`full_name`), `ix_account_patients_mrn_trgm` (`medical_record_number`).
+  - `patient_identifiers`: `ix_patient_identifiers_doc_num_trgm` (`document_number`).
+  - `contact_people`: `ix_contact_people_full_name_trgm` (`full_name`), `ix_contact_people_doc_num_trgm` (`document_number`).
+  - `inventory_items`: `ix_inventory_items_name_trgm` (`name`), `ix_inventory_items_sku_trgm` (`sku`).
+  - `inventory_locations`: `ix_inventory_locations_name_trgm` (`name`).
+  - `inventory_suppliers`: `ix_inventory_suppliers_name_trgm` (`name`).
+- **Facturación — 5 índices:**
+  - `patient_charges`: `ix_patient_charges_issued` (`account_id, status, issued_at, id`), `ix_patient_charges_encounter` (`account_id, encounter_id WHERE encounter_id IS NOT NULL`), `ix_patient_charges_appointment` (`account_id, appointment_id WHERE appointment_id IS NOT NULL`).
+  - `patient_payments`: `ix_patient_payments_status_created` (`account_id, status, created_at`), `ix_patient_payments_annulled` (`account_id, status, annulled_at WHERE annulled_at IS NOT NULL`).
+  - *(Las columnas FK únicas de `payment_receipts(payment_id)`, `patient_payment_evidence(report_id)`, `billing_reviews(report_id)`, `subscription_reviews(report_id)` y `payment_report_evidence(report_id)` ya cuentan con índice B-tree por su restricción `UNIQUE`.)*
+- **Índices parciales clínicos `(account_id, encounter_id) WHERE encounter_id IS NOT NULL` — 11 índices:**
+  - `ix_care_plans_encounter`, `ix_specialty_records_encounter`, `ix_dental_findings_encounter`, `ix_dental_periodontal_charts_encounter`, `ix_dental_session_notes_encounter`, `ix_dental_lab_orders_encounter`, `ix_pd_prev_records_encounter`, `ix_clinical_documents_encounter`, `ix_pda_encounter`, `ix_ps_encounter`, `ix_enc_diag_encounter`.
+- **Inventario e historial de pacientes — 3 índices:**
+  - `ix_inv_batches_expiring` (`inventory_batches`: `account_id, expires_at, id WHERE qty_remaining > 0`).
+  - `ix_inv_restock_order_items_order` (`inventory_restock_order_items`: `account_id, order_id, id`).
+  - `ix_birth_changes_patient_version` (`patient_birth_date_changes`: `account_id, patient_id, patient_version, id`).

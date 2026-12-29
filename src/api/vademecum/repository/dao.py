@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import Row, insert, null, select, update
+from sqlalchemy import Row, func, insert, null, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.vademecum.domain.catalog import (
@@ -109,15 +109,14 @@ class VademecumDAO(DAO[VademecumDataset, BaseModel, BaseModel]):
                 VademecumProduct.registration_number.in_(linked)
             )
 
-        total = await self.count(db, statement)
-        products = list(
-            await db.scalars(
-                statement.order_by(
-                    VademecumProduct.name, VademecumProduct.registration_number
-                )
-                .offset((query.page - 1) * query.shows)
-                .limit(query.shows)
-            )
+        products, total = await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
+                VademecumProduct.name, VademecumProduct.registration_number
+            ),
+            offset=(query.page - 1) * query.shows,
+            limit=query.shows,
         )
         registrations = [product.registration_number for product in products]
         links = await self.product_links(db, dataset_id, registrations)
@@ -194,7 +193,7 @@ class VademecumDAO(DAO[VademecumDataset, BaseModel, BaseModel]):
 
     async def monograph_page(
         self, db: AsyncSession, dataset_id: UUID, query: VademecumMonographQuery
-    ) -> tuple[list[Row[tuple[str, str, object, object, object]]], int]:
+    ) -> tuple[list[Row[tuple[str, str, object, object, object, int]]], int]:
         count_stmt = select(VademecumMonograph).where(
             VademecumMonograph.dataset_id == dataset_id
         )
@@ -215,16 +214,20 @@ class VademecumDAO(DAO[VademecumDataset, BaseModel, BaseModel]):
                 VademecumMonograph.search_text.contains(pattern, autoescape=True)
             )
 
-        total = await self.count(db, count_stmt)
-        rows = (
-            await db.execute(
-                page_stmt.order_by(VademecumMonograph.name, VademecumMonograph.id)
-                .offset((query.page - 1) * query.shows)
-                .limit(query.shows)
-            )
-        ).all()
-
-        return list(rows), total
+        offset = (query.page - 1) * query.shows
+        paged_stmt = (
+            page_stmt.add_columns(func.count().over().label("_total_count"))
+            .order_by(VademecumMonograph.name, VademecumMonograph.id)
+            .offset(offset)
+            .limit(query.shows)
+        )
+        raw_rows = (await db.execute(paged_stmt)).all()
+        if raw_rows:
+            total = int(raw_rows[0][5])
+            return list(raw_rows), total
+        if offset > 0:
+            return [], await self.count(db, count_stmt)
+        return [], 0
 
     async def monograph_detail(
         self, db: AsyncSession, dataset_id: UUID, monograph_id: str

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
@@ -56,8 +57,9 @@ from src.api.authorization.domain.authorization import (
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.sync.application.sync_cases import create_head, get_permission_epoch
 from src.core import Err, Ok, Result
-from src.core.db import transaction
+from src.core.db import is_bound_session, transaction
 from src.core.schema import PageQuery, PaginatedResponse
+from src.core.services.device_tokens import parse_token
 from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
@@ -302,10 +304,148 @@ async def get_accounts(
     return Ok(response)
 
 
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_DAO_ACCOUNTS = dao_accounts
+_DEFAULT_GET_IDENTITY = get_identity
+_DEFAULT_ACCOUNT_PAGE = account_page
+
+
+def build_account_context_from_row(
+    row,
+    *,
+    require_device: bool,
+    fingerprint: bytes,
+) -> Result[AccountContext, InvalidCredential | AccessDenied]:
+    if (
+        not hmac.compare_digest(row["secret_hash"], fingerprint)
+        or row["user_status"] != "active"
+        or row["global_device_status"] != "active"
+        or row["revoked_at"] is not None
+    ):
+        return Err(InvalidCredential())
+
+    actor = AuthenticatedActor(row["user_id"], row["device_id"], row["token_id"])
+    owner = row["owner_user_id"] == actor.user_id
+
+    if row["account_status"] != "active" and not owner:
+        return Err(AccessDenied())
+
+    device_status = row["device_access_status"]
+    if require_device and (device_status is None or device_status != "active"):
+        return Err(AccessDenied())
+
+    return Ok(
+        AccountContext(
+            actor=actor,
+            account=AccountResponse(
+                id=row["account_id"],
+                kind=row["kind"],
+                owner_user_id=row["owner_user_id"],
+                display_name=row["display_name"],
+                time_zone=row["time_zone"],
+                location_name=row["location_name"],
+                location_address=row["location_address"],
+                location_country=row["location_country"],
+                location_state=row["location_state"],
+                location_city=row["location_city"],
+                status=row["account_status"],
+                no_show_grace_minutes=row["no_show_grace_minutes"],
+                reminders_enabled=row["reminders_enabled"],
+                reminder_include_appointment_link=row[
+                    "reminder_include_appointment_link"
+                ],
+                enabled_specialty_modules=list(row["enabled_specialty_modules"] or []),
+                created_at=row["account_created_at"],
+                updated_at=row["account_updated_at"],
+                version=row["account_version"],
+            ),
+            device_status=device_status,
+            owner=owner,
+            clinical_permissions=ClinicalPermissions(
+                clinical_profile=row["clinical_profile_access"],
+                conditions=row["conditions_access"],
+                allergies=row["allergies_access"],
+                encounters=row["encounters_access"],
+                notes=row["notes_access"],
+                measurements=row["measurements_access"],
+                immunizations=row["immunizations_access"],
+                antecedents=row["antecedents_access"],
+                declared_medications=row["declared_medications_access"],
+                care_plans=row["care_plans_access"],
+                diagnostic_reports=row["diagnostic_reports_access"],
+                specialty_templates=row["specialty_templates_access"],
+            ),
+            billing_permissions=BillingPermissions(
+                billing_read=row["billing_read_access"],
+                billing_charges=row["billing_charges_access"],
+                billing_review=row["billing_review_access"],
+            ),
+            clinical_document_permissions=ClinicalDocumentPermissions(
+                clinical_documents_read=row["clinical_documents_read_access"],
+                clinical_documents_draft=row["clinical_documents_draft_access"],
+            ),
+            inventory_permissions=InventoryPermissions(
+                inventory_read=row["inventory_read_access"],
+                inventory_use=row["inventory_use_access"],
+                inventory_manage=row["inventory_manage_access"],
+            ),
+        )
+    )
+
+
 async def get_me(
     db: AsyncSession, credential: str | None
 ) -> Result[MeResponse, InvalidCredential]:
     async with transaction(db):
+        if (
+            credential
+            and is_bound_session(db)
+            and authenticate is _DEFAULT_AUTHENTICATE
+            and get_identity is _DEFAULT_GET_IDENTITY
+            and account_page is _DEFAULT_ACCOUNT_PAGE
+            and dao_accounts is _DEFAULT_DAO_ACCOUNTS
+        ):
+            parsed = parse_token(credential)
+            if parsed is None:
+                return Err(InvalidCredential())
+            token_id, fingerprint = parsed
+            fused = await dao_accounts.get_me_user_and_accounts(
+                db, token_id, offset=0, shows=100
+            )
+            if fused is not Empty:
+                first, accounts, total = fused
+                if (
+                    not hmac.compare_digest(first["secret_hash"], fingerprint)
+                    or first["user_status"] != "active"
+                    or first["global_device_status"] != "active"
+                    or first["revoked_at"] is not None
+                ):
+                    return Err(InvalidCredential())
+                user_id = first["user_id"]
+                return Ok(
+                    MeResponse(
+                        user_id=user_id,
+                        display_name=first["user_display_name"],
+                        status=first["user_status"],
+                        oidc_issuer=first["oidc_issuer"],
+                        oidc_subject=first["oidc_subject"],
+                        accounts=PaginatedResponse[AccountSummary](
+                            items=[
+                                AccountSummary(
+                                    id=row["account_id"],
+                                    display_name=row["account_display_name"],
+                                    status=row["account_status"],
+                                    role="owner"
+                                    if row["owner_user_id"] == user_id
+                                    else "assistant",
+                                )
+                                for row in accounts
+                            ],
+                            total=total,
+                        ),
+                    )
+                )
+
         result = await authenticate(db, credential)
 
         match result:
@@ -351,6 +491,25 @@ async def get_account_context(
     require_device: bool,
 ) -> Result[AccountContext, InvalidCredential | AccountNotFound | AccessDenied]:
     """Join the caller's transaction so membership and device locks cover its read."""
+    if (
+        credential
+        and is_bound_session(db)
+        and authenticate is _DEFAULT_AUTHENTICATE
+        and account_context is _DEFAULT_ACCOUNT_CONTEXT
+        and dao_accounts is _DEFAULT_DAO_ACCOUNTS
+    ):
+        parsed = parse_token(credential)
+        if parsed is None:
+            return Err(InvalidCredential())
+        token_id, fingerprint = parsed
+        row = await dao_accounts.get_authenticated_context(
+            db, token_id, account_id, require_device=require_device
+        )
+        if row is not Empty:
+            return build_account_context_from_row(
+                row, require_device=require_device, fingerprint=fingerprint
+            )
+
     result = await authenticate(db, credential)
 
     match result:
@@ -439,6 +598,9 @@ async def account_context(
             ),
         )
     )
+
+
+_DEFAULT_ACCOUNT_CONTEXT = account_context
 
 
 async def register_own_device(

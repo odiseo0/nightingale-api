@@ -209,6 +209,23 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
             statement = self.options(statement, options)
 
         ordered = cast("Select[tuple[ModelType]]", self.order_by(statement, ordering))
+
+        if (
+            include_total
+            and shows is not None
+            and options is None
+            and all("." not in field for field, _ in ordering)
+        ):
+            results, count = await self.paginate(
+                db,
+                statement,
+                ordered=ordered,
+                offset=page,
+                limit=shows,
+                **kwargs,
+            )
+            return results, count
+
         paginated = ordered.offset(page)
 
         if shows is not None:
@@ -223,6 +240,30 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
             count = await self.count(db, statement)
 
         return results, count
+
+    async def paginate(
+        self,
+        db: AsyncSession,
+        statement: Select,
+        *,
+        ordered: Select | None = None,
+        offset: int,
+        limit: int,
+        **kwargs: Unpack[Kwargs],
+    ) -> tuple[list[ModelType], int]:
+        base = ordered if ordered is not None else statement
+        paged = (
+            base.add_columns(sql_func.count().over().label("_total_count"))
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await db.execute(paged, **kwargs)
+        rows = result.all() if hasattr(result, "all") else []
+        if rows:
+            return [row[0] for row in rows], int(rows[0][1])
+        if offset > 0 or limit <= 0:
+            return [], await self.count(db, statement)
+        return [], 0
 
     async def create(
         self,
@@ -331,7 +372,7 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
     ) -> ModelType:
         if isinstance(obj_in, dict) is False:
             obj_in = cast(UpdateSchema, obj_in)
-            obj_in = obj_in.model_dump(mode="json", exclude_unset=True)
+            obj_in = obj_in.model_dump(mode="python", exclude_unset=True)
 
         update_data = cast(
             "dict[str, Any]", obj_in

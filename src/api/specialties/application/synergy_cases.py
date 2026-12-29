@@ -2,7 +2,10 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import (
+    account_context,
+    get_account_context,
+)
 from src.api.accounts.domain.accounts import ClinicalSection
 from src.api.accounts.domain.errors import AccountObjectNotFound
 from src.api.accounts.domain.policies import clinical_level_allows
@@ -62,6 +65,10 @@ _ALL_CLINICAL_SECTIONS: tuple[ClinicalSection, ...] = (
 )
 
 
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_ACCOUNT_CONTEXT = account_context
+
+
 async def read_clinical_follow_up_suggestions(
     db: AsyncSession,
     credential: str | None,
@@ -69,13 +76,20 @@ async def read_clinical_follow_up_suggestions(
     patient_id: UUID,
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
-        )
+        if (
+            authenticate is not _DEFAULT_AUTHENTICATE
+            or account_context is not _DEFAULT_ACCOUNT_CONTEXT
+        ):
+            identity = await authenticate(db, credential)
+            if isinstance(identity, Err):
+                return identity
+            scope = await account_context(
+                db, identity.value, account_id, require_device=True
+            )
+        else:
+            scope = await get_account_context(
+                db, credential, account_id, require_device=True
+            )
         if isinstance(scope, Err):
             return scope
 

@@ -3,7 +3,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from src.api.accounts.application.accounts_cases import account_context, audit_scope
+from src.api.accounts.application.accounts_cases import (
+    audit_scope,
+    get_account_context,
+)
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import AuditEventResponse, AuditQuery, ControlAudit
 from src.api.audit.repository.dao import dao_events
@@ -21,11 +24,8 @@ async def get_audit_events(
     db: AsyncSession, credential: str | None, account_id: UUID, query: AuditQuery
 ):
     async with transaction(db):
-        identity = await authenticate(db, credential)
-        if isinstance(identity, Err):
-            return identity
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
         )
         if isinstance(scope, Err):
             return scope

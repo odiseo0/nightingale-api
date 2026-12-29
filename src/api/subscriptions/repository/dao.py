@@ -131,6 +131,26 @@ class AccountSubscriptionDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
 
         return Empty if row is None else row
 
+    async def latest_commercial_state(
+        self, db: AsyncSession, account_id: UUID
+    ) -> tuple[str, datetime | None] | EmptyType:
+        latest_ends_at = (
+            select(SubscriptionPeriod.ends_at)
+            .where(SubscriptionPeriod.subscription_id == AccountSubscription.id)
+            .order_by(SubscriptionPeriod.sequence.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        row = (
+            await db.execute(
+                select(AccountSubscription.status, latest_ends_at).where(
+                    AccountSubscription.account_id == account_id
+                )
+            )
+        ).one_or_none()
+
+        return Empty if row is None else (row[0], row[1])
+
     async def by_account_for_update(
         self, db: AsyncSession, account_id: UUID
     ) -> AccountSubscription | EmptyType:

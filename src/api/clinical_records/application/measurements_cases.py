@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from src.api.accounts.domain.accounts import (
     AccountChange,
@@ -52,22 +53,11 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def measurement_response(
-    db: AsyncSession,
-    context: AccountContext,
+def measurement_response_for_patient(
     row: PatientMeasurement,
-    patient: PatientProfileResponse | None = None,
+    resolved: PatientProfileResponse,
+    day: date,
 ) -> PatientMeasurementResponse:
-    resolved = (
-        patient
-        if patient is not None
-        else await clinical_patient(db, context.account.id, row.patient_id)
-    )
-
-    if resolved is Empty:
-        raise DAOError("La ficha de la medición no existe")
-
-    day = await clinical_date(db, context.account.time_zone, row.measured_at)
     birth = resolved.birth_date
     age_years = (
         None
@@ -97,6 +87,33 @@ async def measurement_response(
         updated_at=row.date_updated,
         version=row.version,
     )
+
+
+async def measurement_response(
+    db: AsyncSession,
+    context: AccountContext,
+    row: PatientMeasurement,
+    patient: PatientProfileResponse | None = None,
+) -> PatientMeasurementResponse:
+    resolved = (
+        patient
+        if patient is not None
+        else await clinical_patient(db, context.account.id, row.patient_id)
+    )
+
+    if resolved is Empty:
+        raise DAOError("La ficha de la medición no existe")
+
+    day: date | None = None
+    if row.measured_at.tzinfo is not None and row.measured_at.utcoffset() is not None:
+        try:
+            day = row.measured_at.astimezone(ZoneInfo(context.account.time_zone)).date()
+        except (ZoneInfoNotFoundError, ValueError):
+            day = None
+    if day is None:
+        day = await clinical_date(db, context.account.time_zone, row.measured_at)
+
+    return measurement_response_for_patient(row, resolved, day)
 
 
 async def current_measurement_sources(db: AsyncSession) -> list[MeasurementSource]:
@@ -175,10 +192,10 @@ async def apply_measurement_operation(
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
 
-        if (
-            await lock_clinical_patient(db, context.account.id, payload.patient_id)
-            is Empty
-        ):
+        locked_patient = await lock_clinical_patient(
+            db, context.account.id, payload.patient_id
+        )
+        if locked_patient is Empty:
             return Err(AccountObjectNotFound())
 
         if not await encounter_for_record(
@@ -284,6 +301,7 @@ async def apply_measurement_operation(
         row.date_updated = now
         row.version += 1
         await dao_measurements.flush(db)
+        locked_patient = None
 
     await dao_measurement_histories.add(
         db,
@@ -309,8 +327,9 @@ async def apply_measurement_operation(
             operation_id=operation_id,
             changed_at=row.date_updated,
         ),
+        flush=False,
     )
-    state = await measurement_response(db, context, row)
+    state = await measurement_response(db, context, row, patient=locked_patient)
     await project_measurement(db, context.account.id, state)
 
     return Ok(

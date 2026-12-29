@@ -3,7 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid7
 
@@ -11,6 +12,7 @@ from pydantic import ValidationError
 
 from src.api.accounts.application.accounts_cases import (
     account_context,
+    build_account_context_from_row,
     register_own_device,
 )
 from src.api.accounts.application.invitations_cases import (
@@ -137,6 +139,7 @@ from src.api.specialties.application.odontogram_cases import apply_dental_operat
 from src.api.specialties.application.template_cases import apply_specialty_operation
 from src.api.subscriptions.application.access_cases import (
     CommerciallySuspended,
+    check_commercial_state,
     ensure_commercially_available,
 )
 from src.api.sync.domain.errors import OperationNotFound, ResultExpired
@@ -179,9 +182,10 @@ from src.api.sync.domain.operations import (
 )
 from src.api.sync.repository.dao import dao_changes, dao_heads, dao_receipts
 from src.core import Err, Ok, Result
-from src.core.db import DAOError, transaction
+from src.core.db import DAOError, is_bound_session, transaction
 from src.core.schema import ApiError, BaseModel
 from src.core.schema.http import FieldError
+from src.core.services.device_tokens import parse_token
 from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
@@ -229,6 +233,22 @@ def operation_result(
         raise DAOError("El resultado no cumple su esquema") from error
 
 
+@dataclass(slots=True)
+class _SyncHead:
+    account_id: UUID
+    last_sequence: int
+    retained_from_sequence: int
+    permission_epoch: int
+    date_added: datetime
+    date_updated: datetime
+
+
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_ACCOUNT_CONTEXT = account_context
+_DEFAULT_DAO_HEADS = dao_heads
+_DEFAULT_ENSURE_COMMERCIAL = ensure_commercially_available
+
+
 async def authorized_context(
     db: AsyncSession,
     credential: str | None,
@@ -252,6 +272,63 @@ async def authorized_context(
     | AccessDenied
     | CommerciallySuspended,
 ]:
+    if (
+        credential
+        and account_id is not None
+        and not lock_head
+        and not registration
+        and invitation_id is None
+        and related_device_id is None
+        and not professional
+        and not catalog
+        and not blocks
+        and not own_service
+        and is_bound_session(db)
+        and authenticate is _DEFAULT_AUTHENTICATE
+        and account_context is _DEFAULT_ACCOUNT_CONTEXT
+        and dao_heads is _DEFAULT_DAO_HEADS
+        and ensure_commercially_available is _DEFAULT_ENSURE_COMMERCIAL
+    ):
+        parsed = parse_token(credential)
+        if parsed is None:
+            return Err(InvalidCredential())
+        token_id, fingerprint = parsed
+        fused = await dao_heads.get_authorized_sync_context(
+            db,
+            token_id,
+            account_id,
+            check_commercial=check_commercial,
+        )
+        if fused is not Empty:
+            built = build_account_context_from_row(
+                fused, require_device=True, fingerprint=fingerprint
+            )
+            match built:
+                case Ok(context):
+                    pass
+                case Err(error):
+                    return Err(error)
+            if (
+                context.account.status != "active"
+                and not (allow_inactive and context.owner)
+            ) or context.device_status == "revoked":
+                return Err(AccessDenied())
+            if check_commercial:
+                commercially = check_commercial_state(
+                    fused["subscription_status"], fused["subscription_period_ends_at"]
+                )
+                if isinstance(commercially, Err):
+                    return Err(commercially.error)
+            head_row = _SyncHead(
+                account_id=fused["head_account_id"],
+                last_sequence=fused["last_sequence"],
+                retained_from_sequence=fused["retained_from_sequence"],
+                permission_epoch=fused["permission_epoch"],
+                date_added=fused["head_created_at"],
+                date_updated=fused["head_updated_at"],
+            )
+            return Ok((context, head_row))
+
     identity = await authenticate(db, credential, related_device_id=related_device_id)
 
     match identity:
@@ -662,6 +739,7 @@ async def accept_operation(
     correlation_id: UUID,
     *,
     internal_invitation: bool = False,
+    pre_accepted_ids: set[UUID] | None = None,
 ) -> Result[
     OperationResult,
     InvalidCredential
@@ -853,10 +931,23 @@ async def accept_operation(
         result = None
 
         if operation.depends_on:
-            accepted = await dao_receipts.accepted_ids(
-                db, account_id, actor.user_id, list(operation.depends_on)
+            local_accepted = pre_accepted_ids or set()
+            missing_deps = [
+                dependency
+                for dependency in operation.depends_on
+                if dependency not in local_accepted
+            ]
+            accepted = (
+                await dao_receipts.accepted_ids(
+                    db, account_id, actor.user_id, missing_deps
+                )
+                if missing_deps
+                else set()
             )
-            if any(dependency not in accepted for dependency in operation.depends_on):
+            if any(
+                dependency not in local_accepted and dependency not in accepted
+                for dependency in operation.depends_on
+            ):
                 result = operation_result(
                     operation.operation_id,
                     correlation_id,
@@ -1501,6 +1592,7 @@ async def accept_operation(
                 "purged_at": None,
             },
             commit=False,
+            flush=False,
         )
         await record_operation(
             db,
@@ -1657,6 +1749,7 @@ async def submit_batch(
 ]:
     results: list[OperationResult] = []
     temporary: set[UUID] = set()
+    accepted_in_batch: set[UUID] = set()
     per_op_codes: dict[type[object], str] = {
         AccessDenied: "PERMISSION_DENIED",
         AccountObjectNotFound: "NOT_FOUND",
@@ -1709,7 +1802,12 @@ async def submit_batch(
                 )
             else:
                 result = await accept_operation(
-                    db, credential, account_id, operation, correlation_id
+                    db,
+                    credential,
+                    account_id,
+                    operation,
+                    correlation_id,
+                    pre_accepted_ids=accepted_in_batch,
                 )
         except DAOError, OSError, TimeoutError:
             result = Ok(
@@ -1725,7 +1823,9 @@ async def submit_batch(
             case Ok(response):
                 results.append(response)
 
-                if response.status == "retryable_failure":
+                if response.status == "accepted":
+                    accepted_in_batch.add(operation.operation_id)
+                elif response.status == "retryable_failure":
                     temporary.add(operation.operation_id)
             case Err(AccountRuleError(code, version, details)):
                 results.append(

@@ -1,7 +1,10 @@
+import asyncio
 import json
 import logging
+import os
 import secrets
 import ssl
+import weakref
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -64,21 +67,46 @@ class _KeepAliveTransport(httpx.AsyncHTTPTransport):
 
 
 _REAL_ASYNC_CLIENT = httpx.AsyncClient
-_SHARED_TRANSPORTS: dict[str | None, _KeepAliveTransport] = {}
+_SHARED_TRANSPORTS: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, dict[str | None, _KeepAliveTransport]
+] = weakref.WeakKeyDictionary()
 
 
 @lru_cache(maxsize=4)
-def _tls_context_for(cafile: str | None) -> ssl.SSLContext:
+def _tls_context_for_stat(
+    cafile: str | None, mtime_ns: int | None, size: int | None
+) -> ssl.SSLContext:
     return ssl.create_default_context(cafile=cafile)
+
+
+def _tls_context_for(cafile: str | None) -> ssl.SSLContext:
+    mtime_ns: int | None = None
+    size: int | None = None
+    if cafile:
+        try:
+            st = os.stat(cafile)
+            mtime_ns, size = st.st_mtime_ns, st.st_size
+        except OSError:
+            pass
+    return _tls_context_for_stat(cafile, mtime_ns, size)
 
 
 def _tls_context() -> ssl.SSLContext:
     return _tls_context_for(oidc_settings.tls_ca_file)
 
 
+async def close_transports() -> None:
+    loop = asyncio.get_running_loop()
+    per_loop = _SHARED_TRANSPORTS.pop(loop, {})
+    for transport in per_loop.values():
+        await httpx.AsyncHTTPTransport.aclose(transport)
+
+
 def _shared_transport() -> _KeepAliveTransport:
     cafile = oidc_settings.tls_ca_file
-    transport = _SHARED_TRANSPORTS.get(cafile)
+    loop = asyncio.get_running_loop()
+    per_loop = _SHARED_TRANSPORTS.setdefault(loop, {})
+    transport = per_loop.get(cafile)
     if transport is None:
         transport = _KeepAliveTransport(
             verify=_tls_context_for(cafile),
@@ -88,7 +116,7 @@ def _shared_transport() -> _KeepAliveTransport:
                 keepalive_expiry=120.0,
             ),
         )
-        _SHARED_TRANSPORTS[cafile] = transport
+        per_loop[cafile] = transport
     return transport
 
 
@@ -561,7 +589,7 @@ async def _has_conflicting_identity(
         else (normalized_email, normalized_username)
     )
 
-    for term in search_terms:
+    async def _term_conflicts(term: str) -> bool:
         for page in range(1, _MAX_EMAIL_CHECK_PAGES + 1):
             response = await client.get(
                 "/api/v3/core/users/",
@@ -612,12 +640,15 @@ async def _has_conflicting_identity(
             if not isinstance(next_page, int) or isinstance(next_page, bool):
                 raise _AuthentikUnavailableError()
             if next_page <= page:
-                break
-        else:
-            # Fail closed if the search space exceeds _MAX_EMAIL_CHECK_PAGES.
-            raise _AuthentikUnavailableError()
+                return False
 
-    return False
+        # Fail closed if the search space exceeds _MAX_EMAIL_CHECK_PAGES.
+        raise _AuthentikUnavailableError()
+
+    if len(search_terms) == 1:
+        return await _term_conflicts(search_terms[0])
+
+    return any(await asyncio.gather(*(_term_conflicts(term) for term in search_terms)))
 
 
 def _classify_create_400(response: httpx.Response) -> AuthentikRegistrationError:

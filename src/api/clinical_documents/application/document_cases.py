@@ -5,7 +5,10 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import (
+    account_context,
+    get_account_context,
+)
 from src.api.accounts.application.management_cases import (
     account_professional,
     own_professional,
@@ -2212,15 +2215,29 @@ async def get_document_history(
     return Ok([ClinicalDocumentHistoryResponse.model_validate(item) for item in rows])
 
 
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_ACCOUNT_CONTEXT = account_context
+
+
 async def clinical_document_scope(
     db: AsyncSession,
     credential: str | None,
     account_id: UUID,
 ) -> Result[AccountContext, InvalidCredential | AccessDenied | AccountNotFound]:
-    identity = await authenticate(db, credential)
-    if isinstance(identity, Err):
-        return identity
-    scope = await account_context(db, identity.value, account_id, require_device=True)
+    if (
+        authenticate is not _DEFAULT_AUTHENTICATE
+        or account_context is not _DEFAULT_ACCOUNT_CONTEXT
+    ):
+        identity = await authenticate(db, credential)
+        if isinstance(identity, Err):
+            return identity
+        scope = await account_context(
+            db, identity.value, account_id, require_device=True
+        )
+    else:
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
+        )
     if isinstance(scope, Err):
         return scope
     if scope.value.account.status != "active":

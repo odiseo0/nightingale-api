@@ -2,7 +2,7 @@ from uuid import UUID, uuid7
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import ORJSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
@@ -48,9 +48,9 @@ def error_response(
         details=details or [],
     )
 
-    # JSONResponse does not apply schema aliases; serialize them explicitly.
+    # ORJSONResponse does not apply schema aliases; serialize them explicitly.
     # https://docs.pydantic.dev/latest/concepts/serialization/#python-mode
-    return JSONResponse(
+    return ORJSONResponse(
         error.model_dump(mode="json", by_alias=True),
         status_code=status,
         headers=response_headers,
@@ -101,7 +101,7 @@ class CorrelationMiddleware:
                     headers = {"X-Correlation-ID": str(correlation_id)}
                     if path.startswith("/v1/"):
                         headers["Cache-Control"] = "no-store"
-                    response = JSONResponse(
+                    response = ORJSONResponse(
                         error.model_dump(mode="json", by_alias=True),
                         status_code=413,
                         headers=headers,

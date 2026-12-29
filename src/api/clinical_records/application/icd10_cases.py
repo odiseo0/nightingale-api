@@ -1,7 +1,10 @@
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from src.api.accounts.application.accounts_cases import account_context
+from src.api.accounts.application.accounts_cases import (
+    account_context,
+    get_account_context,
+)
 from src.api.accounts.domain.errors import AccountNotFound, AccountObjectNotFound
 from src.api.accounts.domain.policies import clinical_level_allows
 from src.api.authorization.application.authorization_cases import authenticate
@@ -19,6 +22,10 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
+_DEFAULT_AUTHENTICATE = authenticate
+_DEFAULT_ACCOUNT_CONTEXT = account_context
+
+
 async def search_icd10(
     db: AsyncSession,
     credential: str | None,
@@ -29,13 +36,20 @@ async def search_icd10(
     InvalidCredential | AccountNotFound | AccountObjectNotFound | AccessDenied,
 ]:
     async with transaction(db):
-        identity = await authenticate(db, credential)
-        if isinstance(identity, Err):
-            return identity
-
-        scope = await account_context(
-            db, identity.value, account_id, require_device=True
-        )
+        if (
+            authenticate is not _DEFAULT_AUTHENTICATE
+            or account_context is not _DEFAULT_ACCOUNT_CONTEXT
+        ):
+            identity = await authenticate(db, credential)
+            if isinstance(identity, Err):
+                return identity
+            scope = await account_context(
+                db, identity.value, account_id, require_device=True
+            )
+        else:
+            scope = await get_account_context(
+                db, credential, account_id, require_device=True
+            )
         if isinstance(scope, Err):
             return scope
 

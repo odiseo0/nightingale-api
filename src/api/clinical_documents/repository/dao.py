@@ -93,25 +93,16 @@ class ClinicalDocumentDAO(DAO[ClinicalDocument, BaseModel, BaseModel]):
         if encounter_id is not None:
             filters.append(ClinicalDocument.encounter_id == encounter_id)
 
-        total = int(
-            await db.scalar(
-                select(func.count()).select_from(ClinicalDocument).where(*filters)
-            )
-            or 0
+        statement = select(ClinicalDocument).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
+                ClinicalDocument.created_at.desc(), ClinicalDocument.id.desc()
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
-        offset = (page - 1) * shows
-        rows = list(
-            await db.scalars(
-                select(ClinicalDocument)
-                .where(*filters)
-                .order_by(
-                    ClinicalDocument.created_at.desc(), ClinicalDocument.id.desc()
-                )
-                .limit(shows)
-                .offset(offset)
-            )
-        )
-        return rows, total
 
 
 class PrescriptionItemDAO(DAO[PrescriptionItem, BaseModel, BaseModel]):
@@ -266,28 +257,17 @@ class ClinicalDocumentHistoryDAO(DAO[ClinicalDocumentHistory, BaseModel, BaseMod
             ClinicalDocumentHistory.account_id == account_id,
             ClinicalDocumentHistory.document_id == document_id,
         )
-        total = int(
-            await db.scalar(
-                select(func.count())
-                .select_from(ClinicalDocumentHistory)
-                .where(*filters)
-            )
-            or 0
+        statement = select(ClinicalDocumentHistory).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(
+                ClinicalDocumentHistory.version.asc(),
+                ClinicalDocumentHistory.occurred_at.asc(),
+            ),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
-        offset = (page - 1) * shows
-        rows = list(
-            await db.scalars(
-                select(ClinicalDocumentHistory)
-                .where(*filters)
-                .order_by(
-                    ClinicalDocumentHistory.version.asc(),
-                    ClinicalDocumentHistory.occurred_at.asc(),
-                )
-                .limit(shows)
-                .offset(offset)
-            )
-        )
-        return rows, total
 
 
 class ClinicalDocumentSequenceDAO(DAO[ClinicalDocumentSequence, BaseModel, BaseModel]):
@@ -497,23 +477,14 @@ class PatientDocumentGrantDAO(DAO[PatientDocumentGrant, BaseModel, BaseModel]):
             PatientDocumentGrant.account_id == account_id,
             PatientDocumentGrant.document_id == document_id,
         )
-        total = int(
-            await db.scalar(
-                select(func.count()).select_from(PatientDocumentGrant).where(*filters)
-            )
-            or 0
+        statement = select(PatientDocumentGrant).where(*filters)
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(PatientDocumentGrant.created_at.desc()),
+            offset=(page - 1) * shows,
+            limit=shows,
         )
-        offset = (page - 1) * shows
-        rows = list(
-            await db.scalars(
-                select(PatientDocumentGrant)
-                .where(*filters)
-                .order_by(PatientDocumentGrant.created_at.desc())
-                .limit(shows)
-                .offset(offset)
-            )
-        )
-        return rows, total
 
 
 class MedicalLeaveDetailDAO(DAO[MedicalLeaveDetail, BaseModel, BaseModel]):

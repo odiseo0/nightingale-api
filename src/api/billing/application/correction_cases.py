@@ -115,6 +115,7 @@ async def annul_payment(
                     correlation_id=data.operation_id,
                     occurred_at=now,
                 ),
+                flush=True,
             )
     except DAOIntegrityError:
         prior = await find_control_event(

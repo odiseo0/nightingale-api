@@ -1,11 +1,12 @@
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from uuid import UUID, uuid7
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import delete, func, insert, select, text, tuple_, update
+from sqlalchemy import delete, func, insert, inspect, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.db import DAO
+from src.core.db import DAO, is_bound_session
 from src.core.db.dao import catch_sqlalchemy_exception
 from src.core.schema import BaseModel
 from src.core.utils.utils import Empty, EmptyType, datetime_now
@@ -57,15 +58,163 @@ class AccountSyncHeadDAO(DAO[AccountSyncHead, BaseModel, BaseModel]):
         permission_changed: bool = True,
         commit: bool = True,
     ) -> int:
-        head.last_sequence += 1
-        head.permission_epoch += int(permission_changed)
-        head.date_updated = now
-        await self.flush(db)
+        next_sequence = head.last_sequence + 1
+        next_epoch = head.permission_epoch + int(permission_changed)
+        state = inspect(head, raiseerr=False)
+        if state is not None and state.persistent:
+            head.last_sequence = next_sequence
+            head.permission_epoch = next_epoch
+            head.date_updated = now
+            await self.flush(db)
+        else:
+            await db.execute(
+                update(self.model)
+                .where(self.model.account_id == head.account_id)
+                .values(
+                    last_sequence=next_sequence,
+                    permission_epoch=next_epoch,
+                    date_updated=now,
+                )
+            )
+            head.last_sequence = next_sequence
+            head.permission_epoch = next_epoch
+            head.date_updated = now
 
         if commit:
             await db.commit()
 
-        return head.last_sequence
+        return next_sequence
+
+    async def get_authorized_sync_context(
+        self,
+        db: AsyncSession,
+        token_id: UUID,
+        account_id: UUID,
+        *,
+        check_commercial: bool,
+    ) -> Mapping[str, object] | EmptyType:
+        """Read-only fused sync context (never acquires FOR UPDATE on sync head)."""
+        commercial_cols = (
+            ", sub.status AS subscription_status, sp.ends_at AS subscription_period_ends_at"
+            if check_commercial
+            else ""
+        )
+        commercial_joins = (
+            """
+                LEFT JOIN nightingale.account_subscriptions sub
+                    ON sub.account_id = a.id
+                LEFT JOIN LATERAL (
+                    SELECT p.ends_at
+                    FROM nightingale.subscription_periods p
+                    WHERE p.subscription_id = sub.id
+                    ORDER BY p.sequence DESC
+                    LIMIT 1
+                ) sp ON true
+            """
+            if check_commercial
+            else ""
+        )
+        sql = f"""
+            WITH auth AS (
+                SELECT
+                    u.id AS user_id,
+                    u.status AS user_status,
+                    d.id AS device_id,
+                    d.status AS global_device_status,
+                    dt.id AS token_id,
+                    dt.secret_hash,
+                    dt.revoked_at
+                FROM nightingale.device_tokens dt
+                JOIN nightingale.devices d
+                    ON d.id = dt.device_id AND d.user_id = dt.user_id
+                JOIN nightingale.app_users u
+                    ON u.id = dt.user_id
+                WHERE dt.id = :token_id
+                  AND u.status = 'active'
+                  AND d.status = 'active'
+                  AND dt.revoked_at IS NULL
+                FOR SHARE OF u, d, dt
+            )
+            SELECT
+                auth.user_id,
+                auth.user_status,
+                auth.device_id,
+                auth.global_device_status,
+                auth.token_id,
+                auth.secret_hash,
+                auth.revoked_at,
+                h.account_id AS head_account_id,
+                h.last_sequence,
+                h.retained_from_sequence,
+                h.permission_epoch,
+                h.created_at AS head_created_at,
+                h.updated_at AS head_updated_at,
+                a.id AS account_id,
+                a.kind,
+                a.owner_user_id,
+                a.display_name,
+                a.time_zone,
+                a.location_name,
+                a.location_address,
+                a.location_country,
+                a.location_state,
+                a.location_city,
+                a.status AS account_status,
+                a.no_show_grace_minutes,
+                a.reminders_enabled,
+                a.reminder_include_appointment_link,
+                a.enabled_specialty_modules,
+                a.created_at AS account_created_at,
+                a.updated_at AS account_updated_at,
+                a.version AS account_version,
+                ada.status AS device_access_status,
+                m.clinical_profile_access,
+                m.conditions_access,
+                m.allergies_access,
+                m.encounters_access,
+                m.notes_access,
+                m.measurements_access,
+                m.immunizations_access,
+                m.antecedents_access,
+                m.declared_medications_access,
+                m.care_plans_access,
+                m.diagnostic_reports_access,
+                m.specialty_templates_access,
+                m.billing_read_access,
+                m.billing_charges_access,
+                m.billing_review_access,
+                m.clinical_documents_read_access,
+                m.clinical_documents_draft_access,
+                m.inventory_read_access,
+                m.inventory_use_access,
+                m.inventory_manage_access
+                {commercial_cols}
+            FROM auth
+            JOIN nightingale.accounts a
+                ON a.id = :account_id AND a.kind = 'independent'
+            JOIN nightingale.account_memberships m
+                ON m.account_id = a.id
+               AND m.user_id = auth.user_id
+               AND m.status = 'active'
+            JOIN nightingale.account_device_accesses ada
+                ON ada.account_id = a.id
+               AND ada.device_id = auth.device_id
+            JOIN nightingale.account_sync_heads h
+                ON h.account_id = a.id
+            {commercial_joins}
+            FOR SHARE OF a, m, ada
+        """
+        row = (
+            (
+                await db.execute(
+                    text(sql),
+                    {"token_id": token_id, "account_id": account_id},
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return Empty if row is None else row
 
     async def lock_account(
         self, db: AsyncSession, account_id: UUID
@@ -182,9 +331,14 @@ class OperationReceiptDAO(DAO[OperationReceipt, BaseModel, BaseModel]):
         return set(rows)
 
     async def record(
-        self, db: AsyncSession, values: dict[str, object], *, commit: bool = True
+        self,
+        db: AsyncSession,
+        values: dict[str, object],
+        *,
+        commit: bool = True,
+        flush: bool = True,
     ) -> OperationReceipt:
-        receipt = await self.add(db, self.model(**values))
+        receipt = await self.add(db, self.model(**values), flush=flush)
 
         if commit:
             await db.commit()
@@ -274,6 +428,45 @@ class ChangeLogDAO(DAO[ChangeLog, BaseModel, BaseModel]):
         *,
         groups: int = 100,
     ) -> tuple[list[ChangeLog], bool]:
+        if is_bound_session(db):
+            seq_cte = (
+                select(self.model.sequence)
+                .where(
+                    self.model.account_id == account_id,
+                    self.model.sequence > sequence,
+                    self.model.sequence <= through,
+                )
+                .distinct()
+                .order_by(self.model.sequence)
+                .limit(groups + 1)
+                .cte("seq_window")
+            )
+            ranked_cte = (
+                select(
+                    seq_cte.c.sequence,
+                    func.row_number().over(order_by=seq_cte.c.sequence).label("rn"),
+                    func.count().over().label("seq_count"),
+                )
+                .select_from(seq_cte)
+                .cte("seq_ranked")
+            )
+            result = (
+                await db.execute(
+                    select(self.model, ranked_cte.c.seq_count)
+                    .join(ranked_cte, self.model.sequence == ranked_cte.c.sequence)
+                    .where(
+                        self.model.account_id == account_id,
+                        ranked_cte.c.rn <= groups,
+                    )
+                    .order_by(self.model.sequence, self.model.ordinal)
+                )
+            ).all()
+            if not result:
+                return [], False
+            rows = [entry[0] for entry in result]
+            seq_count = int(result[0][1])
+            return rows, seq_count > groups
+
         sequences = list(
             await db.scalars(
                 select(self.model.sequence)
@@ -323,8 +516,8 @@ class ChangeLogDAO(DAO[ChangeLog, BaseModel, BaseModel]):
             return
 
         with catch_sqlalchemy_exception():
-            for start in range(0, len(rows), 500):
-                await db.execute(insert(self.model), rows[start : start + 500])
+            for start in range(0, len(rows), 1000):
+                await db.execute(insert(self.model), rows[start : start + 1000])
 
             if commit:
                 await db.commit()
@@ -489,8 +682,8 @@ class SyncSnapshotItemDAO(DAO[SyncSnapshotItem, BaseModel, BaseModel]):
             return
 
         with catch_sqlalchemy_exception():
-            for start in range(0, len(rows), 500):
-                await db.execute(insert(self.model), rows[start : start + 500])
+            for start in range(0, len(rows), 1000):
+                await db.execute(insert(self.model), rows[start : start + 1000])
 
             if commit:
                 await db.commit()
@@ -550,6 +743,16 @@ class SyncStreamLeaseDAO(DAO[SyncStreamLease, BaseModel, BaseModel]):
         )
 
         return row.id
+
+    async def is_active(
+        self, db: AsyncSession, lease_id: UUID, now: datetime
+    ) -> bool:
+        hit = await db.scalar(
+            select(self.model.id).where(
+                self.model.id == lease_id, self.model.expires_at > now
+            )
+        )
+        return hit is not None
 
     async def renew(self, db: AsyncSession, lease_id: UUID, now: datetime) -> bool:
         renewed = await db.scalar(

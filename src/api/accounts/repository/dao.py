@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import datetime
 from uuid import UUID
 
@@ -63,8 +64,8 @@ class AccountDAO(DAO[Account, BaseModel, BaseModel]):
         offset: int = 0,
         shows: int = 100,
     ) -> tuple[list[Account], int]:
-        statement = (
-            select(self.model)
+        page_cte = (
+            select(self.model.id, func.count().over().label("_total_count"))
             .join(AccountMembership, AccountMembership.account_id == self.model.id)
             .where(
                 AccountMembership.user_id == user_id,
@@ -72,18 +73,51 @@ class AccountDAO(DAO[Account, BaseModel, BaseModel]):
                 self.model.kind == "independent",
                 or_(self.model.status == "active", self.model.owner_user_id == user_id),
             )
-        )
-        total = await self.count(db, statement)
-        page = (
-            statement.order_by(self.model.id)
+            .order_by(self.model.id)
             .offset(offset)
             .limit(shows)
-            .with_for_update(read=True, of=[self.model, AccountMembership])
-            .execution_options(populate_existing=True)
+            .cte("visible_accounts_page")
         )
-        accounts = (await db.scalars(page)).all()
-
-        return list(accounts), total
+        rows = (
+            await db.execute(
+                select(self.model, page_cte.c._total_count)
+                .join(page_cte, page_cte.c.id == self.model.id)
+                .join(
+                    AccountMembership,
+                    (AccountMembership.account_id == self.model.id)
+                    & (AccountMembership.user_id == user_id),
+                )
+                .where(
+                    AccountMembership.status == "active",
+                    self.model.kind == "independent",
+                    or_(
+                        self.model.status == "active",
+                        self.model.owner_user_id == user_id,
+                    ),
+                )
+                .order_by(self.model.id)
+                .with_for_update(read=True, of=[self.model, AccountMembership])
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        if rows:
+            return [row[0] for row in rows], int(rows[0][1])
+        if offset > 0:
+            statement = (
+                select(self.model)
+                .join(AccountMembership, AccountMembership.account_id == self.model.id)
+                .where(
+                    AccountMembership.user_id == user_id,
+                    AccountMembership.status == "active",
+                    self.model.kind == "independent",
+                    or_(
+                        self.model.status == "active",
+                        self.model.owner_user_id == user_id,
+                    ),
+                )
+            )
+            return [], await self.count(db, statement)
+        return [], 0
 
     async def get_for_member(
         self,
@@ -107,6 +141,316 @@ class AccountDAO(DAO[Account, BaseModel, BaseModel]):
         ).one_or_none()
 
         return (row[0], row[1]) if row is not None else Empty
+
+    async def get_authenticated_context(
+        self,
+        db: AsyncSession,
+        token_id: UUID,
+        account_id: UUID,
+        *,
+        require_device: bool,
+    ) -> Mapping[str, object] | EmptyType:
+        if require_device:
+            sql = """
+                WITH auth AS (
+                    SELECT
+                        u.id AS user_id,
+                        u.status AS user_status,
+                        d.id AS device_id,
+                        d.status AS global_device_status,
+                        dt.id AS token_id,
+                        dt.secret_hash,
+                        dt.revoked_at
+                    FROM nightingale.device_tokens dt
+                    JOIN nightingale.devices d
+                        ON d.id = dt.device_id AND d.user_id = dt.user_id
+                    JOIN nightingale.app_users u
+                        ON u.id = dt.user_id
+                    WHERE dt.id = :token_id
+                      AND u.status = 'active'
+                      AND d.status = 'active'
+                      AND dt.revoked_at IS NULL
+                    FOR SHARE OF u, d, dt
+                )
+                SELECT
+                    auth.user_id,
+                    auth.user_status,
+                    auth.device_id,
+                    auth.global_device_status,
+                    auth.token_id,
+                    auth.secret_hash,
+                    auth.revoked_at,
+                    a.id AS account_id,
+                    a.kind,
+                    a.owner_user_id,
+                    a.display_name,
+                    a.time_zone,
+                    a.location_name,
+                    a.location_address,
+                    a.location_country,
+                    a.location_state,
+                    a.location_city,
+                    a.status AS account_status,
+                    a.no_show_grace_minutes,
+                    a.reminders_enabled,
+                    a.reminder_include_appointment_link,
+                    a.enabled_specialty_modules,
+                    a.created_at AS account_created_at,
+                    a.updated_at AS account_updated_at,
+                    a.version AS account_version,
+                    ada.status AS device_access_status,
+                    m.clinical_profile_access,
+                    m.conditions_access,
+                    m.allergies_access,
+                    m.encounters_access,
+                    m.notes_access,
+                    m.measurements_access,
+                    m.immunizations_access,
+                    m.antecedents_access,
+                    m.declared_medications_access,
+                    m.care_plans_access,
+                    m.diagnostic_reports_access,
+                    m.specialty_templates_access,
+                    m.billing_read_access,
+                    m.billing_charges_access,
+                    m.billing_review_access,
+                    m.clinical_documents_read_access,
+                    m.clinical_documents_draft_access,
+                    m.inventory_read_access,
+                    m.inventory_use_access,
+                    m.inventory_manage_access
+                FROM auth
+                JOIN nightingale.accounts a
+                    ON a.id = :account_id AND a.kind = 'independent'
+                JOIN nightingale.account_memberships m
+                    ON m.account_id = a.id
+                   AND m.user_id = auth.user_id
+                   AND m.status = 'active'
+                JOIN nightingale.account_device_accesses ada
+                    ON ada.account_id = a.id
+                   AND ada.device_id = auth.device_id
+                FOR SHARE OF a, m, ada
+            """
+        else:
+            sql = """
+                WITH auth AS (
+                    SELECT
+                        u.id AS user_id,
+                        u.status AS user_status,
+                        d.id AS device_id,
+                        d.status AS global_device_status,
+                        dt.id AS token_id,
+                        dt.secret_hash,
+                        dt.revoked_at
+                    FROM nightingale.device_tokens dt
+                    JOIN nightingale.devices d
+                        ON d.id = dt.device_id AND d.user_id = dt.user_id
+                    JOIN nightingale.app_users u
+                        ON u.id = dt.user_id
+                    WHERE dt.id = :token_id
+                      AND u.status = 'active'
+                      AND d.status = 'active'
+                      AND dt.revoked_at IS NULL
+                    FOR SHARE OF u, d, dt
+                ),
+                dev_access AS (
+                    SELECT ada.status
+                    FROM nightingale.account_device_accesses ada
+                    WHERE ada.account_id = :account_id
+                      AND ada.device_id = (SELECT device_id FROM auth)
+                    FOR SHARE OF ada
+                )
+                SELECT
+                    auth.user_id,
+                    auth.user_status,
+                    auth.device_id,
+                    auth.global_device_status,
+                    auth.token_id,
+                    auth.secret_hash,
+                    auth.revoked_at,
+                    a.id AS account_id,
+                    a.kind,
+                    a.owner_user_id,
+                    a.display_name,
+                    a.time_zone,
+                    a.location_name,
+                    a.location_address,
+                    a.location_country,
+                    a.location_state,
+                    a.location_city,
+                    a.status AS account_status,
+                    a.no_show_grace_minutes,
+                    a.reminders_enabled,
+                    a.reminder_include_appointment_link,
+                    a.enabled_specialty_modules,
+                    a.created_at AS account_created_at,
+                    a.updated_at AS account_updated_at,
+                    a.version AS account_version,
+                    (SELECT status FROM dev_access) AS device_access_status,
+                    m.clinical_profile_access,
+                    m.conditions_access,
+                    m.allergies_access,
+                    m.encounters_access,
+                    m.notes_access,
+                    m.measurements_access,
+                    m.immunizations_access,
+                    m.antecedents_access,
+                    m.declared_medications_access,
+                    m.care_plans_access,
+                    m.diagnostic_reports_access,
+                    m.specialty_templates_access,
+                    m.billing_read_access,
+                    m.billing_charges_access,
+                    m.billing_review_access,
+                    m.clinical_documents_read_access,
+                    m.clinical_documents_draft_access,
+                    m.inventory_read_access,
+                    m.inventory_use_access,
+                    m.inventory_manage_access
+                FROM auth
+                JOIN nightingale.accounts a
+                    ON a.id = :account_id AND a.kind = 'independent'
+                JOIN nightingale.account_memberships m
+                    ON m.account_id = a.id
+                   AND m.user_id = auth.user_id
+                   AND m.status = 'active'
+                FOR SHARE OF a, m
+            """
+        row = (
+            (
+                await db.execute(
+                    text(sql),
+                    {"token_id": token_id, "account_id": account_id},
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+
+        return Empty if row is None else row
+
+    async def get_me_user_and_accounts(
+        self,
+        db: AsyncSession,
+        token_id: UUID,
+        *,
+        offset: int = 0,
+        shows: int = 100,
+    ) -> tuple[Mapping[str, object], list[Mapping[str, object]], int] | EmptyType:
+        sql = """
+            WITH auth AS (
+                SELECT
+                    u.id AS user_id,
+                    u.oidc_issuer,
+                    u.oidc_subject,
+                    u.display_name AS user_display_name,
+                    u.status AS user_status,
+                    d.id AS device_id,
+                    d.status AS global_device_status,
+                    dt.id AS token_id,
+                    dt.secret_hash,
+                    dt.revoked_at
+                FROM nightingale.device_tokens dt
+                JOIN nightingale.devices d
+                    ON d.id = dt.device_id AND d.user_id = dt.user_id
+                JOIN nightingale.app_users u
+                    ON u.id = dt.user_id
+                WHERE dt.id = :token_id
+                  AND u.status = 'active'
+                  AND d.status = 'active'
+                  AND dt.revoked_at IS NULL
+                FOR SHARE OF u, d, dt
+            ),
+            visible AS (
+                SELECT
+                    a.id AS account_id,
+                    count(*) OVER() AS total_count
+                FROM auth
+                JOIN nightingale.account_memberships m
+                    ON m.user_id = auth.user_id AND m.status = 'active'
+                JOIN nightingale.accounts a
+                    ON a.id = m.account_id
+                   AND a.kind = 'independent'
+                   AND (a.status = 'active' OR a.owner_user_id = auth.user_id)
+                ORDER BY a.id
+                OFFSET :offset
+                LIMIT :shows
+            ),
+            visible_locked AS (
+                SELECT
+                    a.id AS account_id,
+                    a.display_name AS account_display_name,
+                    a.status AS account_status,
+                    a.owner_user_id,
+                    v.total_count
+                FROM auth
+                JOIN visible v ON true
+                JOIN nightingale.accounts a
+                    ON a.id = v.account_id
+                   AND a.kind = 'independent'
+                   AND (a.status = 'active' OR a.owner_user_id = auth.user_id)
+                JOIN nightingale.account_memberships m
+                    ON m.account_id = a.id
+                   AND m.user_id = auth.user_id
+                   AND m.status = 'active'
+                ORDER BY a.id
+                FOR SHARE OF a, m
+            )
+            SELECT
+                auth.user_id,
+                auth.oidc_issuer,
+                auth.oidc_subject,
+                auth.user_display_name,
+                auth.user_status,
+                auth.device_id,
+                auth.global_device_status,
+                auth.token_id,
+                auth.secret_hash,
+                auth.revoked_at,
+                v.account_id,
+                v.account_display_name,
+                v.account_status,
+                v.owner_user_id,
+                v.total_count
+            FROM auth
+            LEFT JOIN visible_locked v ON true
+            ORDER BY v.account_id
+        """
+        rows = (
+            (
+                await db.execute(
+                    text(sql),
+                    {"token_id": token_id, "offset": offset, "shows": shows},
+                )
+            )
+            .mappings()
+            .all()
+        )
+        if not rows:
+            return Empty
+        first = rows[0]
+        accounts = [row for row in rows if row["account_id"] is not None]
+        if accounts:
+            total = int(accounts[0]["total_count"])
+        elif offset > 0:
+            user_id = first["user_id"]
+            statement = (
+                select(self.model)
+                .join(AccountMembership, AccountMembership.account_id == self.model.id)
+                .where(
+                    AccountMembership.user_id == user_id,
+                    AccountMembership.status == "active",
+                    self.model.kind == "independent",
+                    or_(
+                        self.model.status == "active",
+                        self.model.owner_user_id == user_id,
+                    ),
+                )
+            )
+            total = await self.count(db, statement)
+        else:
+            total = 0
+        return first, accounts, total
 
     async def get_for_member_with_device(
         self,
@@ -154,14 +498,13 @@ class AccountMembershipDAO(DAO[AccountMembership, BaseModel, BaseModel]):
         self, db: AsyncSession, account_id: UUID, offset: int, shows: int
     ) -> tuple[list[AccountMembership], int]:
         statement = select(self.model).where(self.model.account_id == account_id)
-        total = await self.count(db, statement)
-        rows = (
-            await db.scalars(
-                statement.order_by(self.model.user_id).offset(offset).limit(shows)
-            )
-        ).all()
-
-        return list(rows), total
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.user_id),
+            offset=offset,
+            limit=shows,
+        )
 
     async def set_status(
         self,
@@ -349,14 +692,13 @@ class ProfessionalDAO(DAO[Professional, BaseModel, BaseModel]):
         if status is not None:
             statement = statement.where(self.model.status == status)
 
-        total = await self.count(db, statement)
-        rows = (
-            await db.scalars(
-                statement.order_by(self.model.id).offset(offset).limit(shows)
-            )
-        ).all()
-
-        return list(rows), total
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=offset,
+            limit=shows,
+        )
 
     async def lock_for_account(self, db: AsyncSession, account_id: UUID) -> None:
         await db.scalars(
@@ -433,14 +775,13 @@ class AccountDeviceAccessDAO(DAO[AccountDeviceAccess, BaseModel, BaseModel]):
         self, db: AsyncSession, account_id: UUID, offset: int, shows: int
     ) -> tuple[list[AccountDeviceAccess], int]:
         statement = select(self.model).where(self.model.account_id == account_id)
-        total = await self.count(db, statement)
-        rows = (
-            await db.scalars(
-                statement.order_by(self.model.device_id).offset(offset).limit(shows)
-            )
-        ).all()
-
-        return list(rows), total
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.device_id),
+            offset=offset,
+            limit=shows,
+        )
 
     async def set_status(
         self,
@@ -538,14 +879,13 @@ class AccountInvitationDAO(DAO[AccountInvitation, BaseModel, BaseModel]):
         if status is not None:
             statement = statement.where(effective_status == status)
 
-        total = await self.count(db, statement)
-        rows = (
-            await db.scalars(
-                statement.order_by(self.model.id).offset(offset).limit(shows)
-            )
-        ).all()
-
-        return list(rows), total
+        return await self.paginate(
+            db,
+            statement,
+            ordered=statement.order_by(self.model.id),
+            offset=offset,
+            limit=shows,
+        )
 
 
 dao_accounts = AccountDAO(Account)

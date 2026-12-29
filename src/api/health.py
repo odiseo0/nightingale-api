@@ -4,7 +4,7 @@ from contextlib import aclosing
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import ORJSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,9 +42,9 @@ async def live() -> LiveResponse:
 )
 async def ready(
     db: Annotated[AsyncSession | None, Depends(get_ready_db)],
-) -> ReadyResponse | JSONResponse:
+) -> ReadyResponse | ORJSONResponse:
     if db is None:
-        return JSONResponse(
+        return ORJSONResponse(
             {"status": "not_ready", "database": "not_configured"},
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
@@ -53,13 +53,13 @@ async def ready(
         async with asyncio.timeout(db_settings.pool_timeout):
             await db.execute(text("SELECT 1"))
     except SQLAlchemyError, OSError, TimeoutError:
-        return JSONResponse(
+        return ORJSONResponse(
             {"status": "not_ready", "database": "unavailable"},
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
     if not notifications.ready:
-        return JSONResponse(
+        return ORJSONResponse(
             {
                 "status": "not_ready",
                 "database": "available",

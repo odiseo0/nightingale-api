@@ -1,4 +1,7 @@
+import time
 from collections import OrderedDict
+from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
@@ -34,8 +37,9 @@ from src.api.vademecum.repository.models import (
     VademecumProduct as ProductRow,
 )
 from src.core import Err, Ok, Result
-from src.core.db import transaction
+from src.core.db import is_bound_session, transaction
 from src.core.utils.utils import Empty
+from src.settings.api_settings import api_settings
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,7 +62,39 @@ type _VademecumCacheValue = (
 )
 
 _VADEMECUM_CACHE_MAX = 256
+_DATASET_CACHE_TTL_SECONDS = 30.0
 _vademecum_cache: OrderedDict[_VademecumCacheKey, _VademecumCacheValue] = OrderedDict()
+_DEFAULT_ACTIVE_DATASET = dao_vademecum.active_dataset
+_DEFAULT_PRODUCT_PAGE = dao_vademecum.product_page
+_DEFAULT_PRODUCT_DETAIL = dao_vademecum.product_detail
+_DEFAULT_MONOGRAPH_PAGE = dao_vademecum.monograph_page
+_DEFAULT_MONOGRAPH_DETAIL = dao_vademecum.monograph_detail
+
+
+def _can_cache_vademecum(db: object, *, method_matches: bool) -> bool:
+    return (
+        is_bound_session(db)
+        and api_settings.environment != "test"
+        and method_matches
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _CachedDataset:
+    id: UUID
+    schema_version: str
+    registry_cutoff_date: date
+    medical_notice: str
+    source_sha256: str
+
+
+_dataset_cache: tuple[float, _CachedDataset] | None = None
+
+
+def invalidate_dataset_cache() -> None:
+    global _dataset_cache
+    _dataset_cache = None
+    _vademecum_cache.clear()
 
 
 def _cache_get(key: _VademecumCacheKey) -> _VademecumCacheValue | None:
@@ -78,7 +114,9 @@ def _cache_put(key: _VademecumCacheKey, value: _VademecumCacheValue) -> None:
 ReadAccessError = InvalidCredential | AccountNotFound | AccessDenied
 
 
-def catalog_context(dataset: VademecumDataset) -> VademecumCatalogContext:
+def catalog_context(
+    dataset: VademecumDataset | _CachedDataset,
+) -> VademecumCatalogContext:
     return VademecumCatalogContext(
         schema_version=dataset.schema_version,
         registry_cutoff_date=dataset.registry_cutoff_date,
@@ -119,7 +157,9 @@ def product_projection(
 
 async def authorized_dataset(
     db: AsyncSession, credential: str | None, account_id: UUID
-) -> Result[VademecumDataset, ReadAccessError | VademecumUnavailable]:
+) -> Result[VademecumDataset | _CachedDataset, ReadAccessError | VademecumUnavailable]:
+    global _dataset_cache
+
     result = await get_account_context(db, credential, account_id, require_device=True)
 
     match result:
@@ -129,10 +169,29 @@ async def authorized_dataset(
         case Err(error):
             return Err(error)
 
+    can_cache = _can_cache_vademecum(
+        db, method_matches=dao_vademecum.active_dataset == _DEFAULT_ACTIVE_DATASET
+    )
+    if can_cache and _dataset_cache is not None:
+        expires_at, cached_ds = _dataset_cache
+        if time.monotonic() < expires_at:
+            return Ok(cached_ds)
+
     dataset = await dao_vademecum.active_dataset(db)
 
     if dataset is Empty:
         return Err(VademecumUnavailable())
+
+    if can_cache:
+        snapshot = _CachedDataset(
+            id=dataset.id,
+            schema_version=dataset.schema_version,
+            registry_cutoff_date=dataset.registry_cutoff_date,
+            medical_notice=dataset.medical_notice,
+            source_sha256=dataset.source_sha256,
+        )
+        _dataset_cache = (time.monotonic() + _DATASET_CACHE_TTL_SECONDS, snapshot)
+        return Ok(snapshot)
 
     return Ok(dataset)
 
@@ -152,6 +211,9 @@ async def read_products(
             case Err(error):
                 return Err(error)
 
+        can_cache = _can_cache_vademecum(
+            db, method_matches=dao_vademecum.product_page == _DEFAULT_PRODUCT_PAGE
+        )
         cache_key: _VademecumCacheKey = (
             "products",
             dataset.id,
@@ -160,9 +222,10 @@ async def read_products(
             query.page,
             query.shows,
         )
-        cached = _cache_get(cache_key)
-        if isinstance(cached, VademecumProductPage):
-            return Ok(cached)
+        if can_cache:
+            cached = _cache_get(cache_key)
+            if isinstance(cached, VademecumProductPage):
+                return Ok(cached)
 
         rows, links, ingredients, total = await dao_vademecum.product_page(
             db, dataset.id, query
@@ -190,7 +253,8 @@ async def read_products(
             ],
             total=total,
         )
-        _cache_put(cache_key, response)
+        if can_cache:
+            _cache_put(cache_key, response)
 
     return Ok(response)
 
@@ -213,10 +277,14 @@ async def read_product(
             case Err(error):
                 return Err(error)
 
+        can_cache = _can_cache_vademecum(
+            db, method_matches=dao_vademecum.product_detail == _DEFAULT_PRODUCT_DETAIL
+        )
         cache_key: _VademecumCacheKey = ("product", dataset.id, registration_number)
-        cached = _cache_get(cache_key)
-        if isinstance(cached, VademecumProductResponse):
-            return Ok(cached)
+        if can_cache:
+            cached = _cache_get(cache_key)
+            if isinstance(cached, VademecumProductResponse):
+                return Ok(cached)
 
         row = await dao_vademecum.product_detail(db, dataset.id, registration_number)
 
@@ -228,7 +296,8 @@ async def read_product(
             catalog=catalog_context(dataset),
             product=product_projection(product, links, ingredients),
         )
-        _cache_put(cache_key, response)
+        if can_cache:
+            _cache_put(cache_key, response)
 
     return Ok(response)
 
@@ -275,6 +344,9 @@ async def read_monographs(
             case Err(error):
                 return Err(error)
 
+        can_cache = _can_cache_vademecum(
+            db, method_matches=dao_vademecum.monograph_page == _DEFAULT_MONOGRAPH_PAGE
+        )
         cache_key: _VademecumCacheKey = (
             "monographs",
             dataset.id,
@@ -282,9 +354,10 @@ async def read_monographs(
             query.page,
             query.shows,
         )
-        cached = _cache_get(cache_key)
-        if isinstance(cached, VademecumMonographPage):
-            return Ok(cached)
+        if can_cache:
+            cached = _cache_get(cache_key)
+            if isinstance(cached, VademecumMonographPage):
+                return Ok(cached)
 
         rows, total = await dao_vademecum.monograph_page(db, dataset.id, query)
         response = VademecumMonographPage(
@@ -292,7 +365,8 @@ async def read_monographs(
             items=[monograph_summary(row) for row in rows],
             total=total,
         )
-        _cache_put(cache_key, response)
+        if can_cache:
+            _cache_put(cache_key, response)
 
     return Ok(response)
 
@@ -315,10 +389,15 @@ async def read_monograph(
             case Err(error):
                 return Err(error)
 
+        can_cache = _can_cache_vademecum(
+            db,
+            method_matches=dao_vademecum.monograph_detail == _DEFAULT_MONOGRAPH_DETAIL,
+        )
         cache_key: _VademecumCacheKey = ("monograph", dataset.id, monograph_id)
-        cached = _cache_get(cache_key)
-        if isinstance(cached, VademecumMonographResponse):
-            return Ok(cached)
+        if can_cache:
+            cached = _cache_get(cache_key)
+            if isinstance(cached, VademecumMonographResponse):
+                return Ok(cached)
 
         row = await dao_vademecum.monograph_detail(db, dataset.id, monograph_id)
 
@@ -329,6 +408,7 @@ async def read_monograph(
             catalog=catalog_context(dataset),
             monograph=Monograph.model_validate(row.document),
         )
-        _cache_put(cache_key, response)
+        if can_cache:
+            _cache_put(cache_key, response)
 
     return Ok(response)

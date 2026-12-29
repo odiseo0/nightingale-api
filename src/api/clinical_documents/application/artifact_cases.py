@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
@@ -126,6 +127,55 @@ async def _load_document_state(
     )
 
 
+def _render_pdf_bytes_for_doc(
+    document_type: str,
+    copy_kind: CopyKind,
+    state,
+    effective_qr_url: str | None,
+) -> bytes:
+    if document_type == "prescription":
+        rx_copy: CopyKind = "pharmacy" if copy_kind == "pharmacy" else "patient"
+        return render_prescription_copy_pdf(
+            state,
+            "pharmacy" if rx_copy == "pharmacy" else "patient",
+            verification_url=effective_qr_url,
+        )
+    if document_type == "informed_consent":
+        return render_informed_consent_pdf(
+            state,
+            verification_url=None,
+        )
+    if document_type == "parent_guidance":
+        return render_parent_guidance_pdf(
+            state,
+            verification_url=effective_qr_url,
+        )
+    if document_type == "vaccination_certificate":
+        return render_vaccination_certificate_pdf(
+            state,
+            verification_url=effective_qr_url,
+        )
+    if document_type == "medical_leave":
+        return render_medical_leave_pdf(
+            state,
+            verification_url=effective_qr_url,
+        )
+    if document_type == "medical_certificate":
+        return render_medical_certificate_pdf(
+            state,
+            verification_url=effective_qr_url,
+        )
+    if document_type == "specialist_referral":
+        return render_specialist_referral_pdf(
+            state,
+            verification_url=effective_qr_url,
+        )
+    return render_diagnostic_order_pdf(
+        state,
+        verification_url=effective_qr_url,
+    )
+
+
 async def render_and_store_artifact(
     db: AsyncSession,
     account_id: UUID,
@@ -182,48 +232,13 @@ async def render_and_store_artifact(
                 effective_qr_url = f"/v1/public/clinical-documents/verify/{derived}"
 
     try:
-        if doc.document_type == "prescription":
-            rx_copy: CopyKind = "pharmacy" if copy_kind == "pharmacy" else "patient"
-            pdf_bytes = render_prescription_copy_pdf(
-                state,
-                "pharmacy" if rx_copy == "pharmacy" else "patient",
-                verification_url=effective_qr_url,
-            )
-        elif doc.document_type == "informed_consent":
-            pdf_bytes = render_informed_consent_pdf(
-                state,
-                verification_url=None,
-            )
-        elif doc.document_type == "parent_guidance":
-            pdf_bytes = render_parent_guidance_pdf(
-                state,
-                verification_url=effective_qr_url,
-            )
-        elif doc.document_type == "vaccination_certificate":
-            pdf_bytes = render_vaccination_certificate_pdf(
-                state,
-                verification_url=effective_qr_url,
-            )
-        elif doc.document_type == "medical_leave":
-            pdf_bytes = render_medical_leave_pdf(
-                state,
-                verification_url=effective_qr_url,
-            )
-        elif doc.document_type == "medical_certificate":
-            pdf_bytes = render_medical_certificate_pdf(
-                state,
-                verification_url=effective_qr_url,
-            )
-        elif doc.document_type == "specialist_referral":
-            pdf_bytes = render_specialist_referral_pdf(
-                state,
-                verification_url=effective_qr_url,
-            )
-        else:
-            pdf_bytes = render_diagnostic_order_pdf(
-                state,
-                verification_url=effective_qr_url,
-            )
+        pdf_bytes = await asyncio.to_thread(
+            _render_pdf_bytes_for_doc,
+            doc.document_type,
+            copy_kind,
+            state,
+            effective_qr_url,
+        )
     except Exception:  # noqa: BLE001 - map renderer failures to RENDER_ERROR artifact state
         artifact.attempt_count += 1
         artifact.status = "failed"

@@ -18,10 +18,9 @@ async def record_operation(
     db: AsyncSession, event: OperationAudit
 ) -> Result[None, Never]:
     """The caller confirms this event with its receipt and effect."""
-    await dao_events.create(
+    await dao_events.stage(
         db,
-        commit=False,
-        obj_in={
+        {
             "id": uuid7(),
             "actor_kind": "staff",
             "operator_ref": None,
@@ -32,7 +31,9 @@ async def record_operation(
     return Ok(None)
 
 
-async def record_control(db: AsyncSession, event: ControlAudit) -> Result[None, Never]:
+async def record_control(
+    db: AsyncSession, event: ControlAudit, *, flush: bool = False
+) -> Result[None, Never]:
     kind = (
         "operator"
         if event.operator_ref is not None
@@ -40,15 +41,15 @@ async def record_control(db: AsyncSession, event: ControlAudit) -> Result[None, 
         if event.actor_user_id is not None
         else "anonymous"
     )
-    await dao_events.create(
+    await dao_events.stage(
         db,
-        commit=False,
-        obj_in={
+        {
             "id": uuid7(),
             "actor_kind": kind,
             "operation_id": None,
             **event.model_dump(),
         },
+        flush=flush,
     )
 
     return Ok(None)

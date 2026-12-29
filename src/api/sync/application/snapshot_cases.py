@@ -110,7 +110,12 @@ from src.api.sync.domain.downloads import (
 from src.api.sync.domain.errors import SyncReadError
 from src.api.sync.repository.dao import dao_heads, dao_snapshot_items, dao_snapshots
 from src.core import Err, Ok, Result
-from src.core.db import DAOError, parallel_snapshot_reads, transaction
+from src.core.db import (
+    DAOError,
+    export_snapshot,
+    parallel_snapshot_reads,
+    transaction,
+)
 from src.core.schema import PageQuery, PaginatedResponse
 from src.core.services.sync_signatures import sign_position
 from src.core.utils.utils import Empty
@@ -353,7 +358,10 @@ async def create_snapshot(
                 ("inventory", lambda sub: snapshot_inventory(sub, context, today))
             )
 
-        wave1_results = await parallel_snapshot_reads(db, [fn for _, fn in wave1])
+        snapshot_export_id = await export_snapshot(db)
+        wave1_results = await parallel_snapshot_reads(
+            db, [fn for _, fn in wave1], snapshot_id=snapshot_export_id
+        )
         items: list[SyncItem] = []
         appointments: list[SyncItem] = []
         clinical_items: list[SyncItem] = []
@@ -469,7 +477,9 @@ async def create_snapshot(
             wave2.append(
                 lambda sub: snapshot_services(sub, context, professionals, service_ids)
             )
-        for wave2_items in await parallel_snapshot_reads(db, wave2):
+        for wave2_items in await parallel_snapshot_reads(
+            db, wave2, snapshot_id=snapshot_export_id
+        ):
             items.extend(wave2_items)
         items.extend(schedule_items)
         items.extend(billing_items)
@@ -540,7 +550,7 @@ async def create_snapshot(
                     "state_json": value["state"],
                 }
             )
-            if len(snapshot_rows) >= 500:
+            if len(snapshot_rows) >= 1000:
                 await dao_snapshot_items.record_many(db, snapshot_rows, commit=False)
                 snapshot_rows.clear()
         if snapshot_rows:

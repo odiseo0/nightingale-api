@@ -1,5 +1,7 @@
+import asyncio
 import base64
 import hashlib
+import weakref
 from pathlib import Path
 from uuid import UUID
 
@@ -23,20 +25,87 @@ def _s3_enabled() -> bool:
     )
 
 
+_S3_CLIENT_CACHE: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop,
+    dict[tuple[str, str | None, str, str, str], tuple[object, object]],
+] = weakref.WeakKeyDictionary()
+
+
 def _import_s3(bucket: str | None = None):
     import httpx2
     from aioaws.s3 import S3Client, S3Config
 
+    resolved_bucket = bucket or storage_settings.STORAGE_BUCKET or ""
+    endpoint = storage_settings.STORAGE_ENDPOINT
+    region = storage_settings.STORAGE_REGION or ""
+    key = storage_settings.STORAGE_KEY or ""
     config = S3Config(
-        aws_access_key=storage_settings.STORAGE_KEY or "",
+        aws_access_key=key,
         aws_secret_key=storage_settings.STORAGE_SECRET or "",
-        aws_region=storage_settings.STORAGE_REGION or "",
-        aws_s3_bucket=bucket or storage_settings.STORAGE_BUCKET or "",
-        aws_host=storage_settings.STORAGE_ENDPOINT,
+        aws_region=region,
+        aws_s3_bucket=resolved_bucket,
+        aws_host=endpoint,
     )
     http_client = httpx2.AsyncClient()
 
     return S3Client(http_client, config), http_client
+
+
+_DEFAULT_IMPORT_S3 = _import_s3
+
+
+async def close_clients() -> None:
+    loop = asyncio.get_running_loop()
+    per_loop = _S3_CLIENT_CACHE.pop(loop, {})
+    for _, http_client in per_loop.values():
+        close = getattr(http_client, "aclose", None)
+        if close is not None:
+            await close()
+
+
+def _get_s3_client(bucket: str | None = None) -> tuple[object, object | None]:
+    """Return (S3Client, ephemeral_http_client_to_close)."""
+    if _import_s3 is not _DEFAULT_IMPORT_S3:
+        client, http_client = _import_s3(bucket)
+        return client, http_client
+
+    import httpx2
+    from aioaws.s3 import S3Client, S3Config
+
+    resolved_bucket = bucket or storage_settings.STORAGE_BUCKET or ""
+    endpoint = storage_settings.STORAGE_ENDPOINT
+    region = storage_settings.STORAGE_REGION or ""
+    key = storage_settings.STORAGE_KEY or ""
+    secret = storage_settings.STORAGE_SECRET or ""
+    secret_digest = hashlib.sha256(secret.encode()).hexdigest()
+    cache_key = (resolved_bucket, endpoint, region, key, secret_digest)
+    loop = asyncio.get_running_loop()
+    per_loop = _S3_CLIENT_CACHE.setdefault(loop, {})
+    cached = per_loop.get(cache_key)
+    if cached is not None:
+        return cached[0], None
+
+    config = S3Config(
+        aws_access_key=key,
+        aws_secret_key=secret,
+        aws_region=region,
+        aws_s3_bucket=resolved_bucket,
+        aws_host=endpoint,
+    )
+    http_client = httpx2.AsyncClient()
+    client = S3Client(http_client, config)
+    per_loop[cache_key] = (client, http_client)
+    return client, None
+
+
+def _write_local_atomic(target: Path, temporary: Path, content: bytes) -> str:
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_bytes(content)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return str(target.resolve())
 
 
 def _local_path(account_id: UUID, attachment_id: UUID) -> Path:
@@ -51,7 +120,7 @@ async def save(account_id: UUID, attachment_id: UUID, content: bytes) -> str:
         http_client = None
 
         try:
-            client, http_client = _import_s3()
+            client, http_client = _get_s3_client()
             await client.upload(key, content)
             return f"s3://{storage_settings.STORAGE_BUCKET}/{key}"
         except Exception as error:
@@ -64,15 +133,9 @@ async def save(account_id: UUID, attachment_id: UUID, content: bytes) -> str:
     temporary = target.with_name(target.name + ".tmp")
 
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temporary.write_bytes(content)
-        temporary.replace(target)
+        return await asyncio.to_thread(_write_local_atomic, target, temporary, content)
     except OSError as error:
         raise StorageError("could not store attachment") from error
-    finally:
-        temporary.unlink(missing_ok=True)
-
-    return str(target.resolve())
 
 
 async def fetch(storage_key: str) -> bytes:
@@ -85,7 +148,7 @@ async def fetch(storage_key: str) -> bytes:
         http_client = None
 
         try:
-            client, http_client = _import_s3(bucket)
+            client, http_client = _get_s3_client(bucket)
             return await client.download(key)
         except Exception as error:
             if (
@@ -108,7 +171,7 @@ async def fetch(storage_key: str) -> bytes:
         raise StorageNotFoundError("attachment bytes missing")
 
     try:
-        return target.read_bytes()
+        return await asyncio.to_thread(target.read_bytes)
     except OSError as error:
         raise StorageError("could not fetch attachment") from error
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -14,7 +15,7 @@ from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleErr
 from src.api.appointments.domain.appointments import IncompatibleSchedule
 from src.api.appointments.repository.dao import dao_appointments
 from src.api.authorization.domain.errors import AccessDenied
-from src.api.schedule.application.availability_cases import available_schedule
+from src.api.schedule.application.availability_cases import check_commitments_available
 from src.api.schedule.application.blocks_cases import apply_block_operation
 from src.api.schedule.application.exceptions_cases import apply_exception_operation
 from src.api.schedule.application.schedule_cases import apply_rule_operation
@@ -83,17 +84,16 @@ async def apply_schedule_change(
                     if isinstance(state, AccountResponse)
                     else context
                 )
-                # Check every live commitment of the changed account. An indexed
-                # date filter can replace this scan when account volume needs it.
+                # Check every live commitment of the changed account, grouped per
+                # professional so rules/exceptions/blocks load once per professional.
+                by_professional: dict[UUID, list[tuple[datetime, datetime]]] = {}
                 for row in await dao_appointments.commitments(db, context.account.id):
-                    duration = int((row.ends_at - row.starts_at).total_seconds() // 60)
-                    available = await available_schedule(
-                        db,
-                        current,
-                        row.professional_id,
-                        row.starts_at,
-                        row.ends_at,
-                        duration,
+                    by_professional.setdefault(row.professional_id, []).append(
+                        (row.starts_at, row.ends_at)
+                    )
+                for professional_id, intervals in by_professional.items():
+                    available = await check_commitments_available(
+                        db, current, professional_id, intervals
                     )
 
                     if isinstance(available, Err) or not available.value:
