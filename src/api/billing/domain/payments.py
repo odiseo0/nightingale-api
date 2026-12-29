@@ -1,13 +1,15 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
     UUID7,
+    AwareDatetime,
     ConfigDict,
     Field,
     StringConstraints,
+    field_serializer,
     field_validator,
     model_validator,
 )
@@ -19,6 +21,7 @@ from src.api.billing.domain.money import (
     ves_to_usd,
 )
 from src.core.schema import BaseModel
+from src.core.schema.http import SerializedInstant
 
 ReportStatus = Literal["pending", "approved", "rejected"]
 PaymentOrigin = Literal["patient_report", "staff_entry"]
@@ -370,7 +373,12 @@ class BillingRateResponse(BaseModel):
     rate_date: date
     rate_ves_per_usd: Decimal
     source: str
-    registered_at: datetime
+    fetched_at: AwareDatetime
+    registered_at: AwareDatetime
+
+    @field_serializer("fetched_at", "registered_at")
+    def serialize_rate_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
     @classmethod
     def from_row(cls, row) -> Self:
@@ -379,6 +387,7 @@ class BillingRateResponse(BaseModel):
             rate_date=row.rate_date,
             rate_ves_per_usd=row.rate_ves_per_usd,
             source=row.source,
+            fetched_at=row.created_at,
             registered_at=row.created_at,
         )
 

@@ -31,6 +31,7 @@
     "SetMemberClinicalDocumentPermissions",
     "SetMemberClinicalPermissions",
     "SetMemberInventoryPermissions",
+    "SetMemberPermissions",
     "SetMembershipStatus",
     "SupersedeClinicalDocument",
     "UpdateAccountDetails",
@@ -159,6 +160,7 @@
     "SetMemberClinicalDocumentPermissions",
     "SetMemberClinicalPermissions",
     "SetMemberInventoryPermissions",
+    "SetMemberPermissions",
     "SetMembershipStatus",
     "SetPatientClinicalSectionReview",
     "SetPatientCompletion",
@@ -348,6 +350,7 @@
     "SetMemberClinicalDocumentPermissions": "src.api.accounts.domain.accounts.ClinicalDocumentPermissionsPayload",
     "SetMemberClinicalPermissions": "src.api.accounts.domain.accounts.ClinicalPermissionsPayload",
     "SetMemberInventoryPermissions": "src.api.accounts.domain.accounts.InventoryPermissionsPayload",
+    "SetMemberPermissions": "src.api.accounts.domain.accounts.MemberPermissionsPayload",
     "SetMembershipStatus": "src.api.accounts.domain.accounts.MembershipStatusPayload",
     "SetPatientClinicalSectionReview": "src.api.clinical_records.domain.conditions.SetPatientClinicalSectionReviewPayload",
     "SetPatientCompletion": "src.api.patients.domain.patients.PatientCompletionPayload",
@@ -440,7 +443,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "8914587f7bdb5dbf902d8c971c5d6b85f6b2a895",
-    "sourceSha256": "2fc03186f3909452114e564272b9b21ab2a663ddcac1584b0652cfbf1c34b183"
+    "sourceHead": "782c51751843dad2f59ad2de9c80036c8be2ffb2",
+    "sourceSha256": "47c6337176e4e9f4db8dc60516378cdc9c7970d5a4547fb38f3cd16d245bceb5"
   }
 }

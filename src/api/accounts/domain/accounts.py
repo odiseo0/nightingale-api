@@ -330,6 +330,166 @@ class MemberClinicalPermissionsResponse(BaseModel):
     membership_version: int
 
 
+class ClinicalPermissionsPatch(BaseModel):
+    clinical_profile: ClinicalLevel | None = None
+    conditions: ClinicalLevel | None = None
+    allergies: ClinicalLevel | None = None
+    encounters: ClinicalLevel | None = None
+    notes: ClinicalLevel | None = None
+    measurements: ClinicalLevel | None = None
+    immunizations: ClinicalLevel | None = None
+    antecedents: ClinicalLevel | None = None
+    declared_medications: ClinicalLevel | None = None
+    care_plans: ClinicalLevel | None = None
+    diagnostic_reports: ClinicalLevel | None = None
+    specialty_templates: ClinicalLevel | None = None
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*")
+    @classmethod
+    def present_value(cls, value: ClinicalLevel | None) -> ClinicalLevel:
+        if value is None:
+            raise ValueError("El permiso presente no puede ser nulo")
+        return value
+
+    @model_validator(mode="after")
+    def require_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("El bloque de permisos requiere al menos un campo")
+        return self
+
+
+class ClinicalDocumentPermissionsPatch(BaseModel):
+    clinical_documents_read: ClinicalDocumentAccess | None = None
+    clinical_documents_draft: ClinicalDocumentAccess | None = None
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*")
+    @classmethod
+    def present_value(
+        cls, value: ClinicalDocumentAccess | None
+    ) -> ClinicalDocumentAccess:
+        if value is None:
+            raise ValueError("El permiso presente no puede ser nulo")
+        return value
+
+    @model_validator(mode="after")
+    def require_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("El bloque de permisos requiere al menos un campo")
+        return self
+
+
+class InventoryPermissionsPatch(BaseModel):
+    inventory_read: InventoryAccess | None = None
+    inventory_use: InventoryAccess | None = None
+    inventory_manage: InventoryAccess | None = None
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*")
+    @classmethod
+    def present_value(cls, value: InventoryAccess | None) -> InventoryAccess:
+        if value is None:
+            raise ValueError("El permiso presente no puede ser nulo")
+        return value
+
+    @model_validator(mode="after")
+    def require_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("El bloque de permisos requiere al menos un campo")
+        return self
+
+
+class BillingPermissionsPatch(BaseModel):
+    billing_read: BillingAccess | None = None
+    billing_charges: BillingAccess | None = None
+    billing_review: BillingAccess | None = None
+
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*")
+    @classmethod
+    def present_value(cls, value: BillingAccess | None) -> BillingAccess:
+        if value is None:
+            raise ValueError("El permiso presente no puede ser nulo")
+        return value
+
+    @model_validator(mode="after")
+    def require_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("El bloque de permisos requiere al menos un campo")
+        return self
+
+
+class MemberPermissionsPayload(BaseModel):
+    clinical_permissions: ClinicalPermissionsPatch | None = None
+    clinical_document_permissions: ClinicalDocumentPermissionsPatch | None = None
+    inventory_permissions: InventoryPermissionsPatch | None = None
+    billing_permissions: BillingPermissionsPatch | None = None
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def require_at_least_one_block(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("Se requiere al menos un bloque de permisos")
+
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError("El bloque de permisos presente no puede ser nulo")
+
+        return self
+
+
+class MemberPermissionsResponse(BaseModel):
+    user_id: UUID7
+    clinical_permissions: ClinicalPermissions
+    clinical_document_permissions: ClinicalDocumentPermissions
+    inventory_permissions: InventoryPermissions
+    billing_permissions: BillingPermissions
+    membership_version: int
+
+    model_config = ConfigDict(extra="forbid")
+
+
+def member_permissions_from_row(row) -> MemberPermissionsResponse:
+    return MemberPermissionsResponse(
+        user_id=row.user_id,
+        clinical_permissions=ClinicalPermissions(
+            clinical_profile=row.clinical_profile_access,
+            conditions=row.conditions_access,
+            allergies=row.allergies_access,
+            encounters=row.encounters_access,
+            notes=row.notes_access,
+            measurements=row.measurements_access,
+            immunizations=row.immunizations_access,
+            antecedents=row.antecedents_access,
+            declared_medications=row.declared_medications_access,
+            care_plans=row.care_plans_access,
+            diagnostic_reports=row.diagnostic_reports_access,
+            specialty_templates=row.specialty_templates_access,
+        ),
+        clinical_document_permissions=ClinicalDocumentPermissions(
+            clinical_documents_read=row.clinical_documents_read_access,
+            clinical_documents_draft=row.clinical_documents_draft_access,
+        ),
+        inventory_permissions=InventoryPermissions(
+            inventory_read=row.inventory_read_access,
+            inventory_use=row.inventory_use_access,
+            inventory_manage=row.inventory_manage_access,
+        ),
+        billing_permissions=BillingPermissions(
+            billing_read=row.billing_read_access,
+            billing_charges=row.billing_charges_access,
+            billing_review=row.billing_review_access,
+        ),
+        membership_version=row.version,
+    )
+
+
 class AccessResponse(BaseModel):
     account_id: UUID7
     user_id: UUID7
@@ -374,7 +534,8 @@ class InvitationResponse(AdministrativeResponse):
     id: UUID7
     account_id: UUID7
     account_display_name: str | None = None
-    invitee_user_id: UUID7
+    invitee_user_id: UUID7 | None = None
+    has_redeem_code: bool = False
     created_by_user_id: UUID7
     status: Literal["pending", "accepted", "revoked", "expired"]
     created_at: AwareDatetime
@@ -394,6 +555,27 @@ class InvitationQuery(PageQuery):
 
 class InvitationAcceptRequest(BaseModel):
     operation_id: UUID7
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class InvitationCodeCreateRequest(BaseModel):
+    invitation_id: UUID7
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class InvitationCodeIssuedResponse(BaseModel):
+    invitation: InvitationResponse
+    redeem_code: str | None = None
+    duplicate: bool = False
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class InvitationRedeemRequest(BaseModel):
+    operation_id: UUID7
+    code: str = Field(min_length=1, max_length=128)
 
     model_config = ConfigDict(extra="forbid")
 

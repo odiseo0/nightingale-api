@@ -1703,6 +1703,11 @@
       "BcvRateResponse": {
         "additionalProperties": false,
         "properties": {
+          "fetchedAt": {
+            "format": "date-time",
+            "title": "Fetchedat",
+            "type": "string"
+          },
           "rateDate": {
             "format": "date",
             "title": "Ratedate",
@@ -1732,6 +1737,7 @@
           "rateDate",
           "rateVesPerUsd",
           "source",
+          "fetchedAt",
           "registeredAt"
         ],
         "title": "BcvRateResponse",
@@ -2044,6 +2050,11 @@
       },
       "BillingRateResponse": {
         "properties": {
+          "fetchedAt": {
+            "format": "date-time",
+            "title": "Fetchedat",
+            "type": "string"
+          },
           "rateDate": {
             "format": "date",
             "title": "Ratedate",
@@ -2073,6 +2084,7 @@
           "rateDate",
           "rateVesPerUsd",
           "source",
+          "fetchedAt",
           "registeredAt"
         ],
         "title": "BillingRateResponse",
@@ -9825,7 +9837,6 @@
         },
         "required": [
           "sourceName",
-          "attachmentId",
           "reportKind",
           "reportStatus",
           "reportId",
@@ -10021,7 +10032,6 @@
         },
         "required": [
           "sourceName",
-          "attachmentId",
           "reportKind",
           "reportStatus",
           "reportId",
@@ -13026,6 +13036,72 @@
         "title": "InvitationAcceptanceResult",
         "type": "object"
       },
+      "InvitationCodeCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "invitationId": {
+            "format": "uuid7",
+            "title": "Invitationid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invitationId"
+        ],
+        "title": "InvitationCodeCreateRequest",
+        "type": "object"
+      },
+      "InvitationCodeIssuedResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "duplicate": {
+            "default": false,
+            "title": "Duplicate",
+            "type": "boolean"
+          },
+          "invitation": {
+            "$ref": "#/components/schemas/InvitationResponse"
+          },
+          "redeemCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redeemcode"
+          }
+        },
+        "required": [
+          "invitation"
+        ],
+        "title": "InvitationCodeIssuedResponse",
+        "type": "object"
+      },
+      "InvitationRedeemRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "operationId": {
+            "format": "uuid7",
+            "title": "Operationid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationId",
+          "code"
+        ],
+        "title": "InvitationRedeemRequest",
+        "type": "object"
+      },
       "InvitationResponse": {
         "properties": {
           "acceptedAt": {
@@ -13077,15 +13153,27 @@
             "title": "Expiresat",
             "type": "string"
           },
+          "hasRedeemCode": {
+            "default": false,
+            "title": "Hasredeemcode",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid7",
             "title": "Id",
             "type": "string"
           },
           "inviteeUserId": {
-            "format": "uuid7",
-            "title": "Inviteeuserid",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid7",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inviteeuserid"
           },
           "status": {
             "enum": [
@@ -13116,7 +13204,6 @@
         "required": [
           "id",
           "accountId",
-          "inviteeUserId",
           "createdByUserId",
           "status",
           "createdAt",
@@ -13471,6 +13558,42 @@
           "membershipVersion"
         ],
         "title": "MemberInventoryPermissionsResponse",
+        "type": "object"
+      },
+      "MemberPermissionsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "billingPermissions": {
+            "$ref": "#/components/schemas/BillingPermissions"
+          },
+          "clinicalDocumentPermissions": {
+            "$ref": "#/components/schemas/ClinicalDocumentPermissions"
+          },
+          "clinicalPermissions": {
+            "$ref": "#/components/schemas/ClinicalPermissions"
+          },
+          "inventoryPermissions": {
+            "$ref": "#/components/schemas/InventoryPermissions"
+          },
+          "membershipVersion": {
+            "title": "Membershipversion",
+            "type": "integer"
+          },
+          "userId": {
+            "format": "uuid7",
+            "title": "Userid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "clinicalPermissions",
+          "clinicalDocumentPermissions",
+          "inventoryPermissions",
+          "billingPermissions",
+          "membershipVersion"
+        ],
+        "title": "MemberPermissionsResponse",
         "type": "object"
       },
       "MemberResponse": {
@@ -14939,6 +15062,9 @@
           },
           {
             "$ref": "#/components/schemas/MemberInventoryPermissionsResponse"
+          },
+          {
+            "$ref": "#/components/schemas/MemberPermissionsResponse"
           },
           {
             "$ref": "#/components/schemas/ChargeResponse"
@@ -25720,6 +25846,11 @@
             "title": "Bcvratedate",
             "type": "string"
           },
+          "bcvRateFetchedAt": {
+            "format": "date-time",
+            "title": "Bcvratefetchedat",
+            "type": "string"
+          },
           "bcvRateSource": {
             "title": "Bcvratesource",
             "type": "string"
@@ -25772,6 +25903,7 @@
           "bcvRate",
           "bcvRateDate",
           "bcvRateSource",
+          "bcvRateFetchedAt",
           "amountVes",
           "quotedAt"
         ],
@@ -36872,16 +37004,6 @@
             },
             "description": "Conflict"
           },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Gone"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -36909,6 +37031,124 @@
           }
         ],
         "summary": "Read Account Invitations",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/invitations/code": {
+      "post": {
+        "operationId": "createInvitationCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationCodeCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCodeIssuedResponse"
+                }
+              }
+            },
+            "description": "Reintento idempotente sin reexponer el código en claro."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCodeIssuedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Account Invitation Code",
         "tags": [
           "invitations"
         ]
@@ -37315,6 +37555,104 @@
           }
         ],
         "summary": "Read Member Inventory Permissions",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/v1/accounts/{account_id}/members/{user_id}/permissions": {
+      "get": {
+        "operationId": "getMemberPermissions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid7",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPermissionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Member Permissions",
         "tags": [
           "accounts"
         ]
@@ -55976,6 +56314,102 @@
             },
             "description": "Conflict"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Own Invitations",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/v1/me/invitations/redeem": {
+      "post": {
+        "operationId": "redeemInvitation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationRedeemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationAcceptanceResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "410": {
             "content": {
               "application/json": {
@@ -56012,7 +56446,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Read Own Invitations",
+        "summary": "Redeem Own Invitation",
         "tags": [
           "invitations"
         ]
@@ -58560,7 +58994,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "8914587f7bdb5dbf902d8c971c5d6b85f6b2a895",
-    "sourceSha256": "2fc03186f3909452114e564272b9b21ab2a663ddcac1584b0652cfbf1c34b183"
+    "sourceHead": "782c51751843dad2f59ad2de9c80036c8be2ffb2",
+    "sourceSha256": "47c6337176e4e9f4db8dc60516378cdc9c7970d5a4547fb38f3cd16d245bceb5"
   }
 }

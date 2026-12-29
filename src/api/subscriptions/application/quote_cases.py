@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -78,6 +79,7 @@ def rate_response(row) -> BcvRateResponse:
         rate_date=row.rate_date,
         rate_ves_per_usd=row.rate_ves_per_usd,
         source=row.source,
+        fetched_at=row.created_at,
         registered_at=row.created_at,
     )
 
@@ -278,6 +280,39 @@ async def sync_official_bcv_rate_once(
     return inserted
 
 
+async def sync_official_bcv_rate_locked(
+    session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]],
+    *,
+    bcv_url: str,
+    fallback_url: str,
+    history_url: str | None = None,
+    ca_bundle: str | None = None,
+) -> int | None:
+    """Run one BCV sync iteration under a session-level PostgreSQL advisory lock (D03).
+
+    Requires direct PostgreSQL or session-mode pooling and pool_size >= 2.
+    """
+    async with session_factory() as lock_db:
+        conn = await dao_bcv_rates.acquire_sync_lock(lock_db)
+        if conn is None:
+            return None
+        try:
+            return await sync_official_bcv_rate_once(
+                session_factory,
+                bcv_url=bcv_url,
+                fallback_url=fallback_url,
+                history_url=history_url,
+                ca_bundle=ca_bundle,
+            )
+        finally:
+            try:
+                await dao_bcv_rates.release_sync_lock(conn)
+            except Exception as exc:  # noqa: BLE001 - preserve original sync outcome or error
+                logging.getLogger(__name__).warning(
+                    "Failed to release BCV sync advisory lock: %s", exc
+                )
+
+
 async def build_quote(
     db: AsyncSession, plan_code: str, periodicity: str, now: datetime
 ) -> Result[QuoteResponse, PlanNotFound | PlanUnavailable | RateUnavailable]:
@@ -316,6 +351,7 @@ async def build_quote(
             bcv_rate=rate.rate_ves_per_usd,
             bcv_rate_date=rate.rate_date,
             bcv_rate_source=rate.source,
+            bcv_rate_fetched_at=rate_row.created_at,
             amount_ves=usd_to_ves(amount_usd, rate),
             quoted_at=now,
         )

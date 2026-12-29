@@ -234,7 +234,7 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
         ),
         ("ClosePatientEncounter", True, None, "clinical_record"),
         ("SetMemberClinicalDocumentPermissions", True, None, "membership"),
-        ("SetMemberInventoryPermissions", True, None, "membership"),
+        ("SetMemberInventoryPermissions SetMemberPermissions", True, None, "membership"),
         (
             "RecordInventoryUsage SubmitInventoryCycleCount",
             False,
@@ -292,6 +292,7 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
                         "SetMemberBillingPermissions",
                         "SetMemberClinicalDocumentPermissions",
                         "SetMemberInventoryPermissions",
+                        "SetMemberPermissions",
                         "RevokeAccountDevice",
                         "RestoreAccountDevice",
                     ),

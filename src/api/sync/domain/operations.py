@@ -33,6 +33,8 @@ from src.api.accounts.domain.accounts import (
     MemberClinicalDocumentPermissionsResponse,
     MemberClinicalPermissionsResponse,
     MemberInventoryPermissionsResponse,
+    MemberPermissionsPayload,
+    MemberPermissionsResponse,
     MemberResponse,
     MembershipStatusPayload,
     ProfessionalPayload,
@@ -600,6 +602,7 @@ OPERATION_SCHEMAS: dict[str, type[BaseModel]] = {
     "SetMemberBillingPermissions": BillingPermissionsPayload,
     "SetMemberClinicalDocumentPermissions": ClinicalDocumentPermissionsPayload,
     "SetMemberInventoryPermissions": InventoryPermissionsPayload,
+    "SetMemberPermissions": MemberPermissionsPayload,
     "UpdateAccountDetails": AccountDetailsPatch,
     "UpdateAccountPolicy": AccountPolicyPayload,
     "UpdateAccountSpecialtyModules": AccountSpecialtyModulesPayload,
@@ -762,6 +765,7 @@ type OperationState = (
     | MemberBillingPermissionsResponse
     | MemberClinicalDocumentPermissionsResponse
     | MemberInventoryPermissionsResponse
+    | MemberPermissionsResponse
     | ChargeResponse
     | ClinicalDocumentResponse
     | InventoryLocationResponse

@@ -888,6 +888,46 @@
       "title": "BillingPermissions",
       "type": "object"
     },
+    "BillingPermissionsPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "billingCharges": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BillingAccess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "billingRead": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BillingAccess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "billingReview": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BillingAccess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "BillingPermissionsPatch",
+      "type": "object"
+    },
     "BillingPermissionsPayload": {
       "additionalProperties": false,
       "properties": {
@@ -1235,6 +1275,35 @@
       "title": "ClinicalDocumentPermissions",
       "type": "object"
     },
+    "ClinicalDocumentPermissionsPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "clinicalDocumentsDraft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDocumentAccess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clinicalDocumentsRead": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDocumentAccess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ClinicalDocumentPermissionsPatch",
+      "type": "object"
+    },
     "ClinicalDocumentPermissionsPayload": {
       "additionalProperties": false,
       "properties": {
@@ -1308,6 +1377,145 @@
         }
       },
       "title": "ClinicalPermissions",
+      "type": "object"
+    },
+    "ClinicalPermissionsPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "allergies": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "antecedents": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "carePlans": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clinicalProfile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conditions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "declaredMedications": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "diagnosticReports": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "encounters": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "immunizations": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "measurements": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "specialtyTemplates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ClinicalPermissionsPatch",
       "type": "object"
     },
     "ClinicalPermissionsPayload": {
@@ -5258,6 +5466,46 @@
       "title": "InventoryPermissions",
       "type": "object"
     },
+    "InventoryPermissionsPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "inventoryManage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InventoryAccess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "inventoryRead": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InventoryAccess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "inventoryUse": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InventoryAccess"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "InventoryPermissionsPatch",
+      "type": "object"
+    },
     "InventoryPermissionsPayload": {
       "additionalProperties": false,
       "properties": {
@@ -5343,6 +5591,57 @@
         "other"
       ],
       "type": "string"
+    },
+    "MemberPermissionsPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "billingPermissions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BillingPermissionsPatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clinicalDocumentPermissions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalDocumentPermissionsPatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clinicalPermissions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClinicalPermissionsPatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "inventoryPermissions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InventoryPermissionsPatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "MemberPermissionsPayload",
+      "type": "object"
     },
     "MembershipStatusPayload": {
       "additionalProperties": false,
@@ -16889,6 +17188,21 @@
         {
           "properties": {
             "action": {
+              "const": "SetMemberPermissions"
+            },
+            "payload": {
+              "$ref": "#/$defs/MemberPermissionsPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
               "const": "SetMembershipStatus"
             },
             "payload": {
@@ -17967,7 +18281,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "8914587f7bdb5dbf902d8c971c5d6b85f6b2a895",
-    "sourceSha256": "2fc03186f3909452114e564272b9b21ab2a663ddcac1584b0652cfbf1c34b183"
+    "sourceHead": "782c51751843dad2f59ad2de9c80036c8be2ffb2",
+    "sourceSha256": "47c6337176e4e9f4db8dc60516378cdc9c7970d5a4547fb38f3cd16d245bceb5"
   }
 }

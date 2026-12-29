@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Text
+from sqlalchemy import LargeBinary, Text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -103,7 +103,8 @@ class AccountDeviceAccess(Date, Base):
 class AccountInvitation(Date, Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
-    invitee_user_id: Mapped[UUID]
+    invitee_user_id: Mapped[UUID | None]
+    redeem_token_hash: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
     created_by_user_id: Mapped[UUID]
     status: Mapped[str] = mapped_column(Text, server_default="pending")
     expires_at: Mapped[datetime]

@@ -17,8 +17,11 @@ from src.api.accounts.application.accounts_cases import (
 )
 from src.api.accounts.application.invitations_cases import (
     apply_invitation_operation,
+    hash_invitation_code,
     invitation_context,
     invitation_target,
+    invitation_target_by_code,
+    issue_invitation_code_row,
 )
 from src.api.accounts.application.management_cases import (
     apply_management_operation,
@@ -29,6 +32,7 @@ from src.api.accounts.domain.accounts import (
     AccountContext,
     ClinicalPermissionsPayload,
     InvitationAcceptanceResult,
+    InvitationCodeIssuedResponse,
 )
 from src.api.accounts.domain.errors import (
     AccountNotFound,
@@ -255,6 +259,8 @@ async def authorized_context(
     account_id: UUID | None,
     registration: bool = False,
     invitation_id: UUID | None = None,
+    redeem_token_hash: bytes | None = None,
+    authenticated_actor=None,
     allow_inactive: bool = False,
     related_device_id: UUID | None = None,
     professional: bool = False,
@@ -269,6 +275,7 @@ async def authorized_context(
     InvalidCredential
     | AccountNotFound
     | AccountObjectNotFound
+    | AccountRuleError
     | AccessDenied
     | CommerciallySuspended,
 ]:
@@ -278,6 +285,7 @@ async def authorized_context(
         and not lock_head
         and not registration
         and invitation_id is None
+        and redeem_token_hash is None
         and related_device_id is None
         and not professional
         and not catalog
@@ -329,15 +337,20 @@ async def authorized_context(
             )
             return Ok((context, head_row))
 
-    identity = await authenticate(db, credential, related_device_id=related_device_id)
+    if authenticated_actor is not None:
+        actor = authenticated_actor
+    else:
+        identity = await authenticate(
+            db, credential, related_device_id=related_device_id
+        )
 
-    match identity:
-        case Ok(actor):
-            pass
-        case Err(error):
-            return Err(error)
+        match identity:
+            case Ok(actor):
+                pass
+            case Err(error):
+                return Err(error)
 
-    if invitation_id is not None:
+    if invitation_id is not None and account_id is None:
         target = await invitation_target(db, actor, invitation_id)
 
         if isinstance(target, Err):
@@ -371,7 +384,13 @@ async def authorized_context(
         return Err(AccountNotFound(account_id))
 
     permission = (
-        await invitation_context(db, actor, account_id, invitation_id)
+        await invitation_context(
+            db,
+            actor,
+            account_id,
+            invitation_id,
+            redeem_token_hash=redeem_token_hash,
+        )
         if invitation_id is not None
         else await account_context(
             db, actor, account_id, require_device=not registration
@@ -564,6 +583,7 @@ def _operation_fingerprint(
             operation.action.startswith("Update")
             or operation.action == "CorrectPatientMeasurement"
             or operation.action == "SetPatientPerinatalProfile"
+            or operation.action == "SetMemberPermissions"
         )
         canonical["payload"] = payload.model_dump(
             mode="json",
@@ -592,6 +612,7 @@ _ACTION_ENTITY_TYPES: dict[str, str] = {
     "SetMemberBillingPermissions": "membership",
     "SetMemberClinicalDocumentPermissions": "membership",
     "SetMemberInventoryPermissions": "membership",
+    "SetMemberPermissions": "membership",
     "UpdateAccountDetails": "account",
     "UpdateAccountPolicy": "account",
     "UpdateAccountSpecialtyModules": "account",
@@ -739,6 +760,8 @@ async def accept_operation(
     correlation_id: UUID,
     *,
     internal_invitation: bool = False,
+    redeem_lookup: bool = False,
+    redeem_token_hash: bytes | None = None,
     pre_accepted_ids: set[UUID] | None = None,
 ) -> Result[
     OperationResult,
@@ -755,6 +778,31 @@ async def accept_operation(
     fingerprint = _operation_fingerprint(operation, payload, canonical_base=canonical)
 
     async with transaction(db):
+        pre_authenticated_actor = None
+        if redeem_lookup:
+            # Authenticate before token validation so unauthenticated requests always get 401.
+            identity = await authenticate(db, credential)
+            match identity:
+                case Ok(verified_actor):
+                    pre_authenticated_actor = verified_actor
+                case Err(error):
+                    return Err(error)
+            if redeem_token_hash is None:
+                return Err(AccountObjectNotFound())
+            target = await invitation_target_by_code(db, redeem_token_hash)
+            if isinstance(target, Err):
+                return target
+            account_id, resolved_invitation_id = target.value
+            operation = operation.model_copy(
+                update={"entity_key": resolved_invitation_id}
+            )
+            canonical = operation.model_dump(
+                mode="json", by_alias=True, exclude={"payload"}
+            )
+            fingerprint = _operation_fingerprint(
+                operation, payload, canonical_base=canonical
+            )
+
         policy = operation_policies().get(operation.action)
         object_rule = None if policy is None else policy.object_rule
         scope = await authorized_context(
@@ -763,6 +811,8 @@ async def accept_operation(
             account_id,
             registration=operation.action == "RegisterAccountDevice",
             invitation_id=operation.entity_key if internal_invitation else None,
+            redeem_token_hash=redeem_token_hash if redeem_lookup else None,
+            authenticated_actor=pre_authenticated_actor,
             allow_inactive=operation.action == "SetAccountStatus",
             related_device_id=operation.entity_key
             if isinstance(operation.entity_key, UUID)
@@ -1032,6 +1082,7 @@ async def accept_operation(
                     "SetMemberBillingPermissions",
                     "SetMemberClinicalDocumentPermissions",
                     "SetMemberInventoryPermissions",
+                    "SetMemberPermissions",
                     "UpdateAccountDetails",
                     "UpdateAccountPolicy",
                     "UpdateAccountSpecialtyModules",
@@ -1072,7 +1123,15 @@ async def accept_operation(
                     or operation.action in CLINICAL_DOCUMENT_SCHEMAS
                     or operation.action in INVENTORY_SCHEMAS
                     or operation.action
-                    in ("SetPatientSexAtBirth", "SetPatientPerinatalProfile")
+                    in (
+                        "SetPatientSexAtBirth",
+                        "SetPatientPerinatalProfile",
+                        "SetMemberPermissions",
+                        "SetMemberClinicalPermissions",
+                        "SetMemberBillingPermissions",
+                        "SetMemberClinicalDocumentPermissions",
+                        "SetMemberInventoryPermissions",
+                    )
                 ) and not isinstance(operation.entity_key, UUID):
                     return Err(AccountRuleError("VALIDATION_ERROR"))
 
@@ -1468,6 +1527,7 @@ async def accept_operation(
                             "SetMemberBillingPermissions",
                             "SetMemberClinicalDocumentPermissions",
                             "SetMemberInventoryPermissions",
+                            "SetMemberPermissions",
                         )
                         or internal_invitation
                         else apply_management_operation(
@@ -1680,6 +1740,50 @@ async def accept_operation(
     return Ok(result)
 
 
+def _unwrap_invitation_acceptance(
+    result: Result[
+        OperationResult,
+        InvalidCredential
+        | AccountNotFound
+        | AccountObjectNotFound
+        | AccountRuleError
+        | AccessDenied
+        | CommerciallySuspended
+        | ResultExpired,
+    ],
+) -> Result[
+    InvitationAcceptanceResult,
+    InvalidCredential
+    | AccountNotFound
+    | AccountObjectNotFound
+    | AccountRuleError
+    | AccessDenied
+    | CommerciallySuspended
+    | ResultExpired,
+]:
+    if isinstance(result, Err):
+        return result
+
+    response = result.value
+    original = response.original_result if response.status == "duplicate" else response
+
+    if original is None:
+        raise DAOError("El resultado duplicado no conserva su resultado original")
+
+    if original.status != "accepted":
+        if original.error is None:
+            raise DAOError("El resultado fallido no conserva su error")
+
+        return Err(AccountRuleError(original.error.code, original.entity_version))
+
+    if original.error is not None or not isinstance(
+        original.state, InvitationAcceptanceResult
+    ):
+        raise DAOError("El resultado no conserva la aceptación de invitación")
+
+    return Ok(original.state.model_copy(update={"status": response.status}))
+
+
 async def accept_invitation(
     db: AsyncSession,
     credential: str | None,
@@ -1708,28 +1812,193 @@ async def accept_invitation(
     result = await accept_operation(
         db, credential, None, envelope, correlation_id, internal_invitation=True
     )
+    return _unwrap_invitation_acceptance(result)
 
-    if isinstance(result, Err):
-        return result
 
-    response = result.value
-    original = response.original_result if response.status == "duplicate" else response
+async def create_invitation_code(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    invitation_id: UUID,
+    correlation_id: UUID,
+) -> Result[
+    InvitationCodeIssuedResponse,
+    InvalidCredential
+    | AccountNotFound
+    | AccountObjectNotFound
+    | AccountRuleError
+    | AccessDenied
+    | CommerciallySuspended,
+]:
+    async with transaction(db):
+        scope = await authorized_context(
+            db, credential, account_id, check_commercial=False
+        )
 
-    if original is None:
-        raise DAOError("El resultado duplicado no conserva su resultado original")
+        match scope:
+            case Ok((context, head)):
+                pass
+            case Err(error):
+                return Err(error)
 
-    if original.status != "accepted":
-        if original.error is None:
-            raise DAOError("El resultado fallido no conserva su error")
+        if not context.owner or context.account.status != "active":
+            return Err(AccessDenied())
 
-        return Err(AccountRuleError(original.error.code, original.entity_version))
+        commercially = await ensure_commercially_available(db, account_id)
 
-    if original.error is not None or not isinstance(
-        original.state, InvitationAcceptanceResult
-    ):
-        raise DAOError("El resultado no conserva la aceptación de invitación")
+        if isinstance(commercially, Err):
+            return Err(commercially.error)
 
-    return Ok(original.state.model_copy(update={"status": response.status}))
+        now = await dao_heads.get_server_time(db)
+        created = await issue_invitation_code_row(db, context, invitation_id, now=now)
+
+        match created:
+            case Ok((response, change)):
+                pass
+            case Err(error):
+                return Err(error)
+
+        if change is not None:
+            receipt_op_id = uuid7()
+            op_result = operation_result(
+                receipt_op_id,
+                correlation_id,
+                "accepted",
+                version=change.version,
+                state=change.state,
+            )
+            request_hash = hashlib.sha256(
+                f"CreateInvitationCode:{account_id}:{invitation_id}".encode("utf-8")
+            ).digest()
+            await dao_receipts.record(
+                db,
+                {
+                    "account_id": account_id,
+                    "actor_user_id": context.actor.user_id,
+                    "operation_id": receipt_op_id,
+                    "source_device_id": context.actor.device_id,
+                    "contract_version": 1,
+                    "action": "CreateInvitationCode",
+                    "entity_type": change.entity_type,
+                    "entity_key": change.entity_key,
+                    "request_hash": request_hash,
+                    "clinical_section": None,
+                    "status": "accepted",
+                    "entity_version": change.version,
+                    "result_json": op_result.model_dump(
+                        mode="json", by_alias=True, exclude_unset=True
+                    ),
+                    "completed_at": now,
+                    "result_expires_at": now + timedelta(days=90),
+                    "purged_at": None,
+                },
+                commit=False,
+                flush=False,
+            )
+            sequence = await dao_heads.advance(
+                db, head, now, permission_changed=False, commit=False
+            )
+            await dao_changes.append_many(
+                db,
+                [
+                    {
+                        "account_id": account_id,
+                        "sequence": sequence,
+                        "ordinal": 1,
+                        "group_id": uuid7(),
+                        "group_size": 1,
+                        "source_account_id": account_id,
+                        "actor_user_id": context.actor.user_id,
+                        "operation_id": receipt_op_id,
+                        "entity_type": change.entity_type,
+                        "entity_key": change.entity_key,
+                        "entity_version": change.version,
+                        "change_kind": change.change_kind,
+                        "audience": change.audience,
+                        "projection_json": change.state.model_dump(
+                            mode="json", by_alias=True
+                        )
+                        if isinstance(change.state, BaseModel)
+                        else dict(change.state),
+                        "previous_starts_at": None,
+                        "previous_ends_at": None,
+                        "accepted_at": now,
+                    }
+                ],
+                commit=False,
+            )
+            await record_operation(
+                db,
+                OperationAudit(
+                    account_id=account_id,
+                    actor_user_id=context.actor.user_id,
+                    actor_device_id=context.actor.device_id,
+                    action="CreateInvitationCode",
+                    object_type=change.entity_type,
+                    object_key=change.entity_key,
+                    outcome="accepted",
+                    operation_id=receipt_op_id,
+                    correlation_id=correlation_id,
+                    occurred_at=now,
+                ),
+            )
+        else:
+            await record_control(
+                db,
+                ControlAudit(
+                    account_id=account_id,
+                    actor_user_id=context.actor.user_id,
+                    actor_device_id=context.actor.device_id,
+                    action="CreateInvitationCode",
+                    object_type="invitation",
+                    object_key=str(invitation_id),
+                    outcome="accepted",
+                    correlation_id=correlation_id,
+                    occurred_at=now,
+                ),
+            )
+
+    return Ok(response)
+
+
+async def redeem_invitation(
+    db: AsyncSession,
+    credential: str | None,
+    code: str,
+    operation_id: UUID,
+    correlation_id: UUID,
+) -> Result[
+    InvitationAcceptanceResult,
+    InvalidCredential
+    | AccountNotFound
+    | AccountObjectNotFound
+    | AccountRuleError
+    | AccessDenied
+    | CommerciallySuspended
+    | ResultExpired,
+]:
+    token_hash = hash_invitation_code(code)
+    envelope = OperationEnvelope(
+        operation_id=operation_id,
+        contract_version=1,
+        action="AcceptInvitation",
+        # Placeholder replaced inside accept_operation once token lookup resolves the row.
+        entity_key=operation_id,
+        expected_version=0,
+        payload={},
+    )
+
+    result = await accept_operation(
+        db,
+        credential,
+        None,
+        envelope,
+        correlation_id,
+        internal_invitation=True,
+        redeem_lookup=True,
+        redeem_token_hash=token_hash,
+    )
+    return _unwrap_invitation_acceptance(result)
 
 
 async def submit_batch(

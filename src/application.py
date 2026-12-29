@@ -21,10 +21,9 @@ from src.api.errors import (
     http_error,
     validation_error,
 )
-from src.api.subscriptions.application.quote_cases import sync_official_bcv_rate_once
 from src.core.constants import MAX_BODY_BYTES, MAX_EVIDENCE_BODY_BYTES
 from src.core.db import DAOError
-from src.core.db.session import async_session_factory, warm_pool
+from src.core.db.session import warm_pool
 from src.core.services import authentik, bcv_rates, oidc, report_storage
 from src.core.services.cache import close_cache, get_cache
 from src.core.services.pg_notifications import notifications
@@ -57,32 +56,11 @@ def _warmup_static_catalogs() -> None:
         _logger.warning("Static catalog warmup failed: %s", exc)
 
 
-async def _bcv_sync_loop() -> None:
-    await asyncio.sleep(5)
-    while True:
-        try:
-            inserted = await sync_official_bcv_rate_once(
-                async_session_factory,
-                bcv_url=api_settings.bcv_primary_url,
-                fallback_url=api_settings.bcv_fallback_url,
-                history_url=api_settings.bcv_history_url,
-                ca_bundle=api_settings.bcv_ca_bundle,
-            )
-            if inserted:
-                _logger.info("Synchronized official BCV exchange rate")
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - keep daemon loop alive on transient failures
-            _logger.warning("Automatic BCV sync iteration failed: %s", exc)
-        await asyncio.sleep(api_settings.bcv_sync_interval_seconds)
-
-
 @asynccontextmanager
 async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     uri = db_settings.SQLALCHEMY_DATABASE_URI
     cache = get_cache()
     await cache.start()
-    bcv_task: asyncio.Task[None] | None = None
     warmup_task: asyncio.Task[None] | None = None
 
     try:
@@ -93,15 +71,12 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 warmup_task = asyncio.create_task(
                     asyncio.to_thread(_warmup_static_catalogs)
                 )
-                if api_settings.bcv_sync_enabled:
-                    bcv_task = asyncio.create_task(_bcv_sync_loop())
         yield
     finally:
-        for task in (bcv_task, warmup_task):
-            if task is not None:
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+        if warmup_task is not None:
+            warmup_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await warmup_task
         for close_fn in (
             authentik.close_transports,
             oidc.close_transports,

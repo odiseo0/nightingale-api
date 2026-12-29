@@ -1,6 +1,6 @@
 # Contrato de diseño HTTP v1 para escritorio
 
-**Versión de diseño:** 1.3. **Fecha:** 2026-12-28. **Estado:** Implementados los 20 componentes hexagonales en `src/api/` (`225` rutas HTTP, `482` esquemas, `191` acciones por lote, migración `20261227_03 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
+**Versión de diseño:** 1.3. **Fecha:** 2026-12-29. **Estado:** Implementados los 20 componentes hexagonales en `src/api/` (`228` rutas HTTP, `486` esquemas, `192` acciones por lote, migración `20261229_02 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
 
 Este documento conserva explicación de transporte, permisos y recuperación. [contracts.md](contracts.md) fija propiedad y principios; [database-schema.md](database-schema.md) posee columnas, tipos y restricciones físicas. Los esquemas Pydantic de domain, derivados del BaseModel del proyecto, son la fuente de OpenAPI/JSON Schema exportados por scripts/export_contracts.py. Los generados identifican origen/versión/huella y no se editan a mano. La [guía Rust](rust-api-guide.md) explica su uso y enlaza ejemplos comprobados. Los casos de uso no dependen de FastAPI ni acceden directamente a SQLAlchemy.
 
@@ -69,14 +69,17 @@ A equivale exactamente a /v1/accounts/{account_id}. Parámetros de ruta y filtro
 | POST | `/v1/me/devices/{device_id}/revoke` | token propio | sin cuerpo | 204; el usuario puede revocar cualquiera de sus dispositivos; preserva referencias |
 | GET | `/v1/me/invitations` | token | PaginatedResponse<InvitationResponse> | solo invitaciones dirigidas al usuario; filtro status |
 | POST | `/v1/me/invitations/{invitation_id}/accept` | token destinatario | InvitationAcceptanceResult | InvitationAcceptRequest; 200; idempotencia con operationId |
+| POST | `/v1/me/invitations/redeem` | token autenticado | InvitationAcceptanceResult | InvitationRedeemRequest; 200; canje único de código `ngi_*` con hash SHA-256, asientos (`D21`) e idempotencia (`D64`) |
 | GET | `/v1/accounts` | token | PaginatedResponse<AccountSummary> | cuentas del usuario, incluidas inactivas para administrar su reactivación |
 | POST | `/v1/accounts` | token | AccountResponse | CreatePracticeRequest; 201; crea la consulta independiente del usuario autenticado (409 si ya posee una) |
 | GET | `A` | miembro activo | AccountResponse | propietario conserva acceso administrativo mínimo para reactivar cuenta inactiva |
 | GET | `A/access` | miembro | AccessResponse | rol, acciones efectivas, estado y permissionEpoch; funciona antes de registrar instalación en la cuenta |
 | GET | `A/members` | propietario | PaginatedResponse<MemberResponse> | userId, displayName, rol derivado y estado; sin claims OIDC |
+| GET | `A/members/{user_id}/permissions` | propietario | MemberPermissionsResponse | permisos consolidados (clínica, documentos clínicos, inventario, facturación) y versión de pertenencia (`D63`) |
 | GET | `A/members/{user_id}/clinical-permissions` | propietario | MemberClinicalPermissionsResponse | niveles clínicos configurados y versión de pertenencia |
 | GET | `A/members/{user_id}/inventory-permissions` | propietario | MemberInventoryPermissionsResponse | permisos de inventario configurados y versión de pertenencia |
-| GET | `A/invitations` | propietario | PaginatedResponse<InvitationResponse> | filtro status; destinatario solo por userId |
+| GET | `A/invitations` | propietario | PaginatedResponse<InvitationResponse> | filtro status; destinatario por userId o código canjeable (inviteeUserId nulo hasta el canje); sin email |
+| POST | `A/invitations/code` | propietario | InvitationCodeIssuedResponse | InvitationCodeCreateRequest; 201 (200 en reintento idempotente sin código); código opaco `ngi_*` de un solo uso (expira en 72 h, solo hash persistido; `D64`) |
 | GET | `A/devices` | propietario | PaginatedResponse<AccountDeviceResponse> | solo autorizaciones de la cuenta, sin otras cuentas ni tokens |
 | GET | `A/audit-events` | propietario | PaginatedResponse<AuditEventResponse> | from, until, action, objectType, objectId; orden (occurredAt,id) |
 | GET | `A/professionals` | miembro | PaginatedResponse<ProfessionalResponse> | profesional visible de la consulta; filtro status |
@@ -225,6 +228,10 @@ GET /openapi.json, GET /docs y GET /redoc se habilitan solo en desarrollo/prueba
 | TokenRotationRequest | Objeto vacío. Nuevo secreto una vez; anterior revocado en la misma transacción. |
 | DeviceTokenIssued | tokenType=Bearer, accessToken, tokenId, deviceId, userId, issuedAt; sin fecha de vencimiento. Nunca se guarda accessToken en recibos o auditoría. |
 | InvitationAcceptRequest | operationId; identidad destinataria procede de token. |
+| InvitationCodeCreateRequest | invitationId (`UUID7`); el propietario genera un código opaco `ngi_*` de un solo uso (expira en 72 h, solo se persiste `redeem_token_hash`). |
+| InvitationCodeIssuedResponse | invitation (`InvitationResponse`), `redeemCode` (`str | None`, visible solo una vez; `null` en reintento idempotente con HTTP 200), `duplicate` (`bool`). |
+| InvitationRedeemRequest | operationId (`UUID7`), code (`str`, 1–128); identidad canjeadora procede del token Bearer. |
+| InvitationResponse | id, accountId, accountDisplayName?, inviteeUserId (`UUID7 | null` hasta el canje en invitaciones por código), hasRedeemCode (`bool`), createdByUserId, status, createdAt, updatedAt, expiresAt, acceptedAt?, version; nunca expone `redeemTokenHash` ni código en claro. |
 | InvitationAcceptanceResult | operationId,status accepted/duplicate,invitationId,accountId,membershipVersion; respuesta perdida recuperable bajo misma identidad sin nueva pertenencia. Rechazo definitivo: 409 con ApiError; no crear pertenencia para guardar un rechazo inicial. |
 | AuthConfigResponse | issuer, publicClientId, audience, authorizationFlow=authorization_code, pkceMethod=S256, authenticationMode=native_credentials, mfaSupported, registrationSupported. Sin clientSecret. |
 | NativeRegisterRequest | fullName (máx. 150, sin controles), email (validación estricta y normalizado a minúsculas), username (normalizado a minúsculas), password (`repr=False`, mín. 8 caracteres, nunca solo espacios), deviceName (máx. 150, sin controles), clientVersion (máx. 64, sin controles), localSchemaVersion. `extra="forbid"`. |
@@ -232,6 +239,8 @@ GET /openapi.json, GET /docs y GET /redoc se habilitan solo en desarrollo/prueba
 | MeResponse | userId,displayName,status,oidcIssuer,oidcSubject propios y resumen de pertenencias; nunca token o credenciales. |
 | AccessResponse | accountId,userId,deviceId,role owner/assistant,status,permissionEpoch,allowedActions,clinicalPermissions; origen remoto, no editable offline. |
 | MemberClinicalPermissionsResponse | userId,clinicalPermissions (modelo vigente),membershipVersion. |
+| MemberPermissionsResponse | userId, clinicalPermissions, clinicalDocumentPermissions, inventoryPermissions, billingPermissions, membershipVersion (`D63`). |
+| MemberPermissionsPayload | Al menos un bloque opcional (`clinicalPermissions` `ClinicalPermissionsPatch`, `clinicalDocumentPermissions` `ClinicalDocumentPermissionsPatch`, `inventoryPermissions` `InventoryPermissionsPatch`, `billingPermissions` `BillingPermissionsPatch`); cada bloque presente exige ≥1 campo no nulo y preserva los campos omitidos (`D63`). |
 | LiveResponse / ReadyResponse | status; ready incorpora estado general de database/schema/listener, sin URI ni mensajes internos. |
 | PaginatedResponse<T> | items y total (entero no negativo); esquema común existente. No incluye nextCursor ni hasMore. SnapshotPage usa la misma forma con SyncItem. |
 
@@ -375,7 +384,7 @@ Actor/dispositivo no se aceptan en payload. UUID de nuevas entidades procede del
 | StartAppointmentConsultation | appointmentId | Objeto vacío. | miembro | scheduled/confirmed con arrivalStatus `not_arrived`/`waiting` a `in_consultation`; fija consultationStartedAt (conserva arrivedAt); sin acceso a billing. |
 | CheckOutAppointment | appointmentId | Objeto vacío. | miembro | scheduled/confirmed/completed con arrivalStatus `in_consultation` a `checked_out`; fija checkedOutAt; sin acceso a billing. |
 
-En CreateInvitation el destinatario comunica previamente su propio userId (GET /v1/me); no hay directorio global. El identificador de invitación sirve como código de un solo uso, pero solo su destinatario autenticado puede aceptarlo. La posesión del código no concede acceso. No se guarda un enlace personal o secreto de invitación innecesario. Destinatario inexistente produce NOT_FOUND sin revelar información personal.
+En CreateInvitation el destinatario comunica previamente su propio userId (GET /v1/me); no hay directorio global. El identificador de invitación sirve como código de un solo uso, pero solo su destinatario autenticado puede aceptarlo. La posesión del código no concede acceso. En `CreateInvitation` dirigido no se guarda un secreto adicional; para invitaciones por código (`POST A/invitations/code`, `D64`) se persiste únicamente el hash SHA-256 (`redeem_token_hash`, 32 bytes) de un token opaco `ngi_*` de un solo uso que expira en 72 h, sin usar `email` como llave de identidad (`D45`). Destinatario inexistente produce NOT_FOUND sin revelar información personal.
 
 SetAccountStatus, SetMembershipStatus y controles de dispositivo no otorgan autorización para saltar el control vigente: sus excepciones solo permiten al propietario activo restaurar ámbito administrativo desde una instalación válida. El primer RegisterAccountDevice exige token global válido, pertenencia y cuenta activas, clave igual al dispositivo autenticado; no acepta otro deviceId. El registro es la única operación de cuenta que puede ejecutarse sin una autorización de dispositivo previa, además de lecturas mínimas señaladas.
 
@@ -462,6 +471,7 @@ Confirmar ya confirmed bajo otra operationId devuelve INVALID_STATE_TRANSITION; 
 | UpdatePediatricDentalPreventive | recordId | Patch de riesgo, flúor, sellantes FDI, erupción, guías, notas y correctionReason. | especialidad read_write | Conserva historia inmutable por versión. |
 | InvalidatePediatricDentalPreventive | recordId | correctionReason opcional. | especialidad read_write | Anulación terminal `entered-in-error`. |
 | SetMemberInventoryPermissions | userId miembro | inventoryPermissions{inventoryRead,inventoryUse,inventoryManage} none / granted. | propietario; online | Denegado por defecto (`D44`); invalida capturas/cursores del alcance. |
+| SetMemberPermissions | userId miembro | Al menos un bloque parcial opcional: clinicalPermissions, clinicalDocumentPermissions, inventoryPermissions, billingPermissions (cada bloque presente exige ≥1 campo no nulo). | propietario; online | Parche parcial real por campo (preserva los campos omitidos) con normalización jerárquica `D44` sobre `inventoryPermissions` fusionado, en una sola transacción y un único incremento de versión (`D63`). |
 | CreateInventoryLocation | locationId nuevo | name, description?. | inventory_manage | Ubicación física de almacenamiento; unicidad por cuenta. |
 | UpdateInventoryLocation | locationId | Patch de name y description; versión actual. | inventory_manage | Control optimista con `expectedVersion`. |
 | SetInventoryLocationStatus | locationId | status active / inactive; versión actual. | inventory_manage | Archivo lógico sin borrar historial. |
@@ -982,13 +992,13 @@ Un operador no puede aprobar con una tasa elegida por el cliente: `bcvRateId` re
 |---|---|
 | `SubscriptionResponse` | `plan{code, name}`, `planVersion{version, seatLimit, price30dUsd, priceYearUsd, currency}`, `status`, `currentPeriod{startsAt, endsAt, periodicity}` nulo si no hay, `graceEndsAt` nulo salvo gracia, `seats{used, limit}`, `subscriptionVersion`, `updatedAt` |
 | `QuoteRequest` | `operationId`, `planCode` (`independent`, `smallPractice`, `medicalCenter`), `periodicity` (`days_30`, `year_1`) |
-| `QuoteResponse` | `quoteId`, `planCode`, `planVersion`, `periodicity`, `amountUsd`, `bcvRate`, `bcvRateDate`, `bcvRateSource`, `amountVes`, `roundingRule`, `quotedAt` |
+| `QuoteResponse` | `quoteId`, `planCode`, `planVersion`, `periodicity`, `amountUsd`, `bcvRate`, `bcvRateDate`, `bcvRateSource`, `bcvRateFetchedAt` (instante UTC de inserción de la fila `created_at`), `amountVes`, `roundingRule`, `quotedAt` |
 | `PaymentReportResponse` | `reportId`, `planCode`, `periodicity`, `status`, `declared{paidOn, amount, currency, method, referenceLast4?, note?}`, `evidence` metadatos o nulo, `previousReportId` nulo si no aplica, `createdAt`, `version` |
 | `PaymentReportDetailResponse` | lo anterior más `review{decision, decidedAt, grantedPeriod{startsAt, endsAt}?, reason?}` nulo mientras `pending` |
 | `PaymentReportEvidenceResponse` | `contentType`, `sizeBytes`, `sha256`, `uploadedAt`; nunca `storageKey` ni URL |
 | `ApprovalRequest` | `operationId`, `expectedVersion`, `verifiedPaidOn`, `verifiedAmount`, `verifiedCurrency` (`VES`, `USD`), `bcvRateId` obligatorio si la moneda verificada es `VES` |
 | `ApprovalResultResponse` | `reportId`, `decision`, `grantedPeriod{startsAt, endsAt, periodicity, sequence}`, `subscription{status, subscriptionVersion}`, `duplicate` para recuperación idempotente |
-| `BcvRateResponse` | `rateId`, `rateDate`, `rateVesPerUsd`, `source`, `registeredAt` |
+| `BcvRateResponse` | `rateId`, `rateDate`, `rateVesPerUsd`, `source`, `fetchedAt` (instante UTC de inserción `created_at`), `registeredAt` |
 | `OperatorTokenIssued` | `operatorId`, `token` (una sola vez), `issuedAt`; `Cache-Control: no-store` |
 
 Los importes viajan como texto decimal con dos fracciones (`"18.00"`), la tasa con hasta seis; nunca como número binario de punto flotante. `referenceLast4` es texto de exactamente cuatro dígitos y conserva ceros iniciales.
@@ -1086,7 +1096,7 @@ Presentar crea `pending` y nunca aprueba ni altera el saldo. Tras un rechazo, el
 | `GrantCreateRequest` | `operationId`, `patientId`, `appointmentId?`, `chargeId?`, `actions` subconjunto no vacío de `read_charge`, `submit_report`, `read_result`, `read_receipt` |
 | `GrantIssuedResponse` | `grantId`, `secret?` (una sola vez; `null` en reintento idempotente), `actions`, `expiresAt`, `duplicate`; `Cache-Control: no-store` |
 | `GrantResponse` | `grantId`, `patientId`, `appointmentId?`, `chargeId?`, `actions`, `expiresAt`, `revokedAt?`, `status` (`active`, `expired`, `revoked`) |
-| `BillingRateResponse` | `rateId`, `rateDate`, `rateVesPerUsd`, `source`, `registeredAt` |
+| `BillingRateResponse` | `rateId`, `rateDate`, `rateVesPerUsd`, `source`, `fetchedAt` (instante UTC de inserción `created_at`), `registeredAt` |
 | `BillingMetricsResponse` | `charged`, `collected`, `outstanding`, `pendingReview`, `partiallyPaid`, `paidCharges`, `annulments`; cada importe como lista por moneda `{currency, amount}`; `basisChargedBy`, `basisCollectedBy` (D28), `from`, `until` |
 
 Los importes viajan como texto decimal con dos fracciones y las tasas con hasta seis; nunca punto flotante binario. Nulo significa «sin precio definido» y cero un precio gratuito válido (D25). La evidencia y los comprobantes nunca exponen `storageKey` ni URL.

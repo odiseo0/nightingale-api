@@ -123,7 +123,9 @@ async def snapshot_accounts(
             entity_type="invitation",
             entity_key=row.id,
             entity_version=row.version,
-            state=InvitationResponse.model_validate(row),
+            state=InvitationResponse.model_validate(row).model_copy(
+                update={"has_redeem_code": getattr(row, "redeem_token_hash", None) is not None}
+            ),
         )
         for row in invitations
     )

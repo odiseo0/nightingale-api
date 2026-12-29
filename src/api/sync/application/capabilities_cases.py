@@ -28,6 +28,7 @@ def _cached_capabilities() -> CapabilitiesResponse:
                 "SetMembershipStatus",
                 "SetMemberClinicalDocumentPermissions",
                 "SetMemberClinicalPermissions",
+                "SetMemberPermissions",
                 "SupersedeClinicalDocument",
                 "UpdateAccountDetails",
                 "UpdateAccountPolicy",

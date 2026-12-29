@@ -590,6 +590,22 @@ class AccountMembershipDAO(DAO[AccountMembership, BaseModel, BaseModel]):
 
         return row
 
+    async def set_permissions(
+        self,
+        db: AsyncSession,
+        row: AccountMembership,
+        permissions: dict[str, str],
+        now: datetime,
+    ) -> AccountMembership:
+        for name, value in permissions.items():
+            setattr(row, name, value)
+
+        row.version += 1
+        row.date_updated = now
+        await self.flush(db)
+
+        return row
+
     async def create_membership(
         self,
         db: AsyncSession,
@@ -828,6 +844,20 @@ class AccountDeviceAccessDAO(DAO[AccountDeviceAccess, BaseModel, BaseModel]):
 
 
 class AccountInvitationDAO(DAO[AccountInvitation, BaseModel, BaseModel]):
+    async def get_by_token_hash(
+        self,
+        db: AsyncSession,
+        token_hash: bytes,
+        *,
+        for_update: bool = False,
+    ) -> AccountInvitation | EmptyType:
+        return await self.get_by(
+            db,
+            where={"redeem_token_hash": token_hash},
+            for_update=for_update,
+            execution_options={"populate_existing": True},
+        )
+
     async def resolve(
         self,
         db: AsyncSession,
@@ -835,11 +865,18 @@ class AccountInvitationDAO(DAO[AccountInvitation, BaseModel, BaseModel]):
         now: datetime,
         *,
         accepted_operation_id: UUID | None = None,
+        invitee_user_id: UUID | None = None,
         commit: bool = True,
     ) -> AccountInvitation:
         row.status = "accepted" if accepted_operation_id is not None else "revoked"
         row.accepted_at = now if accepted_operation_id is not None else None
         row.accepted_operation_id = accepted_operation_id
+        if (
+            accepted_operation_id is not None
+            and row.invitee_user_id is None
+            and invitee_user_id is not None
+        ):
+            row.invitee_user_id = invitee_user_id
         row.date_updated = now
         row.version += 1
 

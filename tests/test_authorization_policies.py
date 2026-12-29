@@ -94,6 +94,7 @@ class AuthorizationPolicyTests(unittest.TestCase):
             "SetMemberBillingPermissions",
             "SetMemberClinicalDocumentPermissions",
             "SetMemberInventoryPermissions",
+            "SetMemberPermissions",
             "EmitClinicalDocument",
             "SupersedeClinicalDocument",
             "VoidClinicalDocument",

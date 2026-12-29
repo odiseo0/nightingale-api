@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
+import re
+import secrets
 from datetime import timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -19,14 +23,17 @@ from src.api.accounts.domain.accounts import (
     InventoryPermissions,
     InventoryPermissionsPayload,
     InvitationAcceptanceResult,
+    InvitationCodeIssuedResponse,
     InvitationQuery,
     InvitationResponse,
     MemberBillingPermissionsResponse,
     MemberClinicalDocumentPermissionsResponse,
     MemberClinicalPermissionsResponse,
     MemberInventoryPermissionsResponse,
+    MemberPermissionsPayload,
     MemberResponse,
     MembershipStatusPayload,
+    member_permissions_from_row,
     normalize_inventory_permissions,
 )
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
@@ -50,7 +57,8 @@ from src.api.authorization.application.authorization_cases import (
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.subscriptions.application.seat_cases import ensure_seat_available
 from src.core import Err, Ok, Result
-from src.core.db import transaction
+from src.core.db import savepoint, transaction
+from src.core.db.dao import DAOIntegrityError
 from src.core.schema import BaseModel, PaginatedResponse
 from src.core.utils.utils import Empty
 
@@ -58,10 +66,27 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
+_INVITATION_CODE_PREFIX = "ngi_"
+_INVITATION_CODE_RE = re.compile(r"^ngi_[A-Za-z0-9_-]{32}$")
+
+
+def issue_invitation_code() -> tuple[str, bytes]:
+    code = f"{_INVITATION_CODE_PREFIX}{secrets.token_urlsafe(24)}"
+    return code, hashlib.sha256(code.encode("ascii")).digest()
+
+
+def hash_invitation_code(code: str) -> bytes | None:
+    stripped = code.strip()
+    if _INVITATION_CODE_RE.fullmatch(stripped) is None:
+        return None
+    return hashlib.sha256(stripped.encode("ascii")).digest()
+
+
 def invitation_view(
     row, now, *, account_display_name: str | None = None
 ) -> InvitationResponse:
     response = InvitationResponse.model_validate(row)
+    response.has_redeem_code = getattr(row, "redeem_token_hash", None) is not None
 
     if account_display_name is not None:
         response.account_display_name = account_display_name
@@ -83,8 +108,118 @@ async def invitation_target(db: AsyncSession, actor, invitation_id: UUID):
     return Ok(row.account_id)
 
 
+async def invitation_target_by_code(
+    db: AsyncSession, token_hash: bytes
+) -> Result[tuple[UUID, UUID], AccountObjectNotFound]:
+    row = await dao_invitations.get_by_token_hash(db, token_hash)
+
+    if row is Empty:
+        return Err(AccountObjectNotFound())
+
+    return Ok((row.account_id, row.id))
+
+
+def _existing_code_response(
+    row,
+    context: AccountContext,
+    now,
+) -> Result[
+    tuple[InvitationCodeIssuedResponse, AccountChange | None],
+    AccessDenied | AccountObjectNotFound | AccountRuleError,
+]:
+    if row.account_id != context.account.id:
+        return Err(AccountObjectNotFound())
+    if row.redeem_token_hash is None:
+        return Err(AccountRuleError("IDEMPOTENCY_CONFLICT", row.version))
+    return Ok(
+        (
+            InvitationCodeIssuedResponse(
+                invitation=invitation_view(
+                    row,
+                    now,
+                    account_display_name=context.account.display_name,
+                ),
+                redeem_code=None,
+                duplicate=True,
+            ),
+            None,
+        )
+    )
+
+
+async def issue_invitation_code_row(
+    db: AsyncSession,
+    context: AccountContext,
+    invitation_id: UUID,
+    *,
+    now=None,
+) -> Result[
+    tuple[InvitationCodeIssuedResponse, AccountChange | None],
+    AccessDenied | AccountObjectNotFound | AccountRuleError,
+]:
+    if not context.owner or context.account.status != "active":
+        return Err(AccessDenied())
+
+    if now is None:
+        now = await dao_accounts.get_server_time(db)
+    existing = await dao_invitations.get(
+        db,
+        invitation_id,
+        for_update=True,
+        execution_options={"populate_existing": True},
+    )
+
+    if existing is not Empty:
+        return _existing_code_response(existing, context, now)
+
+    redeem_code, token_hash = issue_invitation_code()
+    try:
+        async with savepoint(db):
+            invitation = await dao_invitations.create(
+                db,
+                commit=False,
+                obj_in={
+                    "id": invitation_id,
+                    "account_id": context.account.id,
+                    "invitee_user_id": None,
+                    "redeem_token_hash": token_hash,
+                    "created_by_user_id": context.actor.user_id,
+                    "date_added": now,
+                    "date_updated": now,
+                    "expires_at": now + timedelta(hours=72),
+                    "accepted_at": None,
+                    "accepted_operation_id": None,
+                },
+            )
+    except DAOIntegrityError:
+        raced = await dao_invitations.get(
+            db,
+            invitation_id,
+            execution_options={"populate_existing": True},
+        )
+        if raced is Empty:
+            raise
+        return _existing_code_response(raced, context, now)
+    state = invitation_view(
+        invitation, now, account_display_name=context.account.display_name
+    )
+    return Ok(
+        (
+            InvitationCodeIssuedResponse(
+                invitation=state, redeem_code=redeem_code, duplicate=False
+            ),
+            AccountChange("invitation", str(invitation_id), state, state.version),
+        )
+    )
+
+
 async def invitation_context(
-    db: AsyncSession, actor, account_id: UUID, invitation_id: UUID
+    db: AsyncSession,
+    actor,
+    account_id: UUID,
+    invitation_id: UUID,
+    *,
+    redeem_token_hash: bytes | None = None,
 ):
     row = await dao_invitations.get_by(
         db,
@@ -93,7 +228,19 @@ async def invitation_context(
         execution_options={"populate_existing": True},
     )
 
-    if row is Empty or row.invitee_user_id != actor.user_id:
+    if row is Empty:
+        return Err(AccountObjectNotFound())
+
+    redeemed_by_other = False
+    if redeem_token_hash is not None:
+        if row.redeem_token_hash is None or not hmac.compare_digest(
+            row.redeem_token_hash, redeem_token_hash
+        ):
+            return Err(AccountObjectNotFound())
+        redeemed_by_other = (
+            row.invitee_user_id is not None and row.invitee_user_id != actor.user_id
+        )
+    elif row.invitee_user_id != actor.user_id:
         return Err(AccountObjectNotFound())
 
     account = await dao_accounts.get_for_update(
@@ -110,11 +257,6 @@ async def invitation_context(
         execution_options={"populate_existing": True},
     )
 
-    if row.status == "accepted" and (
-        membership is Empty or membership.status != "active"
-    ):
-        return Err(AccessDenied())
-
     device = await dao_account_devices.get_by(
         db,
         where={"account_id": account_id, "device_id": actor.device_id},
@@ -123,6 +265,14 @@ async def invitation_context(
     )
 
     if device is not Empty and device.status == "revoked":
+        return Err(AccessDenied())
+
+    if redeemed_by_other:
+        return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+
+    if row.status == "accepted" and (
+        membership is Empty or membership.status != "active"
+    ):
         return Err(AccessDenied())
 
     return Ok(
@@ -161,6 +311,7 @@ async def apply_invitation_operation(
             "SetMemberBillingPermissions",
             "SetMemberClinicalDocumentPermissions",
             "SetMemberInventoryPermissions",
+            "SetMemberPermissions",
         )
         and payload.model_fields_set
     ):
@@ -278,6 +429,11 @@ async def apply_invitation_operation(
 
     if action == "SetMemberInventoryPermissions":
         return await _apply_inventory_permissions(
+            db, context, action, entity_key, expected_version, payload, now
+        )
+
+    if action == "SetMemberPermissions":
+        return await _apply_member_permissions(
             db, context, action, entity_key, expected_version, payload, now
         )
 
@@ -447,17 +603,30 @@ async def apply_invitation_operation(
         execution_options={"populate_existing": True},
     )
 
-    if invitation is Empty or (
-        action == "AcceptInvitation"
-        and invitation.invitee_user_id != context.actor.user_id
-    ):
+    if invitation is Empty:
         return Err(AccountObjectNotFound())
+
+    if action == "AcceptInvitation":
+        if (
+            invitation.invitee_user_id is not None
+            and invitation.invitee_user_id != context.actor.user_id
+        ):
+            return Err(
+                AccountRuleError("INVALID_STATE_TRANSITION", invitation.version)
+                if invitation.redeem_token_hash is not None
+                else AccountObjectNotFound()
+            )
+        if invitation.invitee_user_id is None and invitation.redeem_token_hash is None:
+            return Err(AccountObjectNotFound())
 
     if action == "RevokeInvitation" and invitation.version != expected_version:
         return Err(AccountRuleError("VERSION_CONFLICT", invitation.version))
 
     if invitation.status != "pending" or invitation.expires_at <= now:
         return Err(AccountRuleError("INVALID_STATE_TRANSITION", invitation.version))
+
+    if action == "AcceptInvitation" and context.owner:
+        return Err(AccountRuleError("NO_CHANGES", invitation.version))
 
     if action == "RevokeInvitation":
         invitation = await dao_invitations.resolve(db, invitation, now, commit=False)
@@ -509,7 +678,12 @@ async def apply_invitation_operation(
         version=membership.version,
     )
     invitation = await dao_invitations.resolve(
-        db, invitation, now, accepted_operation_id=operation_id, commit=False
+        db,
+        invitation,
+        now,
+        accepted_operation_id=operation_id,
+        invitee_user_id=context.actor.user_id,
+        commit=False,
     )
     state = InvitationAcceptanceResult(
         operation_id=operation_id,
@@ -651,6 +825,86 @@ async def _apply_inventory_permissions(
         inventory_permissions=data,
         membership_version=membership.version,
     )
+    users = await identified_users(db, [entity_key])
+    member = MemberResponse(
+        user_id=entity_key,
+        display_name=users[entity_key].display_name,
+        role="assistant",
+        status=membership.status,
+        created_at=membership.date_added,
+        updated_at=membership.date_updated,
+        version=membership.version,
+    )
+
+    return Ok(
+        AccountEffect(
+            state,
+            state.membership_version,
+            [AccountChange("membership", str(entity_key), member, member.version)],
+            scope_changes(action),
+        )
+    )
+
+
+async def _apply_member_permissions(
+    db: AsyncSession,
+    context: AccountContext,
+    action: str,
+    entity_key: UUID,
+    expected_version: int,
+    payload: BaseModel,
+    now,
+) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
+    if not isinstance(payload, MemberPermissionsPayload) or not payload.model_fields_set:
+        return Err(AccountRuleError("VALIDATION_ERROR"))
+
+    if entity_key == context.account.owner_user_id:
+        return Err(AccessDenied())
+
+    membership = await dao_memberships.get_by(
+        db,
+        where={"account_id": context.account.id, "user_id": entity_key},
+        for_update=True,
+        execution_options={"populate_existing": True},
+    )
+
+    if membership is Empty:
+        return Err(AccountObjectNotFound())
+
+    if membership.version != expected_version:
+        return Err(AccountRuleError("VERSION_CONFLICT", membership.version))
+
+    changes: dict[str, str] = {}
+    if payload.clinical_permissions is not None:
+        patch = payload.clinical_permissions.model_dump(exclude_unset=True)
+        for field_name, value in patch.items():
+            changes[f"{field_name}_access"] = value
+    if payload.clinical_document_permissions is not None:
+        patch = payload.clinical_document_permissions.model_dump(exclude_unset=True)
+        for field_name, value in patch.items():
+            changes[f"{field_name}_access"] = value
+    if payload.inventory_permissions is not None:
+        patch = payload.inventory_permissions.model_dump(exclude_unset=True)
+        merged = InventoryPermissions(
+            inventory_read=patch.get("inventory_read", membership.inventory_read_access),
+            inventory_use=patch.get("inventory_use", membership.inventory_use_access),
+            inventory_manage=patch.get(
+                "inventory_manage", membership.inventory_manage_access
+            ),
+        )
+        changes.update(
+            inventory_permission_values(normalize_inventory_permissions(merged))
+        )
+    if payload.billing_permissions is not None:
+        patch = payload.billing_permissions.model_dump(exclude_unset=True)
+        for field_name, value in patch.items():
+            changes[f"{field_name}_access"] = value
+
+    if all(getattr(membership, name) == value for name, value in changes.items()):
+        return Err(AccountRuleError("NO_CHANGES", membership.version))
+
+    membership = await dao_memberships.set_permissions(db, membership, changes, now)
+    state = member_permissions_from_row(membership)
     users = await identified_users(db, [entity_key])
     member = MemberResponse(
         user_id=entity_key,

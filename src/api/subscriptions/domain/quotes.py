@@ -1,14 +1,15 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, ConfigDict, Field, field_serializer, field_validator
 
 from src.api.subscriptions.domain.money import ROUNDING_RULE, _exact_amount
 from src.api.subscriptions.domain.periods import Periodicity
 from src.api.subscriptions.domain.plans import PlanCode
 from src.core.schema import BaseModel
+from src.core.schema.http import SerializedInstant
 
 
 class QuoteModel(BaseModel):
@@ -32,7 +33,12 @@ class BcvRateResponse(QuoteModel):
     rate_date: date
     rate_ves_per_usd: Decimal
     source: str
-    registered_at: datetime
+    fetched_at: AwareDatetime
+    registered_at: AwareDatetime
+
+    @field_serializer("fetched_at", "registered_at")
+    def serialize_rate_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 class BcvRatePage(QuoteModel):
@@ -55,6 +61,11 @@ class QuoteResponse(QuoteModel):
     bcv_rate: Decimal
     bcv_rate_date: date
     bcv_rate_source: str
+    bcv_rate_fetched_at: AwareDatetime
     amount_ves: Decimal
     rounding_rule: Literal["ROUND_HALF_UP"] = ROUNDING_RULE
-    quoted_at: datetime
+    quoted_at: AwareDatetime
+
+    @field_serializer("bcv_rate_fetched_at", "quoted_at")
+    def serialize_quote_instants(self, value: datetime) -> SerializedInstant:
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")

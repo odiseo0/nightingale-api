@@ -1702,6 +1702,11 @@
     "BcvRateResponse": {
       "additionalProperties": false,
       "properties": {
+        "fetchedAt": {
+          "format": "date-time",
+          "title": "Fetchedat",
+          "type": "string"
+        },
         "rateDate": {
           "format": "date",
           "title": "Ratedate",
@@ -1731,6 +1736,7 @@
         "rateDate",
         "rateVesPerUsd",
         "source",
+        "fetchedAt",
         "registeredAt"
       ],
       "title": "BcvRateResponse",
@@ -2043,6 +2049,11 @@
     },
     "BillingRateResponse": {
       "properties": {
+        "fetchedAt": {
+          "format": "date-time",
+          "title": "Fetchedat",
+          "type": "string"
+        },
         "rateDate": {
           "format": "date",
           "title": "Ratedate",
@@ -2072,6 +2083,7 @@
         "rateDate",
         "rateVesPerUsd",
         "source",
+        "fetchedAt",
         "registeredAt"
       ],
       "title": "BillingRateResponse",
@@ -9824,7 +9836,6 @@
       },
       "required": [
         "sourceName",
-        "attachmentId",
         "reportKind",
         "reportStatus",
         "reportId",
@@ -10020,7 +10031,6 @@
       },
       "required": [
         "sourceName",
-        "attachmentId",
         "reportKind",
         "reportStatus",
         "reportId",
@@ -13025,6 +13035,72 @@
       "title": "InvitationAcceptanceResult",
       "type": "object"
     },
+    "InvitationCodeCreateRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "invitationId": {
+          "format": "uuid7",
+          "title": "Invitationid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "invitationId"
+      ],
+      "title": "InvitationCodeCreateRequest",
+      "type": "object"
+    },
+    "InvitationCodeIssuedResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "duplicate": {
+          "default": false,
+          "title": "Duplicate",
+          "type": "boolean"
+        },
+        "invitation": {
+          "$ref": "#/$defs/InvitationResponse"
+        },
+        "redeemCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Redeemcode"
+        }
+      },
+      "required": [
+        "invitation"
+      ],
+      "title": "InvitationCodeIssuedResponse",
+      "type": "object"
+    },
+    "InvitationRedeemRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "operationId": {
+          "format": "uuid7",
+          "title": "Operationid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId",
+        "code"
+      ],
+      "title": "InvitationRedeemRequest",
+      "type": "object"
+    },
     "InvitationResponse": {
       "properties": {
         "acceptedAt": {
@@ -13076,15 +13152,27 @@
           "title": "Expiresat",
           "type": "string"
         },
+        "hasRedeemCode": {
+          "default": false,
+          "title": "Hasredeemcode",
+          "type": "boolean"
+        },
         "id": {
           "format": "uuid7",
           "title": "Id",
           "type": "string"
         },
         "inviteeUserId": {
-          "format": "uuid7",
-          "title": "Inviteeuserid",
-          "type": "string"
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Inviteeuserid"
         },
         "status": {
           "enum": [
@@ -13115,7 +13203,6 @@
       "required": [
         "id",
         "accountId",
-        "inviteeUserId",
         "createdByUserId",
         "status",
         "createdAt",
@@ -13470,6 +13557,42 @@
         "membershipVersion"
       ],
       "title": "MemberInventoryPermissionsResponse",
+      "type": "object"
+    },
+    "MemberPermissionsResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "billingPermissions": {
+          "$ref": "#/$defs/BillingPermissions"
+        },
+        "clinicalDocumentPermissions": {
+          "$ref": "#/$defs/ClinicalDocumentPermissions"
+        },
+        "clinicalPermissions": {
+          "$ref": "#/$defs/ClinicalPermissions"
+        },
+        "inventoryPermissions": {
+          "$ref": "#/$defs/InventoryPermissions"
+        },
+        "membershipVersion": {
+          "title": "Membershipversion",
+          "type": "integer"
+        },
+        "userId": {
+          "format": "uuid7",
+          "title": "Userid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "clinicalPermissions",
+        "clinicalDocumentPermissions",
+        "inventoryPermissions",
+        "billingPermissions",
+        "membershipVersion"
+      ],
+      "title": "MemberPermissionsResponse",
       "type": "object"
     },
     "MemberResponse": {
@@ -14938,6 +15061,9 @@
         },
         {
           "$ref": "#/$defs/MemberInventoryPermissionsResponse"
+        },
+        {
+          "$ref": "#/$defs/MemberPermissionsResponse"
         },
         {
           "$ref": "#/$defs/ChargeResponse"
@@ -25719,6 +25845,11 @@
           "title": "Bcvratedate",
           "type": "string"
         },
+        "bcvRateFetchedAt": {
+          "format": "date-time",
+          "title": "Bcvratefetchedat",
+          "type": "string"
+        },
         "bcvRateSource": {
           "title": "Bcvratesource",
           "type": "string"
@@ -25771,6 +25902,7 @@
         "bcvRate",
         "bcvRateDate",
         "bcvRateSource",
+        "bcvRateFetchedAt",
         "amountVes",
         "quotedAt"
       ],
@@ -29625,7 +29757,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "8914587f7bdb5dbf902d8c971c5d6b85f6b2a895",
-    "sourceSha256": "2fc03186f3909452114e564272b9b21ab2a663ddcac1584b0652cfbf1c34b183"
+    "sourceHead": "782c51751843dad2f59ad2de9c80036c8be2ffb2",
+    "sourceSha256": "47c6337176e4e9f4db8dc60516378cdc9c7970d5a4547fb38f3cd16d245bceb5"
   }
 }

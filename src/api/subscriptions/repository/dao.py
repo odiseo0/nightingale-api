@@ -1,10 +1,11 @@
+from contextlib import suppress
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.engine import CursorResult
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from src.api.subscriptions.repository.models import (
     AccountSubscription,
@@ -307,7 +308,43 @@ dao_platform_operators = PlatformOperatorDAO(PlatformOperator)
 dao_operator_credentials = PlatformOperatorCredentialDAO(PlatformOperatorCredential)
 
 
+BCV_SYNC_ADVISORY_LOCK_KEY = 6_284_910_321
+
+
 class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
+    async def acquire_sync_lock(self, db: AsyncSession) -> AsyncConnection | None:
+        """Acquire a session-level PostgreSQL advisory lock in AUTOCOMMIT (D03)."""
+        conn = await db.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+        try:
+            acquired = bool(
+                await conn.scalar(
+                    text("SELECT pg_try_advisory_lock(:key)"),
+                    {"key": BCV_SYNC_ADVISORY_LOCK_KEY},
+                )
+            )
+        except BaseException:
+            with suppress(Exception):
+                await conn.invalidate()
+            raise
+        return conn if acquired else None
+
+    async def release_sync_lock(self, conn: AsyncConnection) -> None:
+        """Release the advisory lock; invalidate the backend connection on failure."""
+        try:
+            unlocked = bool(
+                await conn.scalar(
+                    text("SELECT pg_advisory_unlock(:key)"),
+                    {"key": BCV_SYNC_ADVISORY_LOCK_KEY},
+                )
+            )
+        except BaseException:
+            with suppress(Exception):
+                await conn.invalidate()
+            raise
+        if not unlocked:
+            with suppress(Exception):
+                await conn.invalidate()
+
     async def insert_rate(
         self,
         db: AsyncSession,

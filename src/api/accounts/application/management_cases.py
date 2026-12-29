@@ -22,13 +22,19 @@ from src.api.accounts.domain.accounts import (
     MemberBillingPermissionsResponse,
     MemberClinicalPermissionsResponse,
     MemberInventoryPermissionsResponse,
+    MemberPermissionsResponse,
     MemberResponse,
     MembershipStatusPayload,
     ProfessionalPayload,
     ProfessionalQuery,
     ProfessionalResponse,
+    member_permissions_from_row,
 )
-from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
+from src.api.accounts.domain.errors import (
+    AccountNotFound,
+    AccountObjectNotFound,
+    AccountRuleError,
+)
 from src.api.accounts.domain.policies import scope_changes
 from src.api.accounts.repository.dao import (
     dao_account_devices,
@@ -41,7 +47,7 @@ from src.api.authorization.application.authorization_cases import (
     device_summaries,
     identified_users,
 )
-from src.api.authorization.domain.errors import AccessDenied
+from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.core import Err, Ok, Result
 from src.core.db import transaction
 from src.core.schema import BaseModel, PageQuery, PaginatedResponse
@@ -532,5 +538,42 @@ async def get_member_billing_permissions(
             ),
             membership_version=row.version,
         )
+
+    return Ok(response)
+
+
+async def get_member_permissions(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    user_id: UUID,
+) -> Result[
+    MemberPermissionsResponse,
+    InvalidCredential | AccessDenied | AccountNotFound | AccountObjectNotFound,
+]:
+    async with transaction(db):
+        scope = await get_account_context(
+            db, credential, account_id, require_device=True
+        )
+
+        if isinstance(scope, Err):
+            return scope
+
+        context = scope.value
+
+        if not context.owner or context.account.status != "active":
+            return Err(AccessDenied())
+
+        row = await dao_memberships.get_by(
+            db,
+            where={"account_id": account_id, "user_id": user_id},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
+
+        if row is Empty:
+            return Err(AccountObjectNotFound())
+
+        response = member_permissions_from_row(row)
 
     return Ok(response)
