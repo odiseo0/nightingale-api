@@ -46,15 +46,21 @@ def _system_columns(pfx: str, *, with_defaults: bool) -> str:
 def _targeted_columns(pfx: str, *, with_defaults: bool) -> str:
     default_sql = " DEFAULT 'not_examined'" if with_defaults else ""
     parts = [
-        f"anterior_fontanelle_status text NOT NULL{default_sql} "
-        f"CONSTRAINT ck_{pfx}_fontanelle "
-        f"CHECK (anterior_fontanelle_status IN ('not_examined','normotensive','bulging','sunken','closed'))",
-        f"ortolani_barlow_status text NOT NULL{default_sql} "
-        f"CONSTRAINT ck_{pfx}_ortolani "
-        f"CHECK (ortolani_barlow_status IN ('not_examined','negative','positive_right','positive_left','positive_bilateral','not_applicable'))",
-        f"meningeal_signs_status text NOT NULL{default_sql} "
-        f"CONSTRAINT ck_{pfx}_meningeal "
-        f"CHECK (meningeal_signs_status IN ('not_examined','absent','present'))",
+        (
+            f"anterior_fontanelle_status text NOT NULL{default_sql} "
+            f"CONSTRAINT ck_{pfx}_fontanelle "
+            f"CHECK (anterior_fontanelle_status IN ('not_examined','normotensive','bulging','sunken','closed'))"
+        ),
+        (
+            f"ortolani_barlow_status text NOT NULL{default_sql} "
+            f"CONSTRAINT ck_{pfx}_ortolani "
+            f"CHECK (ortolani_barlow_status IN ('not_examined','negative','positive_right','positive_left','positive_bilateral','not_applicable'))"
+        ),
+        (
+            f"meningeal_signs_status text NOT NULL{default_sql} "
+            f"CONSTRAINT ck_{pfx}_meningeal "
+            f"CHECK (meningeal_signs_status IN ('not_examined','absent','present'))"
+        ),
     ]
     for col, short in _REFLEXES:
         parts.append(
@@ -154,11 +160,7 @@ def upgrade() -> None:
         "examined_at",
         "captured_at_local",
         "age_stage",
-        *(
-            col
-            for name, _ in _SYSTEMS
-            for col in (f"{name}_status", f"{name}_note")
-        ),
+        *(col for name, _ in _SYSTEMS for col in (f"{name}_status", f"{name}_note")),
         "anterior_fontanelle_status",
         "ortolani_barlow_status",
         "meningeal_signs_status",
@@ -188,7 +190,9 @@ def upgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_pediatric_physical_exam() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_pediatric_physical_exam() FROM PUBLIC"
+    )
     op.execute(
         "CREATE CONSTRAINT TRIGGER check_pediatric_physical_exam_current "
         "AFTER INSERT OR UPDATE ON nightingale.pediatric_physical_exams "

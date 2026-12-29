@@ -25,7 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class InventoryRepositoryTests(unittest.TestCase):
-    def test_models_registered_with_short_check_names_and_account_isolation(self) -> None:
+    def test_models_registered_with_short_check_names_and_account_isolation(
+        self,
+    ) -> None:
         models = (
             InventoryLocation,
             InventorySupplier,

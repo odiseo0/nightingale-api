@@ -1,7 +1,7 @@
+import unittest
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -34,48 +34,56 @@ ROOT = Path(__file__).resolve().parents[1]
 class DentalImagingConsentsCrosscheck3DTests(unittest.TestCase):
     def test_typed_dental_imaging_validation(self):
         patient_id = uuid7()
-        ok = CreateDiagnosticReportPayload.model_validate({
-            "patientId": str(patient_id),
-            "sourceName": "Centro Radiológico Dental",
-            "reportKind": "imaging",
-            "reportStatus": "final",
-            "imagingModality": "cbct",
-            "teethFdi": [36, 37],
-        })
+        ok = CreateDiagnosticReportPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "sourceName": "Centro Radiológico Dental",
+                "reportKind": "imaging",
+                "reportStatus": "final",
+                "imagingModality": "cbct",
+                "teethFdi": [36, 37],
+            }
+        )
         self.assertEqual(ok.imaging_modality, "cbct")
         self.assertEqual(ok.teeth_fdi, [36, 37])
 
         with self.assertRaises(ValidationError):
-            CreateDiagnosticReportPayload.model_validate({
-                "patientId": str(patient_id),
-                "sourceName": "Lab",
-                "reportKind": "laboratory",
-                "reportStatus": "final",
-                "imagingModality": "periapical",
-            })
+            CreateDiagnosticReportPayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "sourceName": "Lab",
+                    "reportKind": "laboratory",
+                    "reportStatus": "final",
+                    "imagingModality": "periapical",
+                }
+            )
 
         with self.assertRaises(ValidationError):
-            CreateDiagnosticReportPayload.model_validate({
-                "patientId": str(patient_id),
-                "sourceName": "Rx",
-                "reportKind": "imaging",
-                "reportStatus": "final",
-                "imagingModality": "periapical",
-                "teethFdi": [59],
-            })
+            CreateDiagnosticReportPayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "sourceName": "Rx",
+                    "reportKind": "imaging",
+                    "reportStatus": "final",
+                    "imagingModality": "periapical",
+                    "teethFdi": [59],
+                }
+            )
 
     def test_informed_consent_numbering_payload_and_pdf_rendering(self):
         self.assertEqual(
             format_document_number("informed_consent", 2026, 7),
             "CON-2026-000007",
         )
-        payload = CreateInformedConsentDraftPayload.model_validate({
-            "patientId": str(uuid7()),
-            "procedureName": "Exodoncia quirúrgica de tercer molar retenido",
-            "teethFdi": [48],
-            "specificRisks": "Parestesia transitoria, alveolitis seca, inflamación postoperatoria",
-            "alternativesDiscussed": "Observación radiográfica periódica",
-        })
+        payload = CreateInformedConsentDraftPayload.model_validate(
+            {
+                "patientId": str(uuid7()),
+                "procedureName": "Exodoncia quirúrgica de tercer molar retenido",
+                "teethFdi": [48],
+                "specificRisks": "Parestesia transitoria, alveolitis seca, inflamación postoperatoria",
+                "alternativesDiscussed": "Observación radiográfica periódica",
+            }
+        )
         self.assertEqual(payload.teeth_fdi, [48])
 
         now = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
@@ -120,7 +128,10 @@ class DentalImagingConsentsCrosscheck3DTests(unittest.TestCase):
         )
         pdf = render_informed_consent_pdf(doc)
         self.assertTrue(pdf.startswith(b"%PDF-"))
-        self.assertIn("CreateInformedConsentDraft", set(get_capabilities().value.operation_catalog))
+        self.assertIn(
+            "CreateInformedConsentDraft",
+            set(get_capabilities().value.operation_catalog),
+        )
         self.assertIn("UpdateInformedConsentDraft", operation_policies())
 
     def test_systemic_crosscheck_all_nine_signals_non_blocking(self):
@@ -157,7 +168,9 @@ class DentalImagingConsentsCrosscheck3DTests(unittest.TestCase):
             ROOT / "migrations/versions/20261213_08_dental_imaging_and_consents.py"
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_08"', source)
-        self.assertIn('down_revision: Union[str, Sequence[str], None] = "20261213_07"', source)
+        self.assertIn(
+            'down_revision: Union[str, Sequence[str], None] = "20261213_07"', source
+        )
         self.assertIn("informed_consent", source)
 
 
@@ -203,6 +216,7 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
 
     def test_systemic_crosscheck_english_negation_and_ended_anticoagulants(self):
         from datetime import UTC, datetime
+
         from src.api.specialties.domain.systemic_crosscheck import (
             evaluate_dental_systemic_crosscheck,
         )
@@ -229,6 +243,7 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_informed_consent_qr_verification_rejected(self):
         from contextlib import asynccontextmanager
+
         from src.api.clinical_documents.application.verification_cases import (
             verify_clinical_document_qr,
         )
@@ -267,10 +282,15 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(res, Err)
         self.assertIsInstance(res.error, ClinicalDocumentNotFound)
 
-    async def test_read_dental_systemic_crosscheck_uses_real_allergy_and_condition_models(self):
+    async def test_read_dental_systemic_crosscheck_uses_real_allergy_and_condition_models(
+        self,
+    ):
         from contextlib import asynccontextmanager
         from datetime import UTC, date, datetime
-        from src.api.clinical_records.repository.allergies import PatientAllergyIntolerance
+
+        from src.api.clinical_records.repository.allergies import (
+            PatientAllergyIntolerance,
+        )
         from src.api.clinical_records.repository.conditions import PatientCondition
         from src.api.specialties.application.systemic_cases import (
             read_dental_systemic_crosscheck,
@@ -334,7 +354,9 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
             yield
 
         with (
-            patch("src.api.specialties.application.systemic_cases.transaction", fake_tx),
+            patch(
+                "src.api.specialties.application.systemic_cases.transaction", fake_tx
+            ),
             patch(
                 "src.api.specialties.application.systemic_cases.clinical_read_scope",
                 AsyncMock(return_value=Ok(ctx)),
@@ -386,6 +408,7 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_emit_informed_consent_has_no_qr_and_private_footer(self):
         from datetime import UTC, date, datetime
+
         from src.api.authorization.domain.errors import AccessDenied
         from src.api.clinical_documents.application.consent_templates import (
             build_informed_consent_layout,
@@ -493,11 +516,25 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "src.api.clinical_documents.application.document_cases.account_professional",
-                AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7(), public_name="Dr. Pérez", user_id=ctx.actor.user_id, registration_number=None, specialty=None))),
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            id=uuid7(),
+                            public_name="Dr. Pérez",
+                            user_id=ctx.actor.user_id,
+                            registration_number=None,
+                            specialty=None,
+                        )
+                    )
+                ),
             ),
             patch(
                 "src.api.clinical_documents.application.document_cases.build_patient_snapshot",
-                AsyncMock(return_value=Ok(PatientSnapshot(patient_id=patient_id, full_name="Paciente Uno"))),
+                AsyncMock(
+                    return_value=Ok(
+                        PatientSnapshot(patient_id=patient_id, full_name="Paciente Uno")
+                    )
+                ),
             ),
             patch(
                 "src.api.clinical_documents.application.document_cases.dao_sequences.next_value",
@@ -550,10 +587,14 @@ class DentalConsentsHubIsolationTests(unittest.IsolatedAsyncioTestCase):
                     user_id=ctx.actor.user_id,
                     public_name="Dr. Pérez",
                 ),
-                preview_patient=PatientSnapshot(patient_id=patient_id, full_name="Paciente Uno"),
+                preview_patient=PatientSnapshot(
+                    patient_id=patient_id, full_name="Paciente Uno"
+                ),
             )
             self.assertIsNone(layout.qr_payload)
-            self.assertEqual(layout.no_qr_subtitle, "(Documento privado — sin QR público)")
+            self.assertEqual(
+                layout.no_qr_subtitle, "(Documento privado — sin QR público)"
+            )
 
 
 if __name__ == "__main__":

@@ -113,12 +113,18 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
 
         self.app.dependency_overrides[self.get_db] = override_get_db
 
-        self.patch_settings = patch.object(self.authentik, "oidc_settings", self.settings)
+        self.patch_settings = patch.object(
+            self.authentik, "oidc_settings", self.settings
+        )
         self.patch_auth_settings = patch.object(
             self.authorization_cases, "oidc_settings", self.settings
         )
-        self.patch_cache = patch.object(self.authentik, "get_cache", return_value=self.cache)
-        self.patch_deps_cache = patch.object(self.cache_deps, "get_cache", return_value=self.cache)
+        self.patch_cache = patch.object(
+            self.authentik, "get_cache", return_value=self.cache
+        )
+        self.patch_deps_cache = patch.object(
+            self.cache_deps, "get_cache", return_value=self.cache
+        )
         self.patch_session_factory = patch.object(
             self.db_session, "async_session_factory", self.sessions
         )
@@ -159,7 +165,9 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
             kwargs.pop("transport", None)
             return real_client(transport=httpx.MockTransport(handler), **kwargs)
 
-        patcher = patch.object(self.authentik.httpx, "AsyncClient", side_effect=build_client)
+        patcher = patch.object(
+            self.authentik.httpx, "AsyncClient", side_effect=build_client
+        )
         patcher.start()
         self._transport_patcher = patcher
 
@@ -258,7 +266,9 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(devices.status_code, 200)
         self.assertEqual(devices.json()["total"], 1)
 
-    async def test_register_duplicate_email_and_username_return_409_already_exists(self):
+    async def test_register_duplicate_email_and_username_return_409_already_exists(
+        self,
+    ):
         handler, state = self._directory_handler()
         self._install_authentik_transport(handler)
 
@@ -267,7 +277,9 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
 
         dup_email = await self.client.post(
             "/v1/auth/register",
-            json=self._payload(email="ELENA.RUIZ@EXAMPLE.INVALID", username="other.user"),
+            json=self._payload(
+                email="ELENA.RUIZ@EXAMPLE.INVALID", username="other.user"
+            ),
         )
         self.assertEqual(dup_email.status_code, 409)
         self.assertEqual(dup_email.json()["code"], "ALREADY_EXISTS")
@@ -280,9 +292,13 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dup_username.json()["code"], "ALREADY_EXISTS")
 
         self.assertEqual(len(state["users"]), 1)
-        self.assertEqual(await self.admin.fetchval("SELECT count(*) FROM nightingale.app_users"), 1)
+        self.assertEqual(
+            await self.admin.fetchval("SELECT count(*) FROM nightingale.app_users"), 1
+        )
 
-    async def test_register_invalid_input_and_password_policy_return_422_with_compensation(self):
+    async def test_register_invalid_input_and_password_policy_return_422_with_compensation(
+        self,
+    ):
         secret = "SecretPassword-Never-Leak-2026!"
         handler, state = self._directory_handler(set_password_status=400)
         self._install_authentik_transport(handler)
@@ -298,13 +314,17 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(resp.json()["code"], "VALIDATION_ERROR")
             self.assertNotIn(secret, resp.text)
 
-        policy_fail = await self.client.post("/v1/auth/register", json=self._payload(password=secret))
+        policy_fail = await self.client.post(
+            "/v1/auth/register", json=self._payload(password=secret)
+        )
         self.assertEqual(policy_fail.status_code, 422)
         self.assertEqual(policy_fail.json()["code"], "VALIDATION_ERROR")
         self.assertNotIn(secret, policy_fail.text)
         self.assertEqual(state["deleted"], [10])
         self.assertEqual(state["users"], [])
-        self.assertEqual(await self.admin.fetchval("SELECT count(*) FROM nightingale.app_users"), 0)
+        self.assertEqual(
+            await self.admin.fetchval("SELECT count(*) FROM nightingale.app_users"), 0
+        )
 
     async def test_register_rate_limit_returns_429_connection_limit(self):
         limited = OIDCSettings(
@@ -358,7 +378,9 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resp.status_code, 503)
         self.assertEqual(resp.json()["code"], "DEPENDENCY_UNAVAILABLE")
 
-        self._install_authentik_transport(lambda request: (_ for _ in ()).throw(httpx.ConnectError("down")))
+        self._install_authentik_transport(
+            lambda request: (_ for _ in ()).throw(httpx.ConnectError("down"))
+        )
         down = await self.client.post("/v1/auth/register", json=self._payload())
         self.assertEqual(down.status_code, 503)
         self.assertEqual(down.json()["code"], "DEPENDENCY_UNAVAILABLE")
@@ -378,10 +400,16 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resp.json()["code"], "DEPENDENCY_UNAVAILABLE")
         self.assertEqual(state["deleted"], [10])
         self.assertEqual(state["users"], [])
-        self.assertEqual(await self.admin.fetchval("SELECT count(*) FROM nightingale.app_users"), 0)
-        self.assertEqual(await self.admin.fetchval("SELECT count(*) FROM nightingale.devices"), 0)
+        self.assertEqual(
+            await self.admin.fetchval("SELECT count(*) FROM nightingale.app_users"), 0
+        )
+        self.assertEqual(
+            await self.admin.fetchval("SELECT count(*) FROM nightingale.devices"), 0
+        )
 
-    async def test_invitations_include_account_display_name_for_assistant_and_owner(self):
+    async def test_invitations_include_account_display_name_for_assistant_and_owner(
+        self,
+    ):
         handler, _ = self._directory_handler()
         self._install_authentik_transport(handler)
 
@@ -439,7 +467,9 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertEqual(reg_device.status_code, 200, reg_device.text)
-        self.assertEqual(reg_device.json()["results"][0]["status"], "accepted", reg_device.text)
+        self.assertEqual(
+            reg_device.json()["results"][0]["status"], "accepted", reg_device.text
+        )
 
         invite = await self.client.post(
             f"/v1/accounts/{account_id}/sync/operations",
@@ -482,13 +512,16 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_register_strict_email_and_device_validation(self):
         from pydantic import ValidationError
+
         from src.api.authorization.domain.authorization import NativeRegisterRequest
 
         for valid_email in (
             "ana+clinic@example.invalid",
             "dr.elena_1@sub.example.invalid",
         ):
-            parsed = NativeRegisterRequest.model_validate(self._payload(email=valid_email))
+            parsed = NativeRegisterRequest.model_validate(
+                self._payload(email=valid_email)
+            )
             self.assertEqual(parsed.email, valid_email.lower())
 
         for bad_overrides in (
@@ -563,7 +596,9 @@ class NativeRegisterHttpTests(unittest.IsolatedAsyncioTestCase):
         self._install_authentik_transport(handler)
 
         current_client = {"host": "198.51.100.10"}
-        self.app.dependency_overrides[request_client_key] = lambda: current_client["host"]
+        self.app.dependency_overrides[request_client_key] = lambda: current_client[
+            "host"
+        ]
         with (
             patch.object(self.authentik, "oidc_settings", limited),
             patch.object(self.authorization_cases, "oidc_settings", limited),

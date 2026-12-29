@@ -2,7 +2,6 @@ import asyncio
 import runpy
 import unittest
 from pathlib import Path
-from uuid import uuid7
 
 import asyncpg
 from sqlalchemy import text
@@ -55,8 +54,12 @@ class SubscriptionSeatTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.subscription_periods, nightingale.subscription_reviews,
@@ -91,66 +94,61 @@ class SubscriptionSeatTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
 
     async def test_seat_check_counts_active_memberships_against_the_plan(self):
-        async with self.sessions() as db:
-            async with transaction(db):
-                # One active membership (owner), limit 2: one seat left.
-                self.assertIsInstance(await ensure_seat_available(db, ACCOUNT_ID), Ok)
+        async with self.sessions() as db, transaction(db):
+            # One active membership (owner), limit 2: one seat left.
+            self.assertIsInstance(await ensure_seat_available(db, ACCOUNT_ID), Ok)
 
         await self.admin.execute(f"""
             INSERT INTO nightingale.account_memberships (account_id,user_id)
             VALUES ('{ACCOUNT_ID}','{MEMBER_ID}')
         """)
-        async with self.sessions() as db:
-            async with transaction(db):
-                result = await ensure_seat_available(db, ACCOUNT_ID)
-                self.assertIsInstance(result, Err)
-                self.assertEqual(result.error, SeatLimitReached(used=2, limit=2))
+        async with self.sessions() as db, transaction(db):
+            result = await ensure_seat_available(db, ACCOUNT_ID)
+            self.assertIsInstance(result, Err)
+            self.assertEqual(result.error, SeatLimitReached(used=2, limit=2))
 
         # An inactive membership frees its seat for the check (D21).
         await self.admin.execute(f"""
             UPDATE nightingale.account_memberships SET status='inactive'
             WHERE account_id='{ACCOUNT_ID}' AND user_id='{MEMBER_ID}'
         """)
-        async with self.sessions() as db:
-            async with transaction(db):
-                self.assertIsInstance(await ensure_seat_available(db, ACCOUNT_ID), Ok)
+        async with self.sessions() as db, transaction(db):
+            self.assertIsInstance(await ensure_seat_available(db, ACCOUNT_ID), Ok)
 
     async def test_accounts_without_subscription_are_not_limited_here(self):
         await self.admin.execute(
             f"DELETE FROM nightingale.account_subscriptions WHERE id='{SUBSCRIPTION_ID}'"
         )
-        async with self.sessions() as db:
-            async with transaction(db):
-                self.assertIsInstance(await ensure_seat_available(db, ACCOUNT_ID), Ok)
+        async with self.sessions() as db, transaction(db):
+            self.assertIsInstance(await ensure_seat_available(db, ACCOUNT_ID), Ok)
 
     async def test_two_racing_acceptances_have_a_single_winner(self):
         barrier = asyncio.Event()
 
         async def occupy(user_id: str):
-            async with self.sessions() as db:
-                async with transaction(db):
-                    result = await ensure_seat_available(db, ACCOUNT_ID)
-                    barrier.set()
-                    await asyncio.sleep(0.2)
+            async with self.sessions() as db, transaction(db):
+                result = await ensure_seat_available(db, ACCOUNT_ID)
+                barrier.set()
+                await asyncio.sleep(0.2)
 
-                    if isinstance(result, Err):
-                        return "denied"
+                if isinstance(result, Err):
+                    return "denied"
 
-                    await db.execute(
-                        text(
-                            "INSERT INTO nightingale.account_memberships (account_id,user_id) "
-                            f"VALUES ('{ACCOUNT_ID}','{user_id}')"
-                        )
+                await db.execute(
+                    text(
+                        "INSERT INTO nightingale.account_memberships (account_id,user_id) "
+                        f"VALUES ('{ACCOUNT_ID}','{user_id}')"
                     )
-                    return "accepted"
+                )
+                return "accepted"
 
-        await self.admin.execute(f"""
+        await self.admin.execute("""
             INSERT INTO nightingale.app_users (id,oidc_issuer,oidc_subject,display_name)
             VALUES ('019c2000-0000-7000-8000-000000000003','fixture','seat-racer','Fixture')
         """)
-        first, second = await asyncio.gather(occupy(MEMBER_ID), occupy(
-            "019c2000-0000-7000-8000-000000000003"
-        ))
+        first, second = await asyncio.gather(
+            occupy(MEMBER_ID), occupy("019c2000-0000-7000-8000-000000000003")
+        )
 
         # Limit 2 with the owner occupying one seat: exactly one racer wins.
         self.assertEqual(sorted([first, second]), ["accepted", "denied"])

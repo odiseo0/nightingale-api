@@ -51,20 +51,20 @@ def main() -> int:
             or (url.port is not None and not 1 <= url.port <= 65535)
         ):
             raise ValueError()
-    except (ValueError, SQLAlchemyError):
+    except ValueError, SQLAlchemyError:
         print("La conexión administrativa no es válida", file=sys.stderr)
         return 2
 
     os.environ["SQLALCHEMY_DATABASE_URI"] = uri
     try:
         from src.core.db import DAOError
-    except (ValidationError, SQLAlchemyError):
+    except ValidationError, SQLAlchemyError:
         print("La configuración de la base no es válida", file=sys.stderr)
         return 2
 
     try:
         result = asyncio.run(import_file(content))
-    except (DAOError, SQLAlchemyError, PostgresError, OSError, TimeoutError):
+    except DAOError, SQLAlchemyError, PostgresError, OSError, TimeoutError:
         print(
             "No se pudo confirmar la importación; consulta el estado antes de repetir",
             file=sys.stderr,

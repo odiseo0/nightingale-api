@@ -55,7 +55,7 @@ class CarePlanPersistenceModelTests(unittest.TestCase):
         self.assertIn("care_plans_access", source)
         self.assertIn("patient_conditions_scoped_uq", source)
         self.assertIn("REFERENCES nightingale.care_plan_goals", source)
-        self.assertIn('GRANT SELECT,INSERT ON nightingale.{table}', source)
+        self.assertIn("GRANT SELECT,INSERT ON nightingale.{table}", source)
 
 
 if __name__ == "__main__":

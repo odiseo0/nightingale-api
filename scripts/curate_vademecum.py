@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-os.environ.setdefault("SQLALCHEMY_DATABASE_URI", "postgresql+asyncpg://local:local@localhost:5432/local")
+os.environ.setdefault(
+    "SQLALCHEMY_DATABASE_URI", "postgresql+asyncpg://local:local@localhost:5432/local"
+)
 
 from src.api.vademecum.application.import_cases import validate_vademecum
 from src.api.vademecum.domain.monographs import Monograph
@@ -26,19 +28,70 @@ SUPP_PATH = ROOT / "vademecum" / "supplementary_ingredient_data.json"
 OVERRIDES_PATH = ROOT / "scripts" / "vademecum_curated_overrides.json"
 
 SALT_WORDS = {
-    "clorhidrato", "hidrocloruro", "sodico", "sodica", "sodio", "potasico", "potasica",
-    "potasio", "calcico", "calcica", "calcio", "sulfato", "fosfato", "acetato", "citrato",
-    "maleato", "mesilato", "tartrato", "fumarato", "besilato", "bromuro", "cloruro",
-    "nitrato", "succinato", "valerato", "propionato", "dipropionato", "furoato",
-    "monohidrato", "dihidrato", "trihidrato", "trihidratada", "anhidro", "anhidra",
-    "de", "di", "disodico", "disodica", "trisodico", "hemihidrato", "cilexetilo",
-    "medoxomilo", "axetilo", "etilo", "metilo", "trometamol", "lisina", "meglumina",
-    "xinafoato", "dietilamina", "purificado", "refinado", "magnesio", "magnesico",
+    "clorhidrato",
+    "hidrocloruro",
+    "sodico",
+    "sodica",
+    "sodio",
+    "potasico",
+    "potasica",
+    "potasio",
+    "calcico",
+    "calcica",
+    "calcio",
+    "sulfato",
+    "fosfato",
+    "acetato",
+    "citrato",
+    "maleato",
+    "mesilato",
+    "tartrato",
+    "fumarato",
+    "besilato",
+    "bromuro",
+    "cloruro",
+    "nitrato",
+    "succinato",
+    "valerato",
+    "propionato",
+    "dipropionato",
+    "furoato",
+    "monohidrato",
+    "dihidrato",
+    "trihidrato",
+    "trihidratada",
+    "anhidro",
+    "anhidra",
+    "de",
+    "di",
+    "disodico",
+    "disodica",
+    "trisodico",
+    "hemihidrato",
+    "cilexetilo",
+    "medoxomilo",
+    "axetilo",
+    "etilo",
+    "metilo",
+    "trometamol",
+    "lisina",
+    "meglumina",
+    "xinafoato",
+    "dietilamina",
+    "purificado",
+    "refinado",
+    "magnesio",
+    "magnesico",
 }
 
 ROUTE_SUFFIXES = (
-    "-topico", "-oftalmico", "-otico", "-rectal", "-sistemico",
-    "-analgesico", "-antitrombotico",
+    "-topico",
+    "-oftalmico",
+    "-otico",
+    "-rectal",
+    "-sistemico",
+    "-analgesico",
+    "-antitrombotico",
 )
 
 DELETE_MONOGRAPH_IDS = {
@@ -127,61 +180,144 @@ CANONICAL_NAMES_BY_ID = {
 }
 
 NAME_ACCENTS = {
-    "acido": "ácido", "acetico": "acético", "acetilsalicilico": "acetilsalicílico",
-    "alendronico": "alendrónico", "ascorbico": "ascórbico", "azelaico": "azelaico",
-    "clavulanico": "clavulánico", "folico": "fólico", "fusidico": "fusídico",
-    "gadoterico": "gadotérico", "gadoxetico": "gadoxético", "hialuronico": "hialurónico",
-    "ibandronico": "ibandrónico", "lactico": "láctico", "mefenamico": "mefenámico",
-    "salicilico": "salicílico", "tranexamico": "tranexámico", "ursodeoxicolico": "ursodesoxicólico",
-    "valproico": "valproico", "zoledronico": "zoledrónico", "calcico": "cálcico",
-    "calcica": "cálcica", "sodico": "sódico", "sodica": "sódica",
-    "potasico": "potásico", "potasica": "potásica", "magnesico": "magnésico",
-    "acetonido": "acetónido", "acetonida": "acetónido", "alprazolam": "alprazolam",
-    "amiodarona": "amiodarona", "bromhexina": "bromhexina", "codeina": "codeína",
-    "dexametasona": "dexametasona", "difenhidramina": "difenhidramina",
-    "dobutamina": "dobutamina", "efedrina": "efedrina", "enoxaparina": "enoxaparina",
-    "fenitoina": "fenitoína", "fluconazol": "fluconazol", "furosemida": "furosemida",
-    "gentamicina": "gentamicina", "hidrocortisona": "hidrocortisona",
-    "lidocaina": "lidocaína", "morfina": "morfina", "nicotina": "nicotina",
-    "nitrofurantoina": "nitrofurantoína", "oxacilina": "oxacilina",
-    "penicilina": "penicilina", "piridoxina": "piridoxina", "prednisona": "prednisona",
-    "progesterona": "progesterona", "quinidina": "quinidina", "ranitidina": "ranitidina",
-    "riboflavina": "riboflavina", "teofilina": "teofilina", "tiamina": "tiamina",
-    "vancomicina": "vancomicina", "warfarina": "warfarina", "alcanfor": "alcanfor",
-    "azitromicina": "azitromicina", "bupivacaina": "bupivacaína",
-    "candesartan": "candesartán", "ciprofloxacino": "ciprofloxacino",
-    "claritromicina": "claritromicina", "clindamicina": "clindamicina",
-    "clonixinato": "clonixinato", "clorfeniramina": "clorfeniramina",
-    "diazepam": "diazepam", "diclofenaco": "diclofenaco", "digoxina": "digoxina",
-    "escitalopram": "escitalopram", "fentanilo": "fentanilo",
-    "hidroclorotiazida": "hidroclorotiazida", "ibuprofeno": "ibuprofeno",
-    "irbesartan": "irbesartán", "isotretinoina": "isotretinoína",
-    "ketorolaco": "ketorolaco", "levotiroxina": "levotiroxina",
-    "losartan": "losartán", "metamizol": "metamizol", "metformina": "metformina",
-    "metotrexato": "metotrexato", "metronidazol": "metronidazol",
-    "olmesartan": "olmesartán", "omeprazol": "omeprazol",
-    "ondansetron": "ondansetrón", "pantoprazol": "pantoprazol",
-    "paracetamol": "paracetamol", "prednisolona": "prednisolona",
-    "rosuvastatina": "rosuvastatina", "sacubitrilo": "sacubitrilo",
-    "sildenafil": "sildenafilo", "sildenafilo": "sildenafilo",
-    "telmisartan": "telmisartán", "tramadol": "tramadol", "valsartan": "valsartán",
-    "acetaminofen": "acetaminofén", "cafeina": "cafeína", "cetirizina": "cetirizina",
-    "cimetidina": "cimetidina", "eritromicina": "eritromicina",
-    "estreptomicina": "estreptomicina", "famotidina": "famotidina",
-    "fenobarbital": "fenobarbital", "fluoxetina": "fluoxetina",
-    "gabapentina": "gabapentina", "haloperidol": "haloperidol",
-    "indometacina": "indometacina", "lamotrigina": "lamotrigina",
-    "loratadina": "loratadina", "mepivacaina": "mepivacaína",
-    "meropenem": "meropenem", "naproxeno": "naproxeno", "neomicina": "neomicina",
-    "nicotinamida": "nicotinamida", "nifedipino": "nifedipino",
-    "noretisterona": "noretisterona", "piperacilina": "piperacilina",
-    "piroxicam": "piroxicam", "povidona": "povidona", "propranolol": "propranolol",
-    "quetiapina": "quetiapina", "rifampicina": "rifampicina",
-    "sertralina": "sertralina", "simvastatina": "simvastatina",
-    "tetraciclina": "tetraciclina", "tamsulosina": "tamsulosina",
-    "topiramato": "topiramato", "venlafaxina": "venlafaxina",
-    "verapamilo": "verapamilo", "acido-": "ácido-", "de": "de", "del": "del",
-    "con": "con", "y": "y", "en": "en", "para": "para",
+    "acido": "ácido",
+    "acetico": "acético",
+    "acetilsalicilico": "acetilsalicílico",
+    "alendronico": "alendrónico",
+    "ascorbico": "ascórbico",
+    "azelaico": "azelaico",
+    "clavulanico": "clavulánico",
+    "folico": "fólico",
+    "fusidico": "fusídico",
+    "gadoterico": "gadotérico",
+    "gadoxetico": "gadoxético",
+    "hialuronico": "hialurónico",
+    "ibandronico": "ibandrónico",
+    "lactico": "láctico",
+    "mefenamico": "mefenámico",
+    "salicilico": "salicílico",
+    "tranexamico": "tranexámico",
+    "ursodeoxicolico": "ursodesoxicólico",
+    "valproico": "valproico",
+    "zoledronico": "zoledrónico",
+    "calcico": "cálcico",
+    "calcica": "cálcica",
+    "sodico": "sódico",
+    "sodica": "sódica",
+    "potasico": "potásico",
+    "potasica": "potásica",
+    "magnesico": "magnésico",
+    "acetonido": "acetónido",
+    "acetonida": "acetónido",
+    "alprazolam": "alprazolam",
+    "amiodarona": "amiodarona",
+    "bromhexina": "bromhexina",
+    "codeina": "codeína",
+    "dexametasona": "dexametasona",
+    "difenhidramina": "difenhidramina",
+    "dobutamina": "dobutamina",
+    "efedrina": "efedrina",
+    "enoxaparina": "enoxaparina",
+    "fenitoina": "fenitoína",
+    "fluconazol": "fluconazol",
+    "furosemida": "furosemida",
+    "gentamicina": "gentamicina",
+    "hidrocortisona": "hidrocortisona",
+    "lidocaina": "lidocaína",
+    "morfina": "morfina",
+    "nicotina": "nicotina",
+    "nitrofurantoina": "nitrofurantoína",
+    "oxacilina": "oxacilina",
+    "penicilina": "penicilina",
+    "piridoxina": "piridoxina",
+    "prednisona": "prednisona",
+    "progesterona": "progesterona",
+    "quinidina": "quinidina",
+    "ranitidina": "ranitidina",
+    "riboflavina": "riboflavina",
+    "teofilina": "teofilina",
+    "tiamina": "tiamina",
+    "vancomicina": "vancomicina",
+    "warfarina": "warfarina",
+    "alcanfor": "alcanfor",
+    "azitromicina": "azitromicina",
+    "bupivacaina": "bupivacaína",
+    "candesartan": "candesartán",
+    "ciprofloxacino": "ciprofloxacino",
+    "claritromicina": "claritromicina",
+    "clindamicina": "clindamicina",
+    "clonixinato": "clonixinato",
+    "clorfeniramina": "clorfeniramina",
+    "diazepam": "diazepam",
+    "diclofenaco": "diclofenaco",
+    "digoxina": "digoxina",
+    "escitalopram": "escitalopram",
+    "fentanilo": "fentanilo",
+    "hidroclorotiazida": "hidroclorotiazida",
+    "ibuprofeno": "ibuprofeno",
+    "irbesartan": "irbesartán",
+    "isotretinoina": "isotretinoína",
+    "ketorolaco": "ketorolaco",
+    "levotiroxina": "levotiroxina",
+    "losartan": "losartán",
+    "metamizol": "metamizol",
+    "metformina": "metformina",
+    "metotrexato": "metotrexato",
+    "metronidazol": "metronidazol",
+    "olmesartan": "olmesartán",
+    "omeprazol": "omeprazol",
+    "ondansetron": "ondansetrón",
+    "pantoprazol": "pantoprazol",
+    "paracetamol": "paracetamol",
+    "prednisolona": "prednisolona",
+    "rosuvastatina": "rosuvastatina",
+    "sacubitrilo": "sacubitrilo",
+    "sildenafil": "sildenafilo",
+    "sildenafilo": "sildenafilo",
+    "telmisartan": "telmisartán",
+    "tramadol": "tramadol",
+    "valsartan": "valsartán",
+    "acetaminofen": "acetaminofén",
+    "cafeina": "cafeína",
+    "cetirizina": "cetirizina",
+    "cimetidina": "cimetidina",
+    "eritromicina": "eritromicina",
+    "estreptomicina": "estreptomicina",
+    "famotidina": "famotidina",
+    "fenobarbital": "fenobarbital",
+    "fluoxetina": "fluoxetina",
+    "gabapentina": "gabapentina",
+    "haloperidol": "haloperidol",
+    "indometacina": "indometacina",
+    "lamotrigina": "lamotrigina",
+    "loratadina": "loratadina",
+    "mepivacaina": "mepivacaína",
+    "meropenem": "meropenem",
+    "naproxeno": "naproxeno",
+    "neomicina": "neomicina",
+    "nicotinamida": "nicotinamida",
+    "nifedipino": "nifedipino",
+    "noretisterona": "noretisterona",
+    "piperacilina": "piperacilina",
+    "piroxicam": "piroxicam",
+    "povidona": "povidona",
+    "propranolol": "propranolol",
+    "quetiapina": "quetiapina",
+    "rifampicina": "rifampicina",
+    "sertralina": "sertralina",
+    "simvastatina": "simvastatina",
+    "tetraciclina": "tetraciclina",
+    "tamsulosina": "tamsulosina",
+    "topiramato": "topiramato",
+    "venlafaxina": "venlafaxina",
+    "verapamilo": "verapamilo",
+    "acido-": "ácido-",
+    "de": "de",
+    "del": "del",
+    "con": "con",
+    "y": "y",
+    "en": "en",
+    "para": "para",
 }
 
 INVERTED_NAMES = {
@@ -198,7 +334,7 @@ BRAND_SUFFIXES_RE = re.compile(
     r"Apotex|Qualigen|Mabo|Aristo|Aurovitas|Altan|Davurgama|Hikma|Kalceks|Qilu|Sala|"
     r"Cipla|Physan|Grifols|Zentiva(?:\s+ks)?|Pharmakern|Dompe|Noridem|Kabi|"
     r"B\.?\s*Braun|Braun|Viatris|Abamed|Pfizer|Baxter|Krka|Fresenius|Faes Farma|EFG)\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 STANDALONE_BRANDS_RE = re.compile(
@@ -210,7 +346,7 @@ SECTION_REF_RE = re.compile(
     r"incluid[oa]s?\s+en|en\s+la\s+sección|véanse)\s+"
     r"(?:también\s+)?(?:las?\s+|los?\s+|el\s+)?(?:secci[oó]n(?:es)?|"
     r"apartados?|ep[ií]grafes?|tabla)\s+\d+(?:\.\d+)?(?:\s*(?:y|,|a)\s*\d+(?:\.\d+)?)*\.?\)?",
-    re.I,
+    re.IGNORECASE,
 )
 
 EXCIPIENT_PRECAUTION_RE = re.compile(
@@ -222,7 +358,7 @@ EXCIPIENT_PRECAUTION_RE = re.compile(
     r"amarillo\s+anaranjado|menos\s+de\s+1\s+mmol\s+de\s+sodio|\d+\s*mg\s+de\s+sodio\s+por\s+comprimido)\b|"
     r"\besencialmente\s+[“\"]?exento\s+de\s+sodio[”\"]?"
     r")",
-    re.I,
+    re.IGNORECASE,
 )
 
 CRITICAL_AE_RE = re.compile(
@@ -234,7 +370,7 @@ CRITICAL_AE_RE = re.compile(
     r"s[ií]ndrome neurol[eé]ptico maligno|s[ií]ndrome serotonin[eé]rgico|"
     r"acidosis l[aá]ctica|edema lar[ií]ngeo|depresi[oó]n respiratoria|"
     r"s[ií]ndrome dress|necr[oó]lisis)\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 SYSTEM_DIRECT_MAP = {
@@ -323,7 +459,7 @@ def clean_publicidad(text: str) -> str:
         return ""
     lines = [ln for ln in text.splitlines() if ln.strip().lower() != "publicidad"]
     out = "\n".join(lines)
-    out = re.sub(r"\bPublicidad\b\.?", "", out, flags=re.I)
+    out = re.sub(r"\bPublicidad\b\.?", "", out, flags=re.IGNORECASE)
     return re.sub(r"\n{3,}", "\n\n", out).strip()
 
 
@@ -333,16 +469,25 @@ def repair_corrupted_symbols(text: str) -> str:
         return text
     out = text
     # Strip leftover bullet question marks at start/middle
-    out = re.sub(r"(?:^|\n)\s*\?\?+\s*", lambda m: "\n" if m.group(0).startswith("\n") else "", out)
+    out = re.sub(
+        r"(?:^|\n)\s*\?\?+\s*",
+        lambda m: "\n" if m.group(0).startswith("\n") else "",
+        out,
+    )
     out = re.sub(r"\s*\?\?o\?\?\s*", " o ", out)
     out = re.sub(r",\s*\?\?(?=ya que)", ", ", out)
     out = re.sub(r"\bmg/día\?\?en\b", "mg/día en", out)
-    out = re.sub(r"^\?\s+", "", out, flags=re.M)
+    out = re.sub(r"^\?\s+", "", out, flags=re.MULTILINE)
     out = re.sub(r"(?<=[:;|.])\s*\?\s+(?=[A-ZÁÉÍÓÚÑa-záéíóúñ])", " - ", out)
 
     # Units (micro-)
     out = re.sub(r"(\d)\s*\?g\b", r"\1 µg", out)
-    out = re.sub(r"\b(\d+(?:[.,]\d+)?)\s*\?g/(ml|kg|dl|l)\b", r"\1 µg/\2", out, flags=re.I)
+    out = re.sub(
+        r"\b(\d+(?:[.,]\d+)?)\s*\?g/(ml|kg|dl|l)\b",
+        r"\1 µg/\2",
+        out,
+        flags=re.IGNORECASE,
+    )
     out = re.sub(r"/\?l\b", "/µl", out)
     out = re.sub(r"(?<=\d|\s)\?l\b", "µl", out)
     out = re.sub(r"(\d)\s*\?M\b", r"\1 µM", out)
@@ -350,29 +495,80 @@ def repair_corrupted_symbols(text: str) -> str:
 
     # Greek letters (alpha, beta, gamma, tau, infinity) & exponents
     out = re.sub(r"mmol\?¹·L·s\?¹", "mmol⁻¹·L·s⁻¹", out)
-    out = re.sub(r"6-\?-hidroxipaclitaxel", "6-α-hidroxipaclitaxel", out, flags=re.I)
+    out = re.sub(
+        r"6-\?-hidroxipaclitaxel", "6-α-hidroxipaclitaxel", out, flags=re.IGNORECASE
+    )
     out = re.sub(r"\bINF\?", "IFNα", out)
-    out = re.sub(r"\b11\?-hidroxiesteroide", "11β-hidroxiesteroide", out, flags=re.I)
+    out = re.sub(
+        r"\b11\?-hidroxiesteroide", "11β-hidroxiesteroide", out, flags=re.IGNORECASE
+    )
     out = re.sub(r"\b11\?-HSD2\b", "11β-HSD2", out)
-    out = re.sub(r"prostaglandina\s+F2\?", "prostaglandina F2α", out, flags=re.I)
-    out = re.sub(r"(estimulantes?(?:\s+selectivo)?|agonistas|los)\s+\?2(-|\b)", r"\1 β2\2", out, flags=re.I)
-    out = re.sub(r"\b(agonistas)\s+\?(?=\s|$)", r"\1 β", out, flags=re.I)
-    out = re.sub(r"\b(estimulantes|fármacos)\s+\?(2?-?adrenérgicos)", r"\1 β\2", out, flags=re.I)
-    out = re.sub(r"\bbloqueantes\s+\?-adrenérgicos", "bloqueantes β-adrenérgicos", out, flags=re.I)
-    out = re.sub(r"\bbloqueantes\s+\?\?adrenérgicos", "bloqueantes α-adrenérgicos", out, flags=re.I)
-    out = re.sub(r"\?-bloqueantes\b", "β-bloqueantes", out, flags=re.I)
-    out = re.sub(r"(sobre los receptores)\s+\?-adrenérgicos", r"\1 α-adrenérgicos", out, flags=re.I)
-    out = re.sub(r"(receptores(?:\s+adrenérgicos)?)\s+\?1A\b", r"\1 α1A", out, flags=re.I)
-    out = re.sub(r"(receptores(?:\s+adrenérgicos)?)\s+\?1\b", r"\1 α1", out, flags=re.I)
-    out = re.sub(r"\by\s+\?2-adrenérgicos", "y α2-adrenérgicos", out, flags=re.I)
+    out = re.sub(
+        r"prostaglandina\s+F2\?", "prostaglandina F2α", out, flags=re.IGNORECASE
+    )
+    out = re.sub(
+        r"(estimulantes?(?:\s+selectivo)?|agonistas|los)\s+\?2(-|\b)",
+        r"\1 β2\2",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(r"\b(agonistas)\s+\?(?=\s|$)", r"\1 β", out, flags=re.IGNORECASE)
+    out = re.sub(
+        r"\b(estimulantes|fármacos)\s+\?(2?-?adrenérgicos)",
+        r"\1 β\2",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"\bbloqueantes\s+\?-adrenérgicos",
+        "bloqueantes β-adrenérgicos",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"\bbloqueantes\s+\?\?adrenérgicos",
+        "bloqueantes α-adrenérgicos",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(r"\?-bloqueantes\b", "β-bloqueantes", out, flags=re.IGNORECASE)
+    out = re.sub(
+        r"(sobre los receptores)\s+\?-adrenérgicos",
+        r"\1 α-adrenérgicos",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"(receptores(?:\s+adrenérgicos)?)\s+\?1A\b",
+        r"\1 α1A",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"(receptores(?:\s+adrenérgicos)?)\s+\?1\b", r"\1 α1", out, flags=re.IGNORECASE
+    )
+    out = re.sub(
+        r"\by\s+\?2-adrenérgicos", "y α2-adrenérgicos", out, flags=re.IGNORECASE
+    )
     out = re.sub(r"\bPDGFR-\?\?", "PDGFR-α/β", out)
-    out = re.sub(r"\bcélulas\s+\?\s+pancreáticas", "células α pancreáticas", out, flags=re.I)
-    out = re.sub(r"\bPPAR\?", "PPARγ", out, flags=re.I)
-    out = re.sub(r"\btransaminasas\s+\?-GT\b", "transaminasas γ-GT", out, flags=re.I)
-    out = re.sub(r"\bla\s+\?\s+ADN\s+polimerasa", "la α ADN polimerasa", out, flags=re.I)
+    out = re.sub(
+        r"\bcélulas\s+\?\s+pancreáticas",
+        "células α pancreáticas",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(r"\bPPAR\?", "PPARγ", out, flags=re.IGNORECASE)
+    out = re.sub(
+        r"\btransaminasas\s+\?-GT\b", "transaminasas γ-GT", out, flags=re.IGNORECASE
+    )
+    out = re.sub(
+        r"\bla\s+\?\s+ADN\s+polimerasa", "la α ADN polimerasa", out, flags=re.IGNORECASE
+    )
     out = re.sub(r"\b([np])\s*\?\s*(0,\d+|\d+)", r"\1 = \2", out)
-    out = re.sub(r"Imipenem\?cilastatina", "Imipenem-cilastatina", out, flags=re.I)
-    out = re.sub(r"meropenem\.\?Si\b", "meropenem. Si", out, flags=re.I)
+    out = re.sub(
+        r"Imipenem\?cilastatina", "Imipenem-cilastatina", out, flags=re.IGNORECASE
+    )
+    out = re.sub(r"meropenem\.\?Si\b", "meropenem. Si", out, flags=re.IGNORECASE)
     out = re.sub(r"\?p\s*<\s*0,05", "*p < 0,05", out)
     out = out.replace("↔?", "↔")
     out = out.replace("AUC 0-??", "AUC 0-∞")
@@ -381,29 +577,57 @@ def repair_corrupted_symbols(text: str) -> str:
     out = out.replace("48% ? 34%", "48% ± 34%")
 
     # Ampicillin renal fractions (verified against AEMPS/CIMA SmPC)
-    out = re.sub(r"(aclaramiento de creatinina de 20 a 30 ml/min,\s*la dosis normal debe reducirse a)\s*\?", r"\1 ⅔", out, flags=re.I)
-    out = re.sub(r"(aclaramiento de creatinina inferior a 20 ml/min,\s*la dosis normal debe reducirse a)\s*\?", r"\1 ⅓", out, flags=re.I)
+    out = re.sub(
+        r"(aclaramiento de creatinina de 20 a 30 ml/min,\s*la dosis normal debe reducirse a)\s*\?",
+        r"\1 ⅔",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"(aclaramiento de creatinina inferior a 20 ml/min,\s*la dosis normal debe reducirse a)\s*\?",
+        r"\1 ⅓",
+        out,
+        flags=re.IGNORECASE,
+    )
 
     # Formulas, ranges, fractions & footnotes
-    out = out.replace("dosis total (mg) ? (AUC* diana) ?", "dosis total (mg) = (AUC* diana) ×")
+    out = out.replace(
+        "dosis total (mg) ? (AUC* diana) ?", "dosis total (mg) = (AUC* diana) ×"
+    )
     out = out.replace("20 ? 20 cm", "20 × 20 cm")
     out = re.sub(r"(1,0x|1,5x)\?(\d+(?:,\d+)?x)", r"\1–\2", out)
     out = re.sub(r"\(0,5\s*\?\s*14,0\)", "(0,5–14,0)", out)
-    out = out.replace("¼ de tubo de 30 g o ? de tubo de 60 g", "¼ de tubo de 30 g o ⅛ de tubo de 60 g")
-    out = re.sub(r"(\d+,\d+)\?(?=\s|\||$)", r"\1", out)  # tofacitinib 70,48? footnote mark
-    out = re.sub(r"(?<=\S)\?(?=\s*\n\(N=|\s*:)", "", out)  # sitagliptina table footnote mark
+    out = out.replace(
+        "¼ de tubo de 30 g o ? de tubo de 60 g", "¼ de tubo de 30 g o ⅛ de tubo de 60 g"
+    )
+    out = re.sub(
+        r"(\d+,\d+)\?(?=\s|\||$)", r"\1", out
+    )  # tofacitinib 70,48? footnote mark
+    out = re.sub(
+        r"(?<=\S)\?(?=\s*\n\(N=|\s*:)", "", out
+    )  # sitagliptina table footnote mark
     out = re.sub(r"\n\?\s*(?=HbA1c \(%\))", "\n* ", out)
     out = re.sub(r"\?\s*\(N=305\)", "(N=305)", out)
     out = re.sub(r"\b(días de diálisis|AUC de rosuvastatina)\?", r"\1", out)
 
     # Rosuvastatina & Voriconazol PK arrows
-    out = out.replace('El aumento se indica como “?”, disminución como “?”.', 'El aumento se indica como “↑”, disminución como “↓”.')
+    out = out.replace(
+        "El aumento se indica como “?”, disminución como “?”.",
+        "El aumento se indica como “↑”, disminución como “↓”.",
+    )
     out = re.sub(r"(?<!\d)\?\s*(\d+(?:[.,]\d+)?\s*-?veces)", r"↑ \1", out)
     out = re.sub(r"(\d+(?:[.,]\d+)?\s*-?veces(?:\*\*)?)\s*\?", r"\1 ↑", out)
     # Voriconazol specific verified decreases vs increases
     out = out.replace("AUC0-∞ voriconazol ? 59%", "AUC0-∞ voriconazol ↓ 59%")
-    out = out.replace("Cmax voriconazol ? 23% AUCτ voriconazol ↓ 7%", "Cmax voriconazol ↑ 23% AUCτ voriconazol ↓ 7%")
-    out = re.sub(r"((?:Cmax|AUC[τt]?|AUC0-∞)\s+[A-Za-zÁÉÍÓÚÑáéíóúñ0-9\-() ]+?)\s+\?\s+(\d+(?:[.,]\d+)?\s*(?:%|veces))", r"\1 ↑ \2", out)
+    out = out.replace(
+        "Cmax voriconazol ? 23% AUCτ voriconazol ↓ 7%",
+        "Cmax voriconazol ↑ 23% AUCτ voriconazol ↓ 7%",
+    )
+    out = re.sub(
+        r"((?:Cmax|AUC[τt]?|AUC0-∞)\s+[A-Za-zÁÉÍÓÚÑáéíóúñ0-9\-() ]+?)\s+\?\s+(\d+(?:[.,]\d+)?\s*(?:%|veces))",
+        r"\1 ↑ \2",
+        out,
+    )
 
     # Clear <= and >= contextual operators
     out = re.sub(r"≥\?\s*", "≥ ", out)
@@ -426,7 +650,10 @@ def repair_corrupted_symbols(text: str) -> str:
         (r"(p)\s*\?\s*(0,0001)", r"\1 ≤ \2"),
         (r"\bOMS\s*\?\s*2\b", "OMS ≤ 2"),
         (r"(Recuperación)\s*\?\s*(21\s*días)\s*(\|\s*Repetir)", r"\1 ≤ \2 \3"),
-        (r"(neutrófilos)\s*\?1,5\s*(x109/l)\s*(o plaquetas)\s*\?50(x109/l)", r"\1 < 1,5 \2 \3 < 50 \4"),
+        (
+            r"(neutrófilos)\s*\?1,5\s*(x109/l)\s*(o plaquetas)\s*\?50(x109/l)",
+            r"\1 < 1,5 \2 \3 < 50 \4",
+        ),
         (r"(ciclofosfamida)\s*\?\s*(1500\s*mg/m2)", r"\1 ≤ \2"),
         (r"(membrana microporosa)\s*\?\s*(0,22\s*(?:[µμ]m|micras))", r"\1 ≤ \2"),
         (r"(?<=\n|\|)\s*\?(?=\s*2\s*cm)", "≤ "),
@@ -447,10 +674,16 @@ def repair_corrupted_symbols(text: str) -> str:
         (r"(peso corporal|pacientes de)\s*\?\s*(40\s*kg|50\s*kg|70\s*kg)", r"\1 ≥ \2"),
         (r"\b(o)\s*\?\s*(40kg|75%)", r"\1 ≥ \2"),
         (r"\b(ácido acetilsalicílico)\s*\?\s*(3\s*g/día)", r"\1 ≥ \2"),
-        (r"\b(imatinib previa fue|imatinib)\s*\?\s*(600|800)\s*mg/día", r"\1 ≥ \2 mg/día"),
+        (
+            r"\b(imatinib previa fue|imatinib)\s*\?\s*(600|800)\s*mg/día",
+            r"\1 ≥ \2 mg/día",
+        ),
         (r"\b(Grado)\s*\?\s*([23])\b", r"\1 ≥ \2"),
         (r"\b(pH intragástrico)\s*\?\s*3\b", r"\1 ≥ 3"),
-        (r"\b(sea|plaquetas|recuperar|de neutrófilos)\s*\?\s*(?:a\s*)?(1\.000|1\.500|75\.000|100\.000)", r"\1 ≥ \2"),
+        (
+            r"\b(sea|plaquetas|recuperar|de neutrófilos)\s*\?\s*(?:a\s*)?(1\.000|1\.500|75\.000|100\.000)",
+            r"\1 ≥ \2",
+        ),
         (r"\(\?\s*(?:a\s*)?(1\.000|75\.000)", r"(≥ \1"),
         (r"(durante)\s*\?\s*(7\s*días)", r"\1 ≥ \2"),
         (r"(doxorrubicina)\s*\?\s*(25\s*mg/m2)", r"\1 ≥ \2"),
@@ -475,11 +708,28 @@ def clean_prose(text: str, drug_name: str, replace_this_med: bool = True) -> str
         return ""
     out = repair_corrupted_symbols(clean_publicidad(text))
     out = SECTION_REF_RE.sub("", out)
-    out = re.sub(r"\(ver\s+(?:también\s+)?sección[^)]*\)", "", out, flags=re.I)
-    out = re.sub(r"\(ver\s+(?:más\s+(?:abajo|adelante)|tabla\s+\d+|apartado[^)]*)\)", "", out, flags=re.I)
-    out = re.sub(r"\bVer\s+más\s+(?:abajo|adelante)(?:\s+y\s+la\s+sección\s+\d+(?:\.\d+)?)?\.?", "", out, flags=re.I)
-    out = re.sub(r"\b(?:en la|de la)\s+sección\s+\d+(?:\.\d+)?\b", "", out, flags=re.I)
-    out = re.sub(r",?\s*Para instrucciones sobre la reconstitución o dilución[^.]*,$", "", out, flags=re.I)
+    out = re.sub(r"\(ver\s+(?:también\s+)?sección[^)]*\)", "", out, flags=re.IGNORECASE)
+    out = re.sub(
+        r"\(ver\s+(?:más\s+(?:abajo|adelante)|tabla\s+\d+|apartado[^)]*)\)",
+        "",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"\bVer\s+más\s+(?:abajo|adelante)(?:\s+y\s+la\s+sección\s+\d+(?:\.\d+)?)?\.?",
+        "",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"\b(?:en la|de la)\s+sección\s+\d+(?:\.\d+)?\b", "", out, flags=re.IGNORECASE
+    )
+    out = re.sub(
+        r",?\s*Para instrucciones sobre la reconstitución o dilución[^.]*,$",
+        "",
+        out,
+        flags=re.IGNORECASE,
+    )
     out = re.sub(r"\s+y\s+5\.1\)(?=:|\s|$)", "", out)
     # Remove specific manufacturer/brand qualifiers after drug mentions
     out = re.sub(
@@ -492,15 +742,32 @@ def clean_prose(text: str, drug_name: str, replace_this_med: bool = True) -> str
     out = out.replace("Bupivacaína ,5 mg/ml", "Bupivacaína 5 mg/ml")
     out = out.replace("Bupivacaína,5 mg/ml", "Bupivacaína 5 mg/ml")
     out = re.sub(r"\bEnalapril\s+BD-\s*", "Enalapril ", out)
-    out = re.sub(r"\bLa ficha de Iso-Lacer incluye\s+", "Indicado en ", out, flags=re.I)
+    out = re.sub(
+        r"\bLa ficha de Iso-Lacer incluye\s+", "Indicado en ", out, flags=re.IGNORECASE
+    )
     if drug_name:
         out = STANDALONE_BRANDS_RE.sub(drug_name, out)
         if replace_this_med:
-            lower_drug = drug_name[0].lower() + drug_name[1:] if len(drug_name) > 1 and not drug_name[:2].isupper() else drug_name
-            out = re.sub(r"(?:(?<=^)|(?<=[.!?]\s)|(?<=\n))Este medicamento(?=[a-z])", f"{drug_name} ", out)
-            out = re.sub(r"(?:(?<=^)|(?<=[.!?]\s)|(?<=\n))Este medicamento\b", drug_name, out)
-            out = re.sub(r"\beste medicamento(?=[a-z])", f"{lower_drug} ", out, flags=re.I)
-            out = re.sub(r"\beste medicamento\b", lower_drug, out, flags=re.I)
+            lower_drug = (
+                drug_name[0].lower() + drug_name[1:]
+                if len(drug_name) > 1 and not drug_name[:2].isupper()
+                else drug_name
+            )
+            out = re.sub(
+                r"(?:(?<=^)|(?<=[.!?]\s)|(?<=\n))Este medicamento(?=[a-z])",
+                f"{drug_name} ",
+                out,
+            )
+            out = re.sub(
+                r"(?:(?<=^)|(?<=[.!?]\s)|(?<=\n))Este medicamento\b", drug_name, out
+            )
+            out = re.sub(
+                r"\beste medicamento(?=[a-z])",
+                f"{lower_drug} ",
+                out,
+                flags=re.IGNORECASE,
+            )
+            out = re.sub(r"\beste medicamento\b", lower_drug, out, flags=re.IGNORECASE)
 
     # Typo & broken punctuation normalization
     typo_repls = [
@@ -554,8 +821,14 @@ def normalize_monograph_name(name: str, mid: str = "") -> str:
 def infer_ae_system(ae_name: str, raw_system: str) -> str:
     nm = ae_name.lower()
     # Multi-symptom iVademecum prose mixing organs belongs in General even if Phase 1 tagged it Gastrointestinal
-    if len(nm) > 160 and (nm.count(",") >= 4 or nm.count(".") >= 3) and (
-        not raw_system.strip() or raw_system.strip().lower() in ("varios/general", "general", "gastrointestinal")
+    if (
+        len(nm) > 160
+        and (nm.count(",") >= 4 or nm.count(".") >= 3)
+        and (
+            not raw_system.strip()
+            or raw_system.strip().lower()
+            in ("varios/general", "general", "gastrointestinal")
+        )
     ):
         return "General"
 
@@ -597,15 +870,36 @@ def infer_ae_system(ae_name: str, raw_system: str) -> str:
         return "Infecciones e infestaciones"
 
     patterns = [
-        ("Cardiovascular", r"taquicard|bradicard|hipotens|hipertens|arritmia|palpitac|infarto|angina|trombo|prolongación del segmento pr"),
-        ("Sistema nervioso", r"cefalea|mareo|vértigo|somnolencia|temblor|convuls|neuropat|ataxia|parestes"),
-        ("Gastrointestinal", r"náusea|vómit|diarrea|estreñ|dispepsia|abdominal|úlcera|pancreat|boca seca|estomatit"),
-        ("Hematológico", r"anemia|leucopen|neutropen|trombocit|agranulocit|pancitopen|hemorrag|sangrado"),
-        ("Piel y tejido subcutáneo", r"erupci|prurito|urticaria|exantema|alopecia|stevens|dermatit|fotosensib|rash"),
+        (
+            "Cardiovascular",
+            r"taquicard|bradicard|hipotens|hipertens|arritmia|palpitac|infarto|angina|trombo|prolongación del segmento pr",
+        ),
+        (
+            "Sistema nervioso",
+            r"cefalea|mareo|vértigo|somnolencia|temblor|convuls|neuropat|ataxia|parestes",
+        ),
+        (
+            "Gastrointestinal",
+            r"náusea|vómit|diarrea|estreñ|dispepsia|abdominal|úlcera|pancreat|boca seca|estomatit",
+        ),
+        (
+            "Hematológico",
+            r"anemia|leucopen|neutropen|trombocit|agranulocit|pancitopen|hemorrag|sangrado",
+        ),
+        (
+            "Piel y tejido subcutáneo",
+            r"erupci|prurito|urticaria|exantema|alopecia|stevens|dermatit|fotosensib|rash",
+        ),
         ("Hepático y biliar", r"hepat|transaminas|ictericia|bilirrubin|colest"),
-        ("Renal y urinario", r"renal|creatinin|hematuria|oliguria|anuria|disuria|poliuria|nefropat"),
+        (
+            "Renal y urinario",
+            r"renal|creatinin|hematuria|oliguria|anuria|disuria|poliuria|nefropat",
+        ),
         ("Respiratorio", r"disnea|broncoespasmo|tos|neumon|respirat|apnea|asma"),
-        ("Metabolismo y nutrición", r"hipoglucem|hiperglucem|hipopotas|hiperpotas|hiponatr|anorexia|peso|apetito|triglic"),
+        (
+            "Metabolismo y nutrición",
+            r"hipoglucem|hiperglucem|hipopotas|hiperpotas|hiponatr|anorexia|peso|apetito|triglic",
+        ),
         ("Ocular", r"visión|ocular|conjuntiv|catarata|glaucoma|diplop"),
         ("Psiquiátrico", r"depresi|ansiedad|insomnio|alucinac|confusi|suicid|psicosis"),
         ("Musculoesquelético", r"mialgia|artralgia|osteopor|miopat|rabdomiol|calambre"),
@@ -620,19 +914,99 @@ def infer_ae_system(ae_name: str, raw_system: str) -> str:
 
 
 TRAILING_PREP_WORDS = {
-    "de", "la", "el", "los", "las", "del", "al", "con", "por", "para", "en", "a",
-    "y", "o", "u", "un", "una", "unos", "unas", "se", "sobre", "su", "sus", "ser",
-    "dar", "que", "como", "más", "sin", "entre", "no", "si", "ni", "este", "esta",
-    "estos", "estas", "es", "son", "puede", "pueden", "debe", "deben", "ha", "han",
-    "cuando", "durante", "hacia", "hasta", "desde", "cuyo", "cuya", "tras", "bajo",
+    "de",
+    "la",
+    "el",
+    "los",
+    "las",
+    "del",
+    "al",
+    "con",
+    "por",
+    "para",
+    "en",
+    "a",
+    "y",
+    "o",
+    "u",
+    "un",
+    "una",
+    "unos",
+    "unas",
+    "se",
+    "sobre",
+    "su",
+    "sus",
+    "ser",
+    "dar",
+    "que",
+    "como",
+    "más",
+    "sin",
+    "entre",
+    "no",
+    "si",
+    "ni",
+    "este",
+    "esta",
+    "estos",
+    "estas",
+    "es",
+    "son",
+    "puede",
+    "pueden",
+    "debe",
+    "deben",
+    "ha",
+    "han",
+    "cuando",
+    "durante",
+    "hacia",
+    "hasta",
+    "desde",
+    "cuyo",
+    "cuya",
+    "tras",
+    "bajo",
 }
 
 NARRATIVE_AGENT_STARTS = (
-    "no se ", "se han ", "se ha ", "se recomienda ", "los pacientes ", "el ", "la ", "los ", "las ",
-    "cuando ", "si ", "en ", "este ", "esta ", "debido ", "durante ", "aunque ",
-    "para ", "al ", "como ", "por ", "tras ", "después ", "antes ",
-    "aumento de ", "es posible ", "puede ", "pueden ", "existe ", "dado que ",
-    "en la ", "en los ", "en el ", "en las ", "con ", "sin ",
+    "no se ",
+    "se han ",
+    "se ha ",
+    "se recomienda ",
+    "los pacientes ",
+    "el ",
+    "la ",
+    "los ",
+    "las ",
+    "cuando ",
+    "si ",
+    "en ",
+    "este ",
+    "esta ",
+    "debido ",
+    "durante ",
+    "aunque ",
+    "para ",
+    "al ",
+    "como ",
+    "por ",
+    "tras ",
+    "después ",
+    "antes ",
+    "aumento de ",
+    "es posible ",
+    "puede ",
+    "pueden ",
+    "existe ",
+    "dado que ",
+    "en la ",
+    "en los ",
+    "en el ",
+    "en las ",
+    "con ",
+    "sin ",
 )
 
 ORPHAN_INTERACTION_RE = re.compile(
@@ -647,7 +1021,7 @@ ORPHAN_INTERACTION_RE = re.compile(
     r"[↑↓↔\d.,%*\s\-xveces]+|"
     r"(?:cmax|auc[τt0-∞\-]*)\s+[a-z0-9\- ]+[↑↓↔\s\d.,%veces*]+"
     r")$",
-    re.I,
+    re.IGNORECASE,
 )
 
 META_INTERACTION_RE = re.compile(
@@ -661,7 +1035,7 @@ META_INTERACTION_RE = re.compile(
     r"antes\s+de\s+prescribir\s+cualquier|"
     r"se\s+desconoce\s+la\s+relevancia\s+fisiol[oó]gica\s+de\s+la\s+fuerte\s+inhibici[oó]n"
     r")\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -670,16 +1044,17 @@ def is_broken_interaction_agent(agent: str) -> bool:
     if not ag:
         return True
     low = ag.lower()
-    if ag in ("Interacción descrita en la ficha técnica", "Interacciones descritas en la fuente"):
+    if ag in (
+        "Interacción descrita en la ficha técnica",
+        "Interacciones descritas en la fuente",
+    ):
         return True
     words = low.split()
     if words and words[-1].rstrip(",;.:") in TRAILING_PREP_WORDS:
         return True
     if low.startswith(NARRATIVE_AGENT_STARTS) and (len(ag) > 38 or len(words) >= 6):
         return True
-    if len(ag) > 78:
-        return True
-    return False
+    return len(ag) > 78
 
 
 def extract_clean_interaction_agent(ds: str, existing_agent: str) -> str:
@@ -697,7 +1072,10 @@ def extract_clean_interaction_agent(ds: str, existing_agent: str) -> str:
                 3 <= len(cand) <= 68
                 and not cand.lower().startswith(NARRATIVE_AGENT_STARTS)
                 and (not words or words[-1].rstrip(",;.") not in TRAILING_PREP_WORDS)
-                and not re.search(r"\b(?:puede|pueden|debe|deben|aumenta|reduce|inhibe|produce)\b", cand.lower())
+                and not re.search(
+                    r"\b(?:puede|pueden|debe|deben|aumenta|reduce|inhibe|produce)\b",
+                    cand.lower(),
+                )
             ):
                 return cand
 
@@ -707,17 +1085,26 @@ def extract_clean_interaction_agent(ds: str, existing_agent: str) -> str:
         r"asociaci[oó]n\s+con|concomitante\s+con|junto\s+con|interacci[oó]n\s+con)\s+"
         r"([A-Za-zÁÉÍÓÚÑáéíóúñ0-9\-/,\s]{4,48}?)(?=[.,;:(]|$|\s+(?:puede|pueden|produce|aumenta|reduce|inhibe|debido|durante))",
         ds,
-        re.I,
+        re.IGNORECASE,
     )
     if m_prep:
         cand = m_prep.group(1).strip(" ,.-")
         words = cand.lower().split()
-        if 4 <= len(cand) <= 52 and words and words[-1] not in TRAILING_PREP_WORDS and not cand.lower().startswith(("este ", "esta ", "los ", "las ", "otros ", "otras ")):
+        if (
+            4 <= len(cand) <= 52
+            and words
+            and words[-1] not in TRAILING_PREP_WORDS
+            and not cand.lower().startswith(
+                ("este ", "esta ", "los ", "las ", "otros ", "otras ")
+            )
+        ):
             return cand[:1].upper() + cand[1:]
 
     # 3. Clean clinical category fallback (never truncate mid-sentence!)
     low = ds.lower()
-    if re.search(r"\bcyp(?:1a2|2c8|2c9|2c19|2d6|3a4|450)\b|glucoprote[ií]na[- ]p|\bp-gp\b", low):
+    if re.search(
+        r"\bcyp(?:1a2|2c8|2c9|2c19|2d6|3a4|450)\b|glucoprote[ií]na[- ]p|\bp-gp\b", low
+    ):
         return "Fármacos metabolizados o inhibidores/inductores CYP450 / P-gp"
     if re.search(r"\banticoagulant|warfarina|acenocumarol|inr\b", low):
         return "Anticoagulantes orales y hemostasia"
@@ -727,7 +1114,9 @@ def extract_clean_interaction_agent(ds: str, existing_agent: str) -> str:
         return "Alcohol etílico"
     if re.search(r"\balimento|comida|zumo de pomelo|hierba de san juan", low):
         return "Alimentos o fitoterapia"
-    if re.search(r"\babsorci[oó]n|biodisponibilidad|aclaramiento|semivida|auc|cmax\b", low):
+    if re.search(
+        r"\babsorci[oó]n|biodisponibilidad|aclaramiento|semivida|auc|cmax\b", low
+    ):
         return "Interacción farmacocinética (ver detalle)"
     return "Interacción farmacodinámica o medicamentosa (ver detalle)"
 
@@ -760,7 +1149,7 @@ def normalize_route(route: str) -> str:
         if low in ROUTE_MAP:
             norm = ROUTE_MAP[low]
         else:
-            norm = re.sub(r"^(?:vía|uso)\s+", "", part, flags=re.I).strip()
+            norm = re.sub(r"^(?:vía|uso)\s+", "", part, flags=re.IGNORECASE).strip()
             norm = norm[:1].upper() + norm[1:].lower() if norm else ""
         if norm and norm not in cleaned:
             cleaned.append(norm)
@@ -782,15 +1171,17 @@ def clean_monograph_fields(m: dict) -> dict:
 
     # Strip SmPC regulatory ATC/group header boilerplate from mechanismOfAction
     moa = clean_prose(m["mechanismOfAction"], drug)
-    if re.search(r"c[oó]digo\s+atc|grupo\s+(?:farmaco)?terap[eé]utico", moa[:420], re.I):
+    if re.search(
+        r"c[oó]digo\s+atc|grupo\s+(?:farmaco)?terap[eé]utico", moa[:420], re.IGNORECASE
+    ):
         m_sec = re.search(
             r"^.{0,520}?(?:^|\n)\s*(?:Mecanismo\s+de\s+acci[oó]n(?:\s+y\s+efectos\s+farmacodin[aá]micos)?|"
             r"Efectos\s+farmacodin[aá]micos)\s*(?::\s*|\n+)",
             moa,
-            flags=re.I | re.S,
+            flags=re.IGNORECASE | re.DOTALL,
         )
         if m_sec and len(moa) - m_sec.end() >= 40:
-            moa = moa[m_sec.end():].strip()
+            moa = moa[m_sec.end() :].strip()
         else:
             m_atc = re.search(
                 r"^.{0,420}?(?:(?i:(?:c[oó]digo\s+atc\)?|ATC))\s*:?\s*[\n| ]*|"
@@ -798,14 +1189,16 @@ def clean_monograph_fields(m: dict) -> dict:
                 r"[A-Z] ?[O0-9]\d(?: ?[A-Z](?![a-záéíóúñ])(?: ?[A-Z](?![a-záéíóúñ])(?: ?\d{2})?)?)?"
                 r"(?:[ ]*[-–][ ]*[A-Z0-9]+(?![a-záéíóúñ]))?[\n|.:; ]*",
                 moa,
-                flags=re.S,
+                flags=re.DOTALL,
             )
             if m_atc:
-                rest = moa[m_atc.end():].strip()
+                rest = moa[m_atc.end() :].strip()
                 if rest.startswith((":", ",", ";", "-", "–")):
-                    m_sent = re.search(r"^[^.\n]{1,140}[.\n]\s*(?=[A-ZÁÉÍÓÚÑ])", rest.lstrip(":,; -–"))
+                    m_sent = re.search(
+                        r"^[^.\n]{1,140}[.\n]\s*(?=[A-ZÁÉÍÓÚÑ])", rest.lstrip(":,; -–")
+                    )
                     if m_sent and len(rest) - m_sent.end() >= 40:
-                        rest = rest.lstrip(":,; -–")[m_sent.end():].strip()
+                        rest = rest.lstrip(":,; -–")[m_sent.end() :].strip()
                 cand = rest.lstrip(":. ").strip()
                 if len(cand) >= 40:
                     moa = cand
@@ -820,7 +1213,7 @@ def clean_monograph_fields(m: dict) -> dict:
         r"^(?:Propiedades\s+farmacodin[aá]micas|Mecanismo\s+de\s+acci[oó]n(?:\s+y\s+efectos\s+farmacodin[aá]micos)?|Efectos\s+farmacodin[aá]micos|Propiedades\s+generales|Eficacia\s+cl[ií]nica\s+y\s+seguridad)\s*(?::\s*|\n+)",
         "",
         moa,
-        flags=re.I,
+        flags=re.IGNORECASE,
     ).strip()
     moa = re.sub(r"\bClinical\s+Trials\b", "Ensayos clínicos", moa)
     m["mechanismOfAction"] = moa
@@ -832,7 +1225,7 @@ def clean_monograph_fields(m: dict) -> dict:
         r"^(?:publicidad|indicaciones?\s+terap[eé]uticas?|adultos|niños|adolescentes|"
         r"poblaci[oó]n\s+pedi[aá]trica|pacientes\s+adultos|ancianos)\.?$|"
         r"^.*?\best[aá]n?\s+indicad[oa]s?\s+(?:en|para)(?:\s+el\s+tratamiento\s+de)?(?:\s+las\s+siguientes\s+infecciones)?\s*[:.]?$",
-        re.I,
+        re.IGNORECASE,
     )
     for ind in m["indications"]:
         nm = clean_prose(ind["name"], drug).lstrip("-•· ").strip()
@@ -849,8 +1242,12 @@ def clean_monograph_fields(m: dict) -> dict:
     # Clean & rebuild truncated/malformed therapeuticOverview cleanly
     ov_raw = clean_prose(m["therapeuticOverview"], drug)
     ov_raw = ov_raw.replace(":;", ":").replace(";:", ":")
-    ov_stripped = re.sub(r"^[^:\n]{2,65}?\s+(?:indicado\s+en:|\:)\s*", "", ov_raw, flags=re.I).strip()
-    has_dangling_prep = bool(re.search(r"\b(?:para|en|de|con|a|como|sobre);\s", ov_raw, re.I))
+    ov_stripped = re.sub(
+        r"^[^:\n]{2,65}?\s+(?:indicado\s+en:|\:)\s*", "", ov_raw, flags=re.IGNORECASE
+    ).strip()
+    has_dangling_prep = bool(
+        re.search(r"\b(?:para|en|de|con|a|como|sobre);\s", ov_raw, re.IGNORECASE)
+    )
     needs_ov_rebuild = (
         not ov_raw
         or len(ov_raw) < 16
@@ -859,7 +1256,9 @@ def clean_monograph_fields(m: dict) -> dict:
         or has_dangling_prep
         or ov_raw.lower().strip(".") in ("adultos", "niños", "población pediátrica")
         or ("indicado en:" in ov_raw.lower() and "indicad" in ov_stripped.lower())
-        or bool(re.search(r"^(?:está\s+)?indicad[oa]\s+en\b.*:$", ov_raw, re.I))
+        or bool(
+            re.search(r"^(?:está\s+)?indicad[oa]\s+en\b.*:$", ov_raw, re.IGNORECASE)
+        )
     )
     if needs_ov_rebuild and m["indications"]:
         good_parts: list[str] = []
@@ -867,25 +1266,68 @@ def clean_monograph_fields(m: dict) -> dict:
             txt = ind["name"].strip().rstrip(".;:")
             if not txt:
                 continue
-            if re.search(r"\b(?:las siguientes infecciones|tratamiento de las siguientes|en casos de|para|en|de|como|con)\s*$", txt, re.I):
+            if re.search(
+                r"\b(?:las siguientes infecciones|tratamiento de las siguientes|en casos de|para|en|de|como|con)\s*$",
+                txt,
+                re.IGNORECASE,
+            ):
                 continue
-            txt = re.sub(r"^(?:para\s+(?:el\s+)?|en\s+(?:el\s+)?|-\s*)", "", txt, flags=re.I).strip()
-            txt = re.sub(rf"^(?:{re.escape(drug)}\s+)?(?:est[aá]\s+)?indicad[oa]\s+(?:en|para)\s+(?:el\s+)?", "", txt, flags=re.I).strip()
-            if txt and len(txt) >= 6 and txt.lower() not in {g.lower() for g in good_parts}:
+            txt = re.sub(
+                r"^(?:para\s+(?:el\s+)?|en\s+(?:el\s+)?|-\s*)",
+                "",
+                txt,
+                flags=re.IGNORECASE,
+            ).strip()
+            txt = re.sub(
+                rf"^(?:{re.escape(drug)}\s+)?(?:est[aá]\s+)?indicad[oa]\s+(?:en|para)\s+(?:el\s+)?",
+                "",
+                txt,
+                flags=re.IGNORECASE,
+            ).strip()
+            if (
+                txt
+                and len(txt) >= 6
+                and txt.lower() not in {g.lower() for g in good_parts}
+            ):
                 good_parts.append(txt[:1].upper() + txt[1:])
             if len(good_parts) == 3:
                 break
         if not good_parts:
-            good_parts = [re.sub(r"[:;]+$", "", m["indications"][0]["name"]).strip().rstrip(".")]
+            good_parts = [
+                re.sub(r"[:;]+$", "", m["indications"][0]["name"]).strip().rstrip(".")
+            ]
         joined = "; ".join(good_parts)
         if len(joined) > 270:
             trunc = joined[:267].rsplit(" ", 1)[0].rstrip(".,;: ")
             words_t = trunc.split()
-            while words_t and words_t[-1].lower() in {"de", "a", "en", "con", "por", "para", "y", "o", "u", "la", "el", "los", "las", "un", "una", "del", "al", "como", "sobre", "su"}:
+            while words_t and words_t[-1].lower() in {
+                "de",
+                "a",
+                "en",
+                "con",
+                "por",
+                "para",
+                "y",
+                "o",
+                "u",
+                "la",
+                "el",
+                "los",
+                "las",
+                "un",
+                "una",
+                "del",
+                "al",
+                "como",
+                "sobre",
+                "su",
+            }:
                 words_t.pop()
             joined = " ".join(words_t).rstrip(".,;: ") + "..."
         ov_final = f"{drug}: {joined}"
-        m["therapeuticOverview"] = ov_final if ov_final.endswith((".", "...", "!")) else ov_final + "."
+        m["therapeuticOverview"] = (
+            ov_final if ov_final.endswith((".", "...", "!")) else ov_final + "."
+        )
     else:
         m["therapeuticOverview"] = re.sub(r"\.{4,}", "...", ov_raw)
 
@@ -897,11 +1339,15 @@ def clean_monograph_fields(m: dict) -> dict:
         desc = clean_prose(a["description"], drug)
         if not desc:
             continue
-        cleaned_alerts.append({"name": a["name"].strip(), "description": desc, "severity": a["severity"]})
+        cleaned_alerts.append(
+            {"name": a["name"].strip(), "description": desc, "severity": a["severity"]}
+        )
     m["alerts"] = cleaned_alerts
 
     # Forms & referenceSpecialties: strip agency/source prefixes & drop "Medicamentos" & empty ()
-    prefix_re = re.compile(r"^(?:DailyMed|AEMPS|Eurostaga|Roemmers|OMS|CIMA|HPRA|EMC),\s*", re.I)
+    prefix_re = re.compile(
+        r"^(?:DailyMed|AEMPS|Eurostaga|Roemmers|OMS|CIMA|HPRA|EMC),\s*", re.IGNORECASE
+    )
     for f in m["forms"]:
         f["substance"] = prefix_re.sub("", f["substance"]).strip()
     cleaned_specs = []
@@ -920,7 +1366,13 @@ def clean_monograph_fields(m: dict) -> dict:
         raw_lines = [ln.strip() for ln in dose.splitlines() if ln.strip()]
         while raw_lines and raw_lines[-1].endswith(":") and len(raw_lines) > 1:
             raw_lines.pop()
-        if len(raw_lines) > 1 and raw_lines[0].lower() in ("posología", "posología:", "vía oral.", "vía oral", "vía intravenosa."):
+        if len(raw_lines) > 1 and raw_lines[0].lower() in (
+            "posología",
+            "posología:",
+            "vía oral.",
+            "vía oral",
+            "vía intravenosa.",
+        ):
             raw_lines.pop(0)
         dose = "\n".join(raw_lines).strip()
         dose = re.sub(r"^[.,;:\-•·*]+\s*", "", dose).strip()
@@ -935,27 +1387,50 @@ def clean_monograph_fields(m: dict) -> dict:
             )
         if not dose or dose.endswith(":"):
             continue
-        if re.match(r"^(?:vía\s+\w+\.?\s*)?posolog[íi]a\.?$", dose, re.I):
+        if re.match(r"^(?:vía\s+\w+\.?\s*)?posolog[íi]a\.?$", dose, re.IGNORECASE):
             continue
-        if dose.lower() in ("dosis", "dosificación", "forma de administración", "adultos", "niños", "población pediátrica"):
+        if dose.lower() in (
+            "dosis",
+            "dosificación",
+            "forma de administración",
+            "adultos",
+            "niños",
+            "población pediátrica",
+        ):
             continue
         # Filter header-only rows that have neither numbers/units nor a clinical rule
-        has_dose_signal = bool(re.search(
-            r"\d+\s*(?:mg|g|mcg|µg|ml|l|ui|mEq|%|kg|gotas?|comprimidos?|cápsulas?|ampollas?|inhalaciones?|puff|veces|horas?|h\b|días?|semanas?)"
-            r"|no requiere ajuste|misma que para|contraindicad|no se recomienda|no debe|individualiz|aplicar|dosis única|según (?:criterio|respuesta|niveles|peso)",
-            dose,
-            re.I,
-        ))
+        has_dose_signal = bool(
+            re.search(
+                r"\d+\s*(?:mg|g|mcg|µg|ml|l|ui|mEq|%|kg|gotas?|comprimidos?|cápsulas?|ampollas?|inhalaciones?|puff|veces|horas?|h\b|días?|semanas?)"
+                r"|no requiere ajuste|misma que para|contraindicad|no se recomienda|no debe|individualiz|aplicar|dosis única|según (?:criterio|respuesta|niveles|peso)",
+                dose,
+                re.IGNORECASE,
+            )
+        )
         if not has_dose_signal and len(dose) < 120:
             continue
         lines = [ln.strip() for ln in dose.splitlines() if ln.strip()]
-        if len(lines) >= 8 and len(dose) <= 500 and sum(1 for ln in lines if len(ln) < 25) >= 6:
+        if (
+            len(lines) >= 8
+            and len(dose) <= 500
+            and sum(1 for ln in lines if len(ln) < 25) >= 6
+        ):
             dose = " | ".join(lines)
         pop_label = p["population"].strip()
-        if pop_label in ("Población general de la ficha técnica", "Población general de la fuente"):
+        if pop_label in (
+            "Población general de la ficha técnica",
+            "Población general de la fuente",
+        ):
             pop_label = "Adultos / Población general"
         adj = clean_prose(p["commonAdjustments"] or "", drug) or None
-        if adj and len(adj) > 220 and ("comprimidos se pueden" in adj.lower() or "tiempo de absorción" in adj.lower()):
+        if (
+            adj
+            and len(adj) > 220
+            and (
+                "comprimidos se pueden" in adj.lower()
+                or "tiempo de absorción" in adj.lower()
+            )
+        ):
             adj = None
         ind_clean = clean_prose(p["indication"], drug)
         if not ind_clean and cleaned_inds:
@@ -965,17 +1440,19 @@ def clean_monograph_fields(m: dict) -> dict:
         if pos_key in seen_pos:
             continue
         seen_pos.add(pos_key)
-        cleaned_pos.append({
-            "indication": ind_clean,
-            "route": route_clean,
-            "pharmaceuticalForm": p["pharmaceuticalForm"].strip(),
-            "specificIndication": p["specificIndication"],
-            "population": pop_label,
-            "usualDose": dose,
-            "commonAdjustments": adj,
-            "maximumFrequency": p["maximumFrequency"],
-            "monitoring": p["monitoring"],
-        })
+        cleaned_pos.append(
+            {
+                "indication": ind_clean,
+                "route": route_clean,
+                "pharmaceuticalForm": p["pharmaceuticalForm"].strip(),
+                "specificIndication": p["specificIndication"],
+                "population": pop_label,
+                "usualDose": dose,
+                "commonAdjustments": adj,
+                "maximumFrequency": p["maximumFrequency"],
+                "monitoring": p["monitoring"],
+            }
+        )
     m["posology"] = cleaned_pos
 
     # Special populations normalization across ALL 6 keys
@@ -988,31 +1465,37 @@ def clean_monograph_fields(m: dict) -> dict:
         r"(?!\s+(?:más\s+de|a\s+menos\s+que|a\s+no\s+ser\s+que|salvo\s+que|excepto\s+si))|"
         r"no\s+(?:lo|la|los|las)\s+deben\s+(?:tomar|usar|utilizar)|"
         r"prohibid[oa]|categor[ií]a\s+X\b)\b",
-        re.I,
+        re.IGNORECASE,
     )
     negated_ci_re = re.compile(
         r"\bno\s+est[aá]n?\s+contraindicad|\bsalvo\s+que\s+est[eé]\s+contraindicad|"
         r"\ba\s+menos\s+que\s+est[eé]\s+contraindicad|\bexcepto\s+cuando\s+est[eé]\s+contraindicad|"
         r"\ba\s+menos\s+que\s+sea\s+claramente\s+necesari[oa]|\ba\s+no\s+ser\s+que\s+(?:la\s+situaci[oó]n|el\s+estado|el\s+beneficio)",
-        re.I,
+        re.IGNORECASE,
     )
     redundant_sp_header_re = re.compile(
         r"^(?:Embarazo|Lactancia|Población\s+pediátrica|Pacientes\s+de\s+edad\s+avanzada|"
         r"Edad\s+avanzada|Pacientes\s+con\s+insuficiencia\s+renal(?:\s+y\s+hepática)?|"
         r"Pacientes\s+con\s+insuficiencia\s+hepática|Insuficiencia\s+renal|Insuficiencia\s+hepática)\s*[:.]?\s*\n+",
-        re.I,
+        re.IGNORECASE,
     )
     for key, val in sp.items():
         dt = clean_prose(val["detail"], drug)
         dt = redundant_sp_header_re.sub("", dt).strip()
         if key == "pregnancy":
-            m_tail = re.search(r"\n(?:Lactancia|Fertilidad)\s*(?:\n|:|\s+[A-ZÁÉÍÓÚÑ])", dt)
+            m_tail = re.search(
+                r"\n(?:Lactancia|Fertilidad)\s*(?:\n|:|\s+[A-ZÁÉÍÓÚÑ])", dt
+            )
             if m_tail and m_tail.start() >= 45:
-                dt = dt[:m_tail.start()].strip()
+                dt = dt[: m_tail.start()].strip()
         lb = val["label"].strip()
         st = val["status"]
 
-        if re.search(r"consultar la ficha técnica para esta población|revisar la ficha técnica|^precautions\.?$", dt, re.I) or dt.endswith("Precautions."):
+        if re.search(
+            r"consultar la ficha técnica para esta población|revisar la ficha técnica|^precautions\.?$",
+            dt,
+            re.IGNORECASE,
+        ) or dt.endswith("Precautions."):
             dt = ""
             st = "no_data"
             lb = "Sin datos"
@@ -1023,7 +1506,11 @@ def clean_monograph_fields(m: dict) -> dict:
             st = "no_adjustment"
             lb = "Sin ajuste"
         elif st == "no_data" and dt:
-            if re.match(r"^(?:sin datos en esta poblaci[oó]n|sin datos identificados;\s*esto no implica[^.]*)\.?$", dt, re.I):
+            if re.match(
+                r"^(?:sin datos en esta poblaci[oó]n|sin datos identificados;\s*esto no implica[^.]*)\.?$",
+                dt,
+                re.IGNORECASE,
+            ):
                 dt = ""
                 lb = "Sin datos"
             else:
@@ -1038,16 +1525,39 @@ def clean_monograph_fields(m: dict) -> dict:
                     ci_hit = True
                     break
 
-        if ci_hit and st in ("review_required", "caution", "safe", "assess_risk_benefit", "no_adjustment"):
+        if ci_hit and st in (
+            "review_required",
+            "caution",
+            "safe",
+            "assess_risk_benefit",
+            "no_adjustment",
+        ):
             st = "contraindicated"
-            if key in ("renalImpairment", "hepaticImpairment") and re.search(r"\b(?:grave|sever[oa]|clcr\s*<|estadio\s+final|di[aá]lisis)\b", dt, re.I):
+            if key in ("renalImpairment", "hepaticImpairment") and re.search(
+                r"\b(?:grave|sever[oa]|clcr\s*<|estadio\s+final|di[aá]lisis)\b",
+                dt,
+                re.IGNORECASE,
+            ):
                 lb = "Contraindicado en grado grave"
             elif key == "pediatrics":
-                m_age = re.search(r"menores?\s+de\s+(\d+\s+(?:años|meses|semanas|días))", dt, re.I)
-                lb = f"Contraindicado en < {m_age.group(1)}" if m_age else "Contraindicado en pediatría"
+                m_age = re.search(
+                    r"menores?\s+de\s+(\d+\s+(?:años|meses|semanas|días))",
+                    dt,
+                    re.IGNORECASE,
+                )
+                lb = (
+                    f"Contraindicado en < {m_age.group(1)}"
+                    if m_age
+                    else "Contraindicado en pediatría"
+                )
             else:
                 lb = "Contraindicado"
-        elif st == "contraindicated" and not ci_hit and "contraindicad" not in lb.lower() and "ci" not in lb.lower():
+        elif (
+            st == "contraindicated"
+            and not ci_hit
+            and "contraindicad" not in lb.lower()
+            and "ci" not in lb.lower()
+        ):
             st = "assess_risk_benefit"
             if lb == "Revisión requerida":
                 lb = "Eval. R/B"
@@ -1066,13 +1576,18 @@ def clean_monograph_fields(m: dict) -> dict:
                 else:
                     st = "contraindicated"
                     if not trims:
-                        if re.search(r"tercer trimestre|3\.?er trimestre", dt, re.I) and not re.search(r"primer trimestre|todo el embarazo", dt, re.I):
+                        if re.search(
+                            r"tercer trimestre|3\.?er trimestre", dt, re.IGNORECASE
+                        ) and not re.search(
+                            r"primer trimestre|todo el embarazo", dt, re.IGNORECASE
+                        ):
                             trims = ["3T"]
                         else:
                             trims = ["1T", "2T", "3T"]
-            if st != "contraindicated":
-                if not (st == "not_recommended" and re.search(r"\b[123]T\b", lb)):
-                    trims = []
+            if st != "contraindicated" and not (
+                st == "not_recommended" and re.search(r"\b[123]T\b", lb)
+            ):
+                trims = []
             val["trimesters"] = list(dict.fromkeys(trims))
 
         val["status"] = st
@@ -1084,29 +1599,47 @@ def clean_monograph_fields(m: dict) -> dict:
     seen_ci = set()
     for idx, c in enumerate(m["safety"]["contraindications"]):
         desc = clean_prose(c["description"], drug).lstrip("-•·* ").strip()
-        if not desc or len(re.sub(r"[\W_]+", "", desc)) < 3 or desc.lower() == "publicidad" or desc.endswith(":"):
+        if (
+            not desc
+            or len(re.sub(r"[\W_]+", "", desc)) < 3
+            or desc.lower() == "publicidad"
+            or desc.endswith(":")
+        ):
             continue
-        if re.match(r"^(?:ver|véase|consultar)\s+", desc, re.I):
+        if re.match(r"^(?:ver|véase|consultar)\s+", desc, re.IGNORECASE):
             continue
         if desc and desc[0].islower():
             if re.match(r"^(?:con|durante|en|tratados)\b", desc):
-                desc = f"Contraindicado en pacientes {desc}" if not desc.startswith(("durante ", "en ")) else f"Contraindicado {desc}"
+                desc = (
+                    f"Contraindicado en pacientes {desc}"
+                    if not desc.startswith(("durante ", "en "))
+                    else f"Contraindicado {desc}"
+                )
             else:
                 desc = desc[:1].upper() + desc[1:]
         cat = c["category"].strip()
         if cat in ("Ficha técnica", "Fuente iVademecum Venezuela", ""):
-            if re.search(r"hipersensibilidad|alerg", desc, re.I):
+            if re.search(r"hipersensibilidad|alerg", desc, re.IGNORECASE):
                 cat = "Hipersensibilidad y alergias"
-            elif re.search(r"embarazo|lactancia", desc, re.I):
+            elif re.search(r"embarazo|lactancia", desc, re.IGNORECASE):
                 cat = "Embarazo y lactancia"
-            elif re.search(r"renal|hepát|hepat", desc, re.I):
+            elif re.search(r"renal|hepát|hepat", desc, re.IGNORECASE):
                 cat = "Función renal y hepática"
             else:
                 cat = "Patologías y condiciones clínicas"
         title = clean_prose(c["title"].strip(), drug).lstrip("-•·* ").strip()
-        if re.match(r"^Contraindicaci[oó]n\s+\d+$", title) or not title or title[0].islower() or len(title) > 85:
+        if (
+            re.match(r"^Contraindicaci[oó]n\s+\d+$", title)
+            or not title
+            or title[0].islower()
+            or len(title) > 85
+        ):
             short = re.split(r"[.;:(]", desc)[0].strip()
-            title = short[:72].rstrip(" ,") if short else f"Contraindicación clínica {idx + 1}"
+            title = (
+                short[:72].rstrip(" ,")
+                if short
+                else f"Contraindicación clínica {idx + 1}"
+            )
         if title:
             title = title[:1].upper() + title[1:]
         if desc.lower() not in seen_ci:
@@ -1137,20 +1670,38 @@ def clean_monograph_fields(m: dict) -> dict:
         ds = clean_prose(it["description"], drug).lstrip("-•·* ").strip()
         if not ds or ag.lower() == "información no disponible":
             continue
-        if re.match(r"^\[.*\]$", ds) or ORPHAN_INTERACTION_RE.match(ds) or META_INTERACTION_RE.match(ds):
+        if (
+            re.match(r"^\[.*\]$", ds)
+            or ORPHAN_INTERACTION_RE.match(ds)
+            or META_INTERACTION_RE.match(ds)
+        ):
             continue
         if ag.lower() in (
-            "combinaciones a tener en cuenta", "interacciones con otros medicamentos",
-            "interacción entre los medicamentos y los alimentos", "efectos de otros medicamentos sobre",
-            "y régimen posológico", "dosis única", "celecoxib.c", "noretindrona 1 mg", "etinil estradiol 35 µg",
+            "combinaciones a tener en cuenta",
+            "interacciones con otros medicamentos",
+            "interacción entre los medicamentos y los alimentos",
+            "efectos de otros medicamentos sobre",
+            "y régimen posológico",
+            "dosis única",
+            "celecoxib.c",
+            "noretindrona 1 mg",
+            "etinil estradiol 35 µg",
         ):
             continue
         # Drop standalone PK dosage cells (agent == description with mg/day regimen and no interaction verb)
-        if ag.lower() == ds.lower() and not re.search(
-            r"\b(?:puede|pueden|debe|deben|aumenta|reduce|inhibe|induce|potencia|contraindicad|evitar|precauci[oó]n|riesgo|disminuye|altera|eleva)\b",
-            ds,
-            re.I,
-        ) and re.search(r"\b\d+\s*(?:mg|µg|mcg|ml|g)\b.*(?:d[ií]a|vez|veces|dosis|seman)", ds, re.I):
+        if (
+            ag.lower() == ds.lower()
+            and not re.search(
+                r"\b(?:puede|pueden|debe|deben|aumenta|reduce|inhibe|induce|potencia|contraindicad|evitar|precauci[oó]n|riesgo|disminuye|altera|eleva)\b",
+                ds,
+                re.IGNORECASE,
+            )
+            and re.search(
+                r"\b\d+\s*(?:mg|µg|mcg|ml|g)\b.*(?:d[ií]a|vez|veces|dosis|seman)",
+                ds,
+                re.IGNORECASE,
+            )
+        ):
             continue
         raw_ints.append((it["type"], ag, ds))
 
@@ -1163,11 +1714,19 @@ def clean_monograph_fields(m: dict) -> dict:
             i_idx + 1 < len(raw_ints)
             and ag == ds
             and 3 <= len(ag) <= 68
-            and not re.search(r"\d+\s*(?:mg|µg|mcg|ml|g)\b", ag, re.I)
-            and not re.search(r"\b(?:puede|pueden|debe|deben|aumenta|reduce|inhibe|produce|riesgo de|administraci[oó]n)\b", ag, re.I)
+            and not re.search(r"\d+\s*(?:mg|µg|mcg|ml|g)\b", ag, re.IGNORECASE)
+            and not re.search(
+                r"\b(?:puede|pueden|debe|deben|aumenta|reduce|inhibe|produce|riesgo de|administraci[oó]n)\b",
+                ag,
+                re.IGNORECASE,
+            )
         ):
             nt, nag, nds = raw_ints[i_idx + 1]
-            if nag != nds and not (nag == ag and nds != ag) and (is_broken_interaction_agent(nag) or len(nds) > len(ag)):
+            if (
+                nag != nds
+                and not (nag == ag and nds != ag)
+                and (is_broken_interaction_agent(nag) or len(nds) > len(ag))
+            ):
                 paired_ints.append((nt, ag, nds))
                 i_idx += 2
                 continue
@@ -1181,8 +1740,16 @@ def clean_monograph_fields(m: dict) -> dict:
         if ag == ds and (
             len(ag) < 85
             and (
-                re.match(r"^(?:riesgo de|agentes que|medicamentos que|combinaci[oó]n|combinaciones|asociaciones|usar con precauci)", ds, re.I)
-                or not re.search(r"\b(?:puede|pueden|debe|deben|aumenta|reduce|inhibe|induce|potencia|produce|contraindicad|evitar|precauci[oó]n|riesgo|disminuye|altera|eleva|\[)\b", ds, re.I)
+                re.match(
+                    r"^(?:riesgo de|agentes que|medicamentos que|combinaci[oó]n|combinaciones|asociaciones|usar con precauci)",
+                    ds,
+                    re.IGNORECASE,
+                )
+                or not re.search(
+                    r"\b(?:puede|pueden|debe|deben|aumenta|reduce|inhibe|induce|potencia|produce|contraindicad|evitar|precauci[oó]n|riesgo|disminuye|altera|eleva|\[)\b",
+                    ds,
+                    re.IGNORECASE,
+                )
             )
         ):
             i_idx += 1
@@ -1220,12 +1787,12 @@ def clean_monograph_fields(m: dict) -> dict:
         r"poblaci[oó]n\s+pedi[aá]trica$|notificaci[oó]n\s+de\s+sospechas|"
         r"resumen\s+del\s+perfil\s+de\s+seguridad|adem[aá]s\s+de\s+los\s+efectos\s+adversos"
         r")\b",
-        re.I,
+        re.IGNORECASE,
     )
     freq_only_ae_re = re.compile(
         r"^(?:no\s+conocida[s]?|muy\s+frecuente[s]?|frecuente[s]?|poco\s+frecuente[s]?|"
         r"rara[s]?|muy\s+rara[s]?|frecuencia\s+(?:no\s+conocida|desconocida)|desconocida[s]?)[*†‡§¶#\s]*$",
-        re.I,
+        re.IGNORECASE,
     )
     for ae_item in m["safety"]["adverseEffects"]:
         nm = clean_prose(ae_item["name"], drug).lstrip("-•·* ").strip()
@@ -1236,9 +1803,18 @@ def clean_monograph_fields(m: dict) -> dict:
             continue
         if intro_ae_re.match(nm) or freq_only_ae_re.match(nm):
             continue
-        if re.search(r"notificaram|sistema español de farmacovigilancia|es importante notificar|sistema de clasificación por órganos|exploraciones complementarias:?$|pruebas complementarias:?$|^ver secci|^frecuencia desconocida:?$", nm, re.I):
+        if re.search(
+            r"notificaram|sistema español de farmacovigilancia|es importante notificar|sistema de clasificación por órganos|exploraciones complementarias:?$|pruebas complementarias:?$|^ver secci|^frecuencia desconocida:?$",
+            nm,
+            re.IGNORECASE,
+        ):
             continue
-        nm = re.sub(r"^Frecuencia\s+(?:desconocida|muy\s+frecuente|frecuente|poco\s+frecuente|rara|muy\s+rara)\s*:\s*", "", nm, flags=re.I).strip()
+        nm = re.sub(
+            r"^Frecuencia\s+(?:desconocida|muy\s+frecuente|frecuente|poco\s+frecuente|rara|muy\s+rara)\s*:\s*",
+            "",
+            nm,
+            flags=re.IGNORECASE,
+        ).strip()
         if not nm or len(nm) < 3 or freq_only_ae_re.match(nm):
             continue
         sys_norm = infer_ae_system(nm, ae_item["system"])
@@ -1251,14 +1827,16 @@ def clean_monograph_fields(m: dict) -> dict:
             is_crit = True
         elif is_crit is None:
             is_crit = False
-        cleaned_ae.append({
-            "name": nm,
-            "system": sys_norm,
-            "type": ae_item["type"],
-            "frequency": ae_item["frequency"],
-            "critical": is_crit,
-            "action": ae_item["action"],
-        })
+        cleaned_ae.append(
+            {
+                "name": nm,
+                "system": sys_norm,
+                "type": ae_item["type"],
+                "frequency": ae_item["frequency"],
+                "critical": is_crit,
+                "action": ae_item["action"],
+            }
+        )
     m["safety"]["adverseEffects"] = cleaned_ae
 
     # PharmacologicalProfile prose cleanup
@@ -1291,9 +1869,18 @@ def apply_override(m: dict, ov: dict) -> dict:
     mode = ov["mode"]
     if mode == "replace":
         for k in (
-            "name", "atc", "therapeuticGroup", "therapeuticOverview",
-            "mechanismOfAction", "indications", "alerts", "posology",
-            "forms", "specialPopulations", "safety", "pharmacologicalProfile",
+            "name",
+            "atc",
+            "therapeuticGroup",
+            "therapeuticOverview",
+            "mechanismOfAction",
+            "indications",
+            "alerts",
+            "posology",
+            "forms",
+            "specialPopulations",
+            "safety",
+            "pharmacologicalProfile",
         ):
             if k in ov:
                 m[k] = ov[k]
@@ -1307,20 +1894,41 @@ def apply_override(m: dict, ov: dict) -> dict:
                 "extractionMethod": "source_summary",
             }
             for p in (
-                "/therapeuticOverview", "/mechanismOfAction", "/indications",
-                "/alerts", "/posology", "/forms", "/specialPopulations",
-                "/safety", "/pharmacologicalProfile",
+                "/therapeuticOverview",
+                "/mechanismOfAction",
+                "/indications",
+                "/alerts",
+                "/posology",
+                "/forms",
+                "/specialPopulations",
+                "/safety",
+                "/pharmacologicalProfile",
             )
         ]
     elif mode == "patch":
-        for k in ("name", "atc", "therapeuticGroup", "therapeuticOverview", "mechanismOfAction", "indications", "alerts", "posology", "forms", "specialPopulations", "pharmacologicalProfile"):
+        for k in (
+            "name",
+            "atc",
+            "therapeuticGroup",
+            "therapeuticOverview",
+            "mechanismOfAction",
+            "indications",
+            "alerts",
+            "posology",
+            "forms",
+            "specialPopulations",
+            "pharmacologicalProfile",
+        ):
             if k in ov:
                 m[k] = ov[k]
         if "posology_fix_renal" in ov:
             fix = ov["posology_fix_renal"]
             fixed_rows = []
             for row in m["posology"]:
-                if row["population"] == "Insuficiencia renal" and "función renal normal" in row["usualDose"].lower():
+                if (
+                    row["population"] == "Insuficiencia renal"
+                    and "función renal normal" in row["usualDose"].lower()
+                ):
                     row = {**row, **fix}
                 fixed_rows.append(row)
             m["posology"] = fixed_rows
@@ -1335,25 +1943,33 @@ def apply_override(m: dict, ov: dict) -> dict:
             existing_urls = {s["url"] for s in m["sources"]}
             # Update legacy/pre-phase2 vademecum.es source entries in-place so provenance stays aligned
             v_urls = {s["url"] for s in ov["sources_append"]}
-            m["sources"] = [s for s in m["sources"] if "vademecum.es" not in s["url"] or s["url"] in v_urls]
+            m["sources"] = [
+                s
+                for s in m["sources"]
+                if "vademecum.es" not in s["url"] or s["url"] in v_urls
+            ]
             existing_urls = {s["url"] for s in m["sources"]}
             for s in ov["sources_append"]:
                 if s["url"] not in existing_urls:
                     m["sources"].append(s)
                     if not any(pr["sourceId"] == s["id"] for pr in m["provenance"]):
-                        m["provenance"].append({
-                            "path": "/safety/adverseEffects",
-                            "sourceId": s["id"],
-                            "sourceSection": "Reacciones adversas y poblaciones especiales",
-                            "extractionMethod": "source_summary",
-                        })
+                        m["provenance"].append(
+                            {
+                                "path": "/safety/adverseEffects",
+                                "sourceId": s["id"],
+                                "sourceSection": "Reacciones adversas y poblaciones especiales",
+                                "extractionMethod": "source_summary",
+                            }
+                        )
     return m
 
 
 def richness_score(m: dict, replace_ids: set[str]) -> tuple:
     return (
         1 if m["id"] in replace_ids else 0,
-        len(m["posology"]) * 2 + len(m["safety"]["adverseEffects"]) + len(m["safety"]["contraindications"]) * 2,
+        len(m["posology"]) * 2
+        + len(m["safety"]["adverseEffects"])
+        + len(m["safety"]["contraindications"]) * 2,
         len(m["indications"]),
     )
 
@@ -1375,14 +1991,18 @@ def build_merge_map(monos: dict[str, dict], prod_links: Counter) -> dict[str, st
         if len(mids) <= 1:
             continue
         # Only merge if ATC level-4 matches across all non-empty ATCs
-        atc4 = {monos[mid]["atc"]["code"][:4] for mid in mids if monos[mid]["atc"]["code"]}
+        atc4 = {
+            monos[mid]["atc"]["code"][:4] for mid in mids if monos[mid]["atc"]["code"]
+        }
         if len(atc4) > 1:
             continue
         # Choose canonical: exact stem if present, else highest product link count
         if stem in mids:
             canon = stem
         else:
-            canon = max(mids, key=lambda x: (prod_links[x], len(monos[x]["posology"]), -len(x)))
+            canon = max(
+                mids, key=lambda x: (prod_links[x], len(monos[x]["posology"]), -len(x))
+            )
         for mid in mids:
             if mid != canon:
                 merge_map[mid] = canon
@@ -1414,15 +2034,21 @@ def main() -> int:
             p["principioActivo"] = " - ".join(deduped)
         if p["ef"] == "E.F.G.39.033":
             if "hidroclorotiazida" not in p["monographIds"]:
-                p["monographIds"] = dedup_list_keep_order(p["monographIds"] + ["hidroclorotiazida"])
+                p["monographIds"] = dedup_list_keep_order(
+                    p["monographIds"] + ["hidroclorotiazida"]
+                )
             if "hidroclorotiazida" not in p["canonicalIngredientIds"]:
-                p["canonicalIngredientIds"] = dedup_list_keep_order(p["canonicalIngredientIds"] + ["hidroclorotiazida"])
+                p["canonicalIngredientIds"] = dedup_list_keep_order(
+                    p["canonicalIngredientIds"] + ["hidroclorotiazida"]
+                )
             p["ingredientLinkStatus"] = "inferred_complete"
 
     # Count current product links per monograph before merge
     prod_links = Counter()
     for p in data["products"]:
-        for mid in set(p.get("monographIds", []) + p.get("combinationMonographIds", [])):
+        for mid in set(
+            p.get("monographIds", []) + p.get("combinationMonographIds", [])
+        ):
             prod_links[mid] += 1
 
     monos = {m["id"]: m for m in data["monographs"]}
@@ -1436,7 +2062,9 @@ def main() -> int:
         cm = monos[canon]
         keep_id = cm["id"]
         keep_name = cm["name"]
-        merged_aliases = dedup_list_keep_order(cm["sismedAliases"] + dm["sismedAliases"])
+        merged_aliases = dedup_list_keep_order(
+            cm["sismedAliases"] + dm["sismedAliases"]
+        )
         keep_pos = list(cm["posology"])
         keep_ind = list(cm["indications"])
 
@@ -1452,9 +2080,15 @@ def main() -> int:
         else:
             if not cm["posology"] and dm["posology"]:
                 cm["posology"] = dm["posology"]
-            if len(cm["safety"]["adverseEffects"]) < 5 and len(dm["safety"]["adverseEffects"]) >= 10:
+            if (
+                len(cm["safety"]["adverseEffects"]) < 5
+                and len(dm["safety"]["adverseEffects"]) >= 10
+            ):
                 cm["safety"]["adverseEffects"] = dm["safety"]["adverseEffects"]
-            if not cm["safety"]["contraindications"] and dm["safety"]["contraindications"]:
+            if (
+                not cm["safety"]["contraindications"]
+                and dm["safety"]["contraindications"]
+            ):
                 cm["safety"]["contraindications"] = dm["safety"]["contraindications"]
             if not cm["safety"]["interactions"] and dm["safety"]["interactions"]:
                 cm["safety"]["interactions"] = dm["safety"]["interactions"]
@@ -1462,12 +2096,18 @@ def main() -> int:
                 cm["therapeuticOverview"] = dm["therapeuticOverview"]
             if not cm["mechanismOfAction"] and dm["mechanismOfAction"]:
                 cm["mechanismOfAction"] = dm["mechanismOfAction"]
-            if not (cm["atc"]["code"] or "").strip() and (dm["atc"]["code"] or "").strip():
+            if (
+                not (cm["atc"]["code"] or "").strip()
+                and (dm["atc"]["code"] or "").strip()
+            ):
                 cm["atc"] = dm["atc"]
                 cm["therapeuticGroup"] = dm["therapeuticGroup"]
 
         cm["sismedAliases"] = merged_aliases
-        seen_forms = {(f["substance"], f["concentration"], f["pharmaceuticalForm"]) for f in cm["forms"]}
+        seen_forms = {
+            (f["substance"], f["concentration"], f["pharmaceuticalForm"])
+            for f in cm["forms"]
+        }
         for f in dm["forms"]:
             key = (f["substance"], f["concentration"], f["pharmaceuticalForm"])
             if key not in seen_forms:
@@ -1518,14 +2158,18 @@ def main() -> int:
                     mid = alias_lookup[norm_pa]
                     p["monographIds"] = [mid]
                     if mid not in p["canonicalIngredientIds"]:
-                        p["canonicalIngredientIds"] = dedup_list_keep_order(p["canonicalIngredientIds"] + [mid])
+                        p["canonicalIngredientIds"] = dedup_list_keep_order(
+                            p["canonicalIngredientIds"] + [mid]
+                        )
                     p["ingredientLinkStatus"] = "complete"
                     if pa not in monos[mid]["sismedAliases"]:
                         monos[mid]["sismedAliases"].append(pa)
 
     # Ensure sismedAliases case-insensitive uniqueness while preserving exact strings
     for m in monos.values():
-        m["sismedAliases"] = dedup_list_keep_order([a.strip() for a in m["sismedAliases"] if a.strip()])
+        m["sismedAliases"] = dedup_list_keep_order(
+            [a.strip() for a in m["sismedAliases"] if a.strip()]
+        )
 
     # Sort monographs deterministically by id
     data["monographs"] = [monos[k] for k in sorted(monos.keys())]
@@ -1537,20 +2181,41 @@ def main() -> int:
     stats["products"] = len(prods)
     stats["productsWithMonograph"] = sum(bool(p["monographIds"]) for p in prods)
     stats["productsWithoutMonograph"] = sum(not p["monographIds"] for p in prods)
-    stats["productsWithoutActiveIngredient"] = sum(not p["principioActivo"] for p in prods)
-    stats["distinctActiveIngredients"] = len({to_slug(p["principioActivo"]) for p in prods if p["principioActivo"]})
-    stats["linkedActiveIngredients"] = len({
-        to_slug(p["principioActivo"])
-        for p in prods
-        if p["ingredientLinkStatus"] in {"complete", "partial"} and p["principioActivo"]
-    })
-    stats["completeIngredientCoverage"] = sum(p["ingredientLinkStatus"] == "complete" for p in prods)
-    stats["partialIngredientCoverage"] = sum(p["ingredientLinkStatus"] == "partial" for p in prods)
-    stats["productsWithInferredIngredients"] = sum(p["ingredientResolution"] == "product_name_inference" for p in prods)
-    stats["productsWithHistoricalMatches"] = sum(p["ingredientResolution"] == "historical_product_match" for p in prods)
-    stats["productsWithSupplementaryData"] = sum(bool(p["supplementaryIngredientIds"]) for p in prods)
-    stats["productsWithCombinationMonograph"] = sum(bool(p["combinationMonographIds"]) for p in prods)
-    stats["productsWithProductReference"] = sum(p.get("productMonographReference") is not None for p in prods)
+    stats["productsWithoutActiveIngredient"] = sum(
+        not p["principioActivo"] for p in prods
+    )
+    stats["distinctActiveIngredients"] = len(
+        {to_slug(p["principioActivo"]) for p in prods if p["principioActivo"]}
+    )
+    stats["linkedActiveIngredients"] = len(
+        {
+            to_slug(p["principioActivo"])
+            for p in prods
+            if p["ingredientLinkStatus"] in {"complete", "partial"}
+            and p["principioActivo"]
+        }
+    )
+    stats["completeIngredientCoverage"] = sum(
+        p["ingredientLinkStatus"] == "complete" for p in prods
+    )
+    stats["partialIngredientCoverage"] = sum(
+        p["ingredientLinkStatus"] == "partial" for p in prods
+    )
+    stats["productsWithInferredIngredients"] = sum(
+        p["ingredientResolution"] == "product_name_inference" for p in prods
+    )
+    stats["productsWithHistoricalMatches"] = sum(
+        p["ingredientResolution"] == "historical_product_match" for p in prods
+    )
+    stats["productsWithSupplementaryData"] = sum(
+        bool(p["supplementaryIngredientIds"]) for p in prods
+    )
+    stats["productsWithCombinationMonograph"] = sum(
+        bool(p["combinationMonographIds"]) for p in prods
+    )
+    stats["productsWithProductReference"] = sum(
+        p.get("productMonographReference") is not None for p in prods
+    )
     stats["availableMonographs"] = len(data["monographs"])
     stats["linkedMonographs"] = len(
         {mid for p in prods for mid in p["monographIds"]}
@@ -1558,9 +2223,15 @@ def main() -> int:
     )
     # Recompute historical summary counts as well
     stats["historicalProducts"] = len(hprods)
-    stats["historicalProductsWithMonograph"] = sum(bool(hp["monographIds"]) for hp in hprods)
-    stats["historicalProductsWithoutMonograph"] = sum(not hp["monographIds"] for hp in hprods)
-    stats["historicalCompleteIngredientCoverage"] = sum(hp.get("ingredientLinkStatus") == "complete" for hp in hprods)
+    stats["historicalProductsWithMonograph"] = sum(
+        bool(hp["monographIds"]) for hp in hprods
+    )
+    stats["historicalProductsWithoutMonograph"] = sum(
+        not hp["monographIds"] for hp in hprods
+    )
+    stats["historicalCompleteIngredientCoverage"] = sum(
+        hp.get("ingredientLinkStatus") == "complete" for hp in hprods
+    )
 
     # Sync supplementaryIngredients inside main dataset and supplementary_ingredient_data.json
     supp_data = json.loads(SUPP_PATH.read_text(encoding="utf-8"))
@@ -1577,7 +2248,9 @@ def main() -> int:
 
     # Write main dataset, monographs/ dir, and supplementary_ingredient_data.json
     DATASET_PATH.write_text(serialized + "\n", encoding="utf-8")
-    SUPP_PATH.write_text(json.dumps(supp_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    SUPP_PATH.write_text(
+        json.dumps(supp_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
     # Sync monographs/*.json 1:1
     for old_file in MONOGRAPHS_DIR.glob("*.json"):

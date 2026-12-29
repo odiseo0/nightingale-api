@@ -17,7 +17,9 @@ def upgrade():
         ADD COLUMN specialty_templates_access text NOT NULL DEFAULT 'read_write'
         CHECK (specialty_templates_access IN ('none','read','read_write'))
     """)
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.operation_receipts
         ADD CONSTRAINT operation_receipts_clinical_section_check
@@ -27,7 +29,9 @@ def upgrade():
             'diagnostic_reports','specialty_templates'
         ))
     """)
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -48,8 +52,11 @@ def upgrade():
         $$
     """)
 
-    nonempty = lambda name: NONEMPTY.replace("{name}", name)  # noqa: E731
-    reason = lambda name: REASON.replace("{name}", name)  # noqa: E731
+    def nonempty(name):
+        return NONEMPTY.replace("{name}", name)
+
+    def reason(name):
+        return REASON.replace("{name}", name)
 
     authors = """,
             created_by_user_id uuid NOT NULL,
@@ -82,20 +89,27 @@ def upgrade():
             f"FOREIGN KEY (account_id,id,version) REFERENCES nightingale.{table}(account_id,id,version) "
             "DEFERRABLE INITIALLY DEFERRED"
         )
-        op.execute(f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-        op.execute(f"CREATE INDEX ix_{table}_receipt ON nightingale.{table}(account_id,actor_user_id,operation_id)")
+        op.execute(
+            f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+        )
+        op.execute(
+            f"CREATE INDEX ix_{table}_receipt ON nightingale.{table}(account_id,actor_user_id,operation_id)"
+        )
         op.execute(f"GRANT SELECT,INSERT ON nightingale.{table} TO nightingale_runtime")
 
     def guards(table):
-        op.execute(f"CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()")
-        op.execute(f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime")
-
+        op.execute(
+            f"CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()"
+        )
+        op.execute(
+            f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime"
+        )
 
     template_body = f""",
-            {nonempty('name')},
+            {nonempty("name")},
             specialty text NOT NULL DEFAULT 'dentistry' CHECK (specialty IN ('dentistry')),
             template_status text NOT NULL DEFAULT 'active' CHECK (template_status IN ('active','retired')),
-            {reason('change_note')}{authors}"""
+            {reason("change_note")}{authors}"""
 
     op.execute(f"""
         CREATE TABLE nightingale.specialty_templates (
@@ -108,12 +122,20 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    history("specialty_template_histories", "specialty_templates", template_body.replace(
-        "specialty text NOT NULL DEFAULT 'dentistry' CHECK", "specialty text NOT NULL CHECK"
-    ).replace(
-        "template_status text NOT NULL DEFAULT 'active' CHECK", "template_status text NOT NULL CHECK"
-    ))
-    op.execute("CREATE INDEX ix_specialty_templates_list ON nightingale.specialty_templates(account_id,template_status,id)")
+    history(
+        "specialty_template_histories",
+        "specialty_templates",
+        template_body.replace(
+            "specialty text NOT NULL DEFAULT 'dentistry' CHECK",
+            "specialty text NOT NULL CHECK",
+        ).replace(
+            "template_status text NOT NULL DEFAULT 'active' CHECK",
+            "template_status text NOT NULL CHECK",
+        ),
+    )
+    op.execute(
+        "CREATE INDEX ix_specialty_templates_list ON nightingale.specialty_templates(account_id,template_status,id)"
+    )
     guards("specialty_templates")
     op.execute("""
         CREATE FUNCTION nightingale.guard_template_identity() RETURNS trigger
@@ -126,8 +148,12 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("DROP TRIGGER guard_clinical_identity ON nightingale.specialty_templates")
-    op.execute("CREATE TRIGGER guard_template_identity BEFORE UPDATE ON nightingale.specialty_templates FOR EACH ROW EXECUTE FUNCTION nightingale.guard_template_identity()")
+    op.execute(
+        "DROP TRIGGER guard_clinical_identity ON nightingale.specialty_templates"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_template_identity BEFORE UPDATE ON nightingale.specialty_templates FOR EACH ROW EXECUTE FUNCTION nightingale.guard_template_identity()"
+    )
 
     op.execute("""
         CREATE TABLE nightingale.specialty_template_fields (
@@ -146,7 +172,9 @@ def upgrade():
             FOREIGN KEY (account_id,template_id) REFERENCES nightingale.specialty_templates(account_id,id) ON DELETE RESTRICT
         )
     """)
-    op.execute("GRANT SELECT,INSERT,DELETE ON nightingale.specialty_template_fields TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,DELETE ON nightingale.specialty_template_fields TO nightingale_runtime"
+    )
 
     record_body = f""",
             patient_id uuid NOT NULL,
@@ -155,7 +183,7 @@ def upgrade():
             template_version integer NOT NULL CHECK (template_version>0),
             recorded_at timestamptz NOT NULL CHECK (isfinite(recorded_at)),
             record_status text NOT NULL DEFAULT 'valid' CHECK (record_status IN ('valid','entered-in-error')),
-            {reason('correction_reason')}{authors}"""
+            {reason("correction_reason")}{authors}"""
 
     op.execute(f"""
         CREATE TABLE nightingale.specialty_records (
@@ -171,10 +199,17 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    history("specialty_record_histories", "specialty_records", record_body.replace(
-        "record_status text NOT NULL DEFAULT 'valid' CHECK", "record_status text NOT NULL CHECK"
-    ))
-    op.execute("CREATE INDEX ix_specialty_records_list ON nightingale.specialty_records(account_id,patient_id,record_status,id)")
+    history(
+        "specialty_record_histories",
+        "specialty_records",
+        record_body.replace(
+            "record_status text NOT NULL DEFAULT 'valid' CHECK",
+            "record_status text NOT NULL CHECK",
+        ),
+    )
+    op.execute(
+        "CREATE INDEX ix_specialty_records_list ON nightingale.specialty_records(account_id,patient_id,record_status,id)"
+    )
     guards("specialty_records")
 
     op.execute("""
@@ -195,11 +230,15 @@ def upgrade():
             FOREIGN KEY (account_id,record_id,patient_id) REFERENCES nightingale.specialty_records(account_id,id,patient_id) ON DELETE RESTRICT
         )
     """)
-    op.execute("GRANT SELECT,INSERT,DELETE ON nightingale.specialty_record_values TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,DELETE ON nightingale.specialty_record_values TO nightingale_runtime"
+    )
 
 
 def downgrade():
-    op.execute("DROP TRIGGER guard_template_identity ON nightingale.specialty_templates")
+    op.execute(
+        "DROP TRIGGER guard_template_identity ON nightingale.specialty_templates"
+    )
     op.execute("DROP FUNCTION nightingale.guard_template_identity()")
     for table in ("specialty_record_values", "specialty_template_fields"):
         op.execute(f"DROP TABLE nightingale.{table} CASCADE")
@@ -207,7 +246,9 @@ def downgrade():
         op.execute(f"DROP TABLE nightingale.{table} CASCADE")
     for table in ("specialty_records", "specialty_templates"):
         op.execute(f"DROP TABLE nightingale.{table} CASCADE")
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.operation_receipts
         ADD CONSTRAINT operation_receipts_clinical_section_check
@@ -217,7 +258,9 @@ def downgrade():
             'diagnostic_reports'
         ))
     """)
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -237,4 +280,6 @@ def downgrade():
                     FROM jsonb_array_elements_text(value) AS section(item));
         $$
     """)
-    op.execute("ALTER TABLE nightingale.account_memberships DROP COLUMN specialty_templates_access")
+    op.execute(
+        "ALTER TABLE nightingale.account_memberships DROP COLUMN specialty_templates_access"
+    )

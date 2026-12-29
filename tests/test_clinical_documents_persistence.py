@@ -4,7 +4,7 @@ import runpy
 import subprocess
 import sys
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid7
 
@@ -12,13 +12,14 @@ import asyncpg
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from src.api.accounts.domain.errors import AccountRuleError
 from src.api.accounts.domain.accounts import (
     AccountContext,
     AccountResponse,
     AuthenticatedActor,
     ClinicalDocumentPermissions,
 )
+from src.api.accounts.domain.errors import AccountRuleError
+from src.api.authorization.domain.errors import AccessDenied
 from src.api.clinical_documents.application import (
     apply_clinical_document_operation,
     create_diagnostic_order_draft,
@@ -55,11 +56,10 @@ from src.api.clinical_documents.domain.errors import (
     ClinicalDocumentRuleError,
     DocumentGrantNotUsable,
 )
-from src.core.services import report_storage
 from src.api.clinical_documents.domain.prescriptions import PrescriptionItemInput
-from src.api.authorization.domain.errors import AccessDenied
 from src.core import Err, Ok
 from src.core.db import transaction
+from src.core.services import report_storage
 
 MIGRATOR_PASS = "Fixture-migrator-2026!"
 APP_PASS = "Fixture-app-2026!"
@@ -92,13 +92,18 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
         )
         await admin.execute(f'CREATE DATABASE "{db_name}" OWNER nightingale_migrator')
         await admin.execute(f'REVOKE ALL ON DATABASE "{db_name}" FROM PUBLIC')
-        await admin.execute(f'GRANT CONNECT ON DATABASE "{db_name}" TO nightingale_runtime')
+        await admin.execute(
+            f'GRANT CONNECT ON DATABASE "{db_name}" TO nightingale_runtime'
+        )
         await admin.close()
 
         try:
             env = os.environ.copy()
-            env["ALEMBIC_DATABASE_URI"] = _dsn("nightingale_migrator", MIGRATOR_PASS, db_name)
-            subprocess.run(
+            env["ALEMBIC_DATABASE_URI"] = _dsn(
+                "nightingale_migrator", MIGRATOR_PASS, db_name
+            )
+            await asyncio.to_thread(
+                subprocess.run,
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
                 check=True,
                 env=env,
@@ -118,7 +123,7 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
             account_id = uuid7()
             professional_id = uuid7()
             patient_id = uuid7()
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
 
             admin_db = await asyncpg.connect(
                 host="127.0.0.1",
@@ -313,66 +318,62 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 items=[DiagnosticOrderItemInput(exam_name="Hematología completa")],
             )
 
-            async with session_factory() as db:
-                async with transaction(db):
-                    denied = await create_prescription_draft(
-                        db, assistant_no_draft_ctx, rx_payload
-                    )
-                    self.assertIsInstance(denied, Err)
-                    self.assertIsInstance(denied.error, AccessDenied)
+            async with session_factory() as db, transaction(db):
+                denied = await create_prescription_draft(
+                    db, assistant_no_draft_ctx, rx_payload
+                )
+                self.assertIsInstance(denied, Err)
+                self.assertIsInstance(denied.error, AccessDenied)
 
-            async with session_factory() as db:
-                async with transaction(db):
-                    rx1 = await create_prescription_draft(
-                        db, assistant_with_draft_ctx, rx_payload
-                    )
-                    self.assertIsInstance(rx1, Ok)
-                    rx1_id = rx1.value.id
+            async with session_factory() as db, transaction(db):
+                rx1 = await create_prescription_draft(
+                    db, assistant_with_draft_ctx, rx_payload
+                )
+                self.assertIsInstance(rx1, Ok)
+                rx1_id = rx1.value.id
 
-                    upd = await update_prescription_draft(
-                        db,
-                        assistant_with_draft_ctx,
-                        rx1_id,
-                        1,
-                        UpdatePrescriptionDraftPayload(
-                            general_instructions="Tomar con abundante agua"
-                        ),
-                    )
-                    self.assertIsInstance(upd, Ok)
-                    self.assertEqual(upd.value.version, 2)
+                upd = await update_prescription_draft(
+                    db,
+                    assistant_with_draft_ctx,
+                    rx1_id,
+                    1,
+                    UpdatePrescriptionDraftPayload(
+                        general_instructions="Tomar con abundante agua"
+                    ),
+                )
+                self.assertIsInstance(upd, Ok)
+                self.assertEqual(upd.value.version, 2)
 
-                    emit_denied = await emit_clinical_document(
-                        db,
-                        assistant_with_draft_ctx,
-                        rx1_id,
-                        2,
-                        EmitClinicalDocumentPayload(),
-                    )
-                    self.assertIsInstance(emit_denied, Err)
-                    self.assertIsInstance(emit_denied.error, AccessDenied)
+                emit_denied = await emit_clinical_document(
+                    db,
+                    assistant_with_draft_ctx,
+                    rx1_id,
+                    2,
+                    EmitClinicalDocumentPayload(),
+                )
+                self.assertIsInstance(emit_denied, Err)
+                self.assertIsInstance(emit_denied.error, AccessDenied)
 
-                    rx2 = await create_prescription_draft(db, owner_ctx, rx_payload)
-                    self.assertIsInstance(rx2, Ok)
-                    rx2_id = rx2.value.id
+                rx2 = await create_prescription_draft(db, owner_ctx, rx_payload)
+                self.assertIsInstance(rx2, Ok)
+                rx2_id = rx2.value.id
 
-                    ord1 = await create_diagnostic_order_draft(db, owner_ctx, ord_payload)
-                    self.assertIsInstance(ord1, Ok)
-                    ord1_id = ord1.value.id
+                ord1 = await create_diagnostic_order_draft(db, owner_ctx, ord_payload)
+                self.assertIsInstance(ord1, Ok)
+                ord1_id = ord1.value.id
 
-            async with session_factory() as db:
-                async with transaction(db):
-                    hist = await get_document_history(db, owner_ctx, rx1_id)
-                    self.assertIsInstance(hist, Ok)
-                    self.assertEqual(
-                        [item.event_kind for item in hist.value], ["created", "updated"]
-                    )
+            async with session_factory() as db, transaction(db):
+                hist = await get_document_history(db, owner_ctx, rx1_id)
+                self.assertIsInstance(hist, Ok)
+                self.assertEqual(
+                    [item.event_kind for item in hist.value], ["created", "updated"]
+                )
 
             async def _emit(doc_id, ver):
-                async with session_factory() as db:
-                    async with transaction(db):
-                        return await emit_clinical_document(
-                            db, owner_ctx, doc_id, ver, EmitClinicalDocumentPayload()
-                        )
+                async with session_factory() as db, transaction(db):
+                    return await emit_clinical_document(
+                        db, owner_ctx, doc_id, ver, EmitClinicalDocumentPayload()
+                    )
 
             res1, res2 = await asyncio.gather(_emit(rx1_id, 2), _emit(rx2_id, 1))
             self.assertIsInstance(res1, Ok)
@@ -394,20 +395,19 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 [a.copy_kind for a in res_ord.value.artifacts], ["diagnostic_order"]
             )
 
-            async with session_factory() as db:
-                async with transaction(db):
-                    edit_issued = await update_prescription_draft(
-                        db,
-                        owner_ctx,
-                        rx1_id,
-                        res1.value.version,
-                        UpdatePrescriptionDraftPayload(
-                            general_instructions="Intento inválido"
-                        ),
-                    )
-                    self.assertIsInstance(edit_issued, Err)
-                    self.assertIsInstance(edit_issued.error, ClinicalDocumentRuleError)
-                    self.assertEqual(edit_issued.error.code, "DOCUMENT_NOT_EDITABLE")
+            async with session_factory() as db, transaction(db):
+                edit_issued = await update_prescription_draft(
+                    db,
+                    owner_ctx,
+                    rx1_id,
+                    res1.value.version,
+                    UpdatePrescriptionDraftPayload(
+                        general_instructions="Intento inválido"
+                    ),
+                )
+                self.assertIsInstance(edit_issued, Err)
+                self.assertIsInstance(edit_issued.error, ClinicalDocumentRuleError)
+                self.assertEqual(edit_issued.error.code, "DOCUMENT_NOT_EDITABLE")
 
             admin_db2 = await asyncpg.connect(
                 host="127.0.0.1",
@@ -443,21 +443,20 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 await admin_db2.close()
 
-            async with session_factory() as db:
-                async with transaction(db):
-                    fetched = await get_document(db, owner_ctx, rx1_id)
-                    self.assertIsInstance(fetched, Ok)
-                    self.assertEqual(
-                        fetched.value.header_snapshot.display_name,
-                        "Consultorio Dra. Prueba",
-                    )
-                    self.assertEqual(
-                        fetched.value.professional_snapshot.public_name,
-                        "Dra. María Prueba",
-                    )
-                    self.assertEqual(
-                        fetched.value.patient_snapshot.full_name, "Paciente Prueba"
-                    )
+            async with session_factory() as db, transaction(db):
+                fetched = await get_document(db, owner_ctx, rx1_id)
+                self.assertIsInstance(fetched, Ok)
+                self.assertEqual(
+                    fetched.value.header_snapshot.display_name,
+                    "Consultorio Dra. Prueba",
+                )
+                self.assertEqual(
+                    fetched.value.professional_snapshot.public_name,
+                    "Dra. María Prueba",
+                )
+                self.assertEqual(
+                    fetched.value.patient_snapshot.full_name, "Paciente Prueba"
+                )
 
             async with session_factory() as db:
                 with self.assertRaises(Exception) as exc_ctx:
@@ -482,49 +481,237 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
                     raise report_storage.StorageError("missing")
                 return in_memory_store[key]
 
-            async with session_factory() as db:
-                async with transaction(db):
-                    failed = await retry_document_artifact(
-                        db,
-                        owner_ctx,
-                        rx1_id,
-                        "patient",
-                        verification_url="https://verify.test/v/rx1",
-                        storage_save=failing_save,
-                    )
-                    self.assertIsInstance(failed, Err)
-                    self.assertIsInstance(failed.error, ClinicalDocumentRuleError)
-                    self.assertEqual(failed.error.code, "ARTIFACT_RENDER_FAILED")
+            async with session_factory() as db, transaction(db):
+                failed = await retry_document_artifact(
+                    db,
+                    owner_ctx,
+                    rx1_id,
+                    "patient",
+                    verification_url="https://verify.test/v/rx1",
+                    storage_save=failing_save,
+                )
+                self.assertIsInstance(failed, Err)
+                self.assertIsInstance(failed.error, ClinicalDocumentRuleError)
+                self.assertEqual(failed.error.code, "ARTIFACT_RENDER_FAILED")
 
-            async with session_factory() as db:
-                async with transaction(db):
-                    retried = await retry_document_artifact(
+            async with session_factory() as db, transaction(db):
+                retried = await retry_document_artifact(
+                    db,
+                    owner_ctx,
+                    rx1_id,
+                    "patient",
+                    verification_url="https://verify.test/v/rx1",
+                    storage_save=memory_save,
+                )
+                self.assertIsInstance(retried, Ok)
+                self.assertEqual(retried.value.status, "ready")
+                self.assertEqual(retried.value.content_type, "application/pdf")
+                self.assertGreater(retried.value.byte_size or 0, 100)
+
+                ctype, pdf_bytes = (
+                    await download_document_artifact(
                         db,
                         owner_ctx,
                         rx1_id,
                         "patient",
-                        verification_url="https://verify.test/v/rx1",
                         storage_save=memory_save,
+                        storage_fetch=memory_fetch,
                     )
-                    self.assertIsInstance(retried, Ok)
-                    self.assertEqual(retried.value.status, "ready")
-                    self.assertEqual(retried.value.content_type, "application/pdf")
-                    self.assertGreater(retried.value.byte_size or 0, 100)
+                ).value
+                self.assertEqual(ctype, "application/pdf")
+                self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4\n"))
 
-                    ctype, pdf_bytes = (
-                        await download_document_artifact(
-                            db,
-                            owner_ctx,
-                            rx1_id,
-                            "patient",
-                            storage_save=memory_save,
-                            storage_fetch=memory_fetch,
-                        )
-                    ).value
-                    self.assertEqual(ctype, "application/pdf")
-                    self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4\n"))
+                no_read_ctx = AccountContext(
+                    actor=assistant_no_draft_ctx.actor,
+                    account=account_resp,
+                    device_status="active",
+                    owner=False,
+                    clinical_document_permissions=ClinicalDocumentPermissions(
+                        clinical_documents_read="none",
+                        clinical_documents_draft="none",
+                    ),
+                )
+                denied_dl = await download_document_artifact(
+                    db,
+                    no_read_ctx,
+                    rx1_id,
+                    "patient",
+                    storage_save=memory_save,
+                    storage_fetch=memory_fetch,
+                )
+                self.assertIsInstance(denied_dl, Err)
+                self.assertIsInstance(denied_dl.error, AccessDenied)
 
-                    no_read_ctx = AccountContext(
+            # T20: Supersede rx1 -> rx2, chain, void ord1, timeline entered-in-error
+            async with session_factory() as db, transaction(db):
+                sup_res = await supersede_clinical_document(
+                    db,
+                    owner_ctx,
+                    rx1_id,
+                    res1.value.version,
+                    SupersedeClinicalDocumentPayload(
+                        replacement_document_id=rx2_id,
+                        reason="Ajuste de dosis",
+                    ),
+                )
+                self.assertIsInstance(sup_res, Ok)
+                self.assertEqual(sup_res.value.status, "superseded")
+                self.assertEqual(sup_res.value.superseded_by_document_id, rx2_id)
+                self.assertTrue(
+                    any(a.status == "ready" for a in sup_res.value.artifacts)
+                )
+
+                chain_res = await get_document_chain(db, owner_ctx, rx2_id)
+                self.assertIsInstance(chain_res, Ok)
+                self.assertEqual([d.id for d in chain_res.value], [rx1_id, rx2_id])
+
+                void_res = await void_clinical_document(
+                    db,
+                    owner_ctx,
+                    ord1_id,
+                    res_ord.value.version,
+                    VoidClinicalDocumentPayload(reason="Orden emitida por error"),
+                )
+                self.assertIsInstance(void_res, Ok)
+                self.assertEqual(void_res.value.status, "voided")
+                self.assertEqual(void_res.value.void_reason, "Orden emitida por error")
+
+                double_void = await void_clinical_document(
+                    db,
+                    owner_ctx,
+                    ord1_id,
+                    void_res.value.version,
+                    VoidClinicalDocumentPayload(reason="Segundo intento"),
+                )
+                self.assertIsInstance(double_void, Err)
+                self.assertIsInstance(double_void.error, ClinicalDocumentRuleError)
+                self.assertEqual(double_void.error.code, "DOCUMENT_NOT_VOIDABLE")
+
+            # T21: Patient grant, idempotent retry, replacement inheritance, pharmacy blocked, revoke
+            op_grant_id = uuid7()
+            async with session_factory() as db, transaction(db):
+                grant_res = await issue_document_grant(
+                    db,
+                    owner_ctx,
+                    DocumentGrantCreateRequest(
+                        operation_id=op_grant_id,
+                        document_id=rx1_id,
+                        actions=["read_document", "download_pdf"],
+                    ),
+                )
+                self.assertIsInstance(grant_res, Ok)
+                secret = grant_res.value.secret
+                self.assertIsNotNone(secret)
+                self.assertFalse(grant_res.value.duplicate)
+
+                dup_res = await issue_document_grant(
+                    db,
+                    owner_ctx,
+                    DocumentGrantCreateRequest(
+                        operation_id=op_grant_id,
+                        document_id=rx1_id,
+                        actions=["read_document", "download_pdf"],
+                    ),
+                )
+                self.assertIsInstance(dup_res, Ok)
+                self.assertTrue(dup_res.value.duplicate)
+                self.assertIsNone(dup_res.value.secret)
+
+                grants_list = await list_document_grants(db, owner_ctx, rx1_id)
+                self.assertIsInstance(grants_list, Ok)
+                self.assertEqual(len(grants_list.value), 1)
+
+            async with session_factory() as db, transaction(db):
+                views = await read_patient_documents(db, secret)
+                self.assertIsInstance(views, Ok)
+                self.assertEqual([v.id for v in views.value], [rx1_id, rx2_id])
+                self.assertEqual(views.value[0].status, "superseded")
+                self.assertEqual(views.value[1].status, "issued")
+
+                rx1_pdf = await download_patient_document_artifact(
+                    db,
+                    secret,
+                    rx1_id,
+                    "patient",
+                    storage_save=memory_save,
+                    storage_fetch=memory_fetch,
+                )
+                self.assertIsInstance(rx1_pdf, Ok)
+                self.assertTrue(rx1_pdf.value[1].startswith(b"%PDF-1.4\n"))
+
+                pharm_blocked = await download_patient_document_artifact(
+                    db,
+                    secret,
+                    rx1_id,
+                    "pharmacy",
+                    storage_save=memory_save,
+                    storage_fetch=memory_fetch,
+                )
+                self.assertIsInstance(pharm_blocked, Err)
+                self.assertIsInstance(pharm_blocked.error, DocumentGrantNotUsable)
+
+            async with session_factory() as db, transaction(db):
+                revoked = await revoke_document_grant(db, owner_ctx, op_grant_id)
+                self.assertIsInstance(revoked, Ok)
+                self.assertEqual(revoked.value.status, "revoked")
+
+            async with session_factory() as db, transaction(db):
+                after_revoke = await read_patient_documents(db, secret)
+                self.assertIsInstance(after_revoke, Err)
+                self.assertIsInstance(after_revoke.error, DocumentGrantNotUsable)
+
+            # T22: Public QR verification with known token across issued/voided & unknown
+            qr_token_rx = "qr_token_public_verify_rx_0001"
+            async with session_factory() as db, transaction(db):
+                qr_draft = await create_prescription_draft(db, owner_ctx, rx_payload)
+                self.assertIsInstance(qr_draft, Ok)
+                qr_emit = await emit_clinical_document(
+                    db,
+                    owner_ctx,
+                    qr_draft.value.id,
+                    1,
+                    EmitClinicalDocumentPayload(),
+                    qr_token=qr_token_rx,
+                )
+                self.assertIsInstance(qr_emit, Ok)
+
+                qr_ok = await verify_clinical_document_qr(db, qr_token_rx)
+                self.assertIsInstance(qr_ok, Ok)
+                self.assertEqual(
+                    qr_ok.value.document_number, qr_emit.value.document_number
+                )
+                self.assertEqual(qr_ok.value.status, "issued")
+                self.assertEqual(
+                    qr_ok.value.account_display_name, "Consultorio Dra. Prueba"
+                )
+                self.assertEqual(
+                    qr_ok.value.professional_public_name, "Dr. Otro Nombre"
+                )
+
+                qr_void = await void_clinical_document(
+                    db,
+                    owner_ctx,
+                    qr_draft.value.id,
+                    qr_emit.value.version,
+                    VoidClinicalDocumentPayload(reason="Prueba QR anulado"),
+                )
+                self.assertIsInstance(qr_void, Ok)
+
+                qr_void_check = await verify_clinical_document_qr(db, qr_token_rx)
+                self.assertIsInstance(qr_void_check, Ok)
+                self.assertEqual(qr_void_check.value.status, "voided")
+
+                qr_missing = await verify_clinical_document_qr(
+                    db, "qr_token_unknown_00000000"
+                )
+                self.assertIsInstance(qr_missing, Err)
+                self.assertIsInstance(qr_missing.error, ClinicalDocumentNotFound)
+
+            # T23: Sync snapshot respects closed clinical_documents audience and omits bytes/hashes
+            async with session_factory() as db, transaction(db):
+                no_read_snap = await snapshot_clinical_documents(
+                    db,
+                    AccountContext(
                         actor=assistant_no_draft_ctx.actor,
                         account=account_resp,
                         device_status="active",
@@ -533,235 +720,47 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
                             clinical_documents_read="none",
                             clinical_documents_draft="none",
                         ),
-                    )
-                    denied_dl = await download_document_artifact(
-                        db,
-                        no_read_ctx,
-                        rx1_id,
-                        "patient",
-                        storage_save=memory_save,
-                        storage_fetch=memory_fetch,
-                    )
-                    self.assertIsInstance(denied_dl, Err)
-                    self.assertIsInstance(denied_dl.error, AccessDenied)
+                    ),
+                )
+                self.assertEqual(no_read_snap, [])
 
-            # T20: Supersede rx1 -> rx2, chain, void ord1, timeline entered-in-error
-            async with session_factory() as db:
-                async with transaction(db):
-                    sup_res = await supersede_clinical_document(
-                        db,
-                        owner_ctx,
-                        rx1_id,
-                        res1.value.version,
-                        SupersedeClinicalDocumentPayload(
-                            replacement_document_id=rx2_id,
-                            reason="Ajuste de dosis",
-                        ),
-                    )
-                    self.assertIsInstance(sup_res, Ok)
-                    self.assertEqual(sup_res.value.status, "superseded")
-                    self.assertEqual(sup_res.value.superseded_by_document_id, rx2_id)
-                    self.assertTrue(
-                        any(a.status == "ready" for a in sup_res.value.artifacts)
-                    )
-
-                    chain_res = await get_document_chain(db, owner_ctx, rx2_id)
-                    self.assertIsInstance(chain_res, Ok)
-                    self.assertEqual([d.id for d in chain_res.value], [rx1_id, rx2_id])
-
-                    void_res = await void_clinical_document(
-                        db,
-                        owner_ctx,
-                        ord1_id,
-                        res_ord.value.version,
-                        VoidClinicalDocumentPayload(reason="Orden emitida por error"),
-                    )
-                    self.assertIsInstance(void_res, Ok)
-                    self.assertEqual(void_res.value.status, "voided")
-                    self.assertEqual(void_res.value.void_reason, "Orden emitida por error")
-
-                    double_void = await void_clinical_document(
-                        db,
-                        owner_ctx,
-                        ord1_id,
-                        void_res.value.version,
-                        VoidClinicalDocumentPayload(reason="Segundo intento"),
-                    )
-                    self.assertIsInstance(double_void, Err)
-                    self.assertIsInstance(double_void.error, ClinicalDocumentRuleError)
-                    self.assertEqual(double_void.error.code, "DOCUMENT_NOT_VOIDABLE")
-
-            # T21: Patient grant, idempotent retry, replacement inheritance, pharmacy blocked, revoke
-            op_grant_id = uuid7()
-            async with session_factory() as db:
-                async with transaction(db):
-                    grant_res = await issue_document_grant(
-                        db,
-                        owner_ctx,
-                        DocumentGrantCreateRequest(
-                            operation_id=op_grant_id,
-                            document_id=rx1_id,
-                            actions=["read_document", "download_pdf"],
-                        ),
-                    )
-                    self.assertIsInstance(grant_res, Ok)
-                    secret = grant_res.value.secret
-                    self.assertIsNotNone(secret)
-                    self.assertFalse(grant_res.value.duplicate)
-
-                    dup_res = await issue_document_grant(
-                        db,
-                        owner_ctx,
-                        DocumentGrantCreateRequest(
-                            operation_id=op_grant_id,
-                            document_id=rx1_id,
-                            actions=["read_document", "download_pdf"],
-                        ),
-                    )
-                    self.assertIsInstance(dup_res, Ok)
-                    self.assertTrue(dup_res.value.duplicate)
-                    self.assertIsNone(dup_res.value.secret)
-
-                    grants_list = await list_document_grants(db, owner_ctx, rx1_id)
-                    self.assertIsInstance(grants_list, Ok)
-                    self.assertEqual(len(grants_list.value), 1)
-
-            async with session_factory() as db:
-                async with transaction(db):
-                    views = await read_patient_documents(db, secret)
-                    self.assertIsInstance(views, Ok)
-                    self.assertEqual([v.id for v in views.value], [rx1_id, rx2_id])
-                    self.assertEqual(views.value[0].status, "superseded")
-                    self.assertEqual(views.value[1].status, "issued")
-
-                    rx1_pdf = await download_patient_document_artifact(
-                        db,
-                        secret,
-                        rx1_id,
-                        "patient",
-                        storage_save=memory_save,
-                        storage_fetch=memory_fetch,
-                    )
-                    self.assertIsInstance(rx1_pdf, Ok)
-                    self.assertTrue(rx1_pdf.value[1].startswith(b"%PDF-1.4\n"))
-
-                    pharm_blocked = await download_patient_document_artifact(
-                        db,
-                        secret,
-                        rx1_id,
-                        "pharmacy",
-                        storage_save=memory_save,
-                        storage_fetch=memory_fetch,
-                    )
-                    self.assertIsInstance(pharm_blocked, Err)
-                    self.assertIsInstance(pharm_blocked.error, DocumentGrantNotUsable)
-
-            async with session_factory() as db:
-                async with transaction(db):
-                    revoked = await revoke_document_grant(db, owner_ctx, op_grant_id)
-                    self.assertIsInstance(revoked, Ok)
-                    self.assertEqual(revoked.value.status, "revoked")
-
-            async with session_factory() as db:
-                async with transaction(db):
-                    after_revoke = await read_patient_documents(db, secret)
-                    self.assertIsInstance(after_revoke, Err)
-                    self.assertIsInstance(after_revoke.error, DocumentGrantNotUsable)
-
-            # T22: Public QR verification with known token across issued/voided & unknown
-            qr_token_rx = "qr_token_public_verify_rx_0001"
-            async with session_factory() as db:
-                async with transaction(db):
-                    qr_draft = await create_prescription_draft(db, owner_ctx, rx_payload)
-                    self.assertIsInstance(qr_draft, Ok)
-                    qr_emit = await emit_clinical_document(
-                        db,
-                        owner_ctx,
-                        qr_draft.value.id,
-                        1,
-                        EmitClinicalDocumentPayload(),
-                        qr_token=qr_token_rx,
-                    )
-                    self.assertIsInstance(qr_emit, Ok)
-
-                    qr_ok = await verify_clinical_document_qr(db, qr_token_rx)
-                    self.assertIsInstance(qr_ok, Ok)
-                    self.assertEqual(qr_ok.value.document_number, qr_emit.value.document_number)
-                    self.assertEqual(qr_ok.value.status, "issued")
-                    self.assertEqual(qr_ok.value.account_display_name, "Consultorio Dra. Prueba")
-                    self.assertEqual(qr_ok.value.professional_public_name, "Dr. Otro Nombre")
-
-                    qr_void = await void_clinical_document(
-                        db,
-                        owner_ctx,
-                        qr_draft.value.id,
-                        qr_emit.value.version,
-                        VoidClinicalDocumentPayload(reason="Prueba QR anulado"),
-                    )
-                    self.assertIsInstance(qr_void, Ok)
-
-                    qr_void_check = await verify_clinical_document_qr(db, qr_token_rx)
-                    self.assertIsInstance(qr_void_check, Ok)
-                    self.assertEqual(qr_void_check.value.status, "voided")
-
-                    qr_missing = await verify_clinical_document_qr(db, "qr_token_unknown_00000000")
-                    self.assertIsInstance(qr_missing, Err)
-                    self.assertIsInstance(qr_missing.error, ClinicalDocumentNotFound)
-
-            # T23: Sync snapshot respects closed clinical_documents audience and omits bytes/hashes
-            async with session_factory() as db:
-                async with transaction(db):
-                    no_read_snap = await snapshot_clinical_documents(
-                        db,
-                        AccountContext(
-                            actor=assistant_no_draft_ctx.actor,
-                            account=account_resp,
-                            device_status="active",
-                            owner=False,
-                            clinical_document_permissions=ClinicalDocumentPermissions(
-                                clinical_documents_read="none",
-                                clinical_documents_draft="none",
-                            ),
-                        ),
-                    )
-                    self.assertEqual(no_read_snap, [])
-
-                    owner_snap = await snapshot_clinical_documents(db, owner_ctx)
-                    self.assertGreaterEqual(len(owner_snap), 4)
-                    self.assertTrue(all(item.entity_type == "clinical_document" for item in owner_snap))
+                owner_snap = await snapshot_clinical_documents(db, owner_ctx)
+                self.assertGreaterEqual(len(owner_snap), 4)
+                self.assertTrue(
+                    all(item.entity_type == "clinical_document" for item in owner_snap)
+                )
 
             # T24: Offline draft intent accepted with AccountEffect; offline Emit rejected
             offline_doc_id = uuid7()
-            async with session_factory() as db:
-                async with transaction(db):
-                    offline_effect = await apply_clinical_document_operation(
-                        db,
-                        assistant_with_draft_ctx,
-                        "CreatePrescriptionDraft",
-                        offline_doc_id,
-                        0,
-                        rx_payload,
-                        operation_id=uuid7(),
-                        offline_queued=True,
-                    )
-                    self.assertIsInstance(offline_effect, Ok)
-                    self.assertEqual(
-                        offline_effect.value.changes[0].audience, "clinical_documents"
-                    )
+            async with session_factory() as db, transaction(db):
+                offline_effect = await apply_clinical_document_operation(
+                    db,
+                    assistant_with_draft_ctx,
+                    "CreatePrescriptionDraft",
+                    offline_doc_id,
+                    0,
+                    rx_payload,
+                    operation_id=uuid7(),
+                    offline_queued=True,
+                )
+                self.assertIsInstance(offline_effect, Ok)
+                self.assertEqual(
+                    offline_effect.value.changes[0].audience, "clinical_documents"
+                )
 
-                    offline_emit_rejected = await apply_clinical_document_operation(
-                        db,
-                        owner_ctx,
-                        "EmitClinicalDocument",
-                        offline_doc_id,
-                        1,
-                        EmitClinicalDocumentPayload(),
-                        operation_id=uuid7(),
-                        offline_queued=True,
-                    )
-                    self.assertIsInstance(offline_emit_rejected, Err)
-                    self.assertIsInstance(offline_emit_rejected.error, AccountRuleError)
-                    self.assertEqual(offline_emit_rejected.error.code, "ONLINE_ONLY_ACTION")
+                offline_emit_rejected = await apply_clinical_document_operation(
+                    db,
+                    owner_ctx,
+                    "EmitClinicalDocument",
+                    offline_doc_id,
+                    1,
+                    EmitClinicalDocumentPayload(),
+                    operation_id=uuid7(),
+                    offline_queued=True,
+                )
+                self.assertIsInstance(offline_emit_rejected, Err)
+                self.assertIsInstance(offline_emit_rejected.error, AccountRuleError)
+                self.assertEqual(offline_emit_rejected.error.code, "ONLINE_ONLY_ACTION")
 
             await engine.dispose()
         finally:
@@ -772,5 +771,7 @@ class ClinicalDocumentsPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 password=ADMIN_PASS,
                 database="postgres",
             )
-            await admin_cleanup.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+            await admin_cleanup.execute(
+                f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)'
+            )
             await admin_cleanup.close()

@@ -45,5 +45,15 @@ reportUnknownArgumentType = false
 reportReturnType = false
 reportArgumentType = false
 
+[tool.ruff]
+line-length = 88
+extend-exclude = [".agents", "vademecum"]
+
+[tool.ruff.lint]
+extend-select = ["E402", "E731", "E741", "FAST"]
+
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+"scripts/*.py" = ["E402"]
+"test-support/**/*.py" = ["E402"]
+"tests/test_*_live_postgres.py" = ["E402"]

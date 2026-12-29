@@ -48,13 +48,17 @@ class GeneralPhysicalExamFields(BaseModel):
     examined_at: AwareDatetime
     captured_at_local: AwareDatetime | None = None
     general_appearance_status: GeneralSystemExamStatus = "not_examined"
-    general_appearance_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    general_appearance_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     head_ent_status: GeneralSystemExamStatus = "not_examined"
     head_ent_note: str | None = Field(default=None, min_length=1, max_length=1000)
     neck_thyroid_status: GeneralSystemExamStatus = "not_examined"
     neck_thyroid_note: str | None = Field(default=None, min_length=1, max_length=1000)
     cardiopulmonary_status: GeneralSystemExamStatus = "not_examined"
-    cardiopulmonary_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    cardiopulmonary_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     abdomen_status: GeneralSystemExamStatus = "not_examined"
     abdomen_note: str | None = Field(default=None, min_length=1, max_length=1000)
     genitourinary_status: GeneralSystemExamStatus = "not_examined"
@@ -64,7 +68,9 @@ class GeneralPhysicalExamFields(BaseModel):
         default=None, min_length=1, max_length=1000
     )
     neurological_skin_status: GeneralSystemExamStatus = "not_examined"
-    neurological_skin_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    neurological_skin_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
@@ -91,13 +97,17 @@ class UpdateGeneralPhysicalExamPayload(BaseModel):
     examined_at: AwareDatetime | None = None
     captured_at_local: AwareDatetime | None = None
     general_appearance_status: GeneralSystemExamStatus | None = None
-    general_appearance_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    general_appearance_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     head_ent_status: GeneralSystemExamStatus | None = None
     head_ent_note: str | None = Field(default=None, min_length=1, max_length=1000)
     neck_thyroid_status: GeneralSystemExamStatus | None = None
     neck_thyroid_note: str | None = Field(default=None, min_length=1, max_length=1000)
     cardiopulmonary_status: GeneralSystemExamStatus | None = None
-    cardiopulmonary_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    cardiopulmonary_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     abdomen_status: GeneralSystemExamStatus | None = None
     abdomen_note: str | None = Field(default=None, min_length=1, max_length=1000)
     genitourinary_status: GeneralSystemExamStatus | None = None
@@ -107,7 +117,9 @@ class UpdateGeneralPhysicalExamPayload(BaseModel):
         default=None, min_length=1, max_length=1000
     )
     neurological_skin_status: GeneralSystemExamStatus | None = None
-    neurological_skin_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    neurological_skin_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
     correction_reason: str | None = Field(default=None, min_length=1, max_length=500)
 

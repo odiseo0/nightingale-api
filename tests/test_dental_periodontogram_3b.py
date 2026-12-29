@@ -1,9 +1,9 @@
+import os
+import unittest
 from datetime import UTC, datetime
 from decimal import Decimal
-import os
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -15,7 +15,6 @@ os.environ.setdefault(
 from pydantic import ValidationError
 
 from src.api.accounts.domain.policies import operation_policies, projection_audiences
-from src.application import app
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.specialties.application.odontogram_cases import apply_dental_operation
 from src.api.specialties.domain.periodontogram import (
@@ -33,6 +32,7 @@ from src.api.specialties.domain.periodontogram import (
 from src.api.specialties.repository.models import DentalPeriodontalTooth
 from src.api.sync.application.capabilities_cases import get_capabilities
 from src.api.sync.domain.downloads import PROJECTION_SCHEMAS
+from src.application import app
 from src.core import Err, Ok
 from src.core.utils.utils import Empty
 
@@ -156,44 +156,54 @@ class DentalPeriodontogram3BOracleTests(unittest.TestCase):
 
         # Invalid FDI 56
         with self.assertRaises(ValidationError):
-            RecordDentalPeriodontalChartPayload.model_validate({
-                "patientId": str(patient_id),
-                "chartedAt": now,
-                "teeth": [{"toothFdi": 56, "sites": _six_sites()}],
-            })
+            RecordDentalPeriodontalChartPayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "chartedAt": now,
+                    "teeth": [{"toothFdi": 56, "sites": _six_sites()}],
+                }
+            )
 
         # Missing one site (only 5)
         with self.assertRaises(ValidationError):
-            RecordDentalPeriodontalChartPayload.model_validate({
-                "patientId": str(patient_id),
-                "chartedAt": now,
-                "teeth": [{"toothFdi": 16, "sites": _six_sites()[:5]}],
-            })
+            RecordDentalPeriodontalChartPayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "chartedAt": now,
+                    "teeth": [{"toothFdi": 16, "sites": _six_sites()[:5]}],
+                }
+            )
 
         # Out-of-range probing depth (16 > 15)
         with self.assertRaises(ValidationError):
-            RecordDentalPeriodontalChartPayload.model_validate({
-                "patientId": str(patient_id),
-                "chartedAt": now,
-                "teeth": [{"toothFdi": 16, "sites": _six_sites(probing=16)}],
-            })
+            RecordDentalPeriodontalChartPayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "chartedAt": now,
+                    "teeth": [{"toothFdi": 16, "sites": _six_sites(probing=16)}],
+                }
+            )
 
         # Extra field rejected
         with self.assertRaises(ValidationError):
-            RecordDentalPeriodontalChartPayload.model_validate({
-                "patientId": str(patient_id),
-                "chartedAt": now,
-                "teeth": [{"toothFdi": 16, "sites": _six_sites()}],
-                "freeJson": {},
-            })
+            RecordDentalPeriodontalChartPayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "chartedAt": now,
+                    "teeth": [{"toothFdi": 16, "sites": _six_sites()}],
+                    "freeJson": {},
+                }
+            )
 
         # Compare requires two distinct charts
         same_id = str(uuid7())
         with self.assertRaises(ValidationError):
-            DentalPeriodontalCompareQuery.model_validate({
-                "baselineChartId": same_id,
-                "currentChartId": same_id,
-            })
+            DentalPeriodontalCompareQuery.model_validate(
+                {
+                    "baselineChartId": same_id,
+                    "currentChartId": same_id,
+                }
+            )
 
     def test_longitudinal_comparison_oracle(self):
         patient_id = uuid7()
@@ -293,7 +303,9 @@ class DentalPeriodontogram3BContractAndCaseTests(unittest.IsolatedAsyncioTestCas
             "UpdateDentalPeriodontalChart",
             "InvalidateDentalPeriodontalChart",
         }
-        self.assertTrue(actions.issubset(set(get_capabilities().value.operation_catalog)))
+        self.assertTrue(
+            actions.issubset(set(get_capabilities().value.operation_catalog))
+        )
         policies = operation_policies()
         for action in actions:
             self.assertIn(action, policies)
@@ -302,20 +314,26 @@ class DentalPeriodontogram3BContractAndCaseTests(unittest.IsolatedAsyncioTestCas
         self.assertIn("dental_periodontal_chart", PROJECTION_SCHEMAS)
 
         paths = [
-            path
-            for path in app.openapi()["paths"]
-            if "periodontal-charts" in path
+            path for path in app.openapi()["paths"] if "periodontal-charts" in path
         ]
-        compare_idx = next(i for i, p in enumerate(paths) if p.endswith("/periodontal-charts/compare"))
-        detail_idx = next(i for i, p in enumerate(paths) if p.endswith("/periodontal-charts/{chart_id}"))
+        compare_idx = next(
+            i for i, p in enumerate(paths) if p.endswith("/periodontal-charts/compare")
+        )
+        detail_idx = next(
+            i
+            for i, p in enumerate(paths)
+            if p.endswith("/periodontal-charts/{chart_id}")
+        )
         self.assertLess(compare_idx, detail_idx)
 
     async def test_requires_specialty_templates_read_write(self):
-        payload = RecordDentalPeriodontalChartPayload.model_validate({
-            "patientId": str(uuid7()),
-            "chartedAt": "2026-12-14T09:00:00Z",
-            "teeth": [{"toothFdi": 16, "sites": _six_sites()}],
-        })
+        payload = RecordDentalPeriodontalChartPayload.model_validate(
+            {
+                "patientId": str(uuid7()),
+                "chartedAt": "2026-12-14T09:00:00Z",
+                "teeth": [{"toothFdi": 16, "sites": _six_sites()}],
+            }
+        )
         res = await apply_dental_operation(
             SimpleNamespace(),
             _context("read"),
@@ -333,17 +351,21 @@ class DentalPeriodontogram3BContractAndCaseTests(unittest.IsolatedAsyncioTestCas
         patient_id = uuid7()
         chart_id = uuid7()
         now = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
-        payload = RecordDentalPeriodontalChartPayload.model_validate({
-            "patientId": str(patient_id),
-            "chartedAt": "2026-12-14T09:30:00Z",
-            "teeth": [
-                {
-                    "toothFdi": 16,
-                    "mobilityGrade": 1,
-                    "sites": _six_sites(probing=4, margin=-1, bop_codes={"MB", "B"}),
-                }
-            ],
-        })
+        payload = RecordDentalPeriodontalChartPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "chartedAt": "2026-12-14T09:30:00Z",
+                "teeth": [
+                    {
+                        "toothFdi": 16,
+                        "mobilityGrade": 1,
+                        "sites": _six_sites(
+                            probing=4, margin=-1, bop_codes={"MB", "B"}
+                        ),
+                    }
+                ],
+            }
+        )
 
         persisted_teeth = []
         persisted_sites = []
@@ -412,12 +434,16 @@ class DentalPeriodontogram3BContractAndCaseTests(unittest.IsolatedAsyncioTestCas
 
 class DentalPeriodontogram3BMigrationTests(unittest.TestCase):
     def test_migration_and_tooth_tablename(self):
-        self.assertEqual(DentalPeriodontalTooth.__tablename__, "dental_periodontal_teeth")
+        self.assertEqual(
+            DentalPeriodontalTooth.__tablename__, "dental_periodontal_teeth"
+        )
         source = (
             ROOT / "migrations/versions/20261213_05_dental_periodontogram.py"
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_05"', source)
-        self.assertIn('down_revision: Union[str, Sequence[str], None] = "20261213_04"', source)
+        self.assertIn(
+            'down_revision: Union[str, Sequence[str], None] = "20261213_04"', source
+        )
         self.assertIn("dental_periodontal_teeth", source)
         self.assertIn("dental_periodontal_sites", source)
         self.assertIn("gingival_margin_mm BETWEEN -10 AND 15", source)

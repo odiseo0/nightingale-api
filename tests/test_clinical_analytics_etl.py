@@ -12,9 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ClinicalAnalyticsEtlModelTests(unittest.TestCase):
     def test_models_map_analytics_schema(self):
-        self.assertEqual(
-            AnalyticMeasurementPoint.__table__.schema, "analytics"
-        )
+        self.assertEqual(AnalyticMeasurementPoint.__table__.schema, "analytics")
         self.assertEqual(AnalyticEtlState.__table__.schema, "analytics")
         primary = set(AnalyticMeasurementPoint.__table__.primary_key.columns.keys())
         self.assertEqual(
@@ -34,7 +32,9 @@ class ClinicalAnalyticsEtlModelTests(unittest.TestCase):
         self.assertIn('revision = "20261117_06"', source)
         self.assertIn('down_revision = "20261117_05"', source)
         self.assertIn("CREATE SCHEMA analytics", source)
-        self.assertIn("GRANT SELECT,INSERT,UPDATE,DELETE ON analytics.measurement_points", source)
+        self.assertIn(
+            "GRANT SELECT,INSERT,UPDATE,DELETE ON analytics.measurement_points", source
+        )
 
     def test_etl_entry_points_are_async_functions(self):
         import inspect

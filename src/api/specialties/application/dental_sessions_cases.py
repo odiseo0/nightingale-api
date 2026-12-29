@@ -196,7 +196,10 @@ async def apply_dental_session_operation(
             is not Empty
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
         if payload.encounter_id is not None and not await valid_encounter_for_record(
             db, context.account.id, payload.patient_id, payload.encounter_id
@@ -217,7 +220,9 @@ async def apply_dental_session_operation(
             patient_id=payload.patient_id,
             encounter_id=payload.encounter_id,
             care_plan_id=payload.care_plan_id,
-            **payload.model_dump(exclude={"patient_id", "encounter_id", "care_plan_id"}),
+            **payload.model_dump(
+                exclude={"patient_id", "encounter_id", "care_plan_id"}
+            ),
             record_status="valid",
             correction_reason=None,
             created_by_user_id=context.actor.user_id,
@@ -274,7 +279,9 @@ async def apply_dental_session_operation(
         DentalSessionNoteHistory(
             account_id=row.account_id,
             id=row.id,
-            **state.model_dump(exclude={"session_id", "version", "created_at", "updated_at"}),
+            **state.model_dump(
+                exclude={"session_id", "version", "created_at", "updated_at"}
+            ),
             version=row.version,
             created_by_user_id=row.created_by_user_id,
             updated_by_user_id=row.updated_by_user_id,
@@ -333,7 +340,10 @@ async def apply_dental_lab_order_operation(
             is not Empty
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
         if payload.encounter_id is not None and not await valid_encounter_for_record(
             db, context.account.id, payload.patient_id, payload.encounter_id
@@ -429,7 +439,9 @@ async def apply_dental_lab_order_operation(
         DentalLabOrderHistory(
             account_id=row.account_id,
             id=row.id,
-            **state.model_dump(exclude={"order_id", "version", "created_at", "updated_at"}),
+            **state.model_dump(
+                exclude={"order_id", "version", "created_at", "updated_at"}
+            ),
             version=row.version,
             created_by_user_id=row.created_by_user_id,
             updated_by_user_id=row.updated_by_user_id,

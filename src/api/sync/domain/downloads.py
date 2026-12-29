@@ -221,7 +221,9 @@ class SyncChange(BaseModel):
     entity_key: UUID7 | dict[str, UUID7 | str]
     entity_version: int = Field(ge=1)
     change_kind: Literal["upsert", "remove"]
-    state: OperationState | AppointmentHistoryProjection | InventoryProjectionState | None
+    state: (
+        OperationState | AppointmentHistoryProjection | InventoryProjectionState | None
+    )
 
     @field_validator("state", mode="wrap")
     @classmethod

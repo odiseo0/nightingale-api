@@ -14,22 +14,47 @@ class MedicationPersistenceModelTests(unittest.TestCase):
         self.assertEqual(DeclaredMedication.__tablename__, "declared_medications")
         columns = DeclaredMedication.__table__.columns
         expected = {
-            "id", "account_id", "patient_id", "encounter_id", "medication_name",
-            "medication_category", "source_type", "start_date", "end_date",
-            "dose_description", "frequency_description", "prescriber_name",
-            "route_description", "review_status", "reviewed_at",
-            "reviewed_by_user_id", "captured_at_local", "record_status",
-            "correction_reason", "created_by_user_id", "updated_by_user_id",
-            "created_at", "updated_at", "version",
+            "id",
+            "account_id",
+            "patient_id",
+            "encounter_id",
+            "medication_name",
+            "medication_category",
+            "source_type",
+            "start_date",
+            "end_date",
+            "dose_description",
+            "frequency_description",
+            "prescriber_name",
+            "route_description",
+            "review_status",
+            "reviewed_at",
+            "reviewed_by_user_id",
+            "captured_at_local",
+            "record_status",
+            "correction_reason",
+            "created_by_user_id",
+            "updated_by_user_id",
+            "created_at",
+            "updated_at",
+            "version",
         }
         self.assertEqual(set(columns.keys()), expected)
         for name in ("medication_name", "source_type", "record_status", "version"):
             self.assertFalse(columns[name].nullable, name)
         for name in (
-            "encounter_id", "medication_category", "start_date", "end_date",
-            "dose_description", "frequency_description", "prescriber_name",
-            "route_description", "reviewed_at", "reviewed_by_user_id",
-            "captured_at_local", "correction_reason",
+            "encounter_id",
+            "medication_category",
+            "start_date",
+            "end_date",
+            "dose_description",
+            "frequency_description",
+            "prescriber_name",
+            "route_description",
+            "reviewed_at",
+            "reviewed_by_user_id",
+            "captured_at_local",
+            "correction_reason",
         ):
             self.assertTrue(columns[name].nullable, name)
 
@@ -52,7 +77,9 @@ class MedicationPersistenceModelTests(unittest.TestCase):
         self.assertIn("declared_medications_access", source)
         self.assertIn("'declared_medications'", source)
         self.assertIn("guard_clinical_identity", source)
-        self.assertIn("GRANT SELECT,INSERT ON nightingale.declared_medication_histories", source)
+        self.assertIn(
+            "GRANT SELECT,INSERT ON nightingale.declared_medication_histories", source
+        )
         self.assertIn("DEFERRABLE INITIALLY DEFERRED", source)
 
 

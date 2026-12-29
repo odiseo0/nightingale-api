@@ -56,11 +56,21 @@ def upgrade():
                 (verification_status='verified' AND verified_at IS NOT NULL) OR verification_status='invalidated')
         )
     """)
-    op.execute("CREATE INDEX ix_account_patients_patient ON nightingale.account_patients(patient_id,account_id)")
-    op.execute("CREATE INDEX ix_account_patients_state ON nightingale.account_patients(account_id,completion_status,status)")
-    op.execute("CREATE UNIQUE INDEX uq_patient_identifiers_verified ON nightingale.patient_identifiers(issuing_country,document_type,document_number) WHERE verification_status='verified'")
-    op.execute("CREATE INDEX ix_patient_identifiers_patient ON nightingale.patient_identifiers(patient_id,verification_status)")
-    op.execute("CREATE INDEX ix_patient_identifiers_verifier ON nightingale.patient_identifiers(verified_by_user_id)")
+    op.execute(
+        "CREATE INDEX ix_account_patients_patient ON nightingale.account_patients(patient_id,account_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_account_patients_state ON nightingale.account_patients(account_id,completion_status,status)"
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX uq_patient_identifiers_verified ON nightingale.patient_identifiers(issuing_country,document_type,document_number) WHERE verification_status='verified'"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_identifiers_patient ON nightingale.patient_identifiers(patient_id,verification_status)"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_identifiers_verifier ON nightingale.patient_identifiers(verified_by_user_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_patient_record() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -98,8 +108,12 @@ def upgrade():
         END; $$
     """)
     for table in ("patients", "account_patients", "patient_identifiers"):
-        op.execute(f"CREATE TRIGGER guard_patient_record BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_patient_record()")
-        op.execute(f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime")
+        op.execute(
+            f"CREATE TRIGGER guard_patient_record BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_patient_record()"
+        )
+        op.execute(
+            f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime"
+        )
     op.execute("REVOKE ALL ON FUNCTION nightingale.guard_patient_record() FROM PUBLIC")
 
 

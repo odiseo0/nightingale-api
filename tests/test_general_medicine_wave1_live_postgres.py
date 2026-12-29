@@ -28,7 +28,9 @@ PG_PORT = int(runpy.run_path(str(ROOT / "test-support/persistence/check.py"))["P
 PG_SUPERUSER = os.environ.get("NIGHTINGALE_PG_SUPERUSER", "nightingale_fixture")
 PG_SUPERPASS = os.environ.get("NIGHTINGALE_PG_SUPERPASS", "Fixture-postgres-only-2026!")
 PG_MIGRATOR = os.environ.get("NIGHTINGALE_PG_MIGRATOR", "nightingale_migrator")
-PG_MIGRATOR_PASS = os.environ.get("NIGHTINGALE_PG_MIGRATOR_PASS", "Fixture-migrator-2026!")
+PG_MIGRATOR_PASS = os.environ.get(
+    "NIGHTINGALE_PG_MIGRATOR_PASS", "Fixture-migrator-2026!"
+)
 
 
 def _pg_reachable(host: str, port: int) -> bool:
@@ -81,7 +83,9 @@ class GeneralMedicineWave1LivePostgresTests(unittest.TestCase):
                 database="postgres",
             )
             try:
-                await conn.execute(f'CREATE DATABASE "{cls.db_name}" OWNER "{PG_MIGRATOR}"')
+                await conn.execute(
+                    f'CREATE DATABASE "{cls.db_name}" OWNER "{PG_MIGRATOR}"'
+                )
             finally:
                 await conn.close()
 
@@ -212,7 +216,6 @@ class GeneralMedicineWave1LivePostgresTests(unittest.TestCase):
             finally:
                 await conn.close()
 
-
     def test_wave1_check_constraints_enforced(self) -> None:
         async def _check() -> None:
             conn = await asyncpg.connect(
@@ -316,7 +319,11 @@ class GeneralMedicineWave1LivePostgresTests(unittest.TestCase):
                             )
 
                     # 2. clinical_documents accepts medical_leave, medical_certificate, specialist_referral
-                    for doc_type in ("medical_leave", "medical_certificate", "specialist_referral"):
+                    for doc_type in (
+                        "medical_leave",
+                        "medical_certificate",
+                        "specialist_referral",
+                    ):
                         await conn.execute(
                             "INSERT INTO nightingale.clinical_documents (id, account_id, patient_id, document_type, status, draft_author_user_id, created_at, updated_at) "
                             "VALUES ($1, $2, $3, $4, 'draft', $5, $6, $6)",
@@ -421,7 +428,9 @@ class GeneralMedicineWave1LivePostgresTests(unittest.TestCase):
 
         asyncio.run(_check())
 
-    def test_wave1_deferred_parity_triggers_and_cross_patient_condition_fk(self) -> None:
+    def test_wave1_deferred_parity_triggers_and_cross_patient_condition_fk(
+        self,
+    ) -> None:
         async def _check() -> None:
             conn = await asyncpg.connect(
                 host=PG_HOST,
@@ -485,7 +494,10 @@ class GeneralMedicineWave1LivePostgresTests(unittest.TestCase):
                         account_id,
                         now,
                     )
-                    for pid, name in ((patient_a, "Paciente A"), (patient_b, "Paciente B")):
+                    for pid, name in (
+                        (patient_a, "Paciente A"),
+                        (patient_b, "Paciente B"),
+                    ):
                         await conn.execute(
                             "INSERT INTO nightingale.patients (id, created_at, updated_at) VALUES ($1, $2, $2)",
                             pid,
@@ -566,7 +578,10 @@ class GeneralMedicineWave1LivePostgresTests(unittest.TestCase):
                         op_1,
                     )
                     # Conditions for patient A and B (exercises check_patient_condition with icd10_code)
-                    for cid, pid, code in ((cond_a, patient_a, "J06.9"), (cond_b, patient_b, "I10")):
+                    for cid, pid, code in (
+                        (cond_a, patient_a, "J06.9"),
+                        (cond_b, patient_b, "I10"),
+                    ):
                         await conn.execute(
                             "INSERT INTO nightingale.patient_conditions (id, account_id, patient_id, name, icd10_code, icd10_display, created_by_user_id, updated_by_user_id, created_at, updated_at, version) "
                             "VALUES ($1, $2, $3, 'Cond', $4, 'Desc', $5, $5, $6, $6, 1)",

@@ -31,7 +31,12 @@ class PricePayloadTests(unittest.TestCase):
         self.assertEqual(offer.currency, "VES")
 
     def test_price_payloads_reject_invalid_amounts_and_currencies(self):
-        for amount in (Decimal("-0.01"), Decimal("1.001"), Decimal("NaN"), Decimal("Infinity")):
+        for amount in (
+            Decimal("-0.01"),
+            Decimal("1.001"),
+            Decimal("NaN"),
+            Decimal("Infinity"),
+        ):
             with self.subTest(amount=amount), self.assertRaises(ValidationError):
                 SetServicePricePayload(amount=amount, currency="USD")
         with self.assertRaises(ValidationError):
@@ -68,8 +73,12 @@ class PriceResolutionTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute("""
             TRUNCATE nightingale.service_offer_prices, nightingale.service_prices,
@@ -119,19 +128,28 @@ class PriceResolutionTests(unittest.IsolatedAsyncioTestCase):
             await dao_service_prices.apply_price(
                 db, PROFESSIONAL_ID, SERVICE_ID, Decimal("18.00"), "USD"
             )
-            base = await resolve_service_price(db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID)
+            base = await resolve_service_price(
+                db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID
+            )
             self.assertEqual((base.amount, base.source), (Decimal("18.00"), "base"))
 
             # The offer price replaces the base for this account.
             await dao_offer_prices.apply_price(
                 db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID, Decimal("15.00"), "USD"
             )
-            offer = await resolve_service_price(db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID)
+            offer = await resolve_service_price(
+                db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID
+            )
             self.assertEqual((offer.amount, offer.source), (Decimal("15.00"), "offer"))
 
             # A free offer overrides a paid base with a valid zero.
             await dao_offer_prices.apply_price(
-                db, ACCOUNT_ID, PROFESSIONAL_ID, OTHER_SERVICE_ID, Decimal("0.00"), "USD"
+                db,
+                ACCOUNT_ID,
+                PROFESSIONAL_ID,
+                OTHER_SERVICE_ID,
+                Decimal("0.00"),
+                "USD",
             )
             await dao_service_prices.apply_price(
                 db, PROFESSIONAL_ID, OTHER_SERVICE_ID, Decimal("45.00"), "USD"
@@ -162,7 +180,9 @@ class PriceResolutionTests(unittest.IsolatedAsyncioTestCase):
             resolved = await resolve_service_price(
                 db, ACCOUNT_ID, PROFESSIONAL_ID, SERVICE_ID
             )
-            self.assertEqual((resolved.amount, resolved.source), (Decimal("20.00"), "base"))
+            self.assertEqual(
+                (resolved.amount, resolved.source), (Decimal("20.00"), "base")
+            )
 
     async def test_prices_never_cross_the_offer_or_the_catalog(self):
         async with self.sessions() as db, db.begin():
@@ -171,8 +191,12 @@ class PriceResolutionTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(DAOIntegrityError):
                 # No offer row in this account: the FK rejects the override.
                 await dao_offer_prices.apply_price(
-                    db, "019c0000-0000-7000-8000-0000000000a9",
-                    PROFESSIONAL_ID, SERVICE_ID, Decimal("15.00"), "USD",
+                    db,
+                    "019c0000-0000-7000-8000-0000000000a9",
+                    PROFESSIONAL_ID,
+                    SERVICE_ID,
+                    Decimal("15.00"),
+                    "USD",
                 )
                 await db.flush()
 

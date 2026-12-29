@@ -6,14 +6,14 @@ Revises: 20261226_01
 Create Date: 2026-12-27
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "20261227_01"
-down_revision: Union[str, Sequence[str], None] = "20261226_01"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261226_01"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _OLD_DOC_TYPES = (
     "'prescription', 'diagnostic_order', 'parent_guidance', "
@@ -176,7 +176,9 @@ def _replace_copy_kind_check(allowed_sql: str) -> None:
 
 
 def _replace_timeline_constraint(name: str, check_sql: str) -> None:
-    op.execute(f"ALTER TABLE nightingale.patient_clinical_timeline DROP CONSTRAINT IF EXISTS {name}")
+    op.execute(
+        f"ALTER TABLE nightingale.patient_clinical_timeline DROP CONSTRAINT IF EXISTS {name}"
+    )
     op.execute(
         f"ALTER TABLE nightingale.patient_clinical_timeline ADD CONSTRAINT {name} CHECK ({check_sql})"
     )
@@ -343,7 +345,9 @@ def upgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_encounter_diagnosis() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_encounter_diagnosis() FROM PUBLIC"
+    )
     op.execute(
         "CREATE CONSTRAINT TRIGGER check_encounter_diagnosis_current "
         "AFTER INSERT OR UPDATE ON nightingale.encounter_diagnoses "
@@ -444,8 +448,14 @@ def upgrade() -> None:
             CONSTRAINT fk_srd_document FOREIGN KEY (document_id, account_id, document_type) REFERENCES nightingale.clinical_documents(id, account_id, document_type) ON DELETE RESTRICT
         )
     """)
-    for table in ("medical_leave_details", "medical_certificate_details", "specialist_referral_details"):
-        op.execute(f"GRANT SELECT, INSERT, UPDATE ON nightingale.{table} TO nightingale_runtime")
+    for table in (
+        "medical_leave_details",
+        "medical_certificate_details",
+        "specialist_referral_details",
+    ):
+        op.execute(
+            f"GRANT SELECT, INSERT, UPDATE ON nightingale.{table} TO nightingale_runtime"
+        )
 
     # 5. general_physical_exams & general_physical_exam_histories (T06)
     op.execute(f"""
@@ -550,7 +560,9 @@ def upgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_general_physical_exam() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_general_physical_exam() FROM PUBLIC"
+    )
     op.execute(
         "CREATE CONSTRAINT TRIGGER check_general_physical_exam_current "
         "AFTER INSERT OR UPDATE ON nightingale.general_physical_exams "
@@ -665,7 +677,11 @@ def downgrade() -> None:
     op.execute("DROP FUNCTION nightingale.check_general_physical_exam()")
 
     # 4. clinical_documents 1:1 satellite tables & checks
-    for table in ("specialist_referral_details", "medical_certificate_details", "medical_leave_details"):
+    for table in (
+        "specialist_referral_details",
+        "medical_certificate_details",
+        "medical_leave_details",
+    ):
         op.execute(f"DROP TABLE nightingale.{table}")
     op.execute("""
         DELETE FROM nightingale.patient_document_grants g

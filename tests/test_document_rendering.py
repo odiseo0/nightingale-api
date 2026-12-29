@@ -12,7 +12,7 @@ from src.core.services.clinical_document_renderer import (
 def _extract_pdf_streams(pdf: bytes) -> list[str]:
     return [
         match.group(1).decode("ascii")
-        for match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.S)
+        for match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.DOTALL)
     ]
 
 
@@ -30,7 +30,9 @@ def _decode_pdf_text(stream: str) -> str:
                     out.append(ord(nxt))
                     i += 2
                     continue
-                if i + 3 < len(raw) and all(c in "01234567" for c in raw[i + 1 : i + 4]):
+                if i + 3 < len(raw) and all(
+                    c in "01234567" for c in raw[i + 1 : i + 4]
+                ):
                     out.append(int(raw[i + 1 : i + 4], 8))
                     i += 4
                     continue
@@ -83,7 +85,9 @@ class DocumentRenderingTests(unittest.TestCase):
         self.assertTrue(all(len(row) == 21 for row in short_matrix))
         self.assertEqual(short_matrix, encode_qr_matrix("https://v.test/1"))
 
-        long_matrix = encode_qr_matrix("https://verify.nightingale.example/public/" + ("a" * 80))
+        long_matrix = encode_qr_matrix(
+            "https://verify.nightingale.example/public/" + ("a" * 80)
+        )
         self.assertGreaterEqual(len(long_matrix), 33)  # Version 4+
         self.assertEqual(len(long_matrix), len(long_matrix[0]))
 
@@ -92,7 +96,11 @@ class DocumentRenderingTests(unittest.TestCase):
 
     def test_pdf_structure_determinism_spanish_text_and_qr_toggle(self) -> None:
         layout = self._sample_layout(
-            blocks=(DocumentTextBlock(heading="Sección Única", lines=("Árbol ñandú óxido",)),),
+            blocks=(
+                DocumentTextBlock(
+                    heading="Sección Única", lines=("Árbol ñandú óxido",)
+                ),
+            ),
         )
         pdf_a = render_clinical_document_pdf(layout)
         pdf_b = render_clinical_document_pdf(layout)
@@ -128,7 +136,9 @@ class DocumentRenderingTests(unittest.TestCase):
         blocks = tuple(
             DocumentTextBlock(
                 heading=f"Bloque {i}",
-                lines=(f"Línea detallada número {i:03d} con información completa y verificable.",),
+                lines=(
+                    f"Línea detallada número {i:03d} con información completa y verificable.",
+                ),
             )
             for i in range(1, 55)
         )

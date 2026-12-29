@@ -47,7 +47,11 @@ JOURNAL_CHECK = """
 def upgrade():
     # Inserts still require their journal, including historical test fixtures.
     # Only an update of an old receipt can outlive its retained download groups.
-    op.execute(JOURNAL_CHECK.format(require_changes="TG_OP='INSERT' OR receipt.completed_at>clock_timestamp()-interval '90 days'"))
+    op.execute(
+        JOURNAL_CHECK.format(
+            require_changes="TG_OP='INSERT' OR receipt.completed_at>clock_timestamp()-interval '90 days'"
+        )
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_change_retention() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -57,8 +61,12 @@ def upgrade():
             RETURN OLD;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_change_retention BEFORE DELETE ON nightingale.change_log FOR EACH ROW EXECUTE FUNCTION nightingale.guard_change_retention()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.guard_change_retention() FROM PUBLIC")
+    op.execute(
+        "CREATE TRIGGER guard_change_retention BEFORE DELETE ON nightingale.change_log FOR EACH ROW EXECUTE FUNCTION nightingale.guard_change_retention()"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.guard_change_retention() FROM PUBLIC"
+    )
 
 
 def downgrade():

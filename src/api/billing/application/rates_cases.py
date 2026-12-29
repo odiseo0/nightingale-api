@@ -225,7 +225,10 @@ async def register_exchange_rate(
                 ):
                     return Ok(BillingRateResponse.from_row(raced_op))
                 return Err(IdempotencyConflictError())
-            if await dao_exchange_rates.by_date(db, account_id, payload.rate_date) is not Empty:
+            if (
+                await dao_exchange_rates.by_date(db, account_id, payload.rate_date)
+                is not Empty
+            ):
                 return Err(RateDateExistsError())
             raise
         await record_control(

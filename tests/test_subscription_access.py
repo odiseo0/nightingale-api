@@ -1,7 +1,7 @@
 import asyncio
 import runpy
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid7
 
@@ -52,8 +52,12 @@ class SubscriptionAccessTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=SUPPORT["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=SUPPORT["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=SUPPORT["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=SUPPORT["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.change_log, nightingale.devices, nightingale.audit_events,
@@ -112,7 +116,7 @@ class SubscriptionAccessTests(unittest.IsolatedAsyncioTestCase):
                 (id,oidc_issuer,oidc_subject,display_name,actions)
             VALUES ('{OPERATOR_ID}','fixture','gate-op','op',ARRAY['review'])
         """)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         await self.make_subscription("active", None)
         await self.make_period(now + timedelta(days=10))
         self.assertIsInstance(await self.gate(), Ok)
@@ -130,7 +134,7 @@ class SubscriptionAccessTests(unittest.IsolatedAsyncioTestCase):
                 (id,oidc_issuer,oidc_subject,display_name,actions)
             VALUES ('{OPERATOR_ID}','fixture','gate-op','op',ARRAY['review'])
         """)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         await self.make_subscription("active", None)
         await self.make_period(now - timedelta(days=10))
         result = await self.gate()
@@ -149,7 +153,7 @@ class SubscriptionAccessTests(unittest.IsolatedAsyncioTestCase):
                 (id,oidc_issuer,oidc_subject,display_name,actions)
             VALUES ('{OPERATOR_ID}','fixture','gate-op','op',ARRAY['review'])
         """)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         await self.make_subscription("cancelled", None)
         await self.make_period(now + timedelta(days=5))
         self.assertIsInstance(await self.gate(), Ok)

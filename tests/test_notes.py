@@ -12,9 +12,12 @@ from src.api.sync.application.capabilities_cases import get_capabilities
 
 class NoteSchemaTests(unittest.TestCase):
     def test_note_can_be_independent_and_keeps_author_out_of_payload(self):
-        note = CreatePatientNotePayload.model_validate({
-            "patientId": str(uuid7()), "body": "PRIV-E07-NOTA",
-        })
+        note = CreatePatientNotePayload.model_validate(
+            {
+                "patientId": str(uuid7()),
+                "body": "PRIV-E07-NOTA",
+            }
+        )
         self.assertIsNone(note.encounter_id)
         self.assertNotIn("actorUserId", type(note).model_fields)
 
@@ -29,9 +32,13 @@ class NoteSchemaTests(unittest.TestCase):
 
     def test_note_actions_are_available_offline(self):
         catalog = get_capabilities().value.operation_catalog
-        self.assertTrue({
-            "CreatePatientNote", "UpdatePatientNote", "InvalidatePatientNote"
-        }.issubset(catalog))
+        self.assertTrue(
+            {
+                "CreatePatientNote",
+                "UpdatePatientNote",
+                "InvalidatePatientNote",
+            }.issubset(catalog)
+        )
 
     def test_note_confidential_validation_and_legacy_fingerprint(self):
         from src.api.sync.application.operations_cases import _operation_fingerprint
@@ -58,15 +65,30 @@ class NoteSchemaTests(unittest.TestCase):
             {"patientId": str(pat_id), "body": "Nota"}
         )
         p_def = CreatePatientNotePayload.model_validate(
-            {"patientId": str(pat_id), "body": "Nota", "isAdolescentConfidential": False}
+            {
+                "patientId": str(pat_id),
+                "body": "Nota",
+                "isAdolescentConfidential": False,
+            }
         )
         self.assertEqual(
             _operation_fingerprint(
-                OperationEnvelope.model_validate({**base, "payload": {"patientId": str(pat_id), "body": "Nota"}}),
+                OperationEnvelope.model_validate(
+                    {**base, "payload": {"patientId": str(pat_id), "body": "Nota"}}
+                ),
                 p_leg,
             ),
             _operation_fingerprint(
-                OperationEnvelope.model_validate({**base, "payload": {"patientId": str(pat_id), "body": "Nota", "isAdolescentConfidential": False}}),
+                OperationEnvelope.model_validate(
+                    {
+                        **base,
+                        "payload": {
+                            "patientId": str(pat_id),
+                            "body": "Nota",
+                            "isAdolescentConfidential": False,
+                        },
+                    }
+                ),
                 p_def,
             ),
         )
@@ -93,17 +115,22 @@ class NoteConfidentialityUseCaseTests(unittest.IsolatedAsyncioTestCase):
         patient_id = uuid7()
         note_id = uuid7()
         payload = CreatePatientNotePayload(
-            patient_id=patient_id, body="Nota confidencial", is_adolescent_confidential=True
+            patient_id=patient_id,
+            body="Nota confidencial",
+            is_adolescent_confidential=True,
         )
         no_mod = SimpleNamespace(
-            account=SimpleNamespace(id=uuid7(), enabled_specialty_modules=["pediatrics"]),
+            account=SimpleNamespace(
+                id=uuid7(), enabled_specialty_modules=["pediatrics"]
+            ),
             actor=SimpleNamespace(user_id=uuid7()),
             owner=True,
             clinical_permissions=SimpleNamespace(notes="read_write"),
         )
         asst = SimpleNamespace(
             account=SimpleNamespace(
-                id=uuid7(), enabled_specialty_modules=["pediatrics", "adolescent_medicine"]
+                id=uuid7(),
+                enabled_specialty_modules=["pediatrics", "adolescent_medicine"],
             ),
             actor=SimpleNamespace(user_id=uuid7()),
             owner=False,
@@ -114,10 +141,22 @@ class NoteConfidentialityUseCaseTests(unittest.IsolatedAsyncioTestCase):
             AsyncMock(return_value=Empty),
         ):
             r_mod = await apply_note_operation(
-                SimpleNamespace(), no_mod, "CreatePatientNote", note_id, 0, payload, uuid7()
+                SimpleNamespace(),
+                no_mod,
+                "CreatePatientNote",
+                note_id,
+                0,
+                payload,
+                uuid7(),
             )
             r_asst = await apply_note_operation(
-                SimpleNamespace(), asst, "CreatePatientNote", note_id, 0, payload, uuid7()
+                SimpleNamespace(),
+                asst,
+                "CreatePatientNote",
+                note_id,
+                0,
+                payload,
+                uuid7(),
             )
         self.assertIsInstance(r_mod, Err)
         self.assertIsInstance(r_mod.error, AccountRuleError)
@@ -134,7 +173,9 @@ class NoteConfidentialityUseCaseTests(unittest.IsolatedAsyncioTestCase):
         )
         page_mock = AsyncMock(return_value=([], 0))
         with (
-            patch("src.api.clinical_records.application.notes_cases.transaction", fake_tx),
+            patch(
+                "src.api.clinical_records.application.notes_cases.transaction", fake_tx
+            ),
             patch(
                 "src.api.clinical_records.application.notes_cases.clinical_read_scope",
                 AsyncMock(return_value=Ok(asst)),
@@ -157,14 +198,34 @@ class NoteConfidentialityUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             self.assertIsInstance(
-                (await read_notes(SimpleNamespace(), "tok", asst.account.id, patient_id, NoteQuery(), note_id)).error,
+                (
+                    await read_notes(
+                        SimpleNamespace(),
+                        "tok",
+                        asst.account.id,
+                        patient_id,
+                        NoteQuery(),
+                        note_id,
+                    )
+                ).error,
                 AccessDenied,
             )
             self.assertIsInstance(
-                (await read_note_history(SimpleNamespace(), "tok", asst.account.id, patient_id, note_id, ClinicalHistoryQuery())).error,
+                (
+                    await read_note_history(
+                        SimpleNamespace(),
+                        "tok",
+                        asst.account.id,
+                        patient_id,
+                        note_id,
+                        ClinicalHistoryQuery(),
+                    )
+                ).error,
                 AccessDenied,
             )
-            await read_notes(SimpleNamespace(), "tok", asst.account.id, patient_id, NoteQuery())
+            await read_notes(
+                SimpleNamespace(), "tok", asst.account.id, patient_id, NoteQuery()
+            )
         self.assertIs(page_mock.await_args.kwargs["include_confidential"], False)
 
 

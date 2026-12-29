@@ -66,8 +66,16 @@ from src.core.utils.utils import Empty
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-TEMPLATE_ACTIONS = ("CreateSpecialtyTemplate", "UpdateSpecialtyTemplate", "RetireSpecialtyTemplate")
-RECORD_ACTIONS = ("CaptureSpecialtyRecord", "UpdateSpecialtyRecord", "InvalidateSpecialtyRecord")
+TEMPLATE_ACTIONS = (
+    "CreateSpecialtyTemplate",
+    "UpdateSpecialtyTemplate",
+    "RetireSpecialtyTemplate",
+)
+RECORD_ACTIONS = (
+    "CaptureSpecialtyRecord",
+    "UpdateSpecialtyRecord",
+    "InvalidateSpecialtyRecord",
+)
 
 
 def _field_rows(
@@ -166,7 +174,9 @@ async def record_response(
     return build_record_response(row, values)
 
 
-def _value_rows(account_id, patient_id, record_id, version, values) -> list[SpecialtyRecordValueRow]:
+def _value_rows(
+    account_id, patient_id, record_id, version, values
+) -> list[SpecialtyRecordValueRow]:
     return [
         SpecialtyRecordValueRow(
             id=uuid7(),
@@ -197,10 +207,14 @@ async def apply_specialty_operation(
         return Err(AccessDenied())
 
     if action in TEMPLATE_ACTIONS:
-        return await _apply_template(db, context, action, entity_key, expected_version, payload, operation_id)
+        return await _apply_template(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
 
     if action in RECORD_ACTIONS:
-        return await _apply_record(db, context, action, entity_key, expected_version, payload, operation_id)
+        return await _apply_record(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
 
     return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
 
@@ -215,7 +229,9 @@ def _specialty_module_enabled(context: AccountContext, specialty: str) -> bool:
     return False
 
 
-async def _apply_template(db, context, action, entity_key, expected_version, payload, operation_id):
+async def _apply_template(
+    db, context, action, entity_key, expected_version, payload, operation_id
+):
     if action == "CreateSpecialtyTemplate":
         if not isinstance(payload, CreateSpecialtyTemplatePayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
@@ -223,7 +239,14 @@ async def _apply_template(db, context, action, entity_key, expected_version, pay
             return Err(AccessDenied())
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if await dao_templates.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
+        if (
+            await dao_templates.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
+            is not Empty
+        ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
 
         now = await clinical_server_time(db)
@@ -242,11 +265,20 @@ async def _apply_template(db, context, action, entity_key, expected_version, pay
         )
         await dao_templates.add(db, row)
         await dao_template_fields.replace_for_version(
-            db, context.account.id, row.id, 1, _field_rows(context.account.id, row.id, 1, payload.fields)
+            db,
+            context.account.id,
+            row.id,
+            1,
+            _field_rows(context.account.id, row.id, 1, payload.fields),
         )
         event = "created"
     else:
-        row = await dao_templates.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        row = await dao_templates.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
         if row is Empty:
             return Err(AccountObjectNotFound())
         if not _specialty_module_enabled(context, row.specialty):
@@ -263,7 +295,10 @@ async def _apply_template(db, context, action, entity_key, expected_version, pay
             row.template_status = "retired"
             row.version += 1
             await dao_template_fields.replace_for_version(
-                db, context.account.id, row.id, row.version,
+                db,
+                context.account.id,
+                row.id,
+                row.version,
                 _field_rows(context.account.id, row.id, row.version, current.fields),
             )
             event = "updated"
@@ -272,7 +307,10 @@ async def _apply_template(db, context, action, entity_key, expected_version, pay
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             if not payload.model_fields_set:
                 return Err(AccountRuleError("VALIDATION_ERROR"))
-            if "specialty" in payload.model_fields_set and payload.specialty != row.specialty:
+            if (
+                "specialty" in payload.model_fields_set
+                and payload.specialty != row.specialty
+            ):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             row.version += 1
             if "name" in payload.model_fields_set:
@@ -280,7 +318,10 @@ async def _apply_template(db, context, action, entity_key, expected_version, pay
             if "change_note" in payload.model_fields_set:
                 row.change_note = payload.change_note
             await dao_template_fields.replace_for_version(
-                db, context.account.id, row.id, row.version,
+                db,
+                context.account.id,
+                row.id,
+                row.version,
                 _field_rows(context.account.id, row.id, row.version, payload.fields),
             )
             event = "updated"
@@ -317,28 +358,52 @@ async def _apply_template(db, context, action, entity_key, expected_version, pay
         AccountEffect(
             state,
             state.version,
-            [AccountChange("specialty_template", str(row.id), state, state.version, "clinical_specialty_templates")],
+            [
+                AccountChange(
+                    "specialty_template",
+                    str(row.id),
+                    state,
+                    state.version,
+                    "clinical_specialty_templates",
+                )
+            ],
             False,
         )
     )
 
 
-async def _apply_record(db, context, action, entity_key, expected_version, payload, operation_id):
+async def _apply_record(
+    db, context, action, entity_key, expected_version, payload, operation_id
+):
     if action == "CaptureSpecialtyRecord":
         if not isinstance(payload, CaptureSpecialtyRecordPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if await dao_specialty_records.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
+        if (
+            await dao_specialty_records.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
+            is not Empty
+        ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
         if payload.encounter_id is not None and not await valid_encounter_for_record(
             db, context.account.id, payload.patient_id, payload.encounter_id
         ):
             return Err(AccountObjectNotFound())
 
-        template = await dao_templates.get_by(db, where={"account_id": context.account.id, "id": payload.template_id}, execution_options={"populate_existing": True})
+        template = await dao_templates.get_by(
+            db,
+            where={"account_id": context.account.id, "id": payload.template_id},
+            execution_options={"populate_existing": True},
+        )
         if template is Empty or template.template_status != "active":
             return Err(AccountObjectNotFound())
         if not _specialty_module_enabled(context, template.specialty):
@@ -369,15 +434,32 @@ async def _apply_record(db, context, action, entity_key, expected_version, paylo
         )
         await dao_specialty_records.add(db, row)
         await dao_specialty_record_values.replace_for_version(
-            db, context.account.id, row.id, 1, _value_rows(context.account.id, payload.patient_id, row.id, 1, payload.values)
+            db,
+            context.account.id,
+            row.id,
+            1,
+            _value_rows(
+                context.account.id, payload.patient_id, row.id, 1, payload.values
+            ),
         )
         event = "created"
     else:
-        row = await dao_specialty_records.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        row = await dao_specialty_records.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
         if row is Empty:
             return Err(AccountObjectNotFound())
-        template = await dao_templates.get_by(db, where={"account_id": context.account.id, "id": row.template_id}, execution_options={"populate_existing": True})
-        if template is not Empty and not _specialty_module_enabled(context, template.specialty):
+        template = await dao_templates.get_by(
+            db,
+            where={"account_id": context.account.id, "id": row.template_id},
+            execution_options={"populate_existing": True},
+        )
+        if template is not Empty and not _specialty_module_enabled(
+            context, template.specialty
+        ):
             return Err(AccessDenied())
         if row.version != expected_version:
             return Err(AccountRuleError("VERSION_CONFLICT", row.version))
@@ -392,9 +474,16 @@ async def _apply_record(db, context, action, entity_key, expected_version, paylo
             row.correction_reason = payload.correction_reason
             row.version += 1
             await dao_specialty_record_values.replace_for_version(
-                db, context.account.id, row.id, row.version,
+                db,
+                context.account.id,
+                row.id,
+                row.version,
                 _value_rows(
-                    context.account.id, row.patient_id, row.id, row.version, current.values
+                    context.account.id,
+                    row.patient_id,
+                    row.id,
+                    row.version,
+                    current.values,
                 ),
             )
             event = "invalidated"
@@ -417,8 +506,13 @@ async def _apply_record(db, context, action, entity_key, expected_version, paylo
             if payload.recorded_at is not None:
                 row.recorded_at = payload.recorded_at
             await dao_specialty_record_values.replace_for_version(
-                db, context.account.id, row.id, row.version,
-                _value_rows(context.account.id, row.patient_id, row.id, row.version, values),
+                db,
+                context.account.id,
+                row.id,
+                row.version,
+                _value_rows(
+                    context.account.id, row.patient_id, row.id, row.version, values
+                ),
             )
             event = "updated"
         else:
@@ -472,7 +566,15 @@ async def _apply_record(db, context, action, entity_key, expected_version, paylo
         AccountEffect(
             state,
             state.version,
-            [AccountChange("specialty_record", str(row.id), state, state.version, "clinical_specialty_templates")],
+            [
+                AccountChange(
+                    "specialty_record",
+                    str(row.id),
+                    state,
+                    state.version,
+                    "clinical_specialty_templates",
+                )
+            ],
             False,
         )
     )
@@ -494,9 +596,7 @@ async def _validate_record_values(
         key not in definitions for key in provided
     ):
         return Err(AccountRuleError("VALIDATION_ERROR"))
-    if any(
-        field.required and field.field_key not in provided for field in fields
-    ):
+    if any(field.required and field.field_key not in provided for field in fields):
         return Err(AccountRuleError("VALIDATION_ERROR"))
 
     for value in values:
@@ -513,9 +613,17 @@ async def _validate_record_values(
     return None
 
 
-async def read_templates(db, credential, account_id, query: SpecialtyTemplateQuery | PageQuery, template_id=None):
+async def read_templates(
+    db,
+    credential,
+    account_id,
+    query: SpecialtyTemplateQuery | PageQuery,
+    template_id=None,
+):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
@@ -527,36 +635,59 @@ async def read_templates(db, credential, account_id, query: SpecialtyTemplateQue
             response = clinical_page(items, total, lambda state: state)
             action = "ReadSpecialtyTemplates"
         else:
-            row = await dao_templates.get_by(db, where={"account_id": account_id, "id": template_id}, execution_options={"populate_existing": True})
+            row = await dao_templates.get_by(
+                db,
+                where={"account_id": account_id, "id": template_id},
+                execution_options={"populate_existing": True},
+            )
             if row is Empty:
                 return Err(AccountObjectNotFound())
             response = await template_response(db, row)
             action = "ReadSpecialtyTemplate"
 
-        await record_clinical_read(db, scope.value, action, "specialty_template", str(template_id or account_id))
+        await record_clinical_read(
+            db,
+            scope.value,
+            action,
+            "specialty_template",
+            str(template_id or account_id),
+        )
 
     return Ok(response)
 
 
-async def read_template_history(db, credential, account_id, template_id, query: ClinicalHistoryQuery):
+async def read_template_history(
+    db, credential, account_id, template_id, query: ClinicalHistoryQuery
+):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_templates.get_by(db, where={"account_id": account_id, "id": template_id}, execution_options={"populate_existing": True})
+        row = await dao_templates.get_by(
+            db,
+            where={"account_id": account_id, "id": template_id},
+            execution_options={"populate_existing": True},
+        )
         if row is Empty:
             return Err(AccountObjectNotFound())
 
         rows, total = await dao_template_histories.get_multi(
-            db, where={"account_id": account_id, "id": template_id},
-            page=(query.page - 1) * query.shows, shows=query.shows,
-            ordering=[("version", False)], after_version=query.after_version,
+            db,
+            where={"account_id": account_id, "id": template_id},
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("version", False)],
+            after_version=query.after_version,
         )
 
         states = []
         for history_row in rows:
-            fields = await dao_template_fields.for_version(db, account_id, template_id, history_row.version)
+            fields = await dao_template_fields.for_version(
+                db, account_id, template_id, history_row.version
+            )
             states.append(
                 SpecialtyTemplateHistoryResponse(
                     template_id=history_row.id,
@@ -585,7 +716,13 @@ async def read_template_history(db, credential, account_id, template_id, query: 
                 )
             )
         response = clinical_page(states, total, lambda state: state)
-        await record_clinical_read(db, scope.value, "ReadSpecialtyTemplateHistory", "specialty_template", str(template_id))
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadSpecialtyTemplateHistory",
+            "specialty_template",
+            str(template_id),
+        )
 
     return Ok(response)
 
@@ -596,7 +733,9 @@ async def read_specialty_records(
     from src.api.specialties.domain.records import SpecialtyRecordQuery
 
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
@@ -606,40 +745,65 @@ async def read_specialty_records(
         if record_id is None:
             if not isinstance(query, SpecialtyRecordQuery):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
-            rows, total = await dao_specialty_records.page(db, account_id, patient_id, query)
+            rows, total = await dao_specialty_records.page(
+                db, account_id, patient_id, query
+            )
             items = [await record_response(db, row) for row in rows]
             response = clinical_page(items, total, lambda state: state)
             action = "ReadSpecialtyRecords"
         else:
-            row = await dao_specialty_records.get_by(db, where={"account_id": account_id, "id": record_id}, execution_options={"populate_existing": True})
+            row = await dao_specialty_records.get_by(
+                db,
+                where={"account_id": account_id, "id": record_id},
+                execution_options={"populate_existing": True},
+            )
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
             response = await record_response(db, row)
             action = "ReadSpecialtyRecord"
 
-        await record_clinical_read(db, scope.value, action, "specialty_record", str(record_id or patient_id))
+        await record_clinical_read(
+            db, scope.value, action, "specialty_record", str(record_id or patient_id)
+        )
 
     return Ok(response)
 
 
-async def read_specialty_record_history(db, credential, account_id, patient_id, record_id, query: ClinicalHistoryQuery):
+async def read_specialty_record_history(
+    db, credential, account_id, patient_id, record_id, query: ClinicalHistoryQuery
+):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_specialty_records.get_by(db, where={"account_id": account_id, "id": record_id}, execution_options={"populate_existing": True})
+        row = await dao_specialty_records.get_by(
+            db,
+            where={"account_id": account_id, "id": record_id},
+            execution_options={"populate_existing": True},
+        )
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
         rows, total = await dao_specialty_record_histories.get_multi(
-            db, where={"account_id": account_id, "id": record_id},
-            page=(query.page - 1) * query.shows, shows=query.shows,
-            ordering=[("version", False)], after_version=query.after_version,
+            db,
+            where={"account_id": account_id, "id": record_id},
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("version", False)],
+            after_version=query.after_version,
         )
         items = [await _record_history_view(db, row) for row in rows]
         response = clinical_page(items, total, lambda state: state)
-        await record_clinical_read(db, scope.value, "ReadSpecialtyRecordHistory", "specialty_record", str(record_id))
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadSpecialtyRecordHistory",
+            "specialty_record",
+            str(record_id),
+        )
 
     return Ok(response)
 

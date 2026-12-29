@@ -54,10 +54,10 @@ RANGES: dict[MeasurementKind, tuple[Decimal, Decimal]] = {
     "height": (Decimal(45), Decimal(250)),
     "head_circumference": (Decimal(15), Decimal(80)),
     "respiratory_rate": (Decimal(4), Decimal(120)),
-    "mid_upper_arm_circumference": (Decimal("5"), Decimal("60")),
-    "abdominal_circumference": (Decimal("15"), Decimal("200")),
-    "thoracic_circumference": (Decimal("15"), Decimal("180")),
-    "anterior_fontanelle": (Decimal("0"), Decimal("10")),
+    "mid_upper_arm_circumference": (Decimal(5), Decimal(60)),
+    "abdominal_circumference": (Decimal(15), Decimal(200)),
+    "thoracic_circumference": (Decimal(15), Decimal(180)),
+    "anterior_fontanelle": (Decimal(0), Decimal(10)),
 }
 
 

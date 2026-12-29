@@ -18,7 +18,6 @@ from src.api.services.repository.dao import (
 )
 from src.api.sync.domain.downloads import SyncItem
 from src.core.db import DAOError
-from src.core.utils.utils import Empty
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession

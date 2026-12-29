@@ -5,25 +5,49 @@ Revises: 20261213_05
 Create Date: 2026-12-14
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
 revision: str = "20261213_06"
-down_revision: Union[str, Sequence[str], None] = "20261213_05"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261213_05"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def _add_columns(table: str) -> None:
-    op.add_column(table, sa.Column("treatment_phase", sa.Text(), nullable=True), schema="nightingale")
-    op.add_column(table, sa.Column("clinical_lifecycle_status", sa.Text(), nullable=True), schema="nightingale")
-    op.add_column(table, sa.Column("alternative_group_id", UUID(as_uuid=True), nullable=True), schema="nightingale")
-    op.add_column(table, sa.Column("alternative_label", sa.Text(), nullable=True), schema="nightingale")
-    op.add_column(table, sa.Column("is_selected_alternative", sa.Boolean(), nullable=True), schema="nightingale")
-    op.add_column(table, sa.Column("provisional_due_date", sa.Text(), nullable=True), schema="nightingale")
+    op.add_column(
+        table,
+        sa.Column("treatment_phase", sa.Text(), nullable=True),
+        schema="nightingale",
+    )
+    op.add_column(
+        table,
+        sa.Column("clinical_lifecycle_status", sa.Text(), nullable=True),
+        schema="nightingale",
+    )
+    op.add_column(
+        table,
+        sa.Column("alternative_group_id", UUID(as_uuid=True), nullable=True),
+        schema="nightingale",
+    )
+    op.add_column(
+        table,
+        sa.Column("alternative_label", sa.Text(), nullable=True),
+        schema="nightingale",
+    )
+    op.add_column(
+        table,
+        sa.Column("is_selected_alternative", sa.Boolean(), nullable=True),
+        schema="nightingale",
+    )
+    op.add_column(
+        table,
+        sa.Column("provisional_due_date", sa.Text(), nullable=True),
+        schema="nightingale",
+    )
 
     op.create_check_constraint(
         f"{table}_treatment_phase_check",

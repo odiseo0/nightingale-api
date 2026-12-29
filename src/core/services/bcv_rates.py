@@ -127,13 +127,13 @@ def parse_bcv_html(html: str, *, fallback_date: date) -> FetchedBcvRate:
 
 def parse_dolarapi_json(payload: object, *, fallback_date: date) -> FetchedBcvRate:
     if not isinstance(payload, dict):
-        raise ValueError("DolarAPI payload must be a JSON object")
+        raise ValueError("DolarAPI payload must be a JSON object")  # noqa: TRY004
 
     raw_avg = payload.get("promedio")
     if isinstance(raw_avg, bool) or not isinstance(
         raw_avg, int | float | str | Decimal
     ):
-        raise ValueError("DolarAPI payload missing numeric promedio")
+        raise ValueError("DolarAPI payload missing numeric promedio")  # noqa: TRY004
 
     try:
         rate_value = _quantize_rate(Decimal(str(raw_avg).strip()))
@@ -168,7 +168,7 @@ def parse_dolarapi_json(payload: object, *, fallback_date: date) -> FetchedBcvRa
 
 def parse_dolarapi_history_json(payload: object) -> list[FetchedBcvRate]:
     if not isinstance(payload, list):
-        raise ValueError("DolarAPI history payload must be a JSON array")
+        raise ValueError("DolarAPI history payload must be a JSON array")  # noqa: TRY004
 
     by_date: dict[date, FetchedBcvRate] = {}
 
@@ -223,7 +223,7 @@ async def fetch_official_bcv_rate(
             resp.raise_for_status()
 
             return parse_bcv_html(resp.text, fallback_date=fallback_date)
-        except Exception as exc:
+        except (httpx.HTTPError, ValueError, OSError) as exc:
             logger.warning("Primary BCV fetch failed (%s): %s", bcv_url, exc)
 
     async with httpx.AsyncClient(
@@ -237,7 +237,7 @@ async def fetch_official_bcv_rate(
             resp.raise_for_status()
 
             return parse_dolarapi_json(resp.json(), fallback_date=fallback_date)
-        except Exception as exc:
+        except (httpx.HTTPError, ValueError, OSError) as exc:
             logger.warning("Fallback BCV fetch failed (%s): %s", fallback_url, exc)
 
     return None
@@ -261,7 +261,7 @@ async def fetch_official_bcv_history(
             resp.raise_for_status()
 
             return parse_dolarapi_history_json(resp.json())
-        except Exception as exc:
+        except (httpx.HTTPError, ValueError, OSError) as exc:
             logger.warning("Historical BCV fetch failed (%s): %s", history_url, exc)
 
             return []

@@ -131,7 +131,12 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_prescription_draft(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "CreateDiagnosticOrderDraft":
         if expected_version != 0 or not isinstance(
@@ -147,7 +152,12 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_diagnostic_order_draft(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "CreateInformedConsentDraft":
         if expected_version != 0 or not isinstance(
@@ -163,7 +173,12 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_informed_consent_draft(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "CreateParentGuidanceDraft":
         if expected_version != 0 or not isinstance(
@@ -179,7 +194,12 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_parent_guidance_draft(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "CreateVaccinationCertificateDraft":
         if expected_version != 0 or not isinstance(
@@ -195,7 +215,12 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_vaccination_certificate_draft(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "CreateMedicalLeaveDraft":
         if expected_version != 0 or not isinstance(
@@ -211,7 +236,12 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_medical_leave_draft(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "CreateMedicalCertificateDraft":
         if expected_version != 0 or not isinstance(
@@ -227,7 +257,12 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_medical_certificate_draft(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "CreateSpecialistReferralDraft":
         if expected_version != 0 or not isinstance(
@@ -243,13 +278,23 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await update_specialist_referral_draft(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "EmitClinicalDocument":
         if expected_version < 1 or not isinstance(payload, EmitClinicalDocumentPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await emit_clinical_document(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "SupersedeClinicalDocument":
         if expected_version < 1 or not isinstance(
@@ -257,13 +302,23 @@ async def apply_clinical_document_operation(
         ):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await supersede_clinical_document(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     elif action == "VoidClinicalDocument":
         if expected_version < 1 or not isinstance(payload, VoidClinicalDocumentPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         outcome = await void_clinical_document(
-            db, context, entity_key, expected_version, payload, operation_id=operation_id
+            db,
+            context,
+            entity_key,
+            expected_version,
+            payload,
+            operation_id=operation_id,
         )
     else:
         return Err(AccountRuleError("UNKNOWN_DOCUMENT_ACTION"))
@@ -284,7 +339,9 @@ async def apply_clinical_document_operation(
     if action == "SupersedeClinicalDocument" and isinstance(
         payload, SupersedeClinicalDocumentPayload
     ):
-        replacement_res = await get_document(db, context, payload.replacement_document_id)
+        replacement_res = await get_document(
+            db, context, payload.replacement_document_id
+        )
         if isinstance(replacement_res, Ok):
             rep_state = replacement_res.value
             changes.append(

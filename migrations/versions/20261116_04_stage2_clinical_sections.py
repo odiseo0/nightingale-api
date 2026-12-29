@@ -9,7 +9,13 @@ depends_on = None
 
 
 def upgrade():
-    for section in ("encounters", "notes", "measurements", "immunizations", "antecedents"):
+    for section in (
+        "encounters",
+        "notes",
+        "measurements",
+        "immunizations",
+        "antecedents",
+    ):
         op.execute(f"""
             ALTER TABLE nightingale.account_memberships
             ADD COLUMN {section}_access text NOT NULL DEFAULT 'read_write'
@@ -24,7 +30,9 @@ def upgrade():
                     FROM jsonb_array_elements_text(value) AS section(item));
         $$
     """)
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -34,7 +42,9 @@ def upgrade():
             'clinical_immunizations','clinical_antecedents'
         ))
     """)
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.operation_receipts
         ADD CONSTRAINT operation_receipts_clinical_section_check
@@ -46,13 +56,17 @@ def upgrade():
 
 
 def downgrade():
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.operation_receipts
         ADD CONSTRAINT operation_receipts_clinical_section_check
         CHECK (clinical_section IN ('profile','conditions','allergies'))
     """)
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -67,5 +81,13 @@ def downgrade():
                     FROM jsonb_array_elements_text(value) AS section(item));
         $$
     """)
-    for section in ("antecedents", "immunizations", "measurements", "notes", "encounters"):
-        op.execute(f"ALTER TABLE nightingale.account_memberships DROP COLUMN {section}_access")
+    for section in (
+        "antecedents",
+        "immunizations",
+        "measurements",
+        "notes",
+        "encounters",
+    ):
+        op.execute(
+            f"ALTER TABLE nightingale.account_memberships DROP COLUMN {section}_access"
+        )

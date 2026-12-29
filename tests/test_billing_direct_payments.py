@@ -1,6 +1,7 @@
 import asyncio
 import runpy
 import unittest
+from datetime import UTC
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid7
@@ -40,18 +41,29 @@ DEVICE_ID = UUID("019c9000-0000-7000-8000-000000000070")
 
 
 def context() -> AccountContext:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    now = datetime(2026, 11, 27, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 27, tzinfo=UTC)
     return AccountContext(
-        actor=AuthenticatedActor(user_id=USER_ID, device_id=DEVICE_ID, token_id=uuid7()),
+        actor=AuthenticatedActor(
+            user_id=USER_ID, device_id=DEVICE_ID, token_id=uuid7()
+        ),
         account=AccountResponse(
-            id=ACCOUNT_ID, kind="independent", owner_user_id=USER_ID,
-            display_name="Fixture", time_zone="America/Caracas",
-            location_name="Fixture", location_address="Fixture",
-            location_country="VE", location_state="Fixture",
-            location_city="Fixture", status="active", no_show_grace_minutes=15,
-            created_at=now, updated_at=now, version=1,
+            id=ACCOUNT_ID,
+            kind="independent",
+            owner_user_id=USER_ID,
+            display_name="Fixture",
+            time_zone="America/Caracas",
+            location_name="Fixture",
+            location_address="Fixture",
+            location_country="VE",
+            location_state="Fixture",
+            location_city="Fixture",
+            status="active",
+            no_show_grace_minutes=15,
+            created_at=now,
+            updated_at=now,
+            version=1,
         ),
         device_status="active",
         owner=True,
@@ -60,9 +72,13 @@ def context() -> AccountContext:
 
 def direct(**overrides) -> DirectPaymentRequest:
     base = {
-        "operationId": str(uuid7()), "expectedVersion": 1,
-        "paidOn": "2026-11-27", "amount": "25.00", "currency": "USD",
-        "method": "efectivo ficticio", "evidenceNote": "recibo interno ficticio 12",
+        "operationId": str(uuid7()),
+        "expectedVersion": 1,
+        "paidOn": "2026-11-27",
+        "amount": "25.00",
+        "currency": "USD",
+        "method": "efectivo ficticio",
+        "evidenceNote": "recibo interno ficticio 12",
     }
     base.update(overrides)
     return DirectPaymentRequest.model_validate(base)
@@ -94,8 +110,12 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.billing_reviews, nightingale.patient_payments,
@@ -156,11 +176,16 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
     async def test_rejection_keeps_balance_evidence_and_allows_resubmission(self):
         async with self.sessions() as db, db.begin():
             rejected = await reject_report(
-                db, context(), REPORT_ID,
-                BillingRejectionRequest.model_validate({
-                    "operationId": str(uuid7()), "expectedVersion": 1,
-                    "reason": "captura ilegible ficticia",
-                }),
+                db,
+                context(),
+                REPORT_ID,
+                BillingRejectionRequest.model_validate(
+                    {
+                        "operationId": str(uuid7()),
+                        "expectedVersion": 1,
+                        "reason": "captura ilegible ficticia",
+                    }
+                ),
             )
             self.assertIsInstance(rejected, Ok)
             self.assertEqual(rejected.value.status, "rejected")
@@ -170,24 +195,37 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(payments, 0)
             status = await db.scalar(
-                text("SELECT status FROM nightingale.patient_charges "
-                     f"WHERE id='{CHARGE_ID}'")
+                text(
+                    "SELECT status FROM nightingale.patient_charges "
+                    f"WHERE id='{CHARGE_ID}'"
+                )
             )
             self.assertEqual(status, "issued")
 
             again = await reject_report(
-                db, context(), REPORT_ID,
-                BillingRejectionRequest.model_validate({
-                    "operationId": str(uuid7()), "expectedVersion": 2,
-                    "reason": "otra vez",
-                }),
+                db,
+                context(),
+                REPORT_ID,
+                BillingRejectionRequest.model_validate(
+                    {
+                        "operationId": str(uuid7()),
+                        "expectedVersion": 2,
+                        "reason": "otra vez",
+                    }
+                ),
             )
             self.assertIsInstance(again.error, ReportNotPendingError)
             missing = await reject_report(
-                db, context(), uuid7(),
-                BillingRejectionRequest.model_validate({
-                    "operationId": str(uuid7()), "expectedVersion": 1, "reason": "x",
-                }),
+                db,
+                context(),
+                uuid7(),
+                BillingRejectionRequest.model_validate(
+                    {
+                        "operationId": str(uuid7()),
+                        "expectedVersion": 1,
+                        "reason": "x",
+                    }
+                ),
             )
             self.assertIsInstance(missing.error, AccountObjectNotFound)
 
@@ -201,15 +239,21 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(paid.value.balance.state, "partially_paid")
 
             row = await db.execute(
-                text("SELECT origin, evidence_note FROM nightingale.patient_payments "
-                     f"WHERE id='{paid.value.payment_id}'")
+                text(
+                    "SELECT origin, evidence_note FROM nightingale.patient_payments "
+                    f"WHERE id='{paid.value.payment_id}'"
+                )
             )
             origin, evidence_note = row.one()
-            self.assertEqual((origin, evidence_note), ("staff_entry", "recibo interno ficticio 12"))
+            self.assertEqual(
+                (origin, evidence_note), ("staff_entry", "recibo interno ficticio 12")
+            )
 
             # Idempotent replay with same operationId & payload returns same payment;
             # mismatched evidence_note returns IdempotencyConflictError.
-            from src.api.billing.application.review_cases import IdempotencyConflictError
+            from src.api.billing.application.review_cases import (
+                IdempotencyConflictError,
+            )
 
             replay = await register_direct_payment(
                 db, context(), CHARGE_ID, direct(operationId=str(paid.value.payment_id))
@@ -220,14 +264,18 @@ class DirectPaymentAndRejectionTests(unittest.IsolatedAsyncioTestCase):
                 db,
                 context(),
                 CHARGE_ID,
-                direct(operationId=str(paid.value.payment_id), evidenceNote="otra nota"),
+                direct(
+                    operationId=str(paid.value.payment_id), evidenceNote="otra nota"
+                ),
             )
             self.assertIsInstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
             # A VES direct payment converts with the frozen BCV snapshot (D25).
             ves = await register_direct_payment(
-                db, context(), CHARGE_ID,
+                db,
+                context(),
+                CHARGE_ID,
                 direct(amount="30018.75", currency="VES"),
             )
             self.assertEqual(ves.value.amount, Decimal("75.00"))

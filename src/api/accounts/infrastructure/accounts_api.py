@@ -1,5 +1,4 @@
 from typing import Annotated, assert_never
-
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status

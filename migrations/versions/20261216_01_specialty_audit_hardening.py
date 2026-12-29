@@ -5,14 +5,14 @@ Revises: 20261215_01
 Create Date: 2026-12-16
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "20261216_01"
-down_revision: Union[str, Sequence[str], None] = "20261215_01"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261215_01"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -243,20 +243,40 @@ def downgrade() -> None:
         $$;
     """)
 
-    op.execute("DROP TRIGGER IF EXISTS guard_history ON nightingale.pediatric_screening_histories")
-    op.execute("DROP TRIGGER IF EXISTS guard_history ON nightingale.pediatric_development_assessment_histories")
-    op.execute("DROP TRIGGER IF EXISTS guard_clinical_identity ON nightingale.pediatric_screenings")
-    op.execute("DROP TRIGGER IF EXISTS guard_clinical_identity ON nightingale.pediatric_development_assessments")
+    op.execute(
+        "DROP TRIGGER IF EXISTS guard_history ON nightingale.pediatric_screening_histories"
+    )
+    op.execute(
+        "DROP TRIGGER IF EXISTS guard_history ON nightingale.pediatric_development_assessment_histories"
+    )
+    op.execute(
+        "DROP TRIGGER IF EXISTS guard_clinical_identity ON nightingale.pediatric_screenings"
+    )
+    op.execute(
+        "DROP TRIGGER IF EXISTS guard_clinical_identity ON nightingale.pediatric_development_assessments"
+    )
     op.execute("DROP INDEX IF EXISTS nightingale.ix_psh_receipt")
     op.execute("DROP INDEX IF EXISTS nightingale.ix_pdah_receipt")
     op.execute("DROP INDEX IF EXISTS nightingale.ix_ps_patient_list")
     op.execute("DROP INDEX IF EXISTS nightingale.ix_pda_patient_list")
-    op.execute("ALTER TABLE nightingale.pediatric_screening_histories DROP CONSTRAINT IF EXISTS fk_psh_current")
-    op.execute("ALTER TABLE nightingale.pediatric_development_assessment_histories DROP CONSTRAINT IF EXISTS fk_pdah_current")
-    op.execute("ALTER TABLE nightingale.pediatric_screenings DROP CONSTRAINT IF EXISTS fk_ps_patient")
-    op.execute("ALTER TABLE nightingale.pediatric_development_assessments DROP CONSTRAINT IF EXISTS fk_pda_patient")
-    op.execute("ALTER TABLE nightingale.pediatric_screenings DROP CONSTRAINT IF EXISTS uq_ps_account_id")
-    op.execute("ALTER TABLE nightingale.pediatric_development_assessments DROP CONSTRAINT IF EXISTS uq_pda_account_id")
+    op.execute(
+        "ALTER TABLE nightingale.pediatric_screening_histories DROP CONSTRAINT IF EXISTS fk_psh_current"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.pediatric_development_assessment_histories DROP CONSTRAINT IF EXISTS fk_pdah_current"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.pediatric_screenings DROP CONSTRAINT IF EXISTS fk_ps_patient"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.pediatric_development_assessments DROP CONSTRAINT IF EXISTS fk_pda_patient"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.pediatric_screenings DROP CONSTRAINT IF EXISTS uq_ps_account_id"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.pediatric_development_assessments DROP CONSTRAINT IF EXISTS uq_pda_account_id"
+    )
 
     op.execute("""
         CREATE OR REPLACE FUNCTION nightingale.check_patient_immunization() RETURNS trigger LANGUAGE plpgsql AS $$

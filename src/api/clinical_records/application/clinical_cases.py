@@ -272,7 +272,11 @@ async def read_clinical_profile(
         if patient is Empty:
             return Err(AccountObjectNotFound())
 
-        profile = await dao_clinical_profiles.get_by(db, where={"account_id": account_id, "patient_id": patient_id}, execution_options={"populate_existing": True})
+        profile = await dao_clinical_profiles.get_by(
+            db,
+            where={"account_id": account_id, "patient_id": patient_id},
+            execution_options={"populate_existing": True},
+        )
         today = await clinical_today(db, scope.value.account.time_zone)
 
         if profile is Empty:

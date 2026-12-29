@@ -37,11 +37,7 @@ def _pharmacy_item_block(item: PrescriptionItemResponse) -> DocumentTextBlock:
         dosage_form=item.dosage_form,
         quantity=item.quantity,
     )
-    details = [
-        part
-        for part in (projected.strength, projected.dosage_form)
-        if part
-    ]
+    details = [part for part in (projected.strength, projected.dosage_form) if part]
     title = f"{projected.position}. {projected.medication_name}"
     if details:
         title = f"{title} ({', '.join(details)})"
@@ -118,7 +114,8 @@ def build_pharmacy_copy_layout(
         signature_heading="Firma y sello manuscritos del profesional",
         no_qr_title="Sin código QR",
         no_qr_subtitle="(Borrador no emitido)",
-        template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        template_version=document.template_version
+        or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
     )
 
@@ -140,10 +137,14 @@ def build_patient_copy_layout(
         preview_patient=preview_patient,
     )
     fixed_items = [
-        item for item in document.prescription_items if item.schedule_kind != "conditional"
+        item
+        for item in document.prescription_items
+        if item.schedule_kind != "conditional"
     ]
     conditional_items = [
-        item for item in document.prescription_items if item.schedule_kind == "conditional"
+        item
+        for item in document.prescription_items
+        if item.schedule_kind == "conditional"
     ]
     blocks: list[DocumentTextBlock] = []
     if fixed_items and conditional_items:
@@ -201,7 +202,8 @@ def build_patient_copy_layout(
         signature_heading="Firma y sello manuscritos del profesional",
         no_qr_title="Sin código QR",
         no_qr_subtitle="(Borrador no emitido)",
-        template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        template_version=document.template_version
+        or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
     )
 
@@ -284,7 +286,8 @@ def build_parent_guidance_layout(
         signature_heading="Firma y sello manuscritos del profesional",
         no_qr_title="Sin código QR",
         no_qr_subtitle="(Borrador no emitido)",
-        template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        template_version=document.template_version
+        or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
     )
 

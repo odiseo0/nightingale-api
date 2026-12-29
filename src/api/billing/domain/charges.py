@@ -190,7 +190,9 @@ class CreatePatientChargePayload(ChargeModel):
     appointment_id: UUID | None = None
     encounter_id: UUID | None = None
     service_id: UUID | None = None
-    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    description: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
     amount: (
         Annotated[
             Decimal,
@@ -204,7 +206,9 @@ class CreatePatientChargePayload(ChargeModel):
         | None
     ) = None
     currency: Currency | None = None
-    adjust_reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    adjust_reason: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
 
     @model_validator(mode="after")
     def coherent(self) -> Self:
@@ -229,7 +233,9 @@ class CreatePatientChargePayload(ChargeModel):
 
 
 class UpdatePatientChargePayload(ChargeModel):
-    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    description: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
     amount: (
         Annotated[
             Decimal,
@@ -243,7 +249,9 @@ class UpdatePatientChargePayload(ChargeModel):
         | None
     ) = None
     currency: Currency | None = None
-    adjust_reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    adjust_reason: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
 
     @model_validator(mode="before")
     @classmethod

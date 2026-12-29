@@ -1,12 +1,12 @@
+import math
+import shutil
+import unittest
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
-import math
 from pathlib import Path
-import shutil
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -21,7 +21,6 @@ from src.api.analytics.domain.growth import (
     compute_corrected_age_days,
     compute_growth,
     compute_pma_days,
-    percentile_from_z_score,
     sample_growth_reference_bands,
     value_from_lms_z,
     z_score_from_lms,
@@ -32,15 +31,13 @@ from src.api.analytics.domain.references import (
     INTERGROWTH21_PRETERM_MAX_PMA_DAYS,
     INTERGROWTH21_PRETERM_MIN_PMA_DAYS,
     INTERGROWTH21_PRETERM_VERSION,
-    LmsParams,
-    LmsRow,
     WHO_DAYS_PER_MONTH,
     WHO_LMS_DATA_DIR,
     WHO_LMS_DATASET_SHA256,
     WHO_LMS_VERSION,
+    LmsRow,
     lookup_intergrowth21_preterm_pma_lms,
     lookup_who2006_day_lms,
-    lookup_who2006_lenhei_lms,
     lookup_who2007_month_lms,
     verify_intergrowth21_preterm_integrity,
     verify_who_lms_integrity,
@@ -48,12 +45,18 @@ from src.api.analytics.domain.references import (
 from src.core import Ok
 
 
-def _who_anthro_reference_z(y: float, l: float, m: float, s: float, adjusted: bool = True) -> float:
+def _who_anthro_reference_z(
+    y: float, lam: float, m: float, s: float, adjusted: bool = True
+) -> float:
     """Reference implementation matching WorldHealthOrganization/anthro R/z-score-helper.R."""
-    raw = math.log(y / m) / s if l == 0 else ((y / m) ** l - 1.0) / (s * l)
+    raw = math.log(y / m) / s if lam == 0 else ((y / m) ** lam - 1.0) / (s * lam)
     if not adjusted:
         return raw
-    calc_sd = (lambda sd: m * math.exp(s * sd)) if l == 0 else (lambda sd: m * ((1.0 + l * s * sd) ** (1.0 / l)))
+    calc_sd = (
+        (lambda sd: m * math.exp(s * sd))
+        if lam == 0
+        else (lambda sd: m * ((1.0 + lam * s * sd) ** (1.0 / lam)))
+    )
     if raw > 3.0:
         sd3_pos = calc_sd(3.0)
         sd23_pos = sd3_pos - calc_sd(2.0)
@@ -108,51 +111,289 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             indicator="weight_for_age",
             sex="male",
             age_days=0,
-            lambda_=Decimal("0"),
-            mu=Decimal("10"),
+            lambda_=Decimal(0),
+            mu=Decimal(10),
             sigma=Decimal("0.1"),
         )
-        result = z_score_from_lms(Decimal("20"), row)
-        self.assertEqual(result, Decimal("2").ln() / Decimal("0.1"))
+        result = z_score_from_lms(Decimal(20), row)
+        self.assertEqual(result, Decimal(2).ln() / Decimal("0.1"))
 
     def test_golden_who2006_daily_parity_across_all_age_indicators(self):
         # Independent fixed expected values (WHO Child Growth Standards 2006 / anthro);
         # zero calls to production lookup functions for expected values (AUD-66).
         cases = [
-            ("weight_for_age", "male", 0, Decimal("3.3464"), Decimal("0.0000"), Decimal("50.00")),
-            ("weight_for_age", "female", 0, Decimal("3.2322"), Decimal("0.0000"), Decimal("50.00")),
-            ("weight_for_age", "male", 30, Decimal("4.4709"), Decimal("0.0308"), Decimal("51.23")),
-            ("weight_for_age", "female", 60, Decimal("5.0850"), Decimal("-0.0300"), Decimal("48.80")),
-            ("weight_for_age", "male", 152, Decimal("7.5105"), Decimal("0.0034"), Decimal("50.13")),
-            ("weight_for_age", "female", 152, Decimal("6.8850"), Decimal("-0.0129"), Decimal("49.49")),
-            ("weight_for_age", "male", 365, Decimal("9.6479"), Decimal("0.0018"), Decimal("50.07")),
-            ("weight_for_age", "female", 365, Decimal("8.9481"), Decimal("0.0017"), Decimal("50.07")),
-            ("weight_for_age", "male", 730, Decimal("12.1515"), Decimal("0.0024"), Decimal("50.09")),
-            ("weight_for_age", "female", 731, Decimal("11.4910"), Decimal("0.0071"), Decimal("50.28")),
-            ("weight_for_age", "male", 1095, Decimal("14.3429"), Decimal("0.0024"), Decimal("50.10")),
-            ("weight_for_age", "female", 1460, Decimal("16.0700"), Decimal("0.0028"), Decimal("50.11")),
-            ("weight_for_age", "male", 1826, Decimal("18.3328"), Decimal("-0.0010"), Decimal("49.96")),
-            ("weight_for_age", "female", 1826, Decimal("18.2193"), Decimal("0.0005"), Decimal("50.02")),
-            ("length_height_for_age", "male", 0, Decimal("49.8842"), Decimal("0.0000"), Decimal("50.00")),
-            ("length_height_for_age", "female", 0, Decimal("49.1477"), Decimal("0.0000"), Decimal("50.00")),
-            ("length_height_for_age", "male", 180, Decimal("67.6000"), Decimal("0.0544"), Decimal("52.17")),
-            ("length_height_for_age", "female", 365, Decimal("74.0150"), Decimal("0.0039"), Decimal("50.16")),
-            ("length_height_for_age", "male", 730, Decimal("87.8161"), Decimal("0.0047"), Decimal("50.19")),
-            ("length_height_for_age", "female", 731, Decimal("85.7200"), Decimal("-0.0031"), Decimal("49.88")),
-            ("length_height_for_age", "male", 1826, Decimal("109.9500"), Decimal("-0.0020"), Decimal("49.92")),
-            ("length_height_for_age", "female", 1826, Decimal("109.4000"), Decimal("-0.0040"), Decimal("49.84")),
-            ("bmi_for_age", "male", 0, Decimal("13.4069"), Decimal("0.0000"), Decimal("50.00")),
-            ("bmi_for_age", "female", 0, Decimal("13.3450"), Decimal("0.0070"), Decimal("50.28")),
-            ("bmi_for_age", "male", 365, Decimal("16.8200"), Decimal("0.0154"), Decimal("50.62")),
-            ("bmi_for_age", "female", 730, Decimal("15.4400"), Decimal("0.0264"), Decimal("51.05")),
-            ("bmi_for_age", "male", 1826, Decimal("15.2600"), Decimal("0.0515"), Decimal("52.05")),
-            ("bmi_for_age", "female", 1826, Decimal("15.2500"), Decimal("-0.0165"), Decimal("49.34")),
-            ("head_circumference_for_age", "male", 0, Decimal("34.4618"), Decimal("0.0000"), Decimal("50.00")),
-            ("head_circumference_for_age", "female", 0, Decimal("33.8787"), Decimal("0.0000"), Decimal("50.00")),
-            ("head_circumference_for_age", "male", 152, Decimal("42.6000"), Decimal("0.0394"), Decimal("51.57")),
-            ("head_circumference_for_age", "female", 365, Decimal("44.9000"), Decimal("0.0044"), Decimal("50.18")),
-            ("head_circumference_for_age", "male", 730, Decimal("48.2000"), Decimal("-0.0363"), Decimal("48.55")),
-            ("head_circumference_for_age", "female", 1826, Decimal("49.9000"), Decimal("-0.0158"), Decimal("49.37")),
+            (
+                "weight_for_age",
+                "male",
+                0,
+                Decimal("3.3464"),
+                Decimal("0.0000"),
+                Decimal("50.00"),
+            ),
+            (
+                "weight_for_age",
+                "female",
+                0,
+                Decimal("3.2322"),
+                Decimal("0.0000"),
+                Decimal("50.00"),
+            ),
+            (
+                "weight_for_age",
+                "male",
+                30,
+                Decimal("4.4709"),
+                Decimal("0.0308"),
+                Decimal("51.23"),
+            ),
+            (
+                "weight_for_age",
+                "female",
+                60,
+                Decimal("5.0850"),
+                Decimal("-0.0300"),
+                Decimal("48.80"),
+            ),
+            (
+                "weight_for_age",
+                "male",
+                152,
+                Decimal("7.5105"),
+                Decimal("0.0034"),
+                Decimal("50.13"),
+            ),
+            (
+                "weight_for_age",
+                "female",
+                152,
+                Decimal("6.8850"),
+                Decimal("-0.0129"),
+                Decimal("49.49"),
+            ),
+            (
+                "weight_for_age",
+                "male",
+                365,
+                Decimal("9.6479"),
+                Decimal("0.0018"),
+                Decimal("50.07"),
+            ),
+            (
+                "weight_for_age",
+                "female",
+                365,
+                Decimal("8.9481"),
+                Decimal("0.0017"),
+                Decimal("50.07"),
+            ),
+            (
+                "weight_for_age",
+                "male",
+                730,
+                Decimal("12.1515"),
+                Decimal("0.0024"),
+                Decimal("50.09"),
+            ),
+            (
+                "weight_for_age",
+                "female",
+                731,
+                Decimal("11.4910"),
+                Decimal("0.0071"),
+                Decimal("50.28"),
+            ),
+            (
+                "weight_for_age",
+                "male",
+                1095,
+                Decimal("14.3429"),
+                Decimal("0.0024"),
+                Decimal("50.10"),
+            ),
+            (
+                "weight_for_age",
+                "female",
+                1460,
+                Decimal("16.0700"),
+                Decimal("0.0028"),
+                Decimal("50.11"),
+            ),
+            (
+                "weight_for_age",
+                "male",
+                1826,
+                Decimal("18.3328"),
+                Decimal("-0.0010"),
+                Decimal("49.96"),
+            ),
+            (
+                "weight_for_age",
+                "female",
+                1826,
+                Decimal("18.2193"),
+                Decimal("0.0005"),
+                Decimal("50.02"),
+            ),
+            (
+                "length_height_for_age",
+                "male",
+                0,
+                Decimal("49.8842"),
+                Decimal("0.0000"),
+                Decimal("50.00"),
+            ),
+            (
+                "length_height_for_age",
+                "female",
+                0,
+                Decimal("49.1477"),
+                Decimal("0.0000"),
+                Decimal("50.00"),
+            ),
+            (
+                "length_height_for_age",
+                "male",
+                180,
+                Decimal("67.6000"),
+                Decimal("0.0544"),
+                Decimal("52.17"),
+            ),
+            (
+                "length_height_for_age",
+                "female",
+                365,
+                Decimal("74.0150"),
+                Decimal("0.0039"),
+                Decimal("50.16"),
+            ),
+            (
+                "length_height_for_age",
+                "male",
+                730,
+                Decimal("87.8161"),
+                Decimal("0.0047"),
+                Decimal("50.19"),
+            ),
+            (
+                "length_height_for_age",
+                "female",
+                731,
+                Decimal("85.7200"),
+                Decimal("-0.0031"),
+                Decimal("49.88"),
+            ),
+            (
+                "length_height_for_age",
+                "male",
+                1826,
+                Decimal("109.9500"),
+                Decimal("-0.0020"),
+                Decimal("49.92"),
+            ),
+            (
+                "length_height_for_age",
+                "female",
+                1826,
+                Decimal("109.4000"),
+                Decimal("-0.0040"),
+                Decimal("49.84"),
+            ),
+            (
+                "bmi_for_age",
+                "male",
+                0,
+                Decimal("13.4069"),
+                Decimal("0.0000"),
+                Decimal("50.00"),
+            ),
+            (
+                "bmi_for_age",
+                "female",
+                0,
+                Decimal("13.3450"),
+                Decimal("0.0070"),
+                Decimal("50.28"),
+            ),
+            (
+                "bmi_for_age",
+                "male",
+                365,
+                Decimal("16.8200"),
+                Decimal("0.0154"),
+                Decimal("50.62"),
+            ),
+            (
+                "bmi_for_age",
+                "female",
+                730,
+                Decimal("15.4400"),
+                Decimal("0.0264"),
+                Decimal("51.05"),
+            ),
+            (
+                "bmi_for_age",
+                "male",
+                1826,
+                Decimal("15.2600"),
+                Decimal("0.0515"),
+                Decimal("52.05"),
+            ),
+            (
+                "bmi_for_age",
+                "female",
+                1826,
+                Decimal("15.2500"),
+                Decimal("-0.0165"),
+                Decimal("49.34"),
+            ),
+            (
+                "head_circumference_for_age",
+                "male",
+                0,
+                Decimal("34.4618"),
+                Decimal("0.0000"),
+                Decimal("50.00"),
+            ),
+            (
+                "head_circumference_for_age",
+                "female",
+                0,
+                Decimal("33.8787"),
+                Decimal("0.0000"),
+                Decimal("50.00"),
+            ),
+            (
+                "head_circumference_for_age",
+                "male",
+                152,
+                Decimal("42.6000"),
+                Decimal("0.0394"),
+                Decimal("51.57"),
+            ),
+            (
+                "head_circumference_for_age",
+                "female",
+                365,
+                Decimal("44.9000"),
+                Decimal("0.0044"),
+                Decimal("50.18"),
+            ),
+            (
+                "head_circumference_for_age",
+                "male",
+                730,
+                Decimal("48.2000"),
+                Decimal("-0.0363"),
+                Decimal("48.55"),
+            ),
+            (
+                "head_circumference_for_age",
+                "female",
+                1826,
+                Decimal("49.9000"),
+                Decimal("-0.0158"),
+                Decimal("49.37"),
+            ),
         ]
         for indicator, sex, age_days, value, exp_z, exp_pct in cases:
             with self.subTest(indicator=indicator, sex=sex, age_days=age_days):
@@ -171,19 +412,39 @@ class WhoGrowthGoldenTests(unittest.TestCase):
 
         # Independent WHO 2007 fixed golden cases
         who2007_cases = [
-            ("length_height_for_age", "male", 1857, Decimal("110.5"), Decimal("0.0500")),
-            ("length_height_for_age", "female", 2557, Decimal("121.0"), Decimal("0.0340")),
+            (
+                "length_height_for_age",
+                "male",
+                1857,
+                Decimal("110.5"),
+                Decimal("0.0500"),
+            ),
+            (
+                "length_height_for_age",
+                "female",
+                2557,
+                Decimal("121.0"),
+                Decimal("0.0340"),
+            ),
             ("bmi_for_age", "male", 2922, Decimal("15.8"), Decimal("0.0420")),
             ("bmi_for_age", "female", 3650, Decimal("16.5"), Decimal("-0.0540")),
             ("weight_for_age", "male", 2191, Decimal("20.5"), Decimal("-0.0039")),
             ("weight_for_age", "female", 3287, Decimal("28.0"), Decimal("-0.0429")),
             ("bmi_for_age", "male", 4748, Decimal("19.5"), Decimal("0.5335")),
             ("bmi_for_age", "female", 5479, Decimal("22.0"), Decimal("0.5810")),
-            ("length_height_for_age", "male", 6939, Decimal("176.5"), Decimal("-0.0058")),
+            (
+                "length_height_for_age",
+                "male",
+                6939,
+                Decimal("176.5"),
+                Decimal("-0.0058"),
+            ),
             ("bmi_for_age", "female", 6939, Decimal("21.4"), Decimal("-0.0086")),
         ]
         for indicator, sex, age_days, value, exp_z in who2007_cases:
-            with self.subTest(ref="who2007", indicator=indicator, sex=sex, age_days=age_days):
+            with self.subTest(
+                ref="who2007", indicator=indicator, sex=sex, age_days=age_days
+            ):
                 result = compute_growth(
                     GrowthInput(
                         reference_code="who2007",
@@ -205,7 +466,9 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             ("weight_for_age", "female", 365, Decimal("5.0"), Decimal("-4.6574")),
         ]
         for indicator, sex, age_days, value, exp_z in extreme_cases:
-            with self.subTest(extreme=True, indicator=indicator, sex=sex, age_days=age_days):
+            with self.subTest(
+                extreme=True, indicator=indicator, sex=sex, age_days=age_days
+            ):
                 result = compute_growth(
                     GrowthInput(
                         reference_code="who2006",
@@ -223,10 +486,14 @@ class WhoGrowthGoldenTests(unittest.TestCase):
         self.assertIsNotNone(row)
         for value in (Decimal("16.5"), Decimal("5.5")):
             raw = z_score_from_lms(value, row)
-            self.assertGreater(abs(raw), Decimal("3"))
+            self.assertGreater(abs(raw), Decimal(3))
             adj = adjusted_z_score_from_lms(value, row)
             expected = _who_anthro_reference_z(
-                float(value), float(row.lambda_), float(row.mu), float(row.sigma), adjusted=True
+                float(value),
+                float(row.lambda_),
+                float(row.mu),
+                float(row.sigma),
+                adjusted=True,
             )
             self.assertNotAlmostEqual(float(adj), float(raw), places=2)
             self.assertLessEqual(abs(float(adj) - expected), 0.0001)
@@ -358,7 +625,9 @@ class WhoGrowthGoldenTests(unittest.TestCase):
             )
         )
         self.assertIsInstance(negative_corrected_auto, GrowthResult)
-        self.assertEqual(negative_corrected_auto.reference_code, "intergrowth21_preterm")
+        self.assertEqual(
+            negative_corrected_auto.reference_code, "intergrowth21_preterm"
+        )
         self.assertEqual(negative_corrected_auto.corrected_age_days, -42)
         self.assertEqual(negative_corrected_auto.x_value, "238")
         self.assertEqual(negative_corrected_auto.postmenstrual_weeks, "34.0")
@@ -368,11 +637,26 @@ class WhoGrowthGoldenTests(unittest.TestCase):
         )
 
     def test_length_height_07cm_conversion_at_730_731_days(self):
-        self.assertEqual(adjust_length_height_cm(Decimal("85.0"), "height", 729), (Decimal("85.7"), Decimal("0.7")))
-        self.assertEqual(adjust_length_height_cm(Decimal("85.0"), "height", 730), (Decimal("85.7"), Decimal("0.7")))
-        self.assertEqual(adjust_length_height_cm(Decimal("85.0"), "length", 730), (Decimal("85.0"), None))
-        self.assertEqual(adjust_length_height_cm(Decimal("85.0"), "length", 731), (Decimal("84.3"), Decimal("-0.7")))
-        self.assertEqual(adjust_length_height_cm(Decimal("85.0"), "height", 731), (Decimal("85.0"), None))
+        self.assertEqual(
+            adjust_length_height_cm(Decimal("85.0"), "height", 729),
+            (Decimal("85.7"), Decimal("0.7")),
+        )
+        self.assertEqual(
+            adjust_length_height_cm(Decimal("85.0"), "height", 730),
+            (Decimal("85.7"), Decimal("0.7")),
+        )
+        self.assertEqual(
+            adjust_length_height_cm(Decimal("85.0"), "length", 730),
+            (Decimal("85.0"), None),
+        )
+        self.assertEqual(
+            adjust_length_height_cm(Decimal("85.0"), "length", 731),
+            (Decimal("84.3"), Decimal("-0.7")),
+        )
+        self.assertEqual(
+            adjust_length_height_cm(Decimal("85.0"), "height", 731),
+            (Decimal("85.0"), None),
+        )
 
         standing_under_2 = compute_growth(
             GrowthInput(
@@ -425,14 +709,78 @@ class WhoGrowthGoldenTests(unittest.TestCase):
     def test_weight_for_length_grid_interpolation_and_limits(self):
         # Independent fixed WHO WFL/WFH expected Z-scores (no production lookup oracle)
         wfl_cases = [
-            ("male", 500, Decimal("65.0"), Decimal("7.2"), "length", Decimal("-0.1122"), None),
-            ("female", 500, Decimal("65.0"), Decimal("7.0"), "length", Decimal("-0.1268"), None),
-            ("male", 600, Decimal("72.35"), Decimal("8.9"), "length", Decimal("-0.0627"), None),
-            ("female", 729, Decimal("85.25"), Decimal("11.3"), "length", Decimal("0.0184"), None),
-            ("male", 730, Decimal("85.0"), Decimal("11.6"), "height", Decimal("-0.0746"), Decimal("0.7")),
-            ("female", 731, Decimal("85.0"), Decimal("11.5"), "height", Decimal("0.1045"), None),
-            ("male", 1000, Decimal("95.45"), Decimal("14.2"), "height", Decimal("0.0272"), None),
-            ("female", 1500, Decimal("105.75"), Decimal("17.1"), "height", Decimal("0.0408"), None),
+            (
+                "male",
+                500,
+                Decimal("65.0"),
+                Decimal("7.2"),
+                "length",
+                Decimal("-0.1122"),
+                None,
+            ),
+            (
+                "female",
+                500,
+                Decimal("65.0"),
+                Decimal("7.0"),
+                "length",
+                Decimal("-0.1268"),
+                None,
+            ),
+            (
+                "male",
+                600,
+                Decimal("72.35"),
+                Decimal("8.9"),
+                "length",
+                Decimal("-0.0627"),
+                None,
+            ),
+            (
+                "female",
+                729,
+                Decimal("85.25"),
+                Decimal("11.3"),
+                "length",
+                Decimal("0.0184"),
+                None,
+            ),
+            (
+                "male",
+                730,
+                Decimal("85.0"),
+                Decimal("11.6"),
+                "height",
+                Decimal("-0.0746"),
+                Decimal("0.7"),
+            ),
+            (
+                "female",
+                731,
+                Decimal("85.0"),
+                Decimal("11.5"),
+                "height",
+                Decimal("0.1045"),
+                None,
+            ),
+            (
+                "male",
+                1000,
+                Decimal("95.45"),
+                Decimal("14.2"),
+                "height",
+                Decimal("0.0272"),
+                None,
+            ),
+            (
+                "female",
+                1500,
+                Decimal("105.75"),
+                Decimal("17.1"),
+                "height",
+                Decimal("0.0408"),
+                None,
+            ),
         ]
         for sex, age_days, len_cm, weight_kg, kind, exp_z, exp_adj in wfl_cases:
             with self.subTest(sex=sex, age_days=age_days, len_cm=len_cm):
@@ -491,7 +839,11 @@ class WhoGrowthGoldenTests(unittest.TestCase):
                 self.assertIsNotNone(row)
                 adjusted = indicator in ("weight_for_age", "bmi_for_age")
                 expected = _who_anthro_reference_z(
-                    float(val), float(row.lambda_), float(row.mu), float(row.sigma), adjusted
+                    float(val),
+                    float(row.lambda_),
+                    float(row.mu),
+                    float(row.sigma),
+                    adjusted,
                 )
                 res = compute_growth(
                     GrowthInput(
@@ -547,7 +899,9 @@ class Intergrowth21PretermIntegrityTests(unittest.TestCase):
                 verify_intergrowth21_preterm_integrity(copy_dir)
 
 
-def _villar_2015_oracle_z(indicator: str, sex: str, pma_days: int, value: float) -> float:
+def _villar_2015_oracle_z(
+    indicator: str, sex: str, pma_days: int, value: float
+) -> float:
     x = pma_days / 7.0
     is_male = 1.0 if sex == "male" else 0.0
     if indicator == "weight_for_age":
@@ -600,7 +954,9 @@ class Intergrowth21PretermAndBandsTests(unittest.TestCase):
                 self.assertIsInstance(res, GrowthResult)
                 self.assertEqual(res.reference_code, "intergrowth21_preterm")
                 self.assertEqual(res.reference_version, INTERGROWTH21_PRETERM_VERSION)
-                self.assertEqual(res.reference_sha256, INTERGROWTH21_PRETERM_DATASET_SHA256)
+                self.assertEqual(
+                    res.reference_sha256, INTERGROWTH21_PRETERM_DATASET_SHA256
+                )
                 self.assertEqual(res.x_value, str(pma_days))
                 self.assertEqual(res.postmenstrual_weeks, f"{pma_w:.1f}")
                 self.assertLessEqual(abs(float(res.z_score) - expected), 0.0001)
@@ -678,10 +1034,42 @@ class Intergrowth21PretermAndBandsTests(unittest.TestCase):
 
     def test_sampled_reference_bands_40_to_60_points_and_lms_roundtrip(self):
         configs = (
-            ("intergrowth21_preterm", "weight_for_age", "male", Decimal("200"), Decimal("300"), "length", "days"),
-            ("who2006", "weight_for_age", "female", Decimal("0"), Decimal("365"), "length", "days"),
-            ("who2006", "weight_for_length", "male", Decimal("55"), Decimal("85"), "length", "cm"),
-            ("who2007", "bmi_for_age", "female", Decimal("2000"), Decimal("4500"), "height", "days"),
+            (
+                "intergrowth21_preterm",
+                "weight_for_age",
+                "male",
+                Decimal(200),
+                Decimal(300),
+                "length",
+                "days",
+            ),
+            (
+                "who2006",
+                "weight_for_age",
+                "female",
+                Decimal(0),
+                Decimal(365),
+                "length",
+                "days",
+            ),
+            (
+                "who2006",
+                "weight_for_length",
+                "male",
+                Decimal(55),
+                Decimal(85),
+                "length",
+                "cm",
+            ),
+            (
+                "who2007",
+                "bmi_for_age",
+                "female",
+                Decimal(2000),
+                Decimal(4500),
+                "height",
+                "days",
+            ),
         )
         for ref_code, indicator, sex, wmin, wmax, mode, expected_unit in configs:
             with self.subTest(ref_code=ref_code, indicator=indicator):
@@ -716,7 +1104,9 @@ class Intergrowth21PretermAndBandsTests(unittest.TestCase):
         p50 = value_from_lms_z(sample_lms, 0.0)
         self.assertLessEqual(abs(float(z_score_from_lms(p50, sample_lms))), 0.0001)
         self.assertEqual(
-            sample_growth_reference_bands("intergrowth21_preterm", "bmi_for_age", "male"),
+            sample_growth_reference_bands(
+                "intergrowth21_preterm", "bmi_for_age", "male"
+            ),
             [],
         )
 
@@ -727,7 +1117,9 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             id=uuid7(),
             kind=kind,
             value=value,
-            measured_at=datetime(measured_on.year, measured_on.month, measured_on.day, 10, 0, tzinfo=UTC),
+            measured_at=datetime(
+                measured_on.year, measured_on.month, measured_on.day, 10, 0, tzinfo=UTC
+            ),
             record_status="valid",
             version=version,
         )
@@ -752,7 +1144,9 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ],
             "length": [self._row("length", Decimal("54.0"), measured_on)],
             "height": [self._row("height", Decimal("53.3"), measured_on)],
-            "head_circumference": [self._row("head_circumference", Decimal("37.0"), measured_on)],
+            "head_circumference": [
+                self._row("head_circumference", Decimal("37.0"), measured_on)
+            ],
         }
 
         @asynccontextmanager
@@ -774,10 +1168,22 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
                     )
                 ),
             ),
-            patch("src.api.analytics.application.growth_cases.clinical_patient", AsyncMock(return_value=patient)),
-            patch("src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by", AsyncMock(return_value=profile)),
-            patch("src.api.clinical_records.repository.dao.dao_measurements.series_for_kind", AsyncMock(side_effect=fake_series)),
-            patch("src.api.analytics.application.growth_cases.record_clinical_read", AsyncMock()),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_patient",
+                AsyncMock(return_value=patient),
+            ),
+            patch(
+                "src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by",
+                AsyncMock(return_value=profile),
+            ),
+            patch(
+                "src.api.clinical_records.repository.dao.dao_measurements.series_for_kind",
+                AsyncMock(side_effect=fake_series),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.record_clinical_read",
+                AsyncMock(),
+            ),
         ):
             for indicator in (
                 "weight_for_age",
@@ -799,7 +1205,9 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(resp.points[1].limit_explanation)
 
         # Longitudinal 0-19y series spanning who2006 (< 5y) and who2007 (>= 5y) preserves per-point reference_code
-        longitudinal_patient = SimpleNamespace(id=patient_id, birth_date=date(2020, 1, 1))
+        longitudinal_patient = SimpleNamespace(
+            id=patient_id, birth_date=date(2020, 1, 1)
+        )
         longitudinal_profile = SimpleNamespace(
             sex_at_birth="female",
             gestational_age_weeks=None,
@@ -826,17 +1234,41 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             patch("src.api.analytics.application.growth_cases.transaction", fake_tx),
             patch(
                 "src.api.analytics.application.growth_cases.clinical_read_scope",
-                AsyncMock(return_value=Ok(SimpleNamespace(owner=True, clinical_permissions=ClinicalPermissions(), account=SimpleNamespace(time_zone="America/Caracas")))),
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            owner=True,
+                            clinical_permissions=ClinicalPermissions(),
+                            account=SimpleNamespace(time_zone="America/Caracas"),
+                        )
+                    )
+                ),
             ),
-            patch("src.api.analytics.application.growth_cases.clinical_patient", AsyncMock(return_value=longitudinal_patient)),
-            patch("src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by", AsyncMock(return_value=longitudinal_profile)),
-            patch("src.api.clinical_records.repository.dao.dao_measurements.series_for_kind", AsyncMock(return_value=[w_young, w_older])),
-            patch("src.api.analytics.application.growth_cases.record_clinical_read", AsyncMock()),
+            patch(
+                "src.api.analytics.application.growth_cases.clinical_patient",
+                AsyncMock(return_value=longitudinal_patient),
+            ),
+            patch(
+                "src.api.clinical_records.repository.dao.dao_clinical_profiles.get_by",
+                AsyncMock(return_value=longitudinal_profile),
+            ),
+            patch(
+                "src.api.clinical_records.repository.dao.dao_measurements.series_for_kind",
+                AsyncMock(return_value=[w_young, w_older]),
+            ),
+            patch(
+                "src.api.analytics.application.growth_cases.record_clinical_read",
+                AsyncMock(),
+            ),
         ):
-            mixed = await read_growth(None, "tok", account_id, patient_id, "weight_for_age")
+            mixed = await read_growth(
+                None, "tok", account_id, patient_id, "weight_for_age"
+            )
         self.assertIsInstance(mixed, Ok)
         self.assertIsNone(mixed.value.reference_code)
-        self.assertEqual([p.reference_code for p in mixed.value.points], ["who2006", "who2007"])
+        self.assertEqual(
+            [p.reference_code for p in mixed.value.points], ["who2006", "who2007"]
+        )
         self.assertEqual(mixed.value.reference_bands, [])
 
     async def test_read_growth_with_intergrowth21_preterm_and_reference_bands(self):
@@ -1028,7 +1460,11 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "src.api.analytics.application.growth_cases.clinical_patient",
-                AsyncMock(return_value=SimpleNamespace(id=patient_id, birth_date=date(2025, 10, 1))),
+                AsyncMock(
+                    return_value=SimpleNamespace(
+                        id=patient_id, birth_date=date(2025, 10, 1)
+                    )
+                ),
             ),
             patch(
                 "src.api.analytics.application.growth_cases.read_patient_clinical_profile_row",
@@ -1077,7 +1513,11 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "src.api.analytics.application.growth_cases.clinical_patient",
-                AsyncMock(return_value=SimpleNamespace(id=patient_id, birth_date=date(2026, 6, 1))),
+                AsyncMock(
+                    return_value=SimpleNamespace(
+                        id=patient_id, birth_date=date(2026, 6, 1)
+                    )
+                ),
             ),
             patch(
                 "src.api.analytics.application.growth_cases.read_patient_clinical_profile_row",
@@ -1129,7 +1569,11 @@ class ReadGrowthUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "src.api.analytics.application.growth_cases.clinical_patient",
-                AsyncMock(return_value=SimpleNamespace(id=patient_id, birth_date=date(2022, 6, 1))),
+                AsyncMock(
+                    return_value=SimpleNamespace(
+                        id=patient_id, birth_date=date(2022, 6, 1)
+                    )
+                ),
             ),
             patch(
                 "src.api.analytics.application.growth_cases.clinical_today",

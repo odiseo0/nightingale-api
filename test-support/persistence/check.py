@@ -58,9 +58,8 @@ async def connect_admin():
     directory = await connection.fetchval("SHOW data_directory")
     expected = ROOT / ".tmp/test-services/postgres-test/data"
 
-    if (
-        Path(directory).resolve() != expected.resolve()
-        and not (directory == "/var/lib/postgresql/18/docker" and PORT in (55432, 55433))
+    if Path(directory).resolve() != expected.resolve() and not (
+        directory == "/var/lib/postgresql/18/docker" and PORT in (55432, 55433)
     ):
         await connection.close()
 
@@ -138,6 +137,7 @@ def migrate(
             str(config or ROOT / "alembic.ini"),
             *arguments,
         ],
+        check=False,
         cwd=ROOT,
         env=environment,
         capture_output=True,
@@ -194,7 +194,10 @@ async def check_result_scope_backfill(migrator):
         ORDER BY operation_id
     """)
     assert [row["clinical_section"] for row in rows] == [
-        "allergies", None, None, "profile"
+        "allergies",
+        None,
+        None,
+        "profile",
     ]
     try:
         await migrator.execute("""
@@ -215,9 +218,10 @@ async def check_timestamp_inventory(connection: asyncpg.Connection) -> None:
             AND column_default='CURRENT_TIMESTAMP'
     """)
     assert defaults == 146
-    assert await connection.fetchval(
-        "SELECT to_regproc('nightingale.set_row_updated_at')"
-    ) is None
+    assert (
+        await connection.fetchval("SELECT to_regproc('nightingale.set_row_updated_at')")
+        is None
+    )
 
 
 async def check_migrations(directory):
@@ -312,7 +316,9 @@ async def check_row_timestamps() -> None:
 
             sql_row = (
                 await db.execute(
-                    text("INSERT INTO nightingale.patients(id) VALUES (:id) RETURNING created_at,updated_at"),
+                    text(
+                        "INSERT INTO nightingale.patients(id) VALUES (:id) RETURNING created_at,updated_at"
+                    ),
                     {"id": sql_id},
                 )
             ).one()
@@ -357,13 +363,18 @@ async def check_row_timestamps() -> None:
         except RuntimeError:
             pass
 
-        assert await db.scalar(
-            text("SELECT count(*) FROM nightingale.patients WHERE id=:id"),
-            {"id": rollback_id},
-        ) == 0
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM nightingale.patients WHERE id=:id"),
+                {"id": rollback_id},
+            )
+            == 0
+        )
 
 
 async def check_transactions():
+    from typing import ClassVar
+
     from sqlalchemy.orm import Mapped, mapped_column
 
     from src.api.accounts.repository.dao import dao_accounts
@@ -375,7 +386,7 @@ async def check_transactions():
 
     class TransactionProbe(Base):
         __tablename__ = "transaction_probe"
-        __table_args__ = {"schema": "nightingale"}
+        __table_args__: ClassVar[dict[str, str]] = {"schema": "nightingale"}
 
         id: Mapped[int] = mapped_column(primary_key=True)
         value: Mapped[int]
@@ -386,7 +397,10 @@ async def check_transactions():
         async with async_session_factory() as db:
             readiness = await ready(db)
             if hasattr(readiness, "status_code"):
-                assert readiness.status_code == 503 and b'"database":"available"' in readiness.body
+                assert (
+                    readiness.status_code == 503
+                    and b'"database":"available"' in readiness.body
+                )
             else:
                 assert readiness.status == "ready" and readiness.database == "available"
 
@@ -439,45 +453,39 @@ async def check_transactions():
         writer_pids = {}
 
         async def first_writer():
-            async with async_session_factory() as db:
-                async with db.begin():
-                    writer_pids["first"] = await db.scalar(
-                        text("SELECT pg_backend_pid()")
+            async with async_session_factory() as db, db.begin():
+                writer_pids["first"] = await db.scalar(text("SELECT pg_backend_pid()"))
+                await db.execute(
+                    text(
+                        "SELECT value FROM nightingale.transaction_probe WHERE id=1 FOR UPDATE"
                     )
-                    await db.execute(
-                        text(
-                            "SELECT value FROM nightingale.transaction_probe WHERE id=1 FOR UPDATE"
-                        )
+                )
+                await db.execute(
+                    text(
+                        "UPDATE nightingale.transaction_probe SET value=value+1 WHERE id=1"
                     )
-                    await db.execute(
-                        text(
-                            "UPDATE nightingale.transaction_probe SET value=value+1 WHERE id=1"
-                        )
-                    )
-                    first_locked.set()
-                    await release_first.wait()
+                )
+                first_locked.set()
+                await release_first.wait()
 
         async def second_writer():
             await first_locked.wait()
 
-            async with async_session_factory() as db:
-                async with db.begin():
-                    await db.execute(text("SET LOCAL lock_timeout='5s'"))
-                    writer_pids["second"] = await db.scalar(
-                        text("SELECT pg_backend_pid()")
+            async with async_session_factory() as db, db.begin():
+                await db.execute(text("SET LOCAL lock_timeout='5s'"))
+                writer_pids["second"] = await db.scalar(text("SELECT pg_backend_pid()"))
+                second_started.set()
+                value = await db.scalar(
+                    text(
+                        "SELECT value FROM nightingale.transaction_probe WHERE id=1 FOR UPDATE"
                     )
-                    second_started.set()
-                    value = await db.scalar(
-                        text(
-                            "SELECT value FROM nightingale.transaction_probe WHERE id=1 FOR UPDATE"
-                        )
+                )
+                assert value == 1, "Writer did not observe the prior commit"
+                await db.execute(
+                    text(
+                        "UPDATE nightingale.transaction_probe SET value=value+1 WHERE id=1"
                     )
-                    assert value == 1, "Writer did not observe the prior commit"
-                    await db.execute(
-                        text(
-                            "UPDATE nightingale.transaction_probe SET value=value+1 WHERE id=1"
-                        )
-                    )
+                )
 
         async with asyncio.timeout(10), asyncio.TaskGroup() as writers:
             writers.create_task(first_writer())

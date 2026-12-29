@@ -30,7 +30,9 @@ def upgrade():
                     AND local_start_minute<local_end_minute))
         )
     """)
-    op.execute("CREATE INDEX ix_schedule_exceptions_professional ON nightingale.schedule_exceptions(professional_id,local_date,account_id)")
+    op.execute(
+        "CREATE INDEX ix_schedule_exceptions_professional ON nightingale.schedule_exceptions(professional_id,local_date,account_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_schedule_exception() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -42,9 +44,15 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_schedule_exception BEFORE UPDATE ON nightingale.schedule_exceptions FOR EACH ROW EXECUTE FUNCTION nightingale.guard_schedule_exception()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.guard_schedule_exception() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.schedule_exceptions TO nightingale_runtime")
+    op.execute(
+        "CREATE TRIGGER guard_schedule_exception BEFORE UPDATE ON nightingale.schedule_exceptions FOR EACH ROW EXECUTE FUNCTION nightingale.guard_schedule_exception()"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.guard_schedule_exception() FROM PUBLIC"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.schedule_exceptions TO nightingale_runtime"
+    )
 
 
 def downgrade():

@@ -45,8 +45,7 @@ class CarePlanDAO(DAO[CarePlan, BaseModel, BaseModel]):
 
         if query.clinical_lifecycle_status is not None:
             statement = statement.where(
-                self.model.clinical_lifecycle_status
-                == query.clinical_lifecycle_status
+                self.model.clinical_lifecycle_status == query.clinical_lifecycle_status
             )
 
         if query.alternative_group_id is not None:

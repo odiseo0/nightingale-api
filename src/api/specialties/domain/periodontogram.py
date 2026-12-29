@@ -1,4 +1,4 @@
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, Self
 
 from pydantic import UUID7, AwareDatetime, ConfigDict, Field, model_validator
@@ -107,7 +107,9 @@ class PeriodontalChartSummary(BaseModel):
 def summarize_periodontal_teeth(
     teeth: list[PeriodontalToothResponse],
 ) -> PeriodontalChartSummary:
-    all_sites = [site for tooth in teeth if not tooth.is_missing for site in tooth.sites]
+    all_sites = [
+        site for tooth in teeth if not tooth.is_missing for site in tooth.sites
+    ]
     total_sites = len(all_sites)
     missing_teeth_count = sum(1 for tooth in teeth if tooth.is_missing)
     bop_sites_count = sum(1 for site in all_sites if site.bleeding_on_probing)
@@ -327,8 +329,7 @@ def compare_periodontal_charts(
             current.summary.bop_percent - baseline.summary.bop_percent
         ),
         pockets_ge_4mm_delta=(
-            current.summary.pockets_ge_4mm_count
-            - baseline.summary.pockets_ge_4mm_count
+            current.summary.pockets_ge_4mm_count - baseline.summary.pockets_ge_4mm_count
         ),
         teeth=teeth_comparisons,
     )

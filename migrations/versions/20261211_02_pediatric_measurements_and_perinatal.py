@@ -2,7 +2,6 @@
 
 from alembic import op
 
-
 revision = "20261211_02"
 down_revision = "20261211_01"
 branch_labels = None
@@ -166,7 +165,9 @@ def downgrade():
             """
         )
 
-    old_goal_kinds = "'weight','temperature','oxygen_saturation','heart_rate','blood_pressure'"
+    old_goal_kinds = (
+        "'weight','temperature','oxygen_saturation','heart_rate','blood_pressure'"
+    )
     op.execute(
         f"ALTER TABLE nightingale.care_plan_goals DROP CONSTRAINT ck_care_plan_goals_measurement_kind, ADD CHECK (measurement_kind IS NULL OR measurement_kind IN ({old_goal_kinds}))"
     )

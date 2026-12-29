@@ -1,8 +1,8 @@
+import unittest
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -41,47 +41,53 @@ def _context(level: str = "read_write", modules: list[str] | None = None):
 class DentalSessionsAndLab3DTests(unittest.TestCase):
     def test_session_and_lab_domain_validation(self):
         patient_id = uuid7()
-        endo = RecordDentalSessionNotePayload.model_validate({
-            "patientId": str(patient_id),
-            "sessionAt": "2026-12-14T10:00:00Z",
-            "branch": "endodontics",
-            "teethFdi": [36],
-            "anesthesiaTechnique": "Troncular alveolar inferior",
-            "anestheticDrug": "Lidocaína 2%",
-            "vasoconstrictor": "Epinefrina 1:80000",
-            "anesthesiaCarpules": Decimal("1.5"),
-            "isolationKind": "absolute_rubber_dam",
-            "canalCount": 3,
-            "workingLengthMm": Decimal("21.5"),
-            "referencePoint": "Cúspide MV",
-            "masterApicalFile": "K30",
-            "irrigant": "NaOCl 2.5%",
-            "obturationOrMedication": "Hidróxido de calcio",
-            "postOpBitePrecaution": True,
-        })
+        endo = RecordDentalSessionNotePayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "sessionAt": "2026-12-14T10:00:00Z",
+                "branch": "endodontics",
+                "teethFdi": [36],
+                "anesthesiaTechnique": "Troncular alveolar inferior",
+                "anestheticDrug": "Lidocaína 2%",
+                "vasoconstrictor": "Epinefrina 1:80000",
+                "anesthesiaCarpules": Decimal("1.5"),
+                "isolationKind": "absolute_rubber_dam",
+                "canalCount": 3,
+                "workingLengthMm": Decimal("21.5"),
+                "referencePoint": "Cúspide MV",
+                "masterApicalFile": "K30",
+                "irrigant": "NaOCl 2.5%",
+                "obturationOrMedication": "Hidróxido de calcio",
+                "postOpBitePrecaution": True,
+            }
+        )
         self.assertEqual(endo.canal_count, 3)
         self.assertTrue(endo.post_op_bite_precaution)
 
-        lab = CreateDentalLabOrderPayload.model_validate({
-            "patientId": str(patient_id),
-            "laboratoryName": "Lab Cerámica Central",
-            "workType": "Corona de zirconia monolítica",
-            "teethFdi": [36],
-            "shadeSpec": "A2",
-            "clinicalStage": "structure_try_in",
-            "orderStatus": "sent_to_lab",
-            "sentDate": "2026-12-14",
-            "promisedDate": "2026-12-21",
-        })
+        lab = CreateDentalLabOrderPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "laboratoryName": "Lab Cerámica Central",
+                "workType": "Corona de zirconia monolítica",
+                "teethFdi": [36],
+                "shadeSpec": "A2",
+                "clinicalStage": "structure_try_in",
+                "orderStatus": "sent_to_lab",
+                "sentDate": "2026-12-14",
+                "promisedDate": "2026-12-21",
+            }
+        )
         self.assertEqual(lab.clinical_stage, "structure_try_in")
 
         with self.assertRaises(ValidationError):
-            RecordDentalSessionNotePayload.model_validate({
-                "patientId": str(patient_id),
-                "sessionAt": "2026-12-14T10:00:00Z",
-                "branch": "operative",
-                "teethFdi": [56],
-            })
+            RecordDentalSessionNotePayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "sessionAt": "2026-12-14T10:00:00Z",
+                    "branch": "operative",
+                    "teethFdi": [56],
+                }
+            )
 
         with self.assertRaises(ValidationError):
             UpdateDentalLabOrderPayload.model_validate({})
@@ -95,7 +101,9 @@ class DentalSessionsAndLab3DTests(unittest.TestCase):
             "UpdateDentalLabOrder",
             "InvalidateDentalLabOrder",
         }
-        self.assertTrue(actions.issubset(set(get_capabilities().value.operation_catalog)))
+        self.assertTrue(
+            actions.issubset(set(get_capabilities().value.operation_catalog))
+        )
         policies = operation_policies()
         for action in actions:
             self.assertEqual(policies[action].sections, ("specialty_templates",))
@@ -110,7 +118,9 @@ class DentalSessionsAndLab3DTests(unittest.TestCase):
             ROOT / "migrations/versions/20261213_07_dental_sessions_and_lab_orders.py"
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_07"', source)
-        self.assertIn('down_revision: Union[str, Sequence[str], None] = "20261213_06"', source)
+        self.assertIn(
+            'down_revision: Union[str, Sequence[str], None] = "20261213_06"', source
+        )
 
 
 class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
@@ -200,16 +210,18 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
         async def _add_lab(_db, row):
             stored["order"] = row
 
-        create_payload = CreateDentalLabOrderPayload.model_validate({
-            "patientId": str(patient_id),
-            "laboratoryName": "Lab Central",
-            "workType": "Corona zirconia",
-            "teethFdi": [36],
-            "clinicalStage": "structure_try_in",
-            "orderStatus": "sent_to_lab",
-            "sentDate": "2026-12-10",
-            "promisedDate": "2026-12-18",
-        })
+        create_payload = CreateDentalLabOrderPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "laboratoryName": "Lab Central",
+                "workType": "Corona zirconia",
+                "teethFdi": [36],
+                "clinicalStage": "structure_try_in",
+                "orderStatus": "sent_to_lab",
+                "sentDate": "2026-12-10",
+                "promisedDate": "2026-12-18",
+            }
+        )
 
         mod_denied = await apply_dental_operation(
             SimpleNamespace(),
@@ -272,7 +284,9 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
                 "UpdateDentalLabOrder",
                 order_id,
                 1,
-                UpdateDentalLabOrderPayload.model_validate({"promisedDate": "2026-12-05"}),
+                UpdateDentalLabOrderPayload.model_validate(
+                    {"promisedDate": "2026-12-05"}
+                ),
                 uuid7(),
             )
             self.assertIsInstance(bad_dates, Err)
@@ -283,7 +297,9 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
 
             self.assertFalse(lab_order_dates_valid("2026-06-15", "2025-01", None))
             self.assertFalse(lab_order_dates_valid("2026-06", None, "2025-12-01"))
-            self.assertTrue(lab_order_dates_valid("2026-06", "2026-06-15", "2026-06-20"))
+            self.assertTrue(
+                lab_order_dates_valid("2026-06", "2026-06-15", "2026-06-20")
+            )
 
             # Update appointmentId + advance to cemented
             updated = await apply_dental_operation(
@@ -292,10 +308,12 @@ class DentalSessionsAndLab3DCaseTests(unittest.IsolatedAsyncioTestCase):
                 "UpdateDentalLabOrder",
                 order_id,
                 1,
-                UpdateDentalLabOrderPayload.model_validate({
-                    "appointmentId": str(appt_id),
-                    "orderStatus": "cemented",
-                }),
+                UpdateDentalLabOrderPayload.model_validate(
+                    {
+                        "appointmentId": str(appt_id),
+                        "orderStatus": "cemented",
+                    }
+                ),
                 uuid7(),
             )
             self.assertIsInstance(updated, Ok)

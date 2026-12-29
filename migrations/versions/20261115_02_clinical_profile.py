@@ -42,7 +42,9 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("CREATE INDEX ix_clinical_profile_history_receipt ON nightingale.patient_clinical_profile_histories(account_id,actor_user_id,operation_id)")
+    op.execute(
+        "CREATE INDEX ix_clinical_profile_history_receipt ON nightingale.patient_clinical_profile_histories(account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         ALTER TABLE nightingale.patient_clinical_profiles
         ADD CONSTRAINT clinical_profile_current_version
@@ -66,8 +68,12 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("CREATE INDEX ix_birth_changes_patient ON nightingale.patient_birth_date_changes(account_id,patient_id,id)")
-    op.execute("CREATE INDEX ix_birth_changes_receipt ON nightingale.patient_birth_date_changes(account_id,actor_user_id,operation_id)")
+    op.execute(
+        "CREATE INDEX ix_birth_changes_patient ON nightingale.patient_birth_date_changes(account_id,patient_id,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_birth_changes_receipt ON nightingale.patient_birth_date_changes(account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.check_clinical_profile() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE current_version integer; entries integer;
@@ -101,12 +107,24 @@ def upgrade():
         END; $$
     """)
     for table in ("patient_clinical_profile_histories", "patient_birth_date_changes"):
-        op.execute(f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_clinical_profile() FROM PUBLIC")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.guard_clinical_history() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.patient_clinical_profiles TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.patient_clinical_profile_histories TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.patient_birth_date_changes TO nightingale_runtime")
+        op.execute(
+            f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+        )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_clinical_profile() FROM PUBLIC"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.guard_clinical_history() FROM PUBLIC"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.patient_clinical_profiles TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.patient_clinical_profile_histories TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.patient_birth_date_changes TO nightingale_runtime"
+    )
 
 
 def downgrade():

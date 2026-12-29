@@ -1,11 +1,11 @@
 import ast
+import os
+import unittest
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-import os
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -43,7 +43,6 @@ from src.api.specialties.domain.synergy import (
 )
 from src.application import app
 from src.core import Err, Ok
-from src.core.utils.utils import Empty
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -110,7 +109,9 @@ class PediatricDentistrySynergy4CTests(unittest.TestCase):
             birth_date=date(2019, 6, 1),  # 7 years old
             enabled_specialty_modules=["pediatric_dentistry"],
             missing_read_sections=[],
-            last_encounter_date=date(2025, 11, 1),  # > 365d -> overdue pediatric control
+            last_encounter_date=date(
+                2025, 11, 1
+            ),  # > 365d -> overdue pediatric control
             immunization_records=[
                 ImmunizationRecordInput(
                     immunization_id=str(uuid7()),
@@ -161,7 +162,10 @@ class PediatricDentistrySynergy4CTests(unittest.TestCase):
             },
         )
         # Sorted overdue -> upcoming -> routine
-        ranks = [{"overdue": 0, "upcoming": 1, "routine": 2}[s.urgency] for s in result.suggestions]
+        ranks = [
+            {"overdue": 0, "upcoming": 1, "routine": 2}[s.urgency]
+            for s in result.suggestions
+        ]
         self.assertEqual(ranks, sorted(ranks))
 
         # Neutral labels must stay strictly inside closed non-clinical set
@@ -227,7 +231,7 @@ class PediatricDentistrySynergy4CTests(unittest.TestCase):
         ceiling = evaluate_dental_anesthetic_ceiling(
             patient_id=patient_id,
             evaluated_at=now,
-            latest_weight_kg=Decimal("22"),
+            latest_weight_kg=Decimal(22),
             latest_weight_measured_at=now - timedelta(days=3),
             patient_age_years=7,
             missing_read_sections=[],
@@ -235,7 +239,9 @@ class PediatricDentistrySynergy4CTests(unittest.TestCase):
         agents = {a.agent_code: a for a in ceiling.agents}
         self.assertEqual(agents["lidocaine_2"].effective_max_mg, Decimal("96.80"))
         self.assertEqual(agents["lidocaine_2"].max_cartridges_exact, Decimal("2.68"))
-        self.assertEqual(agents["lidocaine_2"].max_cartridges_safe_floor, Decimal("2.50"))
+        self.assertEqual(
+            agents["lidocaine_2"].max_cartridges_safe_floor, Decimal("2.50")
+        )
         self.assertIsNone(agents["articaine_4"].age_precaution)
         self.assertIsNotNone(agents["bupivacaine_0_5"].age_precaution)
 
@@ -324,15 +330,21 @@ class PediatricDentistrySynergy4CCaseTests(unittest.IsolatedAsyncioTestCase):
             immunizations="none",
             care_plans="none",
         )
-        with patch(
-            "src.api.specialties.application.synergy_cases.transaction",
-            side_effect=_noop_tx,
-        ), patch(
-            "src.api.specialties.application.synergy_cases.authenticate",
-            new=AsyncMock(return_value=Ok(SimpleNamespace(user_id=no_access.actor.user_id))),
-        ), patch(
-            "src.api.specialties.application.synergy_cases.account_context",
-            new=AsyncMock(return_value=Ok(no_access)),
+        with (
+            patch(
+                "src.api.specialties.application.synergy_cases.transaction",
+                side_effect=_noop_tx,
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.authenticate",
+                new=AsyncMock(
+                    return_value=Ok(SimpleNamespace(user_id=no_access.actor.user_id))
+                ),
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.account_context",
+                new=AsyncMock(return_value=Ok(no_access)),
+            ),
         ):
             denied = await read_clinical_follow_up_suggestions(
                 object(), "tok", account_id, patient_id
@@ -347,44 +359,56 @@ class PediatricDentistrySynergy4CCaseTests(unittest.IsolatedAsyncioTestCase):
             care_plans="none",
         )
         patient = SimpleNamespace(birth_date=date(2019, 6, 1))
-        with patch(
-            "src.api.specialties.application.synergy_cases.transaction",
-            side_effect=_noop_tx,
-        ), patch(
-            "src.api.specialties.application.synergy_cases.authenticate",
-            new=AsyncMock(return_value=Ok(SimpleNamespace(user_id=partial.actor.user_id))),
-        ), patch(
-            "src.api.specialties.application.synergy_cases.account_context",
-            new=AsyncMock(return_value=Ok(partial)),
-        ), patch(
-            "src.api.specialties.application.synergy_cases.clinical_patient",
-            new=AsyncMock(return_value=patient),
-        ), patch(
-            "src.api.specialties.application.synergy_cases.dao_dental_lab_orders.page",
-            new=AsyncMock(return_value=([], 0)),
-        ), patch(
-            "src.api.specialties.application.synergy_cases.dao_pediatric_dental_preventive.page",
-            new=AsyncMock(
-                return_value=(
-                    [
-                        SimpleNamespace(
-                            id=uuid7(),
-                            fluoride_next_due_date="2027-01-10",
-                            caries_risk_level="moderate",
-                        )
-                    ],
-                    1,
-                )
+        with (
+            patch(
+                "src.api.specialties.application.synergy_cases.transaction",
+                side_effect=_noop_tx,
             ),
-        ), patch(
-            "src.api.specialties.application.synergy_cases.clinical_server_time",
-            new=AsyncMock(return_value=now),
-        ), patch(
-            "src.api.specialties.application.synergy_cases.clinical_today",
-            new=AsyncMock(return_value=now.date()),
-        ), patch(
-            "src.api.specialties.application.synergy_cases.record_clinical_read",
-            new=AsyncMock(),
+            patch(
+                "src.api.specialties.application.synergy_cases.authenticate",
+                new=AsyncMock(
+                    return_value=Ok(SimpleNamespace(user_id=partial.actor.user_id))
+                ),
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.account_context",
+                new=AsyncMock(return_value=Ok(partial)),
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.clinical_patient",
+                new=AsyncMock(return_value=patient),
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.dao_dental_lab_orders.page",
+                new=AsyncMock(return_value=([], 0)),
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.dao_pediatric_dental_preventive.page",
+                new=AsyncMock(
+                    return_value=(
+                        [
+                            SimpleNamespace(
+                                id=uuid7(),
+                                fluoride_next_due_date="2027-01-10",
+                                caries_risk_level="moderate",
+                            )
+                        ],
+                        1,
+                    )
+                ),
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.clinical_server_time",
+                new=AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.clinical_today",
+                new=AsyncMock(return_value=now.date()),
+            ),
+            patch(
+                "src.api.specialties.application.synergy_cases.record_clinical_read",
+                new=AsyncMock(),
+            ),
         ):
             res = await read_clinical_follow_up_suggestions(
                 object(), "tok", account_id, patient_id
@@ -409,27 +433,39 @@ class PediatricDentistrySynergy4CCaseTests(unittest.IsolatedAsyncioTestCase):
             service_name_snapshot="Odontopediatría primera vez",
         )
         history_append_mock = AsyncMock()
-        with patch(
-            "src.api.appointments.application.appointments_cases.transaction",
-            side_effect=_noop_tx,
-        ), patch(
-            "src.api.appointments.application.appointments_cases.authenticate",
-            new=AsyncMock(return_value=Ok(SimpleNamespace(user_id=ctx.actor.user_id))),
-        ), patch(
-            "src.api.appointments.application.appointments_cases.account_context",
-            new=AsyncMock(return_value=Ok(ctx)),
-        ), patch(
-            "src.api.appointments.application.appointments_cases.dao_appointments.get_by",
-            new=AsyncMock(return_value=appt_row),
-        ), patch(
-            "src.api.appointments.application.appointments_cases.clinical_patient",
-            new=AsyncMock(return_value=SimpleNamespace(birth_date=date(2019, 6, 1))),
-        ), patch(
-            "src.api.appointments.application.appointments_cases.clinical_today",
-            new=AsyncMock(return_value=date(2026, 12, 15)),
-        ), patch(
-            "src.api.appointments.application.appointments_cases.dao_histories.append",
-            history_append_mock,
+        with (
+            patch(
+                "src.api.appointments.application.appointments_cases.transaction",
+                side_effect=_noop_tx,
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.authenticate",
+                new=AsyncMock(
+                    return_value=Ok(SimpleNamespace(user_id=ctx.actor.user_id))
+                ),
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.account_context",
+                new=AsyncMock(return_value=Ok(ctx)),
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.dao_appointments.get_by",
+                new=AsyncMock(return_value=appt_row),
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.clinical_patient",
+                new=AsyncMock(
+                    return_value=SimpleNamespace(birth_date=date(2019, 6, 1))
+                ),
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.clinical_today",
+                new=AsyncMock(return_value=date(2026, 12, 15)),
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.dao_histories.append",
+                history_append_mock,
+            ),
         ):
             res = await read_appointment_clinical_context(
                 object(), "tok", ctx.account.id, appt_id
@@ -475,7 +511,9 @@ class PediatricDentistrySynergy4CCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(adult.suggestions, [])
 
     async def test_valid_provisional_care_plans_excludes_closed_and_cancelled(self):
-        from src.api.care_plans.application.plan_cases import valid_provisional_care_plans_for_patient
+        from src.api.care_plans.application.plan_cases import (
+            valid_provisional_care_plans_for_patient,
+        )
 
         patient_id = uuid7()
         rows = [

@@ -23,7 +23,7 @@ async def run_online():
 
     try:
         url = make_url(uri)
-    except (ArgumentError, ValueError):
+    except ArgumentError, ValueError:
         raise RuntimeError("Invalid migration database URI") from None
     if url.drivername != "postgresql+asyncpg":
         raise RuntimeError("Migrations require postgresql+asyncpg")

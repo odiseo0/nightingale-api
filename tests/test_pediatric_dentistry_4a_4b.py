@@ -1,12 +1,12 @@
 import ast
+import os
+import re
+import unittest
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-import os
 from pathlib import Path
-import re
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -55,7 +55,9 @@ def _context(
     return SimpleNamespace(
         account=SimpleNamespace(
             id=uuid7(),
-            enabled_specialty_modules=["pediatric_dentistry"] if modules is None else modules,
+            enabled_specialty_modules=["pediatric_dentistry"]
+            if modules is None
+            else modules,
         ),
         actor=SimpleNamespace(user_id=uuid7(), device_id=uuid7()),
         clinical_permissions=ClinicalPermissions(
@@ -79,7 +81,7 @@ class PediatricDentistry4ATests(unittest.TestCase):
         low = evaluate_dental_anesthetic_ceiling(
             patient_id=patient_id,
             evaluated_at=now,
-            latest_weight_kg=Decimal("12"),
+            latest_weight_kg=Decimal(12),
             latest_weight_measured_at=now - timedelta(days=5),
             patient_age_years=3,
             missing_read_sections=[],
@@ -102,10 +104,14 @@ class PediatricDentistry4ATests(unittest.TestCase):
         self.assertEqual(by_code["lidocaine_2"].mg_per_cartridge, Decimal("36.00"))
         self.assertEqual(by_code["lidocaine_2"].effective_max_mg, Decimal("52.80"))
         self.assertEqual(by_code["lidocaine_2"].max_cartridges_exact, Decimal("1.46"))
-        self.assertEqual(by_code["lidocaine_2"].max_cartridges_safe_floor, Decimal("1.25"))
+        self.assertEqual(
+            by_code["lidocaine_2"].max_cartridges_safe_floor, Decimal("1.25")
+        )
         # Mepivacaine 3%: 54 mg/cartridge, 52.80 mg -> 0.98 exact, 0.75 safe floor
         self.assertEqual(by_code["mepivacaine_3"].mg_per_cartridge, Decimal("54.00"))
-        self.assertEqual(by_code["mepivacaine_3"].max_cartridges_safe_floor, Decimal("0.75"))
+        self.assertEqual(
+            by_code["mepivacaine_3"].max_cartridges_safe_floor, Decimal("0.75")
+        )
         # Age notices
         self.assertIsNotNone(by_code["articaine_4"].age_precaution)
         self.assertIsNotNone(by_code["bupivacaine_0_5"].age_precaution)
@@ -115,7 +121,7 @@ class PediatricDentistry4ATests(unittest.TestCase):
         std = evaluate_dental_anesthetic_ceiling(
             patient_id=patient_id,
             evaluated_at=now,
-            latest_weight_kg=Decimal("22"),
+            latest_weight_kg=Decimal(22),
             latest_weight_measured_at=now - timedelta(days=10),
             patient_age_years=7,
             missing_read_sections=[],
@@ -126,16 +132,20 @@ class PediatricDentistry4ATests(unittest.TestCase):
         # Articaine 4%: 22 * 7.0 = 154.00 mg / 72 mg = 2.1388 -> 2.13 exact (rounded down), 2.00 safe floor
         self.assertEqual(std_map["articaine_4"].effective_max_mg, Decimal("154.00"))
         self.assertEqual(std_map["articaine_4"].max_cartridges_exact, Decimal("2.13"))
-        self.assertEqual(std_map["articaine_4"].max_cartridges_safe_floor, Decimal("2.00"))
+        self.assertEqual(
+            std_map["articaine_4"].max_cartridges_safe_floor, Decimal("2.00")
+        )
         # Prilocaine 4%: 22 * 6.0 = 132.00 mg / 72 mg = 1.8333 -> 1.75 safe floor
         self.assertEqual(std_map["prilocaine_4"].effective_max_mg, Decimal("132.00"))
-        self.assertEqual(std_map["prilocaine_4"].max_cartridges_safe_floor, Decimal("1.75"))
+        self.assertEqual(
+            std_map["prilocaine_4"].max_cartridges_safe_floor, Decimal("1.75")
+        )
 
         # High weight (75 kg, 14y) hits all absolute ceilings and clears all age precautions
         high = evaluate_dental_anesthetic_ceiling(
             patient_id=patient_id,
             evaluated_at=now,
-            latest_weight_kg=Decimal("75"),
+            latest_weight_kg=Decimal(75),
             latest_weight_measured_at=now,
             patient_age_years=14,
             missing_read_sections=[],
@@ -207,7 +217,7 @@ class PediatricDentistry4ATests(unittest.TestCase):
         stale = evaluate_dental_anesthetic_ceiling(
             patient_id=patient_id,
             evaluated_at=now,
-            latest_weight_kg=Decimal("20"),
+            latest_weight_kg=Decimal(20),
             latest_weight_measured_at=now - timedelta(days=200),
             patient_age_years=6,
             missing_read_sections=[],
@@ -217,14 +227,14 @@ class PediatricDentistry4ATests(unittest.TestCase):
         override = evaluate_dental_anesthetic_ceiling(
             patient_id=patient_id,
             evaluated_at=now,
-            latest_weight_kg=Decimal("20"),
+            latest_weight_kg=Decimal(20),
             latest_weight_measured_at=now,
             patient_age_years=6,
             missing_read_sections=["measurements"],
-            weight_kg_override=Decimal("24"),
+            weight_kg_override=Decimal(24),
         )
         self.assertEqual(override.weight_source, "override")
-        self.assertEqual(override.weight_kg_used, Decimal("24"))
+        self.assertEqual(override.weight_kg_used, Decimal(24))
         self.assertIsNone(override.weight_measured_at)
         self.assertEqual(len(override.agents), 6)
 
@@ -248,23 +258,29 @@ class PediatricDentistry4ACaseTests(unittest.IsolatedAsyncioTestCase):
         ctx_no_meas = _context("read", "none")
         ctx_ok = _context("read", "read")
 
-        with patch(
-            "src.api.specialties.application.anesthetic_cases.transaction",
-            side_effect=_noop_tx,
-        ), patch(
-            "src.api.clinical_records.application.access_cases.authenticate",
-            new=AsyncMock(return_value=Ok(SimpleNamespace(user_id=ctx_denied.actor.user_id))),
-        ), patch(
-            "src.api.clinical_records.application.access_cases.account_context",
-            new=AsyncMock(
-                return_value=Ok(
-                    SimpleNamespace(
-                        account=SimpleNamespace(id=account_id, status="active"),
-                        actor=ctx_denied.actor,
-                        owner=False,
-                        clinical_permissions=ctx_denied.clinical_permissions,
+        with (
+            patch(
+                "src.api.specialties.application.anesthetic_cases.transaction",
+                side_effect=_noop_tx,
+            ),
+            patch(
+                "src.api.clinical_records.application.access_cases.authenticate",
+                new=AsyncMock(
+                    return_value=Ok(SimpleNamespace(user_id=ctx_denied.actor.user_id))
+                ),
+            ),
+            patch(
+                "src.api.clinical_records.application.access_cases.account_context",
+                new=AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            account=SimpleNamespace(id=account_id, status="active"),
+                            actor=ctx_denied.actor,
+                            owner=False,
+                            clinical_permissions=ctx_denied.clinical_permissions,
+                        )
                     )
-                )
+                ),
             ),
         ):
             res = await read_dental_anesthetic_ceiling(
@@ -274,21 +290,27 @@ class PediatricDentistry4ACaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(res.error, AccessDenied)
 
         patient = SimpleNamespace(birth_date=date(2019, 5, 10))
-        with patch(
-            "src.api.specialties.application.anesthetic_cases.transaction",
-            side_effect=_noop_tx,
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.clinical_read_scope",
-            new=AsyncMock(return_value=Ok(ctx_no_meas)),
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.clinical_patient",
-            new=AsyncMock(return_value=patient),
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.clinical_server_time",
-            new=AsyncMock(return_value=now),
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.record_clinical_read",
-            new=AsyncMock(),
+        with (
+            patch(
+                "src.api.specialties.application.anesthetic_cases.transaction",
+                side_effect=_noop_tx,
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.clinical_read_scope",
+                new=AsyncMock(return_value=Ok(ctx_no_meas)),
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.clinical_patient",
+                new=AsyncMock(return_value=patient),
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.clinical_server_time",
+                new=AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.record_clinical_read",
+                new=AsyncMock(),
+            ),
         ):
             res = await read_dental_anesthetic_ceiling(
                 object(), "tok", account_id, patient_id, DentalAnestheticCeilingQuery()
@@ -318,24 +340,31 @@ class PediatricDentistry4ACaseTests(unittest.IsolatedAsyncioTestCase):
                 measured_at=now - timedelta(days=2),
             ),
         ]
-        with patch(
-            "src.api.specialties.application.anesthetic_cases.transaction",
-            side_effect=_noop_tx,
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.clinical_read_scope",
-            new=AsyncMock(return_value=Ok(ctx_ok)),
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.clinical_patient",
-            new=AsyncMock(return_value=patient),
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.read_patient_measurement_series",
-            new=AsyncMock(return_value=rows),
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.clinical_server_time",
-            new=AsyncMock(return_value=now),
-        ), patch(
-            "src.api.specialties.application.anesthetic_cases.record_clinical_read",
-            new=AsyncMock(),
+        with (
+            patch(
+                "src.api.specialties.application.anesthetic_cases.transaction",
+                side_effect=_noop_tx,
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.clinical_read_scope",
+                new=AsyncMock(return_value=Ok(ctx_ok)),
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.clinical_patient",
+                new=AsyncMock(return_value=patient),
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.read_patient_measurement_series",
+                new=AsyncMock(return_value=rows),
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.clinical_server_time",
+                new=AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.specialties.application.anesthetic_cases.record_clinical_read",
+                new=AsyncMock(),
+            ),
         ):
             res = await read_dental_anesthetic_ceiling(
                 object(), "tok", account_id, patient_id, DentalAnestheticCeilingQuery()
@@ -349,73 +378,85 @@ class PediatricDentistry4ACaseTests(unittest.IsolatedAsyncioTestCase):
 class PediatricDentistry4BTests(unittest.TestCase):
     def test_preventive_domain_validation(self):
         patient_id = uuid7()
-        valid = RecordPediatricDentalPreventivePayload.model_validate({
-            "patientId": str(patient_id),
-            "recordedAt": "2026-12-15T10:00:00Z",
-            "cariesRiskLevel": "moderate",
-            "fluorideVarnishApplied": True,
-            "fluorideVarnishProduct": "NaF 5% Barniz",
-            "fluorideNextDueDate": "2027-06-15",
-            "sealantTeethFdi": [55, 16, 26],
-            "eruptionStage": "mixed",
-            "eruptingTeethFdi": [16, 46],
-            "exfoliatingTeethFdi": [51, 61],
-            "hygieneGuidanceGiven": True,
-            "dietCounselingGiven": True,
-            "ageGuidanceBand": "6_12y",
-        })
+        valid = RecordPediatricDentalPreventivePayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "recordedAt": "2026-12-15T10:00:00Z",
+                "cariesRiskLevel": "moderate",
+                "fluorideVarnishApplied": True,
+                "fluorideVarnishProduct": "NaF 5% Barniz",
+                "fluorideNextDueDate": "2027-06-15",
+                "sealantTeethFdi": [55, 16, 26],
+                "eruptionStage": "mixed",
+                "eruptingTeethFdi": [16, 46],
+                "exfoliatingTeethFdi": [51, 61],
+                "hygieneGuidanceGiven": True,
+                "dietCounselingGiven": True,
+                "ageGuidanceBand": "6_12y",
+            }
+        )
         self.assertEqual(valid.sealant_teeth_fdi, [55, 16, 26])
 
         # Invalid FDI 56
         with self.assertRaises(ValidationError):
-            RecordPediatricDentalPreventivePayload.model_validate({
-                "patientId": str(patient_id),
-                "recordedAt": "2026-12-15T10:00:00Z",
-                "cariesRiskLevel": "low",
-                "eruptionStage": "mixed",
-                "sealantTeethFdi": [56],
-            })
+            RecordPediatricDentalPreventivePayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "recordedAt": "2026-12-15T10:00:00Z",
+                    "cariesRiskLevel": "low",
+                    "eruptionStage": "mixed",
+                    "sealantTeethFdi": [56],
+                }
+            )
 
         # Permanent tooth rejected in exfoliating_teeth_fdi
         with self.assertRaises(ValidationError):
-            RecordPediatricDentalPreventivePayload.model_validate({
-                "patientId": str(patient_id),
-                "recordedAt": "2026-12-15T10:00:00Z",
-                "cariesRiskLevel": "low",
-                "eruptionStage": "mixed",
-                "exfoliating_teeth_fdi": [16],
-            })
+            RecordPediatricDentalPreventivePayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "recordedAt": "2026-12-15T10:00:00Z",
+                    "cariesRiskLevel": "low",
+                    "eruptionStage": "mixed",
+                    "exfoliating_teeth_fdi": [16],
+                }
+            )
 
         # Duplicate FDI rejected
         with self.assertRaises(ValidationError):
-            RecordPediatricDentalPreventivePayload.model_validate({
-                "patientId": str(patient_id),
-                "recordedAt": "2026-12-15T10:00:00Z",
-                "cariesRiskLevel": "low",
-                "eruptionStage": "mixed",
-                "erupting_teeth_fdi": [16, 16],
-            })
+            RecordPediatricDentalPreventivePayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "recordedAt": "2026-12-15T10:00:00Z",
+                    "cariesRiskLevel": "low",
+                    "eruptionStage": "mixed",
+                    "erupting_teeth_fdi": [16, 16],
+                }
+            )
 
         # Fluoride product without fluoride_varnish_applied=True rejected
         with self.assertRaises(ValidationError):
-            RecordPediatricDentalPreventivePayload.model_validate({
-                "patientId": str(patient_id),
-                "recordedAt": "2026-12-15T10:00:00Z",
-                "cariesRiskLevel": "low",
-                "eruptionStage": "mixed",
-                "fluorideVarnishApplied": False,
-                "fluorideVarnishProduct": "NaF 5%",
-            })
+            RecordPediatricDentalPreventivePayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "recordedAt": "2026-12-15T10:00:00Z",
+                    "cariesRiskLevel": "low",
+                    "eruptionStage": "mixed",
+                    "fluorideVarnishApplied": False,
+                    "fluorideVarnishProduct": "NaF 5%",
+                }
+            )
 
         # Extra / billing fields forbidden
         with self.assertRaises(ValidationError):
-            RecordPediatricDentalPreventivePayload.model_validate({
-                "patientId": str(patient_id),
-                "recordedAt": "2026-12-15T10:00:00Z",
-                "cariesRiskLevel": "low",
-                "eruptionStage": "mixed",
-                "priceUsd": "25.00",
-            })
+            RecordPediatricDentalPreventivePayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "recordedAt": "2026-12-15T10:00:00Z",
+                    "cariesRiskLevel": "low",
+                    "eruptionStage": "mixed",
+                    "priceUsd": "25.00",
+                }
+            )
 
         # Empty update rejected
         with self.assertRaises(ValidationError):
@@ -427,7 +468,9 @@ class PediatricDentistry4BTests(unittest.TestCase):
             "UpdatePediatricDentalPreventive",
             "InvalidatePediatricDentalPreventive",
         }
-        self.assertTrue(actions.issubset(set(get_capabilities().value.operation_catalog)))
+        self.assertTrue(
+            actions.issubset(set(get_capabilities().value.operation_catalog))
+        )
         policies = operation_policies()
         for action in actions:
             self.assertEqual(policies[action].sections, ("specialty_templates",))
@@ -450,7 +493,9 @@ class PediatricDentistry4BTests(unittest.TestCase):
             ROOT / "migrations/versions/20261215_01_pediatric_dental_preventive.py"
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261215_01"', mig_src)
-        self.assertIn('down_revision: Union[str, Sequence[str], None] = "20261213_08"', mig_src)
+        self.assertIn(
+            'down_revision: Union[str, Sequence[str], None] = "20261213_08"', mig_src
+        )
         self.assertIn("guard_clinical_history()", mig_src)
         self.assertIn("nightingale_runtime", mig_src)
         for name in re.findall(r"CONSTRAINT\s+(ck_pd_prev_[a-z0-9_]+)", mig_src):
@@ -516,24 +561,31 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
                 return row
             return Empty
 
-        with patch(
-            "src.api.specialties.application.pediatric_preventive_cases.dao_pediatric_dental_preventive.get_by",
-            side_effect=_get_record,
-        ), patch(
-            "src.api.specialties.application.pediatric_preventive_cases.dao_pediatric_dental_preventive.add",
-            side_effect=_add_record,
-        ), patch(
-            "src.api.specialties.application.pediatric_preventive_cases.dao_pediatric_dental_preventive.flush",
-            new=AsyncMock(),
-        ), patch(
-            "src.api.specialties.application.pediatric_preventive_cases.dao_pediatric_dental_preventive_histories.add",
-            new=AsyncMock(),
-        ), patch(
-            "src.api.specialties.application.pediatric_preventive_cases.lock_clinical_patient",
-            new=AsyncMock(return_value=SimpleNamespace(id=patient_id)),
-        ), patch(
-            "src.api.specialties.application.pediatric_preventive_cases.clinical_server_time",
-            new=AsyncMock(return_value=now),
+        with (
+            patch(
+                "src.api.specialties.application.pediatric_preventive_cases.dao_pediatric_dental_preventive.get_by",
+                side_effect=_get_record,
+            ),
+            patch(
+                "src.api.specialties.application.pediatric_preventive_cases.dao_pediatric_dental_preventive.add",
+                side_effect=_add_record,
+            ),
+            patch(
+                "src.api.specialties.application.pediatric_preventive_cases.dao_pediatric_dental_preventive.flush",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.specialties.application.pediatric_preventive_cases.dao_pediatric_dental_preventive_histories.add",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.specialties.application.pediatric_preventive_cases.lock_clinical_patient",
+                new=AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.specialties.application.pediatric_preventive_cases.clinical_server_time",
+                new=AsyncMock(return_value=now),
+            ),
         ):
             created = await apply_dental_operation(
                 object(),
@@ -590,10 +642,16 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
         self,
     ):
         from pydantic import ValidationError
+
         from src.api.sync.application.snapshot_cases import create_snapshot
         from src.api.sync.domain.downloads import SnapshotRequest, SyncItem
 
-        for bad_field in ("recordedAt", "cariesRiskLevel", "fluorideVarnishApplied", "eruptionStage"):
+        for bad_field in (
+            "recordedAt",
+            "cariesRiskLevel",
+            "fluorideVarnishApplied",
+            "eruptionStage",
+        ):
             with self.assertRaises(ValidationError):
                 UpdatePediatricDentalPreventivePayload.model_validate({bad_field: None})
 
@@ -637,7 +695,9 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
         )
         snap_ctx = SimpleNamespace(
             owner=True,
-            account=SimpleNamespace(id=uuid7(), time_zone="America/Caracas", status="active"),
+            account=SimpleNamespace(
+                id=uuid7(), time_zone="America/Caracas", status="active"
+            ),
             actor=SimpleNamespace(user_id=uuid7(), device_id=uuid7()),
             clinical_permissions=ClinicalPermissions(),
             billing_permissions=SimpleNamespace(granted=lambda _k: False),
@@ -662,23 +722,65 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
                     "src.api.sync.application.snapshot_cases.authorized_context",
                     AsyncMock(
                         return_value=Ok(
-                            (snap_ctx, SimpleNamespace(last_sequence=1, permission_epoch=1))
+                            (
+                                snap_ctx,
+                                SimpleNamespace(last_sequence=1, permission_epoch=1),
+                            )
                         )
                     ),
                 ),
-                ("src.api.sync.application.snapshot_cases.dao_heads.get_server_time", AsyncMock(return_value=now)),
-                ("src.api.sync.application.snapshot_cases.dao_heads.local_date", AsyncMock(return_value=now.date())),
-                ("src.api.sync.application.snapshot_cases.dao_heads.window_bounds", AsyncMock(return_value=(now, now + timedelta(days=212)))),
-                ("src.api.sync.application.snapshot_cases.snapshot_accounts", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_subscription", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_appointments", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_clinical", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_encounters", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_encounter_addenda", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_encounter_diagnoses", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_declared_medications", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_care_plans", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_diagnostic_reports", AsyncMock(return_value=[])),
+                (
+                    "src.api.sync.application.snapshot_cases.dao_heads.get_server_time",
+                    AsyncMock(return_value=now),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.dao_heads.local_date",
+                    AsyncMock(return_value=now.date()),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.dao_heads.window_bounds",
+                    AsyncMock(return_value=(now, now + timedelta(days=212))),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_accounts",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_subscription",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_appointments",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_clinical",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_encounters",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_encounter_addenda",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_encounter_diagnoses",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_declared_medications",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_care_plans",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_diagnostic_reports",
+                    AsyncMock(return_value=[]),
+                ),
                 (
                     "src.api.sync.application.snapshot_cases.snapshot_specialty_templates",
                     AsyncMock(
@@ -692,16 +794,43 @@ class PediatricDentistry4BCaseTests(unittest.IsolatedAsyncioTestCase):
                         ]
                     ),
                 ),
-                ("src.api.sync.application.snapshot_cases.snapshot_billing", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_clinical_documents", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_inventory", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_patients", AsyncMock(side_effect=_snap_patients)),
-                ("src.api.sync.application.snapshot_cases.snapshot_services", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.snapshot_schedule", AsyncMock(return_value=[])),
-                ("src.api.sync.application.snapshot_cases.dao_snapshots.create", AsyncMock(side_effect=_create_snap)),
-                ("src.api.sync.application.snapshot_cases.dao_snapshot_items.record_many", AsyncMock()),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_billing",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_clinical_documents",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_inventory",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_patients",
+                    AsyncMock(side_effect=_snap_patients),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_services",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.snapshot_schedule",
+                    AsyncMock(return_value=[]),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.dao_snapshots.create",
+                    AsyncMock(side_effect=_create_snap),
+                ),
+                (
+                    "src.api.sync.application.snapshot_cases.dao_snapshot_items.record_many",
+                    AsyncMock(),
+                ),
                 ("src.api.sync.application.snapshot_cases.record_control", AsyncMock()),
-                ("src.api.sync.application.snapshot_cases.sign_position", lambda *_a, **_kw: "sig"),
+                (
+                    "src.api.sync.application.snapshot_cases.sign_position",
+                    lambda *_a, **_kw: "sig",
+                ),
                 (
                     "src.api.sync.application.snapshot_cases.api_settings.sync_signing_key",
                     SimpleNamespace(get_secret_value=lambda: "secret"),

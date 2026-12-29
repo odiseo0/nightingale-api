@@ -21,13 +21,19 @@ async def purge():
 
 
 def main() -> int:
-    argparse.ArgumentParser(description="Retirar lotes de resultados, grupos y capturas vencidos; conservar recibos, historia y auditoría").parse_args()
+    argparse.ArgumentParser(
+        description="Retirar lotes de resultados, grupos y capturas vencidos; conservar recibos, historia y auditoría"
+    ).parse_args()
     uri = os.environ.get("MAINTENANCE_DATABASE_URI", "")
     try:
         url = make_url(uri)
-        if url.drivername != "postgresql+asyncpg" or not all((url.host, url.database, url.username, url.password)) or (url.port is not None and not 1 <= url.port <= 65535):
+        if (
+            url.drivername != "postgresql+asyncpg"
+            or not all((url.host, url.database, url.username, url.password))
+            or (url.port is not None and not 1 <= url.port <= 65535)
+        ):
             raise ValueError()
-    except (ValueError, SQLAlchemyError):
+    except ValueError, SQLAlchemyError:
         print("La conexión de mantenimiento no es válida", file=sys.stderr)
         return 2
 
@@ -35,13 +41,16 @@ def main() -> int:
     try:
         from src.core import Err, Ok
         from src.core.db import DAOError
-    except (ValidationError, SQLAlchemyError):
+    except ValidationError, SQLAlchemyError:
         print("La configuración de la base no es válida", file=sys.stderr)
         return 2
     try:
         result = asyncio.run(purge())
-    except (ValidationError, SQLAlchemyError, DAOError, OSError, TimeoutError):
-        print("No se pudo confirmar el mantenimiento; comprueba el estado antes de repetir", file=sys.stderr)
+    except ValidationError, SQLAlchemyError, DAOError, OSError, TimeoutError:
+        print(
+            "No se pudo confirmar el mantenimiento; comprueba el estado antes de repetir",
+            file=sys.stderr,
+        )
         return 2
     match result:
         case Ok(count):

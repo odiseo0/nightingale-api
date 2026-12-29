@@ -26,7 +26,7 @@ from src.api.clinical_documents.domain.documents import (
 
 def _decode_pdf_text(pdf: bytes) -> str:
     tokens: list[str] = []
-    for stream_match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.S):
+    for stream_match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.DOTALL):
         stream = stream_match.group(1).decode("ascii")
         for match in re.finditer(r"\(([^()]*(?:\\.[^()]*)*)\)\s*Tj", stream):
             raw = match.group(1)
@@ -40,7 +40,9 @@ def _decode_pdf_text(pdf: bytes) -> str:
                         out.append(ord(nxt))
                         i += 2
                         continue
-                    if i + 3 < len(raw) and all(c in "01234567" for c in raw[i + 1 : i + 4]):
+                    if i + 3 < len(raw) and all(
+                        c in "01234567" for c in raw[i + 1 : i + 4]
+                    ):
                         out.append(int(raw[i + 1 : i + 4], 8))
                         i += 4
                         continue
@@ -50,7 +52,9 @@ def _decode_pdf_text(pdf: bytes) -> str:
     return "\n".join(tokens)
 
 
-def _sample_prescription_doc(professional: ProfessionalSnapshot) -> ClinicalDocumentResponse:
+def _sample_prescription_doc(
+    professional: ProfessionalSnapshot,
+) -> ClinicalDocumentResponse:
     now = datetime(2026, 12, 27, 16, 0, tzinfo=UTC)
     return ClinicalDocumentResponse(
         id=uuid7(),
@@ -229,7 +233,9 @@ class ClinicalDocumentsPdfCredentialsTests(unittest.TestCase):
             version=2,
         )
         pdf = render_prescription_copy_pdf(
-            doc, copy_kind="patient", verification_url="https://verify.example.test/v/rec2"
+            doc,
+            copy_kind="patient",
+            verification_url="https://verify.example.test/v/rec2",
         )
         text = _decode_pdf_text(pdf)
         self.assertIn("General e Interna Integral", text)

@@ -15,7 +15,9 @@ def upgrade():
         CHECK (clinical_section IN ('profile','conditions','allergies'))
     """)
     op.execute("SET CONSTRAINTS ALL IMMEDIATE")
-    op.execute("ALTER TABLE nightingale.operation_receipts DISABLE TRIGGER guard_operation_history")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DISABLE TRIGGER guard_operation_history"
+    )
     op.execute("""
         UPDATE nightingale.operation_receipts
         SET clinical_section = CASE
@@ -34,8 +36,12 @@ def upgrade():
         )
     """)
     op.execute("SET CONSTRAINTS ALL IMMEDIATE")
-    op.execute("ALTER TABLE nightingale.operation_receipts ENABLE TRIGGER guard_operation_history")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts ENABLE TRIGGER guard_operation_history"
+    )
 
 
 def downgrade():
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP COLUMN clinical_section")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP COLUMN clinical_section"
+    )

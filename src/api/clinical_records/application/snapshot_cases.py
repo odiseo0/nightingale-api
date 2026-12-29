@@ -218,7 +218,10 @@ async def snapshot_clinical(
                 items.append(
                     SyncItem(
                         entity_type="patient_clinical_section_review",
-                        entity_key={"patientId": review.patient_id, "section": "allergies"},
+                        entity_key={
+                            "patientId": review.patient_id,
+                            "section": "allergies",
+                        },
                         entity_version=review.version,
                         state=section_review_response(
                             "allergies",
@@ -288,7 +291,9 @@ async def snapshot_clinical(
                     entity_version=row.version,
                     state=development_response(row),
                 )
-                for row in await dao_pediatric_development.valid_snapshot(db, account_id)
+                for row in await dao_pediatric_development.valid_snapshot(
+                    db, account_id
+                )
             )
         if has("clinical_pediatric_screenings"):
             items.extend(
@@ -308,7 +313,9 @@ async def snapshot_clinical(
                     entity_version=row.version,
                     state=physical_exam_response(row),
                 )
-                for row in await dao_pediatric_physical_exams.valid_snapshot(db, account_id)
+                for row in await dao_pediatric_physical_exams.valid_snapshot(
+                    db, account_id
+                )
             )
         if has("clinical_general_physical_exams"):
             items.extend(
@@ -318,7 +325,9 @@ async def snapshot_clinical(
                     entity_version=row.version,
                     state=general_physical_exam_response(row),
                 )
-                for row in await dao_general_physical_exams.valid_snapshot(db, account_id)
+                for row in await dao_general_physical_exams.valid_snapshot(
+                    db, account_id
+                )
             )
         if has("clinical_pediatric_adolescent"):
             items.extend(
@@ -386,7 +395,9 @@ async def export_patient_clinical(
         include_total=False,
     )
     if not include_entered_in_error:
-        conditions = [c for c in conditions if c.verification_status != "entered-in-error"]
+        conditions = [
+            c for c in conditions if c.verification_status != "entered-in-error"
+        ]
 
     allergies, _ = await dao_allergies.get_multi(
         db,
@@ -396,7 +407,9 @@ async def export_patient_clinical(
         include_total=False,
     )
     if not include_entered_in_error:
-        allergies = [a for a in allergies if a.verification_status != "entered-in-error"]
+        allergies = [
+            a for a in allergies if a.verification_status != "entered-in-error"
+        ]
 
     reviews, _ = await dao_section_reviews.get_multi(
         db,

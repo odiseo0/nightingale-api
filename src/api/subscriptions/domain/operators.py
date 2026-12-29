@@ -51,24 +51,12 @@ def revoke_operator(operator: PlatformOperator) -> PlatformOperator:
     if operator.status == "revoked":
         raise OperatorAccessDeniedError("operator is already revoked")
 
-    return operator.model_copy(update={"status": "revoked", "version": operator.version + 1})
+    return operator.model_copy(
+        update={"status": "revoked", "version": operator.version + 1}
+    )
 
 
-from dataclasses import dataclass  # noqa: E402
-from typing import Literal  # noqa: E402
-from uuid import uuid7  # noqa: E402
-
-from pydantic import ConfigDict, Field  # noqa: E402
-
-from src.api.subscriptions.domain.operators import OperatorAction  # noqa: E402
-from src.core.schema import BaseModel  # noqa: E402
-
-
-class OperatorModel2(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class OperatorCreateRequest(OperatorModel2):
+class OperatorCreateRequest(OperatorModel):
     operation_id: UUID
     oidc_issuer: str = Field(min_length=1)
     oidc_subject: str = Field(min_length=1)
@@ -76,7 +64,7 @@ class OperatorCreateRequest(OperatorModel2):
     actions: frozenset[OperatorAction] = Field(min_length=1)
 
 
-class OperatorView(OperatorModel2):
+class OperatorView(OperatorModel):
     operator_id: UUID
     display_name: str
     actions: list[str]
@@ -84,42 +72,42 @@ class OperatorView(OperatorModel2):
     version: int
 
 
-class OperatorResponse(OperatorModel2):
+class OperatorResponse(OperatorModel):
     operator: OperatorView
 
 
-class OperatorPage(OperatorModel2):
+class OperatorPage(OperatorModel):
     items: list[OperatorView]
     total: int
 
 
-class OperatorTokenIssued(OperatorModel2):
+class OperatorTokenIssued(OperatorModel):
     token_type: Literal["Bearer"] = "Bearer"
     access_token: str = Field(repr=False)
     operator_id: UUID
     issued_at: datetime
 
 
-class OperatorLoginRequest(OperatorModel2):
+class OperatorLoginRequest(OperatorModel):
     identifier: str = Field(min_length=1, max_length=254)
     password: Annotated[
         str, StringConstraints(strip_whitespace=False, min_length=1, max_length=1024)
     ] = Field(repr=False)
 
 
-class OperatorMfaRequest(OperatorModel2):
+class OperatorMfaRequest(OperatorModel):
     challenge_id: Annotated[
         str, StringConstraints(strip_whitespace=False, min_length=1, max_length=256)
     ]
     code: str = Field(min_length=1, max_length=32)
 
 
-class OperatorLoginAuthenticated(OperatorModel2):
+class OperatorLoginAuthenticated(OperatorModel):
     status: Literal["authenticated"] = "authenticated"
     credential: OperatorTokenIssued
 
 
-class OperatorLoginMfaRequired(OperatorModel2):
+class OperatorLoginMfaRequired(OperatorModel):
     status: Literal["mfa_required"] = "mfa_required"
     challenge_id: Annotated[str, StringConstraints(strip_whitespace=False)]
     methods: list[str]

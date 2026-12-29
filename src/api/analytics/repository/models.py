@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import ClassVar
 from uuid import UUID
 
 from sqlalchemy import BigInteger, Numeric, Text
@@ -10,7 +11,7 @@ from src.core.db.model import Base, UpdatedDate
 
 class AnalyticMeasurementPoint(Base):
     __tablename__: str = "measurement_points"
-    __table_args__ = {"schema": "analytics"}
+    __table_args__: ClassVar[dict[str, str]] = {"schema": "analytics"}
 
     account_id: Mapped[UUID] = mapped_column(primary_key=True)
     patient_id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -27,7 +28,7 @@ class AnalyticMeasurementPoint(Base):
 
 class AnalyticEtlState(UpdatedDate, Base):
     __tablename__ = "etl_state"
-    __table_args__ = {"schema": "analytics"}
+    __table_args__: ClassVar[dict[str, str]] = {"schema": "analytics"}
 
     account_id: Mapped[UUID] = mapped_column(primary_key=True)
     last_change_seq: Mapped[int] = mapped_column(BigInteger)

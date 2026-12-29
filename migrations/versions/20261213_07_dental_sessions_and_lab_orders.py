@@ -5,14 +5,14 @@ Revises: 20261213_06
 Create Date: 2026-12-14
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "20261213_07"
-down_revision: Union[str, Sequence[str], None] = "20261213_06"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261213_06"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -227,18 +227,34 @@ def upgrade() -> None:
         "DEFERRABLE INITIALLY DEFERRED"
     )
 
-    op.execute("CREATE INDEX ix_dental_session_notes_list ON nightingale.dental_session_notes(account_id, patient_id, record_status, session_at, id)")
-    op.execute("CREATE INDEX ix_dental_session_note_histories_receipt ON nightingale.dental_session_note_histories(account_id, actor_user_id, operation_id)")
-    op.execute("CREATE INDEX ix_dental_lab_orders_list ON nightingale.dental_lab_orders(account_id, patient_id, record_status, order_status, id)")
-    op.execute("CREATE INDEX ix_dental_lab_order_histories_receipt ON nightingale.dental_lab_order_histories(account_id, actor_user_id, operation_id)")
+    op.execute(
+        "CREATE INDEX ix_dental_session_notes_list ON nightingale.dental_session_notes(account_id, patient_id, record_status, session_at, id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_dental_session_note_histories_receipt ON nightingale.dental_session_note_histories(account_id, actor_user_id, operation_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_dental_lab_orders_list ON nightingale.dental_lab_orders(account_id, patient_id, record_status, order_status, id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_dental_lab_order_histories_receipt ON nightingale.dental_lab_order_histories(account_id, actor_user_id, operation_id)"
+    )
 
     for table in ("dental_session_notes", "dental_lab_orders"):
-        op.execute(f"CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()")
-        op.execute(f"GRANT SELECT, INSERT, UPDATE ON nightingale.{table} TO nightingale_runtime")
+        op.execute(
+            f"CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()"
+        )
+        op.execute(
+            f"GRANT SELECT, INSERT, UPDATE ON nightingale.{table} TO nightingale_runtime"
+        )
 
     for htable in ("dental_session_note_histories", "dental_lab_order_histories"):
-        op.execute(f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{htable} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-        op.execute(f"GRANT SELECT, INSERT ON nightingale.{htable} TO nightingale_runtime")
+        op.execute(
+            f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{htable} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+        )
+        op.execute(
+            f"GRANT SELECT, INSERT ON nightingale.{htable} TO nightingale_runtime"
+        )
 
 
 def downgrade() -> None:

@@ -35,7 +35,10 @@ async def snapshot_appointments(
             }
         )
         rows, total = await dao_appointments.page(db, context.account.id, query)
-        states = [AppointmentResponse.model_validate(appointment_response(row)) for row in rows]
+        states = [
+            AppointmentResponse.model_validate(appointment_response(row))
+            for row in rows
+        ]
         histories = await captured_histories(db, states)
 
         for row, state in zip(rows, states, strict=True):

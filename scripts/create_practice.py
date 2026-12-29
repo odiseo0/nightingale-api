@@ -35,13 +35,16 @@ def main() -> int:
         data = BootstrapPracticeInput.model_validate_json(
             arguments.file.read_text(encoding="utf-8")
         )
-    except (OSError, UnicodeError, ValidationError):
+    except OSError, UnicodeError, ValidationError:
         print("El archivo de alta no contiene una entrada válida", file=sys.stderr)
         return 2
 
     uri = os.environ.get("BOOTSTRAP_DATABASE_URI")
     if not uri:
-        print("Configura BOOTSTRAP_DATABASE_URI con la identidad administrativa", file=sys.stderr)
+        print(
+            "Configura BOOTSTRAP_DATABASE_URI con la identidad administrativa",
+            file=sys.stderr,
+        )
         return 2
 
     try:
@@ -52,7 +55,7 @@ def main() -> int:
             or (url.port is not None and not 1 <= url.port <= 65535)
         ):
             raise ValueError()
-    except (ValueError, SQLAlchemyError):
+    except ValueError, SQLAlchemyError:
         print("La conexión administrativa no es válida", file=sys.stderr)
         return 2
 
@@ -75,14 +78,17 @@ def main() -> int:
     os.environ["SQLALCHEMY_DATABASE_URI"] = uri
     try:
         from src.core.db import DAOError
-    except (ValidationError, SQLAlchemyError):
+    except ValidationError, SQLAlchemyError:
         print("La configuración de la base no es válida", file=sys.stderr)
         return 2
 
     try:
         result = asyncio.run(create_practice(data))
-    except (DAOError, SQLAlchemyError, PostgresError, OSError, TimeoutError):
-        print("No se pudo confirmar el alta; consulta el estado antes de repetir", file=sys.stderr)
+    except DAOError, SQLAlchemyError, PostgresError, OSError, TimeoutError:
+        print(
+            "No se pudo confirmar el alta; consulta el estado antes de repetir",
+            file=sys.stderr,
+        )
         return 2
 
     match result:

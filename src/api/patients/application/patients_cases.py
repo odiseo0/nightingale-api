@@ -111,11 +111,8 @@ async def profile_satisfies(
         relationship_change=relationship_change,
     )
 
-    minor = (
-        profile.birth_date is not None
-        and profile.is_minor_on(
-            await dao_patients.local_date(db, context.account.time_zone, instant)
-        )
+    minor = profile.birth_date is not None and profile.is_minor_on(
+        await dao_patients.local_date(db, context.account.time_zone, instant)
     )
 
     if minor and not responsible:
@@ -144,11 +141,8 @@ async def profile_bookable(
 
     # AUD-31: LOPNNA requires an active responsible legal guardian for ALL minors (<18),
     # regardless of identification_basis (including own_document).
-    minor = (
-        profile.birth_date is not None
-        and profile.is_minor_on(
-            await dao_patients.local_date(db, context.account.time_zone, instant)
-        )
+    minor = profile.birth_date is not None and profile.is_minor_on(
+        await dao_patients.local_date(db, context.account.time_zone, instant)
     )
     if minor and not responsible:
         return False
@@ -156,9 +150,7 @@ async def profile_bookable(
     if profile.identification_basis == "minor_without_document":
         return responsible and (profile.birth_date is None or minor)
 
-    return responsible or (
-        profile.phone_code is not None and profile.phone is not None
-    )
+    return responsible or (profile.phone_code is not None and profile.phone is not None)
 
 
 async def booking_patient(
@@ -168,7 +160,11 @@ async def booking_patient(
     if starts_at.tzinfo is None or starts_at.utcoffset() is None:
         return Err(AccountRuleError("VALIDATION_ERROR"))
 
-    row = await dao_profiles.get_by(db, where={"account_id": context.account.id, "patient_id": patient_id}, execution_options={"populate_existing": True})
+    row = await dao_profiles.get_by(
+        db,
+        where={"account_id": context.account.id, "patient_id": patient_id},
+        execution_options={"populate_existing": True},
+    )
 
     if row is Empty:
         return Err(AccountObjectNotFound())
@@ -206,7 +202,14 @@ async def apply_patient_operation(
 
         data = payload
 
-        if await dao_profiles.get_by(db, where={"account_id": context.account.id, "patient_id": data.patient_id}, execution_options={"populate_existing": True}) is Empty:
+        if (
+            await dao_profiles.get_by(
+                db,
+                where={"account_id": context.account.id, "patient_id": data.patient_id},
+                execution_options={"populate_existing": True},
+            )
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
 
         if not await dao_identifiers.available_ids(db, [entity_key]):
@@ -246,7 +249,11 @@ async def apply_patient_operation(
             )
         )
 
-    row = await dao_profiles.get_by(db, where={"account_id": context.account.id, "patient_id": entity_key}, execution_options={"populate_existing": True})
+    row = await dao_profiles.get_by(
+        db,
+        where={"account_id": context.account.id, "patient_id": entity_key},
+        execution_options={"populate_existing": True},
+    )
 
     if action == "RegisterPatient":
         if expected_version != 0:
@@ -433,7 +440,11 @@ async def read_patients(
                 total=total,
             )
         else:
-            row = await dao_profiles.get_by(db, where={"account_id": account_id, "patient_id": patient_id}, execution_options={"populate_existing": True})
+            row = await dao_profiles.get_by(
+                db,
+                where={"account_id": account_id, "patient_id": patient_id},
+                execution_options={"populate_existing": True},
+            )
 
             if row is Empty:
                 return Err(AccountObjectNotFound())
@@ -457,7 +468,11 @@ async def read_patients(
 async def clinical_patient(
     db: AsyncSession, account_id: UUID, patient_id: UUID
 ) -> PatientProfileResponse | EmptyType:
-    row = await dao_profiles.get_by(db, where={"account_id": account_id, "patient_id": patient_id}, execution_options={"populate_existing": True})
+    row = await dao_profiles.get_by(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        execution_options={"populate_existing": True},
+    )
 
     if row is Empty:
         return Empty
@@ -479,7 +494,12 @@ async def clinical_patients(
 async def lock_clinical_patient(
     db: AsyncSession, account_id: UUID, patient_id: UUID
 ) -> PatientProfileResponse | EmptyType:
-    row = await dao_profiles.get_by(db, where={"account_id": account_id, "patient_id": patient_id}, for_update=True, execution_options={"populate_existing": True})
+    row = await dao_profiles.get_by(
+        db,
+        where={"account_id": account_id, "patient_id": patient_id},
+        for_update=True,
+        execution_options={"populate_existing": True},
+    )
 
     if row is Empty:
         return Empty
@@ -491,9 +511,7 @@ async def clinical_server_time(db: AsyncSession) -> datetime:
     return await dao_patients.server_time(db)
 
 
-async def clinical_date(
-    db: AsyncSession, time_zone: str, instant: datetime
-) -> date:
+async def clinical_date(db: AsyncSession, time_zone: str, instant: datetime) -> date:
     return await dao_patients.local_date(db, time_zone, instant)
 
 
@@ -552,7 +570,14 @@ async def read_birth_date_changes(
         if scope.value.account.status != "active":
             return Err(AccessDenied())
 
-        if await dao_profiles.get_by(db, where={"account_id": account_id, "patient_id": patient_id}, execution_options={"populate_existing": True}) is Empty:
+        if (
+            await dao_profiles.get_by(
+                db,
+                where={"account_id": account_id, "patient_id": patient_id},
+                execution_options={"populate_existing": True},
+            )
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
 
         rows, total = await dao_birth_changes.get_multi(

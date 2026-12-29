@@ -22,7 +22,6 @@ from src.api.specialties.domain.templates import (
     UpdateSpecialtyTemplatePayload,
 )
 from src.api.specialties.repository.models import (
-    SpecialtyRecord,
     SpecialtyRecordValueRow,
     SpecialtyTemplate,
     SpecialtyTemplateFieldRow,
@@ -30,32 +29,51 @@ from src.api.specialties.repository.models import (
 from src.core import Err, Ok
 from src.core.utils.utils import Empty
 
-FIELD = {"fieldKey": "motivo", "label": "Motivo", "fieldKind": "text", "displayOrder": 1}
+FIELD = {
+    "fieldKey": "motivo",
+    "label": "Motivo",
+    "fieldKind": "text",
+    "displayOrder": 1,
+}
 
 
 class SpecialtyTemplateSchemaTests(unittest.TestCase):
     def test_template_with_unique_typed_fields(self):
-        result = CreateSpecialtyTemplatePayload.model_validate({
-            "name": "PRIV-E19-ODONTO-CONSULTA",
-            "fields": [
-                FIELD,
-                {"fieldKey": "dolor", "label": "Dolor", "fieldKind": "boolean",
-                 "displayOrder": 2},
-            ],
-        })
+        result = CreateSpecialtyTemplatePayload.model_validate(
+            {
+                "name": "PRIV-E19-ODONTO-CONSULTA",
+                "fields": [
+                    FIELD,
+                    {
+                        "fieldKey": "dolor",
+                        "label": "Dolor",
+                        "fieldKind": "boolean",
+                        "displayOrder": 2,
+                    },
+                ],
+            }
+        )
         self.assertEqual(result.specialty, "dentistry")
         self.assertFalse(result.fields[1].required)
 
     def test_duplicate_keys_and_bad_options_fail(self):
         with self.assertRaises(ValidationError):
-            CreateSpecialtyTemplatePayload.model_validate({
-                "name": "X", "fields": [FIELD, dict(FIELD, label="Otro")],
-            })
+            CreateSpecialtyTemplatePayload.model_validate(
+                {
+                    "name": "X",
+                    "fields": [FIELD, dict(FIELD, label="Otro")],
+                }
+            )
         with self.assertRaises(ValidationError):
-            SpecialtyTemplateField.model_validate({
-                "fieldKey": "a", "label": "A", "fieldKind": "text",
-                "options": "solo", "displayOrder": 1,
-            })
+            SpecialtyTemplateField.model_validate(
+                {
+                    "fieldKey": "a",
+                    "label": "A",
+                    "fieldKind": "text",
+                    "options": "solo",
+                    "displayOrder": 1,
+                }
+            )
 
     def test_empty_patch_fails(self):
         with self.assertRaises(ValidationError):
@@ -65,13 +83,20 @@ class SpecialtyTemplateSchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             SpecialtyRecordValue.model_validate({"fieldKey": "a"})
         with self.assertRaises(ValidationError):
-            SpecialtyRecordValue.model_validate({
-                "fieldKey": "a", "valueText": "x", "valueBoolean": True,
-            })
-        record = CaptureSpecialtyRecordPayload.model_validate({
-            "patientId": str(uuid7()), "templateId": str(uuid7()),
-            "values": [{"fieldKey": "motivo", "valueText": "Revisión"}],
-        })
+            SpecialtyRecordValue.model_validate(
+                {
+                    "fieldKey": "a",
+                    "valueText": "x",
+                    "valueBoolean": True,
+                }
+            )
+        record = CaptureSpecialtyRecordPayload.model_validate(
+            {
+                "patientId": str(uuid7()),
+                "templateId": str(uuid7()),
+                "values": [{"fieldKey": "motivo", "valueText": "Revisión"}],
+            }
+        )
         self.assertEqual(len(record.values), 1)
 
     def test_record_patch_requires_a_field(self):
@@ -79,62 +104,86 @@ class SpecialtyTemplateSchemaTests(unittest.TestCase):
             UpdateSpecialtyRecordPayload.model_validate({})
 
     def test_template_accepts_pediatrics_and_rejects_unknown_specialty(self):
-        ped = CreateSpecialtyTemplatePayload.model_validate({
-            "name": "PED-CONTROL-SANO",
-            "specialty": "pediatrics",
-            "fields": [FIELD],
-        })
+        ped = CreateSpecialtyTemplatePayload.model_validate(
+            {
+                "name": "PED-CONTROL-SANO",
+                "specialty": "pediatrics",
+                "fields": [FIELD],
+            }
+        )
         self.assertEqual(ped.specialty, "pediatrics")
 
         with self.assertRaises(ValidationError):
-            CreateSpecialtyTemplatePayload.model_validate({
-                "name": "INVALID",
-                "specialty": "cardiology",
-                "fields": [FIELD],
-            })
+            CreateSpecialtyTemplatePayload.model_validate(
+                {
+                    "name": "INVALID",
+                    "specialty": "cardiology",
+                    "fields": [FIELD],
+                }
+            )
 
     def test_template_accepts_general_for_create_and_update(self):
-        general = CreateSpecialtyTemplatePayload.model_validate({
-            "name": "GEN-ANTECEDENTES",
-            "specialty": "general",
-            "fields": [FIELD],
-        })
+        general = CreateSpecialtyTemplatePayload.model_validate(
+            {
+                "name": "GEN-ANTECEDENTES",
+                "specialty": "general",
+                "fields": [FIELD],
+            }
+        )
         self.assertEqual(general.specialty, "general")
 
-        updated = UpdateSpecialtyTemplatePayload.model_validate({
-            "name": "GEN-ANTECEDENTES-V2",
-            "specialty": "general",
-            "fields": [
-                FIELD,
-                {"fieldKey": "alergia", "label": "Alergia", "fieldKind": "boolean", "displayOrder": 2},
-            ],
-        })
+        updated = UpdateSpecialtyTemplatePayload.model_validate(
+            {
+                "name": "GEN-ANTECEDENTES-V2",
+                "specialty": "general",
+                "fields": [
+                    FIELD,
+                    {
+                        "fieldKey": "alergia",
+                        "label": "Alergia",
+                        "fieldKind": "boolean",
+                        "displayOrder": 2,
+                    },
+                ],
+            }
+        )
         self.assertEqual(updated.specialty, "general")
         self.assertEqual(len(updated.fields), 2)
 
         with self.assertRaises(ValidationError):
-            CreateSpecialtyTemplatePayload.model_validate({
-                "name": "GEN-DUP-ORDER",
-                "specialty": "general",
-                "fields": [
-                    FIELD,
-                    {"fieldKey": "otro", "label": "Otro", "fieldKind": "text", "displayOrder": 1},
-                ],
-            })
+            CreateSpecialtyTemplatePayload.model_validate(
+                {
+                    "name": "GEN-DUP-ORDER",
+                    "specialty": "general",
+                    "fields": [
+                        FIELD,
+                        {
+                            "fieldKey": "otro",
+                            "label": "Otro",
+                            "fieldKind": "text",
+                            "displayOrder": 1,
+                        },
+                    ],
+                }
+            )
         with self.assertRaises(ValidationError):
-            CreateSpecialtyTemplatePayload.model_validate({
-                "name": "GEN-DUP-KEY",
-                "specialty": "general",
-                "fields": [FIELD, dict(FIELD, label="Otro", displayOrder=2)],
-            })
+            CreateSpecialtyTemplatePayload.model_validate(
+                {
+                    "name": "GEN-DUP-KEY",
+                    "specialty": "general",
+                    "fields": [FIELD, dict(FIELD, label="Otro", displayOrder=2)],
+                }
+            )
         with self.assertRaises(ValidationError):
-            SpecialtyTemplateField.model_validate({
-                "fieldKey": "tipo",
-                "label": "Tipo",
-                "fieldKind": "text",
-                "options": "A| ",
-                "displayOrder": 1,
-            })
+            SpecialtyTemplateField.model_validate(
+                {
+                    "fieldKey": "tipo",
+                    "label": "Tipo",
+                    "fieldKind": "text",
+                    "options": "A| ",
+                    "displayOrder": 1,
+                }
+            )
 
 
 def _ctx(*, modules=None, specialty_templates: str = "read_write"):
@@ -148,20 +197,26 @@ def _ctx(*, modules=None, specialty_templates: str = "read_write"):
         ),
         device_status="active",
         owner=True,
-        clinical_permissions=ClinicalPermissions(specialty_templates=specialty_templates),
+        clinical_permissions=ClinicalPermissions(
+            specialty_templates=specialty_templates
+        ),
     )
 
 
 class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
-    async def test_general_account_creates_general_template_and_rejects_other_specialties(self):
+    async def test_general_account_creates_general_template_and_rejects_other_specialties(
+        self,
+    ):
         ctx = _ctx(modules=[])
         now = datetime(2026, 12, 27, 19, 30, tzinfo=UTC)
         template_id = uuid7()
-        payload = CreateSpecialtyTemplatePayload.model_validate({
-            "name": "GEN-NOTAS-ADICIONALES",
-            "specialty": "general",
-            "fields": [FIELD],
-        })
+        payload = CreateSpecialtyTemplatePayload.model_validate(
+            {
+                "name": "GEN-NOTAS-ADICIONALES",
+                "specialty": "general",
+                "fields": [FIELD],
+            }
+        )
 
         stored_fields = []
 
@@ -170,15 +225,39 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
             stored_fields.extend(rows)
 
         with (
-            patch("src.api.specialties.application.template_cases.dao_templates.get_by", AsyncMock(return_value=Empty)),
-            patch("src.api.specialties.application.template_cases.dao_templates.add", AsyncMock()) as add_tpl,
-            patch("src.api.specialties.application.template_cases.dao_template_fields.replace_for_version", AsyncMock(side_effect=_replace_fields)),
-            patch("src.api.specialties.application.template_cases.dao_template_fields.for_version", AsyncMock(side_effect=lambda *_args: list(stored_fields))),
-            patch("src.api.specialties.application.template_cases.dao_template_histories.add", AsyncMock()),
-            patch("src.api.specialties.application.template_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch(
+                "src.api.specialties.application.template_cases.dao_templates.get_by",
+                AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_templates.add",
+                AsyncMock(),
+            ) as add_tpl,
+            patch(
+                "src.api.specialties.application.template_cases.dao_template_fields.replace_for_version",
+                AsyncMock(side_effect=_replace_fields),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_template_fields.for_version",
+                AsyncMock(side_effect=lambda *_args: list(stored_fields)),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_template_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
         ):
             res = await apply_specialty_operation(
-                SimpleNamespace(), ctx, "CreateSpecialtyTemplate", template_id, 0, payload, uuid7()
+                SimpleNamespace(),
+                ctx,
+                "CreateSpecialtyTemplate",
+                template_id,
+                0,
+                payload,
+                uuid7(),
             )
             self.assertIsInstance(res, Ok)
             effect = res.value
@@ -188,17 +267,27 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
             add_tpl.assert_awaited_once()
 
             for blocked in ("dentistry", "pediatrics"):
-                bad_payload = CreateSpecialtyTemplatePayload.model_validate({
-                    "name": f"BLOCKED-{blocked}",
-                    "specialty": blocked,
-                    "fields": [FIELD],
-                })
+                bad_payload = CreateSpecialtyTemplatePayload.model_validate(
+                    {
+                        "name": f"BLOCKED-{blocked}",
+                        "specialty": blocked,
+                        "fields": [FIELD],
+                    }
+                )
                 denied = await apply_specialty_operation(
-                    SimpleNamespace(), ctx, "CreateSpecialtyTemplate", uuid7(), 0, bad_payload, uuid7()
+                    SimpleNamespace(),
+                    ctx,
+                    "CreateSpecialtyTemplate",
+                    uuid7(),
+                    0,
+                    bad_payload,
+                    uuid7(),
                 )
                 self.assertEqual(denied, Err(AccessDenied()))
 
-    async def test_update_general_template_preserves_specialty_and_blocks_cross_profile_mutation(self):
+    async def test_update_general_template_preserves_specialty_and_blocks_cross_profile_mutation(
+        self,
+    ):
         ctx = _ctx(modules=[])
         now = datetime(2026, 12, 27, 19, 35, tzinfo=UTC)
         template_id = uuid7()
@@ -231,30 +320,71 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
         ]
 
         with (
-            patch("src.api.specialties.application.template_cases.dao_templates.get_by", AsyncMock(return_value=row)),
-            patch("src.api.specialties.application.template_cases.dao_templates.flush", AsyncMock()),
-            patch("src.api.specialties.application.template_cases.dao_template_fields.replace_for_version", AsyncMock()),
-            patch("src.api.specialties.application.template_cases.dao_template_fields.for_version", AsyncMock(return_value=stored_fields)),
-            patch("src.api.specialties.application.template_cases.dao_template_histories.add", AsyncMock()),
-            patch("src.api.specialties.application.template_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch(
+                "src.api.specialties.application.template_cases.dao_templates.get_by",
+                AsyncMock(return_value=row),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_templates.flush",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_template_fields.replace_for_version",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_template_fields.for_version",
+                AsyncMock(return_value=stored_fields),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_template_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
         ):
-            bad_update = UpdateSpecialtyTemplatePayload.model_validate({
-                "name": "GEN-CROSS-PROFILE",
-                "specialty": "pediatrics",
-                "fields": [FIELD],
-            })
+            bad_update = UpdateSpecialtyTemplatePayload.model_validate(
+                {
+                    "name": "GEN-CROSS-PROFILE",
+                    "specialty": "pediatrics",
+                    "fields": [FIELD],
+                }
+            )
             rejected = await apply_specialty_operation(
-                SimpleNamespace(), ctx, "UpdateSpecialtyTemplate", template_id, 1, bad_update, uuid7()
+                SimpleNamespace(),
+                ctx,
+                "UpdateSpecialtyTemplate",
+                template_id,
+                1,
+                bad_update,
+                uuid7(),
             )
             self.assertEqual(rejected, Err(AccountRuleError("VALIDATION_ERROR")))
 
-            good_update = UpdateSpecialtyTemplatePayload.model_validate({
-                "name": "GEN-UPDATED",
-                "specialty": "general",
-                "fields": [{"fieldKey": "motivo", "label": "Motivo v2", "fieldKind": "text", "displayOrder": 1}],
-            })
+            good_update = UpdateSpecialtyTemplatePayload.model_validate(
+                {
+                    "name": "GEN-UPDATED",
+                    "specialty": "general",
+                    "fields": [
+                        {
+                            "fieldKey": "motivo",
+                            "label": "Motivo v2",
+                            "fieldKind": "text",
+                            "displayOrder": 1,
+                        }
+                    ],
+                }
+            )
             res = await apply_specialty_operation(
-                SimpleNamespace(), ctx, "UpdateSpecialtyTemplate", template_id, 1, good_update, uuid7()
+                SimpleNamespace(),
+                ctx,
+                "UpdateSpecialtyTemplate",
+                template_id,
+                1,
+                good_update,
+                uuid7(),
             )
             self.assertIsInstance(res, Ok)
             self.assertEqual(res.value.state.specialty, "general")
@@ -299,27 +429,68 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
             stored_values.clear()
             stored_values.extend(rows)
 
-        payload = CaptureSpecialtyRecordPayload.model_validate({
-            "patientId": str(patient_id),
-            "templateId": str(template_id),
-            "values": [{"fieldKey": "motivo", "valueText": "Control general"}],
-        })
+        payload = CaptureSpecialtyRecordPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "templateId": str(template_id),
+                "values": [{"fieldKey": "motivo", "valueText": "Control general"}],
+            }
+        )
 
         with (
-            patch("src.api.specialties.application.template_cases.dao_specialty_records.get_by", AsyncMock(return_value=Empty)),
-            patch("src.api.specialties.application.template_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-            patch("src.api.specialties.application.template_cases.valid_encounter_for_record", AsyncMock(return_value=True)),
-            patch("src.api.specialties.application.template_cases.dao_templates.get_by", AsyncMock(return_value=template_row)),
-            patch("src.api.specialties.application.template_cases.dao_template_fields.for_version", AsyncMock(return_value=template_fields)),
-            patch("src.api.specialties.application.template_cases.dao_specialty_records.add", AsyncMock()),
-            patch("src.api.specialties.application.template_cases.dao_specialty_record_values.replace_for_version", AsyncMock(side_effect=_replace_values)),
-            patch("src.api.specialties.application.template_cases.dao_specialty_record_values.for_record_version", AsyncMock(side_effect=lambda *_args: list(stored_values))),
-            patch("src.api.specialties.application.template_cases.dao_specialty_record_histories.add", AsyncMock()),
-            patch("src.api.specialties.application.template_cases.clinical_server_time", AsyncMock(return_value=now)),
-            patch("src.api.specialties.application.template_cases.project_stage3_entry", AsyncMock()) as project_timeline,
+            patch(
+                "src.api.specialties.application.template_cases.dao_specialty_records.get_by",
+                AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.valid_encounter_for_record",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_templates.get_by",
+                AsyncMock(return_value=template_row),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_template_fields.for_version",
+                AsyncMock(return_value=template_fields),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_specialty_records.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_specialty_record_values.replace_for_version",
+                AsyncMock(side_effect=_replace_values),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_specialty_record_values.for_record_version",
+                AsyncMock(side_effect=lambda *_args: list(stored_values)),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.dao_specialty_record_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.specialties.application.template_cases.project_stage3_entry",
+                AsyncMock(),
+            ) as project_timeline,
         ):
             res = await apply_specialty_operation(
-                SimpleNamespace(), ctx, "CaptureSpecialtyRecord", record_id, 0, payload, uuid7()
+                SimpleNamespace(),
+                ctx,
+                "CaptureSpecialtyRecord",
+                record_id,
+                0,
+                payload,
+                uuid7(),
             )
             self.assertIsInstance(res, Ok)
             effect = res.value
@@ -327,34 +498,69 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(effect.changes[0].audience, "clinical_specialty_templates")
             self.assertEqual(effect.state.values[0].value_text, "Control general")
             project_timeline.assert_awaited_once()
-            self.assertEqual(project_timeline.call_args.kwargs["source_section"], "specialty_templates")
+            self.assertEqual(
+                project_timeline.call_args.kwargs["source_section"],
+                "specialty_templates",
+            )
 
-    async def test_existing_dentistry_and_pediatrics_templates_stay_enabled_with_modules(self):
+    async def test_existing_dentistry_and_pediatrics_templates_stay_enabled_with_modules(
+        self,
+    ):
         now = datetime(2026, 12, 27, 19, 45, tzinfo=UTC)
         for specialty in ("dentistry", "pediatrics"):
             ctx = _ctx(modules=[specialty])
             template_id = uuid7()
-            payload = CreateSpecialtyTemplatePayload.model_validate({
-                "name": f"MOD-{specialty}",
-                "specialty": specialty,
-                "fields": [FIELD],
-            })
+            payload = CreateSpecialtyTemplatePayload.model_validate(
+                {
+                    "name": f"MOD-{specialty}",
+                    "specialty": specialty,
+                    "fields": [FIELD],
+                }
+            )
             stored_fields = []
 
-            async def _replace_fields(_db, _account_id, _tid, _ver, rows):
-                stored_fields.clear()
-                stored_fields.extend(rows)
+            async def _replace_fields(
+                _db, _account_id, _tid, _ver, rows, _stored=stored_fields
+            ):
+                _stored.clear()
+                _stored.extend(rows)
 
             with (
-                patch("src.api.specialties.application.template_cases.dao_templates.get_by", AsyncMock(return_value=Empty)),
-                patch("src.api.specialties.application.template_cases.dao_templates.add", AsyncMock()),
-                patch("src.api.specialties.application.template_cases.dao_template_fields.replace_for_version", AsyncMock(side_effect=_replace_fields)),
-                patch("src.api.specialties.application.template_cases.dao_template_fields.for_version", AsyncMock(side_effect=lambda *_args: list(stored_fields))),
-                patch("src.api.specialties.application.template_cases.dao_template_histories.add", AsyncMock()),
-                patch("src.api.specialties.application.template_cases.clinical_server_time", AsyncMock(return_value=now)),
+                patch(
+                    "src.api.specialties.application.template_cases.dao_templates.get_by",
+                    AsyncMock(return_value=Empty),
+                ),
+                patch(
+                    "src.api.specialties.application.template_cases.dao_templates.add",
+                    AsyncMock(),
+                ),
+                patch(
+                    "src.api.specialties.application.template_cases.dao_template_fields.replace_for_version",
+                    AsyncMock(side_effect=_replace_fields),
+                ),
+                patch(
+                    "src.api.specialties.application.template_cases.dao_template_fields.for_version",
+                    AsyncMock(
+                        side_effect=lambda *_args, _stored=stored_fields: list(_stored)
+                    ),
+                ),
+                patch(
+                    "src.api.specialties.application.template_cases.dao_template_histories.add",
+                    AsyncMock(),
+                ),
+                patch(
+                    "src.api.specialties.application.template_cases.clinical_server_time",
+                    AsyncMock(return_value=now),
+                ),
             ):
                 res = await apply_specialty_operation(
-                    SimpleNamespace(), ctx, "CreateSpecialtyTemplate", template_id, 0, payload, uuid7()
+                    SimpleNamespace(),
+                    ctx,
+                    "CreateSpecialtyTemplate",
+                    template_id,
+                    0,
+                    payload,
+                    uuid7(),
                 )
                 self.assertIsInstance(res, Ok)
                 self.assertEqual(res.value.state.specialty, specialty)
@@ -363,7 +569,9 @@ class SpecialtyTemplateGeneralUseCaseTests(unittest.IsolatedAsyncioTestCase):
         from pydantic import ValidationError
 
         with self.assertRaises(ValidationError):
-            UpdateSpecialtyTemplatePayload.model_validate({"name": None, "fields": [FIELD]})
+            UpdateSpecialtyTemplatePayload.model_validate(
+                {"name": None, "fields": [FIELD]}
+            )
 
 
 if __name__ == "__main__":

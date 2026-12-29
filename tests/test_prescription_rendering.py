@@ -1,6 +1,6 @@
 import re
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from uuid import uuid7
 
 from src.api.clinical_documents.application.prescription_templates import (
@@ -17,7 +17,7 @@ from src.api.clinical_documents.domain.prescriptions import PrescriptionItemResp
 
 def _decode_pdf(pdf: bytes) -> list[str]:
     pages: list[str] = []
-    for match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.S):
+    for match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.DOTALL):
         stream = match.group(1).decode("ascii")
         lines: list[str] = []
         for tj in re.finditer(r"\(([^()]*(?:\\.[^()]*)*)\)\s*Tj", stream):
@@ -32,7 +32,9 @@ def _decode_pdf(pdf: bytes) -> list[str]:
                         out.append(ord(nxt))
                         i += 2
                         continue
-                    if i + 3 < len(raw) and all(c in "01234567" for c in raw[i + 1 : i + 4]):
+                    if i + 3 < len(raw) and all(
+                        c in "01234567" for c in raw[i + 1 : i + 4]
+                    ):
                         out.append(int(raw[i + 1 : i + 4], 8))
                         i += 4
                         continue
@@ -55,7 +57,7 @@ def _sample_prescription(
     ProfessionalSnapshot,
     PatientSnapshot,
 ]:
-    now = datetime(2026, 12, 6, 14, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 6, 14, 0, tzinfo=UTC)
     account_id = uuid7()
     patient_id = uuid7()
     professional_id = uuid7()
@@ -129,7 +131,9 @@ def _sample_prescription(
 
 
 class PrescriptionRenderingTests(unittest.TestCase):
-    def test_pharmacy_copy_excludes_patient_posology_and_patient_copy_includes_it(self) -> None:
+    def test_pharmacy_copy_excludes_patient_posology_and_patient_copy_includes_it(
+        self,
+    ) -> None:
         doc, _, _, _ = _sample_prescription()
         qr_url = "https://verify.nightingale.test/v/tok123"
 
@@ -151,12 +155,17 @@ class PrescriptionRenderingTests(unittest.TestCase):
         patient_text = "\n".join(_decode_pdf(patient_pdf))
         self.assertIn("Copia paciente (indicaciones)", patient_text)
         self.assertIn("Tomar 1 tableta cada 8 horas por 7 días (ítem 1)", patient_text)
-        self.assertIn("Vía: Oral | Frecuencia: Cada 8 horas | Duración: 7 días | Cantidad: 21 tabletas", patient_text)
+        self.assertIn(
+            "Vía: Oral | Frecuencia: Cada 8 horas | Duración: 7 días | Cantidad: 21 tabletas",
+            patient_text,
+        )
         self.assertIn("Nota clínica privada del ítem 1", patient_text)
         self.assertIn("Hidratación abundante durante el tratamiento", patient_text)
 
     def test_multipage_prescription_and_missing_optional_patient_fields(self) -> None:
-        doc, _, _, _ = _sample_prescription(item_count=20, missing_optional_patient=True)
+        doc, _, _, _ = _sample_prescription(
+            item_count=20, missing_optional_patient=True
+        )
         pdf = render_prescription_copy_pdf(
             doc, "patient", verification_url="https://verify.nightingale.test/v/multi"
         )

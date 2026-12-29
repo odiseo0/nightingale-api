@@ -54,8 +54,12 @@ def upgrade():
             CHECK (status<>'accepted' OR entity_version IS NOT NULL)
         )
     """)
-    op.execute("CREATE INDEX ix_operation_receipts_device ON nightingale.operation_receipts(source_device_id,actor_user_id)")
-    op.execute("CREATE INDEX ix_operation_receipts_expiry ON nightingale.operation_receipts(result_expires_at) WHERE purged_at IS NULL")
+    op.execute(
+        "CREATE INDEX ix_operation_receipts_device ON nightingale.operation_receipts(source_device_id,actor_user_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_operation_receipts_expiry ON nightingale.operation_receipts(result_expires_at) WHERE purged_at IS NULL"
+    )
     op.execute("""
         CREATE TABLE nightingale.change_log (
             account_id uuid NOT NULL REFERENCES nightingale.accounts(id) ON DELETE RESTRICT,
@@ -83,7 +87,9 @@ def upgrade():
                 (previous_starts_at IS NOT NULL AND previous_ends_at IS NOT NULL AND isfinite(previous_starts_at) AND isfinite(previous_ends_at) AND previous_starts_at<previous_ends_at AND entity_type='appointment'))
         )
     """)
-    op.execute("CREATE INDEX ix_change_log_receipt ON nightingale.change_log(source_account_id,actor_user_id,operation_id)")
+    op.execute(
+        "CREATE INDEX ix_change_log_receipt ON nightingale.change_log(source_account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         CREATE TABLE nightingale.audit_events (
             id uuid PRIMARY KEY CHECK (uuid_extract_version(id) IS NOT DISTINCT FROM 7),
@@ -108,12 +114,18 @@ def upgrade():
             CHECK (operation_id IS NULL OR (actor_kind='staff' AND account_id IS NOT NULL AND actor_user_id IS NOT NULL AND actor_device_id IS NOT NULL AND uuid_extract_version(operation_id) IS NOT DISTINCT FROM 7))
         )
     """)
-    op.execute("CREATE UNIQUE INDEX uq_audit_events_operation ON nightingale.audit_events(account_id,actor_user_id,operation_id) WHERE operation_id IS NOT NULL")
+    op.execute(
+        "CREATE UNIQUE INDEX uq_audit_events_operation ON nightingale.audit_events(account_id,actor_user_id,operation_id) WHERE operation_id IS NOT NULL"
+    )
     for name, columns in (
-        ("account", "account_id,occurred_at,id"), ("user", "actor_user_id"),
-        ("device", "actor_device_id,actor_user_id"), ("correlation", "correlation_id"),
+        ("account", "account_id,occurred_at,id"),
+        ("user", "actor_user_id"),
+        ("device", "actor_device_id,actor_user_id"),
+        ("correlation", "correlation_id"),
     ):
-        op.execute(f"CREATE INDEX ix_audit_events_{name} ON nightingale.audit_events({columns})")
+        op.execute(
+            f"CREATE INDEX ix_audit_events_{name} ON nightingale.audit_events({columns})"
+        )
 
     op.execute("""
         CREATE FUNCTION nightingale.guard_operation_history() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -127,8 +139,14 @@ def upgrade():
             RAISE EXCEPTION 'Operation history is immutable' USING ERRCODE='23514';
         END; $$
     """)
-    for table, events in (("operation_receipts", "UPDATE OR DELETE"), ("audit_events", "UPDATE OR DELETE"), ("change_log", "UPDATE")):
-        op.execute(f"CREATE TRIGGER guard_operation_history BEFORE {events} ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_operation_history()")
+    for table, events in (
+        ("operation_receipts", "UPDATE OR DELETE"),
+        ("audit_events", "UPDATE OR DELETE"),
+        ("change_log", "UPDATE"),
+    ):
+        op.execute(
+            f"CREATE TRIGGER guard_operation_history BEFORE {events} ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_operation_history()"
+        )
 
     op.execute("""
         CREATE FUNCTION nightingale.check_operation_journal() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -166,8 +184,12 @@ def upgrade():
         END; $$
     """)
     for table in ("operation_receipts", "change_log", "account_sync_heads"):
-        op.execute(f"CREATE CONSTRAINT TRIGGER check_operation_journal AFTER INSERT OR UPDATE OR DELETE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_operation_journal()")
-    op.execute("GRANT SELECT,INSERT ON nightingale.operation_receipts,nightingale.change_log,nightingale.audit_events TO nightingale_runtime")
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER check_operation_journal AFTER INSERT OR UPDATE OR DELETE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_operation_journal()"
+        )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.operation_receipts,nightingale.change_log,nightingale.audit_events TO nightingale_runtime"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_sync_control() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -182,8 +204,14 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_sync_control BEFORE UPDATE OR DELETE ON nightingale.account_sync_heads FOR EACH ROW EXECUTE FUNCTION nightingale.guard_sync_control()")
-    for function in ("guard_operation_history()", "check_operation_journal()", "guard_sync_control()"):
+    op.execute(
+        "CREATE TRIGGER guard_sync_control BEFORE UPDATE OR DELETE ON nightingale.account_sync_heads FOR EACH ROW EXECUTE FUNCTION nightingale.guard_sync_control()"
+    )
+    for function in (
+        "guard_operation_history()",
+        "check_operation_journal()",
+        "guard_sync_control()",
+    ):
         op.execute(f"REVOKE ALL ON FUNCTION nightingale.{function} FROM PUBLIC")
 
 
@@ -192,5 +220,10 @@ def downgrade():
     op.execute("DROP TRIGGER guard_sync_control ON nightingale.account_sync_heads")
     for table in ("audit_events", "change_log", "operation_receipts"):
         op.execute(f"DROP TABLE nightingale.{table}")
-    for function in ("check_operation_journal()", "guard_operation_history()", "guard_sync_control()", "valid_entity_key(jsonb)"):
+    for function in (
+        "check_operation_journal()",
+        "guard_operation_history()",
+        "guard_sync_control()",
+        "valid_entity_key(jsonb)",
+    ):
         op.execute(f"DROP FUNCTION nightingale.{function}")

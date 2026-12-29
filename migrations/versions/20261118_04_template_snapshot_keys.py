@@ -9,13 +9,17 @@ depends_on = None
 
 
 def _replace(include_templates: bool):
-    template_rule = """
+    template_rule = (
+        """
         IF value ?& ARRAY['templateId','version']
             AND (SELECT count(*) FROM jsonb_object_keys(value))=2
             AND value->>'templateId' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
             AND value->>'version' ~ '^[1-9][0-9]*$' THEN
             RETURN true;
-        END IF;""" if include_templates else ""
+        END IF;"""
+        if include_templates
+        else ""
+    )
     op.execute(f"""
         CREATE OR REPLACE FUNCTION nightingale.valid_entity_key(value jsonb) RETURNS boolean
         LANGUAGE plpgsql IMMUTABLE STRICT AS $$

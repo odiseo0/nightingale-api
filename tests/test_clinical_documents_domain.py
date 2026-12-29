@@ -34,8 +34,7 @@ from src.core.schema import BaseModel
 class ClinicalDocumentsDomainTests(unittest.TestCase):
     def test_all_domain_schemas_inherit_base_model_and_have_no_sqlalchemy(self):
         domain_dir = (
-            Path(__file__).resolve().parents[1]
-            / "src/api/clinical_documents/domain"
+            Path(__file__).resolve().parents[1] / "src/api/clinical_documents/domain"
         )
         for path in domain_dir.glob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -128,7 +127,9 @@ class ClinicalDocumentsDomainTests(unittest.TestCase):
             },
             {
                 "patientId": str(patient_id),
-                "items": [{"medicationName": "Ibuprofeno", "dosageInstructions": "Cada 8h"}],
+                "items": [
+                    {"medicationName": "Ibuprofeno", "dosageInstructions": "Cada 8h"}
+                ],
                 "extraField": True,
             },
         ):

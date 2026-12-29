@@ -109,24 +109,40 @@ def upgrade():
         END; $$
     """)
     for table in ("appointments", "appointment_histories"):
-        op.execute(f"CREATE CONSTRAINT TRIGGER check_appointment_history AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_appointment_history()")
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER check_appointment_history AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_appointment_history()"
+        )
     op.execute("""
         CREATE FUNCTION nightingale.reject_history_rewrite() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             RAISE EXCEPTION 'Appointment history is immutable' USING ERRCODE='23514';
         END; $$
     """)
-    op.execute("CREATE TRIGGER reject_history_rewrite BEFORE UPDATE OR DELETE ON nightingale.appointment_histories FOR EACH ROW EXECUTE FUNCTION nightingale.reject_history_rewrite()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_appointment_history() FROM PUBLIC")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.reject_history_rewrite() FROM PUBLIC")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.validate_appointment_history(uuid,integer) FROM PUBLIC")
-    op.execute("GRANT EXECUTE ON FUNCTION nightingale.validate_appointment_history(uuid,integer) TO nightingale_runtime")
+    op.execute(
+        "CREATE TRIGGER reject_history_rewrite BEFORE UPDATE OR DELETE ON nightingale.appointment_histories FOR EACH ROW EXECUTE FUNCTION nightingale.reject_history_rewrite()"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_appointment_history() FROM PUBLIC"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.reject_history_rewrite() FROM PUBLIC"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.validate_appointment_history(uuid,integer) FROM PUBLIC"
+    )
+    op.execute(
+        "GRANT EXECUTE ON FUNCTION nightingale.validate_appointment_history(uuid,integer) TO nightingale_runtime"
+    )
     # Validate existing entries too when upgrading a database that ran T22.
-    op.execute("SELECT nightingale.validate_appointment_history(a.id,h.version) FROM nightingale.appointments a LEFT JOIN nightingale.appointment_histories h ON h.appointment_id=a.id")
+    op.execute(
+        "SELECT nightingale.validate_appointment_history(a.id,h.version) FROM nightingale.appointments a LEFT JOIN nightingale.appointment_histories h ON h.appointment_id=a.id"
+    )
 
 
 def downgrade():
-    op.execute("DROP TRIGGER reject_history_rewrite ON nightingale.appointment_histories")
+    op.execute(
+        "DROP TRIGGER reject_history_rewrite ON nightingale.appointment_histories"
+    )
     for table in ("appointments", "appointment_histories"):
         op.execute(f"DROP TRIGGER check_appointment_history ON nightingale.{table}")
     op.execute("DROP FUNCTION nightingale.reject_history_rewrite()")

@@ -512,7 +512,9 @@ class InventoryBatchDAO(DAO[InventoryBatch, BaseModel, BaseModel]):
             )
         )
         expired = int(
-            (await db.execute(base.where(InventoryBatch.expires_at < today_local))).scalar_one()
+            (
+                await db.execute(base.where(InventoryBatch.expires_at < today_local))
+            ).scalar_one()
         )
         expiring_30d = int(
             (

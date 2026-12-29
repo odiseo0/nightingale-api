@@ -16,7 +16,9 @@ sys.path.insert(0, str(ROOT))
 from src.api.sync.repository.dao import dao_receipts
 
 evidence = Path(os.environ["FIXTURE_COMMIT_EVIDENCE"]).resolve()
-assert evidence.is_relative_to(ROOT / ".tmp"), "Commit evidence must stay in the test workspace"
+assert evidence.is_relative_to(ROOT / ".tmp"), (
+    "Commit evidence must stay in the test workspace"
+)
 original_record = dao_receipts.record
 
 
@@ -43,8 +45,17 @@ def after_commit(db):
     if operations:
         with evidence.open("a", encoding="utf-8") as output:
             for operation in operations:
-                output.write(json.dumps({"operationId": operation, "beforeCommit": before,
-                                         "afterCommit": after, "processId": os.getpid()}) + "\n")
+                output.write(
+                    json.dumps(
+                        {
+                            "operationId": operation,
+                            "beforeCommit": before,
+                            "afterCommit": after,
+                            "processId": os.getpid(),
+                        }
+                    )
+                    + "\n"
+                )
 
 
 @event.listens_for(Session, "after_rollback")
@@ -54,4 +65,10 @@ def after_rollback(db):
 
 
 if __name__ == "__main__":
-    uvicorn.run("src.application:app", host="127.0.0.1", port=int(sys.argv[1]), access_log=False, log_level="warning")
+    uvicorn.run(
+        "src.application:app",
+        host="127.0.0.1",
+        port=int(sys.argv[1]),
+        access_log=False,
+        log_level="warning",
+    )

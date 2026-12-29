@@ -46,7 +46,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
             authentik_flow_slug="default-authentication-flow",
             authentik_mfa_ttl_seconds=300,
         )
-        self.patch_settings = patch.object(self.authentik, "oidc_settings", self.settings)
+        self.patch_settings = patch.object(
+            self.authentik, "oidc_settings", self.settings
+        )
         self.patch_settings.start()
         self.addCleanup(self.patch_settings.stop)
         self.cache = InMemoryCache()
@@ -70,7 +72,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
         self._transport_patcher = patcher
         self.addCleanup(patcher.stop)
 
-    async def test_direct_login_follows_same_origin_redirects_and_invalidates_session(self):
+    async def test_direct_login_follows_same_origin_redirects_and_invalidates_session(
+        self,
+    ):
         step = {"count": 0}
 
         def stateful_handler(request: httpx.Request) -> httpx.Response:
@@ -78,7 +82,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
                 (request.method, request.url.path, request.headers.get("X-CSRFToken"))
             )
             path = request.url.path
-            if request.method == "GET" and path.endswith("/default-authentication-flow/"):
+            if request.method == "GET" and path.endswith(
+                "/default-authentication-flow/"
+            ):
                 step["count"] += 1
                 if step["count"] == 1:
                     return httpx.Response(
@@ -87,7 +93,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
                         headers={"Set-Cookie": "authentik_csrf=csrf-123; Path=/"},
                     )
                 return httpx.Response(200, json={"component": "ak-stage-password"})
-            if request.method == "POST" and path.endswith("/default-authentication-flow/"):
+            if request.method == "POST" and path.endswith(
+                "/default-authentication-flow/"
+            ):
                 body = json.loads(request.content.decode())
                 self.assertEqual(request.headers.get("X-CSRFToken"), "csrf-123")
                 if body["component"] == "ak-stage-identification":
@@ -101,7 +109,11 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
                 if body["component"] == "ak-stage-password":
                     return httpx.Response(
                         200,
-                        json={"component": "xak-flow-redirect", "final_redirect": True, "to": "/"},
+                        json={
+                            "component": "xak-flow-redirect",
+                            "final_redirect": True,
+                            "to": "/",
+                        },
                     )
             if path == "/api/v3/core/users/me/":
                 return httpx.Response(
@@ -118,7 +130,11 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
             if path.endswith("/default-invalidation-flow/"):
                 return httpx.Response(
                     200,
-                    json={"component": "xak-flow-redirect", "final_redirect": True, "to": "/"},
+                    json={
+                        "component": "xak-flow-redirect",
+                        "final_redirect": True,
+                        "to": "/",
+                    },
                 )
             raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
@@ -142,10 +158,15 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         self.assertTrue(
-            any(path.endswith("/default-invalidation-flow/") for _, path, _ in self.requests)
+            any(
+                path.endswith("/default-invalidation-flow/")
+                for _, path, _ in self.requests
+            )
         )
 
-    async def test_invalid_password_unknown_user_and_inactive_user_return_uniform_error(self):
+    async def test_invalid_password_unknown_user_and_inactive_user_return_uniform_error(
+        self,
+    ):
         secret = "SecretPassword-Never-Leak-2026!"
         self.assertEqual(
             await self.authentik.authenticate_credentials(
@@ -160,7 +181,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
 
         def bad_password_handler(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
-                return httpx.Response(200, json={"component": "ak-stage-identification"})
+                return httpx.Response(
+                    200, json={"component": "ak-stage-identification"}
+                )
             body = json.loads(request.content.decode())
             if body["component"] == "ak-stage-identification":
                 return httpx.Response(200, json={"component": "ak-stage-password"})
@@ -186,8 +209,12 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
 
         def inactive_user_handler(request: httpx.Request) -> httpx.Response:
             path = request.url.path
-            if request.method == "GET" and path.endswith("/default-authentication-flow/"):
-                return httpx.Response(200, json={"component": "ak-stage-identification"})
+            if request.method == "GET" and path.endswith(
+                "/default-authentication-flow/"
+            ):
+                return httpx.Response(
+                    200, json={"component": "ak-stage-identification"}
+                )
             if request.method == "POST":
                 body = json.loads(request.content.decode())
                 if body["component"] == "ak-stage-identification":
@@ -220,7 +247,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
 
         def mfa_handler(request: httpx.Request) -> httpx.Response:
             path = request.url.path
-            if request.method == "GET" and path.endswith("/default-authentication-flow/"):
+            if request.method == "GET" and path.endswith(
+                "/default-authentication-flow/"
+            ):
                 return httpx.Response(
                     200,
                     json={"component": "ak-stage-identification"},
@@ -310,7 +339,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
         ok_results = [r for r in (first, second) if isinstance(r, Ok)]
         err_results = [r for r in (first, second) if isinstance(r, Err)]
         self.assertEqual(len(ok_results), 1)
-        self.assertEqual(err_results, [Err(self.authentik.AuthentikError.INVALID_CREDENTIALS)])
+        self.assertEqual(
+            err_results, [Err(self.authentik.AuthentikError.INVALID_CREDENTIALS)]
+        )
         identity, metadata = ok_results[0].value
         self.assertEqual(identity.subject, "authentik-mfa-uid")
         self.assertEqual(metadata["device_name"], "Consultorio")
@@ -329,7 +360,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
     async def test_off_origin_redirect_and_network_failure_return_unavailable(self):
         def off_origin_handler(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
-                return httpx.Response(200, json={"component": "ak-stage-identification"})
+                return httpx.Response(
+                    200, json={"component": "ak-stage-identification"}
+                )
             return httpx.Response(
                 302, headers={"Location": "https://evil.example.invalid/steal"}
             )
@@ -364,7 +397,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
     async def test_embedded_password_fields_and_non_oserror_cache_failure(self):
         def embedded_handler(request: httpx.Request) -> httpx.Response:
             path = request.url.path
-            if request.method == "GET" and path.endswith("/default-authentication-flow/"):
+            if request.method == "GET" and path.endswith(
+                "/default-authentication-flow/"
+            ):
                 return httpx.Response(
                     200,
                     json={
@@ -373,7 +408,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
                     },
                     headers={"Set-Cookie": "authentik_csrf=csrf-emb; Path=/"},
                 )
-            if request.method == "POST" and path.endswith("/default-authentication-flow/"):
+            if request.method == "POST" and path.endswith(
+                "/default-authentication-flow/"
+            ):
                 body = json.loads(request.content.decode())
                 self.assertEqual(body["component"], "ak-stage-identification")
                 self.assertEqual(body["uid_field"], "fixture-owner")
@@ -388,7 +425,9 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
             raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
         class BrokenCache(InMemoryCache):
-            async def set(self, key: str, value: str, *, ttl_seconds: int | None = None) -> None:
+            async def set(
+                self, key: str, value: str, *, ttl_seconds: int | None = None
+            ) -> None:
                 raise RuntimeError("valkey connection lost")
 
             async def pop(self, key: str) -> str | None:
@@ -439,12 +478,21 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
 
         def handler(request: httpx.Request) -> httpx.Response:
             path = request.url.path
-            if path == "/api/v3/flows/executor/default-authentication-flow/" and request.method == "GET":
+            if (
+                path == "/api/v3/flows/executor/default-authentication-flow/"
+                and request.method == "GET"
+            ):
                 return httpx.Response(
                     200,
-                    json={"component": "ak-stage-identification", "password_fields": True},
+                    json={
+                        "component": "ak-stage-identification",
+                        "password_fields": True,
+                    },
                 )
-            if path == "/api/v3/flows/executor/default-authentication-flow/" and request.method == "POST":
+            if (
+                path == "/api/v3/flows/executor/default-authentication-flow/"
+                and request.method == "POST"
+            ):
                 return httpx.Response(
                     200,
                     json={"component": "xak-flow-redirect", "final_redirect": True},
@@ -452,7 +500,13 @@ class AuthentikFlowExecutorTests(unittest.IsolatedAsyncioTestCase):
             if path == "/api/v3/core/users/me/":
                 return httpx.Response(
                     200,
-                    json={"user": {"uid": "uid-base-only", "is_active": True, "name": "Dra. Ana"}},
+                    json={
+                        "user": {
+                            "uid": "uid-base-only",
+                            "is_active": True,
+                            "name": "Dra. Ana",
+                        }
+                    },
                 )
             if path == "/api/v3/flows/executor/default-invalidation-flow/":
                 return httpx.Response(200, json={"component": "xak-flow-redirect"})
@@ -507,7 +561,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             authentik_base_url="https://authentik-server:9443",
             authentik_api_token="fixture-registrar-token",
         )
-        self.patch_settings = patch.object(self.authentik, "oidc_settings", self.settings)
+        self.patch_settings = patch.object(
+            self.authentik, "oidc_settings", self.settings
+        )
         self.patch_settings.start()
         self.addCleanup(self.patch_settings.stop)
         self._transport_patcher = None
@@ -544,7 +600,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
             if request.method == "GET" and request.url.path == "/api/v3/core/users/":
-                return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                return httpx.Response(
+                    200, json={"results": [], "pagination": {"next": 0}}
+                )
             if request.method == "POST" and request.url.path == "/api/v3/core/users/":
                 body = json.loads(request.content.decode())
                 self.assertEqual(body["email"], "dra.ana@example.invalid")
@@ -556,7 +614,10 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
                     201,
                     json={"pk": 42, "uid": "uid-42", "name": "Dra. Ana Perez"},
                 )
-            if request.method == "POST" and request.url.path == "/api/v3/core/users/42/set_password/":
+            if (
+                request.method == "POST"
+                and request.url.path == "/api/v3/core/users/42/set_password/"
+            ):
                 body = json.loads(request.content.decode())
                 self.assertEqual(body, {"password": "Strong-Password-2026!"})
                 return httpx.Response(204)
@@ -590,7 +651,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("search=dra.ana", seen[1][2])
         self.assertEqual(seen[0][3], "Bearer fixture-registrar-token")
 
-    async def test_register_user_blocks_case_insensitive_duplicate_email_across_pages(self):
+    async def test_register_user_blocks_case_insensitive_duplicate_email_across_pages(
+        self,
+    ):
         created_called = False
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -601,14 +664,21 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
                     return httpx.Response(
                         200,
                         json={
-                            "results": [{"email": "other-dra.ana@example.invalid", "username": "other"}],
+                            "results": [
+                                {
+                                    "email": "other-dra.ana@example.invalid",
+                                    "username": "other",
+                                }
+                            ],
                             "pagination": {"next": 2},
                         },
                     )
                 return httpx.Response(
                     200,
                     json={
-                        "results": [{"email": "Dra.Ana@Example.Invalid", "username": "existing"}],
+                        "results": [
+                            {"email": "Dra.Ana@Example.Invalid", "username": "existing"}
+                        ],
                         "pagination": {"next": 0},
                     },
                 )
@@ -623,31 +693,55 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             username="dra.ana.new",
             password="Strong-Password-2026!",
         )
-        self.assertEqual(result, Err(self.authentik.AuthentikRegistrationError.EMAIL_OR_USERNAME_TAKEN))
+        self.assertEqual(
+            result,
+            Err(self.authentik.AuthentikRegistrationError.EMAIL_OR_USERNAME_TAKEN),
+        )
         self.assertFalse(created_called)
 
-    async def test_register_user_blocks_case_insensitive_username_and_cross_field_collision(self):
+    async def test_register_user_blocks_case_insensitive_username_and_cross_field_collision(
+        self,
+    ):
         for existing_email, existing_username, new_email, new_username in (
             ("other@example.invalid", "Dra.Ana", "unique@example.invalid", "dra.ana"),
-            ("other@example.invalid", "ana@example.invalid", "ana@example.invalid", "new.user"),
+            (
+                "other@example.invalid",
+                "ana@example.invalid",
+                "ana@example.invalid",
+                "new.user",
+            ),
         ):
             created_called = False
 
-            def handler(request: httpx.Request) -> httpx.Response:
+            def handler(
+                request: httpx.Request,
+                *,
+                _existing_email: str = existing_email,
+                _existing_username: str = existing_username,
+            ) -> httpx.Response:
                 nonlocal created_called
-                if request.method == "GET" and request.url.path == "/api/v3/core/users/":
+                if (
+                    request.method == "GET"
+                    and request.url.path == "/api/v3/core/users/"
+                ):
                     return httpx.Response(
                         200,
                         json={
                             "results": [
-                                {"pk": 10, "email": existing_email, "username": existing_username}
+                                {
+                                    "pk": 10,
+                                    "email": _existing_email,
+                                    "username": _existing_username,
+                                }
                             ],
                             "pagination": {"next": 0},
                         },
                     )
                 if request.method == "POST":
                     created_called = True
-                raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+                raise AssertionError(
+                    f"Unexpected request: {request.method} {request.url}"
+                )
 
             self._install_transport(handler)
             result = await self.authentik.register_user(
@@ -671,21 +765,36 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             nonlocal created
             if request.method == "GET" and request.url.path == "/api/v3/core/users/":
                 if not created:
-                    return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                    return httpx.Response(
+                        200, json={"results": [], "pagination": {"next": 0}}
+                    )
                 return httpx.Response(
                     200,
                     json={
                         "results": [
-                            {"pk": 50, "email": "race@example.invalid", "username": "race.a"},
-                            {"pk": 51, "email": "race@example.invalid", "username": "race.b"},
+                            {
+                                "pk": 50,
+                                "email": "race@example.invalid",
+                                "username": "race.a",
+                            },
+                            {
+                                "pk": 51,
+                                "email": "race@example.invalid",
+                                "username": "race.b",
+                            },
                         ],
                         "pagination": {"next": 0},
                     },
                 )
             if request.method == "POST" and request.url.path == "/api/v3/core/users/":
                 created = True
-                return httpx.Response(201, json={"pk": 51, "uid": "uid-51", "name": "Race B"})
-            if request.method == "DELETE" and request.url.path == "/api/v3/core/users/51/":
+                return httpx.Response(
+                    201, json={"pk": 51, "uid": "uid-51", "name": "Race B"}
+                )
+            if (
+                request.method == "DELETE"
+                and request.url.path == "/api/v3/core/users/51/"
+            ):
                 deleted.append(request.url.path)
                 return httpx.Response(204)
             raise AssertionError(f"Unexpected request: {request.method} {request.url}")
@@ -710,21 +819,36 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             nonlocal created
             if request.method == "GET" and request.url.path == "/api/v3/core/users/":
                 if not created:
-                    return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                    return httpx.Response(
+                        200, json={"results": [], "pagination": {"next": 0}}
+                    )
                 return httpx.Response(
                     200,
                     json={
                         "results": [
-                            {"pk": 50, "email": "race@example.invalid", "username": "race.a"},
-                            {"pk": 51, "email": "race@example.invalid", "username": "race.b"},
+                            {
+                                "pk": 50,
+                                "email": "race@example.invalid",
+                                "username": "race.a",
+                            },
+                            {
+                                "pk": 51,
+                                "email": "race@example.invalid",
+                                "username": "race.b",
+                            },
                         ],
                         "pagination": {"next": 0},
                     },
                 )
             if request.method == "POST" and request.url.path == "/api/v3/core/users/":
                 created = True
-                return httpx.Response(201, json={"pk": 50, "uid": "uid-50", "name": "Race A"})
-            if request.method == "POST" and request.url.path == "/api/v3/core/users/50/set_password/":
+                return httpx.Response(
+                    201, json={"pk": 50, "uid": "uid-50", "name": "Race A"}
+                )
+            if (
+                request.method == "POST"
+                and request.url.path == "/api/v3/core/users/50/set_password/"
+            ):
                 return httpx.Response(204)
             raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
@@ -738,7 +862,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(win, Ok)
         self.assertEqual(win.value[0], 50)
 
-    async def test_register_user_rejects_blank_password_and_classifies_drf_dict_unique_error(self):
+    async def test_register_user_rejects_blank_password_and_classifies_drf_dict_unique_error(
+        self,
+    ):
         self.assertEqual(
             await self.authentik.register_user(
                 full_name="Ana",
@@ -751,7 +877,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
 
         def dict_dup_handler(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
-                return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                return httpx.Response(
+                    200, json={"results": [], "pagination": {"next": 0}}
+                )
             return httpx.Response(
                 400,
                 json={"username": [{"string": "Already exists.", "code": "unique"}]},
@@ -771,7 +899,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_register_user_maps_duplicate_username_and_invalid_create_400(self):
         def dup_handler(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
-                return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                return httpx.Response(
+                    200, json={"results": [], "pagination": {"next": 0}}
+                )
             return httpx.Response(
                 400,
                 json={"username": ["A user with that username already exists."]},
@@ -790,7 +920,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
 
         def invalid_handler(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
-                return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                return httpx.Response(
+                    200, json={"results": [], "pagination": {"next": 0}}
+                )
             return httpx.Response(400, json={"username": ["Enter a valid username."]})
 
         self._install_transport(invalid_handler)
@@ -812,19 +944,40 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
         ):
             deleted: list[str] = []
 
-            def handler(request: httpx.Request) -> httpx.Response:
+            def handler(
+                request: httpx.Request,
+                *,
+                _status_code: int = status_code,
+                _raise_network: bool = raise_network,
+                _deleted: list[str] = deleted,
+            ) -> httpx.Response:
                 if request.method == "GET":
-                    return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
-                if request.method == "POST" and request.url.path == "/api/v3/core/users/":
-                    return httpx.Response(201, json={"pk": 77, "uid": "uid-77", "name": "Temp"})
-                if request.method == "POST" and request.url.path == "/api/v3/core/users/77/set_password/":
-                    if raise_network:
+                    return httpx.Response(
+                        200, json={"results": [], "pagination": {"next": 0}}
+                    )
+                if (
+                    request.method == "POST"
+                    and request.url.path == "/api/v3/core/users/"
+                ):
+                    return httpx.Response(
+                        201, json={"pk": 77, "uid": "uid-77", "name": "Temp"}
+                    )
+                if (
+                    request.method == "POST"
+                    and request.url.path == "/api/v3/core/users/77/set_password/"
+                ):
+                    if _raise_network:
                         raise httpx.ConnectError("boom")
-                    return httpx.Response(status_code, json={})
-                if request.method == "DELETE" and request.url.path == "/api/v3/core/users/77/":
-                    deleted.append(request.url.path)
+                    return httpx.Response(_status_code, json={})
+                if (
+                    request.method == "DELETE"
+                    and request.url.path == "/api/v3/core/users/77/"
+                ):
+                    _deleted.append(request.url.path)
                     return httpx.Response(204)
-                raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+                raise AssertionError(
+                    f"Unexpected request: {request.method} {request.url}"
+                )
 
             self._install_transport(handler)
             result = await self.authentik.register_user(
@@ -854,7 +1007,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertFalse(await self.authentik.delete_user(10))
 
-        self._install_transport(lambda request: httpx.Response(403, json={"detail": "denied"}))
+        self._install_transport(
+            lambda request: httpx.Response(403, json={"detail": "denied"})
+        )
         self.assertEqual(
             await self.authentik.register_user(
                 full_name="Ana",
@@ -872,15 +1027,23 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             (500, False, False),
             (0, True, False),
         ):
-            def handler(request: httpx.Request) -> httpx.Response:
-                if raise_err:
+
+            def handler(
+                request: httpx.Request,
+                *,
+                _status_code: int = status_code,
+                _raise_err: bool = raise_err,
+            ) -> httpx.Response:
+                if _raise_err:
                     raise httpx.ConnectError("down")
-                return httpx.Response(status_code)
+                return httpx.Response(_status_code)
 
             self._install_transport(handler)
             self.assertIs(await self.authentik.delete_user(99), expected)
 
-    async def test_register_user_fails_closed_on_malformed_pagination_pk_and_null_password(self):
+    async def test_register_user_fails_closed_on_malformed_pagination_pk_and_null_password(
+        self,
+    ):
         # Null byte in password is rejected before network I/O.
         self.assertEqual(
             await self.authentik.register_user(
@@ -898,7 +1061,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             {"results": [], "pagination": "bad"},
             {"results": [], "pagination": {"next": "2"}},
         ):
-            self._install_transport(lambda request, p=bad_payload: httpx.Response(200, json=p))
+            self._install_transport(
+                lambda request, p=bad_payload: httpx.Response(200, json=p)
+            )
             self.assertEqual(
                 await self.authentik.register_user(
                     full_name="Ana",
@@ -912,7 +1077,9 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
         # Non-positive pk on create fails closed (UNAVAILABLE).
         def zero_pk_handler(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
-                return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                return httpx.Response(
+                    200, json={"results": [], "pagination": {"next": 0}}
+                )
             return httpx.Response(201, json={"pk": 0, "uid": "uid-0", "name": "Zero"})
 
         self._install_transport(zero_pk_handler)
@@ -934,20 +1101,31 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
             nonlocal created
             if request.method == "GET":
                 if not created:
-                    return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                    return httpx.Response(
+                        200, json={"results": [], "pagination": {"next": 0}}
+                    )
                 return httpx.Response(
                     200,
                     json={
                         "results": [
-                            {"pk": "not-an-int", "email": "race@example.invalid", "username": "race.a"},
+                            {
+                                "pk": "not-an-int",
+                                "email": "race@example.invalid",
+                                "username": "race.a",
+                            },
                         ],
                         "pagination": {"next": 0},
                     },
                 )
             if request.method == "POST" and request.url.path == "/api/v3/core/users/":
                 created = True
-                return httpx.Response(201, json={"pk": 61, "uid": "uid-61", "name": "Race"})
-            if request.method == "DELETE" and request.url.path == "/api/v3/core/users/61/":
+                return httpx.Response(
+                    201, json={"pk": 61, "uid": "uid-61", "name": "Race"}
+                )
+            if (
+                request.method == "DELETE"
+                and request.url.path == "/api/v3/core/users/61/"
+            ):
                 deleted.append(request.url.path)
                 return httpx.Response(204)
             raise AssertionError(f"Unexpected request: {request.method} {request.url}")
@@ -976,10 +1154,17 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
 
         def fail_delete_handler(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
-                return httpx.Response(200, json={"results": [], "pagination": {"next": 0}})
+                return httpx.Response(
+                    200, json={"results": [], "pagination": {"next": 0}}
+                )
             if request.method == "POST" and request.url.path == "/api/v3/core/users/":
-                return httpx.Response(201, json={"pk": 88, "uid": "uid-88", "name": "Temp"})
-            if request.method == "POST" and request.url.path == "/api/v3/core/users/88/set_password/":
+                return httpx.Response(
+                    201, json={"pk": 88, "uid": "uid-88", "name": "Temp"}
+                )
+            if (
+                request.method == "POST"
+                and request.url.path == "/api/v3/core/users/88/set_password/"
+            ):
                 return httpx.Response(500, json={})
             if request.method == "DELETE":
                 return httpx.Response(500, json={})
@@ -997,10 +1182,17 @@ class AuthentikRegistrationTests(unittest.IsolatedAsyncioTestCase):
                 password=secret_password,
             )
 
-        self.assertEqual(res, Err(self.authentik.AuthentikRegistrationError.UNAVAILABLE))
+        self.assertEqual(
+            res, Err(self.authentik.AuthentikRegistrationError.UNAVAILABLE)
+        )
         joined = "\n".join(logs.output)
         self.assertIn("pk=88", joined)
-        for sensitive in (secret_password, secret_token, "private@example.invalid", "private.user"):
+        for sensitive in (
+            secret_password,
+            secret_token,
+            "private@example.invalid",
+            "private.user",
+        ):
             self.assertNotIn(sensitive, joined)
 
 

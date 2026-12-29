@@ -47,7 +47,10 @@ async def list_operator_bcv_rates(
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> BcvRatePage:
     result = await list_rates(
-        db, authorization.credentials if authorization else None, query.page, query.shows
+        db,
+        authorization.credentials if authorization else None,
+        query.page,
+        query.shows,
     )
 
     match result:

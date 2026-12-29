@@ -10,7 +10,6 @@ from src.api.accounts.domain.accounts import AccountContext, ClinicalPermissions
 from src.api.accounts.domain.errors import AccountRuleError
 from src.api.authorization.domain.authorization import AuthenticatedActor
 from src.api.authorization.domain.errors import AccessDenied
-from src.api.clinical_records.application.conditions_cases import apply_condition_operation
 from src.api.clinical_records.domain.conditions import (
     CreatePatientConditionPayload,
     UpdatePatientConditionPayload,
@@ -32,10 +31,18 @@ from src.core import Err, Ok
 from src.core.utils.utils import Empty
 
 
-def _ctx(*, owner: bool = True, encounters: str = "read_write", conditions: str = "read_write", modules=None, account=None):
+def _ctx(
+    *,
+    owner: bool = True,
+    encounters: str = "read_write",
+    conditions: str = "read_write",
+    modules=None,
+    account=None,
+):
     return AccountContext(
         actor=AuthenticatedActor(user_id=uuid7(), device_id=uuid7(), token_id=uuid7()),
-        account=account or SimpleNamespace(
+        account=account
+        or SimpleNamespace(
             id=uuid7(),
             time_zone="America/Caracas",
             status="active",
@@ -61,7 +68,11 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(free.icd10_display)
 
         coded = CreatePatientConditionPayload.model_validate(
-            {"patientId": str(patient_id), "name": "Hipertensión arterial", "icd10Code": "i10"}
+            {
+                "patientId": str(patient_id),
+                "name": "Hipertensión arterial",
+                "icd10Code": "i10",
+            }
         )
         self.assertEqual(coded.icd10_code, "I10")
         self.assertIsNotNone(coded.icd10_display)
@@ -69,7 +80,11 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
         for bad in (
             {"patientId": str(patient_id), "name": "Test", "icd10Code": "I10.123"},
             {"patientId": str(patient_id), "name": "Test", "icd10Code": "Z999999"},
-            {"patientId": str(patient_id), "name": "Test", "icd10Display": "Sin código"},
+            {
+                "patientId": str(patient_id),
+                "name": "Test",
+                "icd10Display": "Sin código",
+            },
         ):
             with self.assertRaises(ValidationError):
                 CreatePatientConditionPayload.model_validate(bad)
@@ -173,7 +188,9 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
             return row
 
         async def fake_project(db, account_id, diagnosis, *, occurred_at):
-            timeline_calls.append({"id": diagnosis.diagnosis_id, "occurred_at": occurred_at})
+            timeline_calls.append(
+                {"id": diagnosis.diagnosis_id, "occurred_at": occurred_at}
+            )
 
         fake_db = object()
         with (
@@ -280,7 +297,13 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 }
             )
             denied = await apply_encounter_diagnosis_operation(
-                fake_db, assistant_ctx, "AddEncounterDiagnosis", conf_id, 0, conf_payload, uuid7()
+                fake_db,
+                assistant_ctx,
+                "AddEncounterDiagnosis",
+                conf_id,
+                0,
+                conf_payload,
+                uuid7(),
             )
             self.assertIsInstance(denied, Err)
             self.assertIsInstance(denied.error, AccessDenied)
@@ -348,7 +371,9 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 "UpdatePatientEncounter",
                 encounter_id,
                 1,
-                UpdatePatientEncounterPayload.model_validate({"isAdolescentConfidential": True}),
+                UpdatePatientEncounterPayload.model_validate(
+                    {"isAdolescentConfidential": True}
+                ),
                 uuid7(),
                 None,
             )
@@ -357,7 +382,9 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res.error.code, "INVALID_STATE_TRANSITION")
             self.assertIn(("linkedChildren", "encounter_diagnoses"), res.error.details)
 
-    async def test_accept_operation_dispatches_encounter_diagnoses_and_condition_legacy_fingerprint(self):
+    async def test_accept_operation_dispatches_encounter_diagnoses_and_condition_legacy_fingerprint(
+        self,
+    ):
         from src.api.sync.application.operations_cases import (
             _operation_fingerprint,
             accept_operation,
@@ -386,7 +413,9 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
         import json
 
         fp_with_defaults = _operation_fingerprint(env_cond, cond_payload)
-        pre_wave1_dict = env_cond.model_dump(mode="json", by_alias=True, exclude={"payload"})
+        pre_wave1_dict = env_cond.model_dump(
+            mode="json", by_alias=True, exclude={"payload"}
+        )
         pre_wave1_dict["payload"] = {
             "abatementDate": None,
             "clinicalStatus": "active",
@@ -422,9 +451,11 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             )
+
         class _NoopTx:
             async def __aenter__(self):
                 return None
+
             async def __aexit__(self, *args):
                 return False
 
@@ -435,7 +466,11 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "src.api.sync.application.operations_cases.authorized_context",
-                new=AsyncMock(return_value=Ok((ctx, SimpleNamespace(last_sequence=0, permission_epoch=1)))),
+                new=AsyncMock(
+                    return_value=Ok(
+                        (ctx, SimpleNamespace(last_sequence=0, permission_epoch=1))
+                    )
+                ),
             ),
             patch(
                 "src.api.sync.application.operations_cases.dao_receipts.get_by",
@@ -470,7 +505,9 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
             )
             with patch(
                 "src.api.sync.application.operations_cases.apply_encounter_diagnosis_operation",
-                new=AsyncMock(return_value=Err(AccountRuleError("VERSION_CONFLICT", 1))),
+                new=AsyncMock(
+                    return_value=Err(AccountRuleError("VERSION_CONFLICT", 1))
+                ),
             ) as mock_apply:
                 good_res = await accept_operation(
                     SimpleNamespace(), "tok", ctx.account.id, good_env, uuid7()
@@ -480,7 +517,7 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(good_res.value.error.code, "VERSION_CONFLICT")
 
     async def test_audit_hardening_icd10_update_utc_z_and_revoked_receipt_access(self):
-        from datetime import UTC, datetime
+        from datetime import datetime
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
         from uuid import uuid7
@@ -488,13 +525,13 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
         from pydantic import ValidationError
 
         from src.api.accounts.domain.accounts import (
-            AccountContext,
             ClinicalDocumentPermissions,
             ClinicalPermissions,
         )
-        from src.api.accounts.domain.errors import AccountRuleError
         from src.api.authorization.domain.errors import AccessDenied
-        from src.api.clinical_records.domain.conditions import UpdatePatientConditionPayload
+        from src.api.clinical_records.domain.conditions import (
+            UpdatePatientConditionPayload,
+        )
         from src.api.clinical_records.domain.icd10 import normalize_icd10_update_changes
         from src.api.encounters.domain.diagnoses import (
             EncounterDiagnosisHistoryResponse,
@@ -571,6 +608,7 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 clinical_documents_draft="none",
             ),
         )
+
         class _NoopTx:
             async def __aenter__(self):
                 return None
@@ -592,7 +630,9 @@ class EncountersDiagnosesTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=("CreateMedicalLeaveDraft", None)),
             ),
         ):
-            res = await get_operation(SimpleNamespace(), "tok", revoked_ctx.account.id, uuid7())
+            res = await get_operation(
+                SimpleNamespace(), "tok", revoked_ctx.account.id, uuid7()
+            )
             self.assertEqual(res, Err(AccessDenied()))
 
 

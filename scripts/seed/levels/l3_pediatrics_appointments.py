@@ -93,7 +93,9 @@ def build_pediatrics_level_3(ctx: SeedContext) -> None:
                 actor="owner",
                 action="CompleteAppointment",
                 entity_key=apt_id,
-                payload={"changeReason": outcome_reason or "Consulta pediátrica atendida"},
+                payload={
+                    "changeReason": outcome_reason or "Consulta pediátrica atendida"
+                },
                 expected_version=version,
                 op_key=f"l3:ped:complete_{key}",
             )
@@ -113,7 +115,9 @@ def build_pediatrics_level_3(ctx: SeedContext) -> None:
                 actor=actor,
                 action="CancelAppointment",
                 entity_key=apt_id,
-                payload={"changeReason": outcome_reason or "Cancelada por representante"},
+                payload={
+                    "changeReason": outcome_reason or "Cancelada por representante"
+                },
                 expected_version=version,
                 op_key=f"l3:ped:cancel_{key}",
             )

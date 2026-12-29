@@ -88,7 +88,9 @@ async def read_receipt_detached(
                 return Err(AccountObjectNotFound())
             practice_name = await account_display_name(db, account_id)
             patient_profile = await clinical_patient(db, account_id, payment.patient_id)
-            patient_name = None if patient_profile is Empty else patient_profile.full_name
+            patient_name = (
+                None if patient_profile is Empty else patient_profile.full_name
+            )
             lines = _receipt_lines(
                 receipt_id,
                 payment,

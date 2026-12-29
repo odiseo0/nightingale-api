@@ -40,6 +40,8 @@ from src.api.patients.application.patients_cases import clinical_server_time
 from src.core import Err, Ok, Result
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -138,18 +140,14 @@ async def supersede_clinical_document(
     professional_result = await own_professional(db, context.actor.user_id)
     if isinstance(professional_result, Err):
         return Err(
-            ClinicalDocumentRuleError(
-                "PROFESSIONAL_PROFILE_REQUIRED", original.version
-            )
+            ClinicalDocumentRuleError("PROFESSIONAL_PROFILE_REQUIRED", original.version)
         )
     linked_professional = await account_professional(
         db, context, professional_result.value.id, own=True
     )
     if isinstance(linked_professional, Err):
         return Err(
-            ClinicalDocumentRuleError(
-                "PROFESSIONAL_PROFILE_REQUIRED", original.version
-            )
+            ClinicalDocumentRuleError("PROFESSIONAL_PROFILE_REQUIRED", original.version)
         )
 
     if (
@@ -250,7 +248,9 @@ async def void_clinical_document(
     if not _can_emit(context):
         return Err(AccessDenied())
 
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None:
         return Err(ClinicalDocumentNotFound())
     if not can_void(_document_status(doc.status)):
@@ -314,9 +314,7 @@ async def get_document_chain(
     db: AsyncSession,
     context: AccountContext,
     document_id: UUID,
-) -> Result[
-    list[ClinicalDocumentResponse], AccessDenied | ClinicalDocumentNotFound
-]:
+) -> Result[list[ClinicalDocumentResponse], AccessDenied | ClinicalDocumentNotFound]:
     """Return the ordered replacement chain containing document_id."""
 
     if not _can_read(context):
@@ -353,7 +351,6 @@ async def get_document_chain(
         current = next_doc
 
     responses = [
-        await _load_full_response(db, context.account.id, row)
-        for row in chain_rows
+        await _load_full_response(db, context.account.id, row) for row in chain_rows
     ]
     return Ok(responses)

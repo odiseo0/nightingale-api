@@ -51,13 +51,17 @@ class SetPatientPerinatalProfilePayload(BaseModel):
     gestational_age_days: int | None = Field(default=None, strict=True, ge=0, le=6)
     birth_weight_g: int | None = Field(default=None, strict=True, ge=200, le=7000)
     delivery_mode: DeliveryMode | None = None
-    apgar_1min: int | None = Field(default=None, alias="apgar1min", strict=True, ge=0, le=10)
-    apgar_5min: int | None = Field(default=None, alias="apgar5min", strict=True, ge=0, le=10)
+    apgar_1min: int | None = Field(
+        default=None, alias="apgar1min", strict=True, ge=0, le=10
+    )
+    apgar_5min: int | None = Field(
+        default=None, alias="apgar5min", strict=True, ge=0, le=10
+    )
     birth_length_cm: Decimal | None = Field(
-        default=None, ge=Decimal("20"), le=Decimal("70"), max_digits=5, decimal_places=2
+        default=None, ge=Decimal(20), le=Decimal(70), max_digits=5, decimal_places=2
     )
     birth_head_circumference_cm: Decimal | None = Field(
-        default=None, ge=Decimal("15"), le=Decimal("55"), max_digits=5, decimal_places=2
+        default=None, ge=Decimal(15), le=Decimal(55), max_digits=5, decimal_places=2
     )
     blood_type_rh: BloodTypeRh | None = None
     prenatal_visits_count: int | None = Field(default=None, strict=True, ge=0, le=40)
@@ -73,7 +77,7 @@ class SetPatientPerinatalProfilePayload(BaseModel):
     @classmethod
     def reject_bool_decimal(cls, value: object) -> object:
         if isinstance(value, bool):
-            raise ValueError("Se requiere un valor numérico")
+            raise ValueError("Se requiere un valor numérico")  # noqa: TRY004
 
         return value
 
@@ -140,13 +144,13 @@ class ClinicalHistoryQuery(PageQuery):
 
 
 __all__ = [
+    "PERINATAL_FIELD_NAMES",
     "BloodTypeRh",
     "ClinicalHistoryQuery",
     "ClinicalProfileHistoryResponse",
     "ClinicalProfileResponse",
     "ClinicalSourceType",
     "DeliveryMode",
-    "PERINATAL_FIELD_NAMES",
     "PatientBirthDateChangeResponse",
     "SetPatientPerinatalProfilePayload",
     "SetPatientSexAtBirthPayload",

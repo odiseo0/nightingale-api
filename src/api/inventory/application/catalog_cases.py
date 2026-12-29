@@ -40,11 +40,11 @@ from src.api.inventory.domain.items import (
     UpdateInventorySupplierPayload,
 )
 from src.api.inventory.domain.templates import (
+    STARTER_TEMPLATES,
     ApplyInventoryTemplatePayload,
     ApplyInventoryTemplateResult,
     InventoryTemplateItem,
     InventoryTemplateQuery,
-    STARTER_TEMPLATES,
     templates_for_profiles,
 )
 from src.api.inventory.repository.dao import (
@@ -187,7 +187,9 @@ async def list_templates(
             if query.profile is not None
             else list(STARTER_TEMPLATES)
         )
-        return Ok(PaginatedResponse[InventoryTemplateItem](items=items, total=len(items)))
+        return Ok(
+            PaginatedResponse[InventoryTemplateItem](items=items, total=len(items))
+        )
 
 
 async def apply_location_operation(
@@ -212,7 +214,9 @@ async def apply_location_operation(
         )
         if existing is not Empty:
             return Err(AccountRuleError("ALREADY_EXISTS", existing.version))
-        if await dao_inventory_locations.name_exists(db, context.account.id, payload.name):
+        if await dao_inventory_locations.name_exists(
+            db, context.account.id, payload.name
+        ):
             return Err(AccountRuleError("DUPLICATE_NAME"))
         row = await dao_inventory_locations.create(
             db,
@@ -259,7 +263,11 @@ async def apply_location_operation(
         AccountEffect(
             state,
             row.version,
-            [inventory_change("inventory_location", row.id, state, row.version, context.account.id)],
+            [
+                inventory_change(
+                    "inventory_location", row.id, state, row.version, context.account.id
+                )
+            ],
             False,
         )
     )
@@ -287,7 +295,9 @@ async def apply_supplier_operation(
         )
         if existing is not Empty:
             return Err(AccountRuleError("ALREADY_EXISTS", existing.version))
-        if await dao_inventory_suppliers.name_exists(db, context.account.id, payload.name):
+        if await dao_inventory_suppliers.name_exists(
+            db, context.account.id, payload.name
+        ):
             return Err(AccountRuleError("DUPLICATE_NAME"))
         row = await dao_inventory_suppliers.create(
             db,
@@ -333,7 +343,11 @@ async def apply_supplier_operation(
         AccountEffect(
             state,
             row.version,
-            [inventory_change("inventory_supplier", row.id, state, row.version, context.account.id)],
+            [
+                inventory_change(
+                    "inventory_supplier", row.id, state, row.version, context.account.id
+                )
+            ],
             False,
         )
     )
@@ -449,12 +463,8 @@ async def _update_item(
     ):
         return Err(AccountRuleError("ITEM_KIND_MISMATCH", row.version))
 
-    next_min = (
-        payload.min_stock if payload.min_stock is not None else row.min_stock
-    )
-    next_par = (
-        payload.par_level if payload.par_level is not None else row.par_level
-    )
+    next_min = payload.min_stock if payload.min_stock is not None else row.min_stock
+    next_par = payload.par_level if payload.par_level is not None else row.par_level
     if next_par < next_min:
         return Err(AccountRuleError("VALIDATION_ERROR", row.version))
 
@@ -545,7 +555,9 @@ async def apply_item_operation(
             db, row, {"status": payload.status}, now
         )
         batches = (
-            await dao_inventory_batches.list_for_item(db, context.account.id, updated.id)
+            await dao_inventory_batches.list_for_item(
+                db, context.account.id, updated.id
+            )
             if updated.item_kind == "expirable_consumable"
             else None
         )

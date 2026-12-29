@@ -23,11 +23,13 @@ from src.core.utils.utils import Empty
 
 class EncounterSchemaTests(unittest.TestCase):
     def test_reason_does_not_require_appointment_or_service(self):
-        payload = CreatePatientEncounterPayload.model_validate({
-            "patientId": str(uuid7()),
-            "attendingProfessionalId": str(uuid7()),
-            "reason": "PRIV-E06-MOTIVO",
-        })
+        payload = CreatePatientEncounterPayload.model_validate(
+            {
+                "patientId": str(uuid7()),
+                "attendingProfessionalId": str(uuid7()),
+                "reason": "PRIV-E06-MOTIVO",
+            }
+        )
         self.assertIsNone(payload.appointment_id)
         self.assertIsNone(payload.occurred_at)
         self.assertNotIn("serviceId", type(payload).model_fields)
@@ -40,16 +42,20 @@ class EncounterSchemaTests(unittest.TestCase):
                 UpdatePatientEncounterPayload.model_validate(payload)
 
     def test_query_uses_camel_case_and_ordered_range(self):
-        query = EncounterQuery.model_validate({
-            "from": "2026-11-01T04:00:00Z",
-            "until": "2026-11-02T04:00:00Z",
-        })
+        query = EncounterQuery.model_validate(
+            {
+                "from": "2026-11-01T04:00:00Z",
+                "until": "2026-11-02T04:00:00Z",
+            }
+        )
         self.assertIsNotNone(query.from_)
         with self.assertRaises(ValidationError):
-            EncounterQuery.model_validate({
-                "from": "2026-11-02T04:00:00Z",
-                "until": "2026-11-01T04:00:00Z",
-            })
+            EncounterQuery.model_validate(
+                {
+                    "from": "2026-11-02T04:00:00Z",
+                    "until": "2026-11-01T04:00:00Z",
+                }
+            )
 
     def test_encounter_actions_are_offline_capabilities(self):
         capabilities = get_capabilities().value
@@ -95,7 +101,9 @@ class EncounterSchemaTests(unittest.TestCase):
 class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
     def _context(self) -> SimpleNamespace:
         return SimpleNamespace(
-            account=SimpleNamespace(id=uuid7(), status="active", time_zone="America/Caracas"),
+            account=SimpleNamespace(
+                id=uuid7(), status="active", time_zone="America/Caracas"
+            ),
             actor=SimpleNamespace(user_id=uuid7()),
             clinical_permissions=SimpleNamespace(encounters="read_write"),
         )
@@ -154,31 +162,87 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
         )
         history_mock = AsyncMock()
         with (
-            patch("src.api.encounters.application.encounters_cases.dao_encounters.get_by", AsyncMock(return_value=Empty)),
-            patch("src.api.encounters.application.encounters_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-            patch("src.api.encounters.application.encounters_cases.encounter_appointment", AsyncMock(return_value=True)),
-            patch("src.api.encounters.application.encounters_cases.encounter_participants", AsyncMock(return_value=True)),
-            patch("src.api.encounters.application.encounters_cases.encounter_informant", AsyncMock(return_value=False)),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounters.get_by",
+                AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.encounter_appointment",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.encounter_participants",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.encounter_informant",
+                AsyncMock(return_value=False),
+            ),
         ):
             rejected = await apply_encounter_operation(
-                SimpleNamespace(), ctx, "CreatePatientEncounter", encounter_id, 0, payload, uuid7(), None
+                SimpleNamespace(),
+                ctx,
+                "CreatePatientEncounter",
+                encounter_id,
+                0,
+                payload,
+                uuid7(),
+                None,
             )
         self.assertIsInstance(rejected, Err)
         self.assertIsInstance(rejected.error, AccountObjectNotFound)
 
         with (
-            patch("src.api.encounters.application.encounters_cases.dao_encounters.get_by", AsyncMock(return_value=Empty)),
-            patch("src.api.encounters.application.encounters_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-            patch("src.api.encounters.application.encounters_cases.encounter_appointment", AsyncMock(return_value=True)),
-            patch("src.api.encounters.application.encounters_cases.encounter_participants", AsyncMock(return_value=True)),
-            patch("src.api.encounters.application.encounters_cases.encounter_informant", AsyncMock(return_value=True)),
-            patch("src.api.encounters.application.encounters_cases.clinical_server_time", AsyncMock(return_value=now)),
-            patch("src.api.encounters.application.encounters_cases.dao_encounters.add", AsyncMock()),
-            patch("src.api.encounters.application.encounters_cases.dao_encounter_histories.add", history_mock),
-            patch("src.api.encounters.application.encounters_cases.project_encounter", AsyncMock()),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounters.get_by",
+                AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.encounter_appointment",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.encounter_participants",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.encounter_informant",
+                AsyncMock(return_value=True),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounters.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.dao_encounter_histories.add",
+                history_mock,
+            ),
+            patch(
+                "src.api.encounters.application.encounters_cases.project_encounter",
+                AsyncMock(),
+            ),
         ):
             created = await apply_encounter_operation(
-                SimpleNamespace(), ctx, "CreatePatientEncounter", encounter_id, 0, payload, uuid7(), None
+                SimpleNamespace(),
+                ctx,
+                "CreatePatientEncounter",
+                encounter_id,
+                0,
+                payload,
+                uuid7(),
+                None,
             )
         self.assertIsInstance(created, Ok)
         self.assertEqual(created.value.state.encounter_kind, "well_child")
@@ -191,18 +255,17 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
     async def test_is_adolescent_confidential_module_and_owner_guards(self):
         from src.api.accounts.domain.errors import AccountRuleError
         from src.api.authorization.domain.errors import AccessDenied
+        from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
         from src.api.encounters.application.encounters_cases import (
             read_encounter_history,
             read_encounters,
             read_last_visit,
         )
-        from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
         from src.api.sync.application.operations_cases import _operation_fingerprint
         from src.api.sync.domain.operations import OperationEnvelope
 
         patient_id = uuid7()
         encounter_id = uuid7()
-        now = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
         payload = CreatePatientEncounterPayload.model_validate(
             {
                 "patientId": str(patient_id),
@@ -215,7 +278,9 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload.encounter_kind, "well_child")
         self.assertTrue(payload.is_adolescent_confidential)
         with self.assertRaises(ValidationError):
-            UpdatePatientEncounterPayload.model_validate({"isAdolescentConfidential": None})
+            UpdatePatientEncounterPayload.model_validate(
+                {"isAdolescentConfidential": None}
+            )
 
         # Module disabled -> SPECIALTY_MODULE_DISABLED
         no_mod_ctx = SimpleNamespace(
@@ -234,7 +299,14 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
             AsyncMock(return_value=Empty),
         ):
             disabled_res = await apply_encounter_operation(
-                SimpleNamespace(), no_mod_ctx, "CreatePatientEncounter", encounter_id, 0, payload, uuid7(), None
+                SimpleNamespace(),
+                no_mod_ctx,
+                "CreatePatientEncounter",
+                encounter_id,
+                0,
+                payload,
+                uuid7(),
+                None,
             )
         self.assertIsInstance(disabled_res, Err)
         self.assertIsInstance(disabled_res.error, AccountRuleError)
@@ -257,7 +329,14 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
             AsyncMock(return_value=Empty),
         ):
             asst_res = await apply_encounter_operation(
-                SimpleNamespace(), asst_ctx, "CreatePatientEncounter", encounter_id, 0, payload, uuid7(), None
+                SimpleNamespace(),
+                asst_ctx,
+                "CreatePatientEncounter",
+                encounter_id,
+                0,
+                payload,
+                uuid7(),
+                None,
             )
         self.assertIsInstance(asst_res, Err)
         self.assertIsInstance(asst_res.error, AccessDenied)
@@ -275,7 +354,9 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
         page_mock = AsyncMock(return_value=([], 0))
         latest_mock = AsyncMock(return_value=Empty)
         with (
-            patch("src.api.encounters.application.encounters_cases.transaction", fake_tx),
+            patch(
+                "src.api.encounters.application.encounters_cases.transaction", fake_tx
+            ),
             patch(
                 "src.api.encounters.application.encounters_cases.clinical_read_scope",
                 AsyncMock(return_value=Ok(asst_ctx)),
@@ -302,15 +383,41 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             self.assertIsInstance(
-                (await read_encounters(SimpleNamespace(), "tok", asst_ctx.account.id, patient_id, EncounterQuery(), encounter_id)).error,
+                (
+                    await read_encounters(
+                        SimpleNamespace(),
+                        "tok",
+                        asst_ctx.account.id,
+                        patient_id,
+                        EncounterQuery(),
+                        encounter_id,
+                    )
+                ).error,
                 AccessDenied,
             )
             self.assertIsInstance(
-                (await read_encounter_history(SimpleNamespace(), "tok", asst_ctx.account.id, patient_id, encounter_id, ClinicalHistoryQuery())).error,
+                (
+                    await read_encounter_history(
+                        SimpleNamespace(),
+                        "tok",
+                        asst_ctx.account.id,
+                        patient_id,
+                        encounter_id,
+                        ClinicalHistoryQuery(),
+                    )
+                ).error,
                 AccessDenied,
             )
-            await read_encounters(SimpleNamespace(), "tok", asst_ctx.account.id, patient_id, EncounterQuery())
-            await read_last_visit(SimpleNamespace(), "tok", asst_ctx.account.id, patient_id)
+            await read_encounters(
+                SimpleNamespace(),
+                "tok",
+                asst_ctx.account.id,
+                patient_id,
+                EncounterQuery(),
+            )
+            await read_last_visit(
+                SimpleNamespace(), "tok", asst_ctx.account.id, patient_id
+            )
         self.assertIs(page_mock.await_args.kwargs["include_confidential"], False)
         self.assertIs(latest_mock.await_args.kwargs["include_confidential"], False)
 
@@ -336,11 +443,28 @@ class EncounterPediatricUseCaseTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(
             _operation_fingerprint(
-                OperationEnvelope.model_validate({**env_base, "payload": {"patientId": str(patient_id), "attendingProfessionalId": str(prof_id)}}),
+                OperationEnvelope.model_validate(
+                    {
+                        **env_base,
+                        "payload": {
+                            "patientId": str(patient_id),
+                            "attendingProfessionalId": str(prof_id),
+                        },
+                    }
+                ),
                 p_leg,
             ),
             _operation_fingerprint(
-                OperationEnvelope.model_validate({**env_base, "payload": {"patientId": str(patient_id), "attendingProfessionalId": str(prof_id), "isAdolescentConfidential": False}}),
+                OperationEnvelope.model_validate(
+                    {
+                        **env_base,
+                        "payload": {
+                            "patientId": str(patient_id),
+                            "attendingProfessionalId": str(prof_id),
+                            "isAdolescentConfidential": False,
+                        },
+                    }
+                ),
                 p_def,
             ),
         )

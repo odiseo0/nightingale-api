@@ -5,17 +5,19 @@ Revises: 20261213_03
 Create Date: 2026-12-14
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "20261213_04"
-down_revision: Union[str, Sequence[str], None] = "20261213_03"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261213_03"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
-_OLD_SURFACES = "'vestibular','palatina','lingual','mesial','distal','oclusal','incisal','cervical'"
+_OLD_SURFACES = (
+    "'vestibular','palatina','lingual','mesial','distal','oclusal','incisal','cervical'"
+)
 _NEW_SURFACES = f"{_OLD_SURFACES},'radicular'"
 
 _OLD_FINDINGS = "'healthy','caries','missing','filling','crown','fracture','other'"
@@ -32,7 +34,9 @@ _NEW_TREATMENTS = (
 )
 
 
-def _replace_column_check(table: str, column: str, constraint_name: str, check_sql: str) -> None:
+def _replace_column_check(
+    table: str, column: str, constraint_name: str, check_sql: str
+) -> None:
     op.execute(f"""
         DO $$
         DECLARE r record;
@@ -173,8 +177,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DROP TRIGGER IF EXISTS guard_dental_preexisting_immutable ON nightingale.dental_findings")
-    op.execute("DROP FUNCTION IF EXISTS nightingale.guard_dental_preexisting_immutable()")
+    op.execute(
+        "DROP TRIGGER IF EXISTS guard_dental_preexisting_immutable ON nightingale.dental_findings"
+    )
+    op.execute(
+        "DROP FUNCTION IF EXISTS nightingale.guard_dental_preexisting_immutable()"
+    )
     op.execute("DROP INDEX IF EXISTS nightingale.uq_dental_findings_active")
     op.execute(
         "CREATE UNIQUE INDEX uq_dental_findings_active "

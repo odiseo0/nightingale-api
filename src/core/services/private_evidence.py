@@ -2,7 +2,7 @@ import hashlib
 from dataclasses import dataclass
 
 from src.core import Err, Ok, Result
-from src.core.utils.evidence import SIGNATURES, detect_content_type
+from src.core.utils.evidence import detect_content_type
 
 
 @dataclass(frozen=True, slots=True)

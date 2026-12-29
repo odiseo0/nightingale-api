@@ -10,7 +10,10 @@ from pydantic import (
     model_validator,
 )
 
-from src.api.clinical_records.domain.icd10 import lookup_icd10_code, normalize_icd10_code
+from src.api.clinical_records.domain.icd10 import (
+    lookup_icd10_code,
+    normalize_icd10_code,
+)
 from src.core.schema import BaseModel, PageQuery
 from src.core.schema.http import SerializedInstant
 
@@ -37,7 +40,9 @@ class AddEncounterDiagnosisPayload(EncounterDiagnosisFields):
         if self.icd10_code is not None:
             entry = lookup_icd10_code(self.icd10_code)
             if entry is None:
-                raise ValueError("El código CIE-10 no existe en el catálogo ambulatorio")
+                raise ValueError(
+                    "El código CIE-10 no existe en el catálogo ambulatorio"
+                )
             self.icd10_code = entry.code
             if self.icd10_display is None:
                 self.icd10_display = entry.display
@@ -67,15 +72,23 @@ class UpdateEncounterDiagnosisPayload(BaseModel):
 
         if "icd10_code" in self.model_fields_set:
             if self.icd10_code is not None:
-                if "icd10_display" in self.model_fields_set and self.icd10_display is None:
+                if (
+                    "icd10_display" in self.model_fields_set
+                    and self.icd10_display is None
+                ):
                     raise ValueError(
                         "icd10_display no puede ser nulo cuando icd10_code está presente"
                     )
                 entry = lookup_icd10_code(self.icd10_code)
                 if entry is None:
-                    raise ValueError("El código CIE-10 no existe en el catálogo ambulatorio")
+                    raise ValueError(
+                        "El código CIE-10 no existe en el catálogo ambulatorio"
+                    )
                 self.icd10_code = normalize_icd10_code(entry.code)
-            elif "icd10_display" in self.model_fields_set and self.icd10_display is not None:
+            elif (
+                "icd10_display" in self.model_fields_set
+                and self.icd10_display is not None
+            ):
                 raise ValueError("icd10_display requiere un icd10_code")
 
         return self

@@ -94,7 +94,9 @@ def encounter_response(row: ClinicalEncounter) -> PatientEncounterResponse:
         ice_expectations=getattr(row, "ice_expectations", None),
         why_now_note=getattr(row, "why_now_note", None),
         socrates_summary=getattr(row, "socrates_summary", None),
-        is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
+        is_adolescent_confidential=bool(
+            getattr(row, "is_adolescent_confidential", False)
+        ),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         clinical_lock_status=_lock_status(row),
@@ -131,7 +133,9 @@ def encounter_history_response(
         ice_expectations=getattr(row, "ice_expectations", None),
         why_now_note=getattr(row, "why_now_note", None),
         socrates_summary=getattr(row, "socrates_summary", None),
-        is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
+        is_adolescent_confidential=bool(
+            getattr(row, "is_adolescent_confidential", False)
+        ),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         clinical_lock_status=_lock_status(row),
@@ -177,7 +181,9 @@ async def record_history(
             ice_expectations=row.ice_expectations,
             why_now_note=row.why_now_note,
             socrates_summary=row.socrates_summary,
-            is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
+            is_adolescent_confidential=bool(
+                getattr(row, "is_adolescent_confidential", False)
+            ),
             record_status=row.record_status,
             correction_reason=row.correction_reason,
             clinical_lock_status=_lock_status(row),
@@ -234,7 +240,11 @@ async def apply_encounter_operation(
                 and not context.owner
             ):
                 return Err(AccessDenied())
-            return Err(AccountRuleError("VERSION_CONFLICT", getattr(existing_row, "version", 1)))
+            return Err(
+                AccountRuleError(
+                    "VERSION_CONFLICT", getattr(existing_row, "version", 1)
+                )
+            )
 
         if (
             await lock_clinical_patient(db, context.account.id, payload.patient_id)
@@ -242,15 +252,19 @@ async def apply_encounter_operation(
         ):
             return Err(AccountObjectNotFound())
 
-        if not await encounter_appointment(
-            db, context.account.id, payload.patient_id, payload.appointment_id
-        ) or not await encounter_participants(
-            db,
-            context.account.id,
-            payload.attending_professional_id,
-            payload.assistant_user_id,
-        ) or not await encounter_informant(
-            db, context.account.id, payload.informant_contact_id
+        if (
+            not await encounter_appointment(
+                db, context.account.id, payload.patient_id, payload.appointment_id
+            )
+            or not await encounter_participants(
+                db,
+                context.account.id,
+                payload.attending_professional_id,
+                payload.assistant_user_id,
+            )
+            or not await encounter_informant(
+                db, context.account.id, payload.informant_contact_id
+            )
         ):
             return Err(AccountObjectNotFound())
 
@@ -303,7 +317,12 @@ async def apply_encounter_operation(
         was_confidential = False
         event = "created"
     else:
-        row = await dao_encounters.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        row = await dao_encounters.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
 
         if row is Empty:
             return Err(AccountObjectNotFound())
@@ -374,14 +393,21 @@ async def apply_encounter_operation(
                 return Err(AccountRuleError("ENCOUNTER_CLOSED", row.version))
 
             changes = payload.model_dump(exclude_unset=True)
-            if changes.get("is_adolescent_confidential") is True and not was_confidential:
+            if (
+                changes.get("is_adolescent_confidential") is True
+                and not was_confidential
+            ):
                 if not context.owner:
                     return Err(AccessDenied())
                 if not has_adolescent_medicine_module(context):
-                    return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED", row.version))
+                    return Err(
+                        AccountRuleError("SPECIALTY_MODULE_DISABLED", row.version)
+                    )
                 # D58 (O5): reject escalation while active non-confidential children remain linked.
-                linked_children = await dao_encounters.linked_non_confidential_child_types(
-                    db, context.account.id, row.id
+                linked_children = (
+                    await dao_encounters.linked_non_confidential_child_types(
+                        db, context.account.id, row.id
+                    )
                 )
                 if extra_linked_child_checker is not None:
                     extra_children = await extra_linked_child_checker(
@@ -525,7 +551,11 @@ async def encounter_for_record(
     if encounter_id is None:
         return True
 
-    row = await dao_encounters.get_by(db, where={"account_id": account_id, "id": encounter_id}, execution_options={"populate_existing": True})
+    row = await dao_encounters.get_by(
+        db,
+        where={"account_id": account_id, "id": encounter_id},
+        execution_options={"populate_existing": True},
+    )
 
     return (
         row is not Empty
@@ -606,7 +636,11 @@ async def valid_encounter_for_record(
     if encounter_id is None:
         return False
 
-    row = await dao_encounters.get_by(db, where={"account_id": account_id, "id": encounter_id}, execution_options={"populate_existing": True})
+    row = await dao_encounters.get_by(
+        db,
+        where={"account_id": account_id, "id": encounter_id},
+        execution_options={"populate_existing": True},
+    )
 
     return (
         row is not Empty
@@ -650,12 +684,19 @@ async def read_encounters(
             response = clinical_page(rows, total, encounter_response)
             action = "ReadPatientEncounters"
         else:
-            row = await dao_encounters.get_by(db, where={"account_id": account_id, "id": encounter_id}, execution_options={"populate_existing": True})
+            row = await dao_encounters.get_by(
+                db,
+                where={"account_id": account_id, "id": encounter_id},
+                execution_options={"populate_existing": True},
+            )
 
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
 
-            if getattr(row, "is_adolescent_confidential", False) and not scope.value.owner:
+            if (
+                getattr(row, "is_adolescent_confidential", False)
+                and not scope.value.owner
+            ):
                 return Err(AccessDenied())
 
             response = encounter_response(row)
@@ -686,7 +727,11 @@ async def read_encounter_history(
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_encounters.get_by(db, where={"account_id": account_id, "id": encounter_id}, execution_options={"populate_existing": True})
+        row = await dao_encounters.get_by(
+            db,
+            where={"account_id": account_id, "id": encounter_id},
+            execution_options={"populate_existing": True},
+        )
 
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
@@ -694,7 +739,10 @@ async def read_encounter_history(
         if getattr(row, "is_adolescent_confidential", False) and not scope.value.owner:
             return Err(AccessDenied())
 
-        history_where: dict[str, object] = {"account_id": account_id, "id": encounter_id}
+        history_where: dict[str, object] = {
+            "account_id": account_id,
+            "id": encounter_id,
+        }
         if not scope.value.owner:
             history_where["is_adolescent_confidential"] = False
 

@@ -1,7 +1,7 @@
 import asyncio
 import runpy
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid7
@@ -21,7 +21,6 @@ from src.api.authorization.domain.authorization import AuthenticatedActor
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.billing.application.charge_cases import (
     apply_charge_operation,
-    read_charge_detail,
 )
 from src.api.billing.domain.charges import (
     CancelPatientChargePayload,
@@ -42,18 +41,32 @@ PATIENT_ID = UUID("019c0000-0000-7000-8000-0000000000c1")
 SERVICE_ID = UUID("019c0000-0000-7000-8000-0000000000d1")
 
 
-def context(owner: bool = True, billing: BillingPermissions | None = None) -> AccountContext:
-    now = datetime(2026, 11, 27, tzinfo=timezone.utc)
+def context(
+    owner: bool = True, billing: BillingPermissions | None = None
+) -> AccountContext:
+    now = datetime(2026, 11, 27, tzinfo=UTC)
     return AccountContext(
-        actor=AuthenticatedActor(user_id=USER_ID if owner else ASSISTANT_ID,
-                                 device_id=uuid7(), token_id=uuid7()),
+        actor=AuthenticatedActor(
+            user_id=USER_ID if owner else ASSISTANT_ID,
+            device_id=uuid7(),
+            token_id=uuid7(),
+        ),
         account=AccountResponse(
-            id=ACCOUNT_ID, kind="independent", owner_user_id=USER_ID,
-            display_name="Fixture", time_zone="America/Caracas",
-            location_name="Fixture", location_address="Fixture",
-            location_country="VE", location_state="Fixture",
-            location_city="Fixture", status="active", no_show_grace_minutes=15,
-            created_at=now, updated_at=now, version=1,
+            id=ACCOUNT_ID,
+            kind="independent",
+            owner_user_id=USER_ID,
+            display_name="Fixture",
+            time_zone="America/Caracas",
+            location_name="Fixture",
+            location_address="Fixture",
+            location_country="VE",
+            location_state="Fixture",
+            location_city="Fixture",
+            status="active",
+            no_show_grace_minutes=15,
+            created_at=now,
+            updated_at=now,
+            version=1,
         ),
         device_status="active",
         owner=owner,
@@ -65,10 +78,18 @@ class ChargePayloadTests(unittest.TestCase):
     def test_create_requires_price_source_or_manual_reason(self):
         base = {"patientId": str(PATIENT_ID)}
         # Service without amount resolves the price; free charge needs a description.
-        CreatePatientChargePayload.model_validate({**base, "serviceId": str(SERVICE_ID)})
-        CreatePatientChargePayload.model_validate({**base, "description": "Curso ficticio",
-                                                   "amount": "0.00", "currency": "USD",
-                                                   "adjustReason": "beca ficticia"})
+        CreatePatientChargePayload.model_validate(
+            {**base, "serviceId": str(SERVICE_ID)}
+        )
+        CreatePatientChargePayload.model_validate(
+            {
+                **base,
+                "description": "Curso ficticio",
+                "amount": "0.00",
+                "currency": "USD",
+                "adjustReason": "beca ficticia",
+            }
+        )
         for invalid in (
             {**base, "amount": "18.00", "currency": "USD"},  # manual without reason
             {**base, "amount": "18.00", "adjustReason": "x"},  # amount without currency
@@ -113,8 +134,12 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute("""
             TRUNCATE nightingale.charge_histories, nightingale.patient_payments,
@@ -165,7 +190,11 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
     async def create_charge(self, db, ctx, **payload) -> tuple:
         charge_id = uuid7()
         result = await apply_charge_operation(
-            db, ctx, "CreatePatientCharge", charge_id, 0,
+            db,
+            ctx,
+            "CreatePatientCharge",
+            charge_id,
+            0,
             CreatePatientChargePayload.model_validate(
                 {"patientId": str(PATIENT_ID), **payload}
             ),
@@ -179,16 +208,20 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsInstance(result, Ok)
             state = result.value.state
-            self.assertEqual((state.amount, state.currency, state.price_source),
-                             (Decimal("18.00"), "USD", "base"))
+            self.assertEqual(
+                (state.amount, state.currency, state.price_source),
+                (Decimal("18.00"), "USD", "base"),
+            )
             self.assertEqual(state.description, "Consulta ficticia")
             self.assertEqual(state.status, "draft")
             self.assertEqual(state.balance.state, "unpaid")
             # Drafts are never emitted to the change_log (§16.1).
             self.assertEqual(result.value.changes, [])
             history = await db.scalar(
-                text("SELECT action FROM nightingale.charge_histories "
-                     "WHERE charge_id=:id"),
+                text(
+                    "SELECT action FROM nightingale.charge_histories "
+                    "WHERE charge_id=:id"
+                ),
                 {"id": charge_id},
             )
             self.assertEqual(history, "created")
@@ -221,31 +254,50 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
     async def test_manual_adjustment_and_draft_edition(self):
         async with self.sessions() as db, db.begin():
             charge_id, created = await self.create_charge(
-                db, context(), description="Cargo libre ficticio", amount="25.00",
-                currency="USD", adjustReason="ajuste autorizado ficticio",
+                db,
+                context(),
+                description="Cargo libre ficticio",
+                amount="25.00",
+                currency="USD",
+                adjustReason="ajuste autorizado ficticio",
             )
             self.assertEqual(created.value.state.price_source, "manual")
             updated = await apply_charge_operation(
-                db, context(), "UpdatePatientCharge", charge_id, 1,
+                db,
+                context(),
+                "UpdatePatientCharge",
+                charge_id,
+                1,
                 UpdatePatientChargePayload.model_validate(
-                    {"amount": "20.00", "currency": "USD",
-                     "adjustReason": "descuento ficticio"}
+                    {
+                        "amount": "20.00",
+                        "currency": "USD",
+                        "adjustReason": "descuento ficticio",
+                    }
                 ),
             )
             self.assertIsInstance(updated, Ok)
             self.assertEqual(updated.value.state.amount, Decimal("20.00"))
             actions = await db.scalar(
-                text("SELECT array_agg(action ORDER BY created_at, id) "
-                     "FROM nightingale.charge_histories WHERE charge_id=:id"),
+                text(
+                    "SELECT array_agg(action ORDER BY created_at, id) "
+                    "FROM nightingale.charge_histories WHERE charge_id=:id"
+                ),
                 {"id": charge_id},
             )
             self.assertEqual(actions, ["created", "amount_adjusted"])
 
     async def test_issue_freeze_cancel_and_payment_guard(self):
         async with self.sessions() as db, db.begin():
-            charge_id, _ = await self.create_charge(db, context(), serviceId=str(SERVICE_ID))
+            charge_id, _ = await self.create_charge(
+                db, context(), serviceId=str(SERVICE_ID)
+            )
             issued = await apply_charge_operation(
-                db, context(), "IssuePatientCharge", charge_id, 1,
+                db,
+                context(),
+                "IssuePatientCharge",
+                charge_id,
+                1,
                 IssuePatientChargePayload(),
             )
             self.assertEqual(issued.value.state.status, "issued")
@@ -256,22 +308,38 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
             )
             # The snapshot is frozen: edits after issue are rejected.
             frozen = await apply_charge_operation(
-                db, context(), "UpdatePatientCharge", charge_id, 2,
+                db,
+                context(),
+                "UpdatePatientCharge",
+                charge_id,
+                2,
                 UpdatePatientChargePayload.model_validate({"description": "otra"}),
             )
             self.assertEqual(frozen.error.code, "CHARGE_NOT_DRAFT")
 
             # An active payment blocks cancellation (D27).
-            await db.execute(text("""
+            await db.execute(
+                text("""
                 INSERT INTO nightingale.patient_payments
                     (id,account_id,charge_id,patient_id,origin,amount,currency,paid_on,
                      method,registered_by)
                 VALUES (:id,:account,:charge,:patient,'staff_entry',18.00,'USD',
                         '2026-11-27','efectivo ficticio',:actor)
-            """), {"id": uuid7(), "account": ACCOUNT_ID, "charge": charge_id,
-                    "patient": PATIENT_ID, "actor": USER_ID})
+            """),
+                {
+                    "id": uuid7(),
+                    "account": ACCOUNT_ID,
+                    "charge": charge_id,
+                    "patient": PATIENT_ID,
+                    "actor": USER_ID,
+                },
+            )
             blocked = await apply_charge_operation(
-                db, context(), "CancelPatientCharge", charge_id, 2,
+                db,
+                context(),
+                "CancelPatientCharge",
+                charge_id,
+                2,
                 CancelPatientChargePayload(reason="error ficticio"),
             )
             self.assertIsInstance(blocked.error, AccountRuleError)
@@ -279,27 +347,45 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancel_without_payments_keeps_history(self):
         async with self.sessions() as db, db.begin():
-            charge_id, _ = await self.create_charge(db, context(), serviceId=str(SERVICE_ID))
+            charge_id, _ = await self.create_charge(
+                db, context(), serviceId=str(SERVICE_ID)
+            )
             # Cancelling a draft is rejected cleanly with CHARGE_NOT_ISSUED.
             draft_cancel = await apply_charge_operation(
-                db, context(), "CancelPatientCharge", charge_id, 1,
+                db,
+                context(),
+                "CancelPatientCharge",
+                charge_id,
+                1,
                 CancelPatientChargePayload(reason="borrador descartado"),
             )
             self.assertIsInstance(draft_cancel, Err)
             self.assertEqual(draft_cancel.error.code, "CHARGE_NOT_ISSUED")
 
             await apply_charge_operation(
-                db, context(), "IssuePatientCharge", charge_id, 1,
+                db,
+                context(),
+                "IssuePatientCharge",
+                charge_id,
+                1,
                 IssuePatientChargePayload(),
             )
             cancelled = await apply_charge_operation(
-                db, context(), "CancelPatientCharge", charge_id, 2,
+                db,
+                context(),
+                "CancelPatientCharge",
+                charge_id,
+                2,
                 CancelPatientChargePayload(reason="cita cancelada ficticia"),
             )
             self.assertEqual(cancelled.value.state.status, "cancelled")
             self.assertEqual(len(cancelled.value.changes), 1)
             stale = await apply_charge_operation(
-                db, context(), "CancelPatientCharge", charge_id, 2,
+                db,
+                context(),
+                "CancelPatientCharge",
+                charge_id,
+                2,
                 CancelPatientChargePayload(reason="otra"),
             )
             self.assertEqual(stale.error.code, "VERSION_CONFLICT")
@@ -310,11 +396,15 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db, db.begin():
             from sqlalchemy import text as sql
 
-            await db.execute(sql(
-                "UPDATE nightingale.service_prices SET amount=20.00, version=version+1 "
-                f"WHERE service_id='{SERVICE_ID}'"
-            ))
-            _, result = await self.create_charge(db, context(), serviceId=str(SERVICE_ID))
+            await db.execute(
+                sql(
+                    "UPDATE nightingale.service_prices SET amount=20.00, version=version+1 "
+                    f"WHERE service_id='{SERVICE_ID}'"
+                )
+            )
+            _, result = await self.create_charge(
+                db, context(), serviceId=str(SERVICE_ID)
+            )
             self.assertEqual(result.value.state.amount, Decimal("20.00"))
 
     async def test_missing_price_is_reported(self):
@@ -323,7 +413,9 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                 f"DELETE FROM nightingale.service_prices "
                 f"WHERE service_id='{SERVICE_ID}'"
             )
-            _, result = await self.create_charge(db, context(), serviceId=str(SERVICE_ID))
+            _, result = await self.create_charge(
+                db, context(), serviceId=str(SERVICE_ID)
+            )
             self.assertIsInstance(result, Err)
             self.assertEqual(result.error.code, "PRICE_NOT_DEFINED")
 
@@ -402,7 +494,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
                         'valid','open',false,1,'created','{USER_ID}','{op_id}',CURRENT_TIMESTAMP);
             """)
             _, mismatch = await self.create_charge(
-                db, context(),
+                db,
+                context(),
                 serviceId=str(SERVICE_ID),
                 appointmentId=str(appt_b),
                 encounterId=str(enc_a),
@@ -411,7 +504,8 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(mismatch.error, AccountObjectNotFound)
 
             _, matched = await self.create_charge(
-                db, context(),
+                db,
+                context(),
                 serviceId=str(SERVICE_ID),
                 appointmentId=str(appt_a),
                 encounterId=str(enc_a),

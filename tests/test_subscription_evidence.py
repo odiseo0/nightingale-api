@@ -17,7 +17,7 @@ from src.api.subscriptions.application.evidence_cases import (
     read_evidence,
     store_evidence,
 )
-from src.core import Err, Ok
+from src.core import Ok
 from src.settings.storage_settings import storage_settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,8 +63,12 @@ class SubscriptionEvidenceTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.subscription_periods, nightingale.subscription_reviews,
@@ -122,21 +126,28 @@ class SubscriptionEvidenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(row["sha256"], hashlib.sha256(PNG).hexdigest())
             self.assertNotIn("http", row["storage_key"])
 
-            content_type, content = (await read_evidence(db, ACCOUNT_ID, REPORT_ID)).value
+            content_type, content = (
+                await read_evidence(db, ACCOUNT_ID, REPORT_ID)
+            ).value
             self.assertEqual(content_type, "image/png")
             self.assertEqual(content, PNG)
 
     async def test_signature_size_and_single_capture_rules(self):
         async with self.sessions() as db:
             # A GIF declared as anything is rejected by its real signature (OWASP).
-            rejected = await store_evidence(db, ACCOUNT_ID, REPORT_ID, USER_ID, b"GIF89a-not-allowed")
+            rejected = await store_evidence(
+                db, ACCOUNT_ID, REPORT_ID, USER_ID, b"GIF89a-not-allowed"
+            )
             self.assertEqual(rejected.error, EvidenceRejected("invalid_type"))
 
             empty = await store_evidence(db, ACCOUNT_ID, REPORT_ID, USER_ID, b"")
             self.assertEqual(empty.error, EvidenceRejected("invalid_size"))
 
             oversized = await store_evidence(
-                db, ACCOUNT_ID, REPORT_ID, USER_ID,
+                db,
+                ACCOUNT_ID,
+                REPORT_ID,
+                USER_ID,
                 b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024),
             )
             self.assertEqual(oversized.error, EvidenceRejected("invalid_size"))

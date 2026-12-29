@@ -227,7 +227,9 @@ async def _persist_teeth_for_version(
     await dao_periodontal_sites.add_many(db, site_rows)
 
 
-def _teeth_to_inputs(teeth: list[PeriodontalToothResponse]) -> list[PeriodontalToothInput]:
+def _teeth_to_inputs(
+    teeth: list[PeriodontalToothResponse],
+) -> list[PeriodontalToothInput]:
     return [
         PeriodontalToothInput(
             tooth_fdi=tooth.tooth_fdi,
@@ -273,7 +275,10 @@ async def apply_periodontal_operation(
             is not Empty
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
         if payload.encounter_id is not None and not await valid_encounter_for_record(
             db, context.account.id, payload.patient_id, payload.encounter_id
@@ -346,7 +351,9 @@ async def apply_periodontal_operation(
             for name, value in header_changes.items():
                 setattr(row, name, value)
             teeth_to_persist = (
-                payload.teeth if payload.teeth is not None else _teeth_to_inputs(existing_teeth)
+                payload.teeth
+                if payload.teeth is not None
+                else _teeth_to_inputs(existing_teeth)
             )
             event = "updated"
         else:

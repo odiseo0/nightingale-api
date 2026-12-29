@@ -75,7 +75,9 @@ def upgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC"
+    )
 
     op.execute(
         "ALTER TABLE nightingale.pediatric_screenings DROP CONSTRAINT IF EXISTS ps_instrument_code_check"
@@ -157,10 +159,14 @@ def downgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC"
+    )
 
     op.execute("DROP INDEX nightingale.ix_clinical_encounters_informant")
-    op.execute("ALTER TABLE nightingale.clinical_encounters DROP CONSTRAINT fk_ce_informant_contact")
+    op.execute(
+        "ALTER TABLE nightingale.clinical_encounters DROP CONSTRAINT fk_ce_informant_contact"
+    )
 
     for table, pfx in (
         ("clinical_encounter_histories", "ceh"),

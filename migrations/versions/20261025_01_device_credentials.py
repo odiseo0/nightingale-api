@@ -2,7 +2,6 @@
 
 from alembic import op
 
-
 revision = "20261025_01"
 down_revision = "20261024_01"
 branch_labels = None
@@ -101,7 +100,9 @@ def upgrade():
             f"CREATE TRIGGER protect_access_identity BEFORE UPDATE ON nightingale.{table} "
             "FOR EACH ROW EXECUTE FUNCTION nightingale.protect_access_identity()"
         )
-    op.execute("REVOKE ALL ON FUNCTION nightingale.protect_access_identity() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.protect_access_identity() FROM PUBLIC"
+    )
     op.execute("""
         GRANT SELECT,INSERT,UPDATE ON nightingale.app_users,nightingale.devices,nightingale.device_tokens
         TO nightingale_runtime

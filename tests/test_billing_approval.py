@@ -1,7 +1,7 @@
 import asyncio
 import runpy
 import unittest
-from datetime import date
+from datetime import UTC
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid7
@@ -36,18 +36,29 @@ DEVICE_ID = UUID("019c8000-0000-7000-8000-000000000070")
 
 
 def context() -> AccountContext:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    now = datetime(2026, 11, 27, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 27, tzinfo=UTC)
     return AccountContext(
-        actor=AuthenticatedActor(user_id=USER_ID, device_id=DEVICE_ID, token_id=uuid7()),
+        actor=AuthenticatedActor(
+            user_id=USER_ID, device_id=DEVICE_ID, token_id=uuid7()
+        ),
         account=AccountResponse(
-            id=ACCOUNT_ID, kind="independent", owner_user_id=USER_ID,
-            display_name="Fixture", time_zone="America/Caracas",
-            location_name="Fixture", location_address="Fixture",
-            location_country="VE", location_state="Fixture",
-            location_city="Fixture", status="active", no_show_grace_minutes=15,
-            created_at=now, updated_at=now, version=1,
+            id=ACCOUNT_ID,
+            kind="independent",
+            owner_user_id=USER_ID,
+            display_name="Fixture",
+            time_zone="America/Caracas",
+            location_name="Fixture",
+            location_address="Fixture",
+            location_country="VE",
+            location_state="Fixture",
+            location_city="Fixture",
+            status="active",
+            no_show_grace_minutes=15,
+            created_at=now,
+            updated_at=now,
+            version=1,
         ),
         device_status="active",
         owner=True,
@@ -56,9 +67,12 @@ def context() -> AccountContext:
 
 def approval(**overrides) -> BillingApprovalRequest:
     base = {
-        "operationId": str(uuid7()), "expectedVersion": 1,
-        "verifiedPaidOn": "2026-11-26", "verifiedAmount": "40.00",
-        "verifiedCurrency": "USD", "method": "transferencia ficticia",
+        "operationId": str(uuid7()),
+        "expectedVersion": 1,
+        "verifiedPaidOn": "2026-11-26",
+        "verifiedAmount": "40.00",
+        "verifiedCurrency": "USD",
+        "method": "transferencia ficticia",
     }
     base.update(overrides)
     return BillingApprovalRequest.model_validate(base)
@@ -90,8 +104,12 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.billing_reviews, nightingale.patient_payments,
@@ -159,8 +177,10 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result.value.balance.state, "partially_paid")
 
             row = await db.execute(
-                text("SELECT status, version FROM nightingale.patient_payment_reports "
-                     f"WHERE id='{REPORT_ID}'")
+                text(
+                    "SELECT status, version FROM nightingale.patient_payment_reports "
+                    f"WHERE id='{REPORT_ID}'"
+                )
             )
             status, version = row.one()
             self.assertEqual((status, version), ("approved", 2))
@@ -172,9 +192,13 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(replay.value.payment_id, result.value.payment_id)
 
             # Same operationId with different payload returns IdempotencyConflictError.
-            from src.api.billing.application.review_cases import IdempotencyConflictError
+            from src.api.billing.application.review_cases import (
+                IdempotencyConflictError,
+            )
 
-            mismatched = approval(operationId=str(req.operation_id), verifiedAmount="45.00")
+            mismatched = approval(
+                operationId=str(req.operation_id), verifiedAmount="45.00"
+            )
             conflict = await approve_report(db, context(), REPORT_ID, mismatched)
             self.assertIsInstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflictError)
@@ -183,8 +207,10 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             again = await approve_report(db, context(), REPORT_ID, approval())
             self.assertIsInstance(again.error, ReportNotPendingError)
             count = await db.scalar(
-                text("SELECT count(*) FROM nightingale.patient_payments "
-                     f"WHERE origin_report_id='{REPORT_ID}'")
+                text(
+                    "SELECT count(*) FROM nightingale.patient_payments "
+                    f"WHERE origin_report_id='{REPORT_ID}'"
+                )
             )
             self.assertEqual(count, 1)
 
@@ -194,33 +220,41 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(first.value.balance.state, "partially_paid")
 
             second = await approve_report(
-                db, context(), VES_REPORT_ID,
+                db,
+                context(),
+                VES_REPORT_ID,
                 approval(verifiedAmount="24015.00", verifiedCurrency="VES"),
             )
             # 24015.00 VES at 400.25 converts to exactly 60.00 USD (D25 snapshot).
             self.assertEqual(second.value.amount, Decimal("60.00"))
             self.assertEqual(second.value.balance.state, "paid")
             stored = await db.scalar(
-                text("SELECT exchange_rate FROM nightingale.patient_payments "
-                     f"WHERE origin_report_id='{VES_REPORT_ID}'")
+                text(
+                    "SELECT exchange_rate FROM nightingale.patient_payments "
+                    f"WHERE origin_report_id='{VES_REPORT_ID}'"
+                )
             )
             self.assertEqual(stored, Decimal("400.25"))
 
             extra = uuid7()
-            await db.execute(text(f"""
+            await db.execute(
+                text(f"""
                 INSERT INTO nightingale.patient_payment_reports
                     (id,account_id,charge_id,patient_id,grant_id,declared_paid_on,
                      declared_amount,declared_currency,declared_method)
                 VALUES ('{extra}','{ACCOUNT_ID}','{CHARGE_ID}','{PATIENT_ID}','{GRANT_ID}',
                         '2026-11-27',10.00,'USD','efectivo ficticio')
-            """))
+            """)
+            )
             exceeded = await approve_report(
                 db, context(), extra, approval(verifiedAmount="10.00")
             )
             self.assertIsInstance(exceeded.error, PaymentExceedsBalanceError)
             active = await db.scalar(
-                text("SELECT count(*) FROM nightingale.patient_payments "
-                     f"WHERE charge_id='{CHARGE_ID}' AND status='active'")
+                text(
+                    "SELECT count(*) FROM nightingale.patient_payments "
+                    f"WHERE charge_id='{CHARGE_ID}' AND status='active'"
+                )
             )
             self.assertEqual(active, 2)
 
@@ -240,8 +274,10 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(rejected[0].error, ReportNotPendingError)
         async with self.sessions() as db:
             count = await db.scalar(
-                text("SELECT count(*) FROM nightingale.patient_payments "
-                     f"WHERE origin_report_id='{REPORT_ID}'")
+                text(
+                    "SELECT count(*) FROM nightingale.patient_payments "
+                    f"WHERE origin_report_id='{REPORT_ID}'"
+                )
             )
             self.assertEqual(count, 1)
 
@@ -251,13 +287,17 @@ class BillingApprovalTests(unittest.IsolatedAsyncioTestCase):
         )
         async with self.sessions() as db, db.begin():
             result = await approve_report(
-                db, context(), VES_REPORT_ID,
+                db,
+                context(),
+                VES_REPORT_ID,
                 approval(verifiedAmount="16010.00", verifiedCurrency="VES"),
             )
             self.assertIsInstance(result.error, CurrencyMismatchError)
             untouched = await db.scalar(
-                text("SELECT status FROM nightingale.patient_payment_reports "
-                     f"WHERE id='{VES_REPORT_ID}'")
+                text(
+                    "SELECT status FROM nightingale.patient_payment_reports "
+                    f"WHERE id='{VES_REPORT_ID}'"
+                )
             )
             self.assertEqual(untouched, "pending")
 

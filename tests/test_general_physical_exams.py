@@ -31,7 +31,9 @@ from src.core import Err, Ok
 from src.core.utils.utils import Empty
 
 
-def _ctx(*, owner: bool = True, encounters: str = "read_write", modules=None, account=None):
+def _ctx(
+    *, owner: bool = True, encounters: str = "read_write", modules=None, account=None
+):
     return AccountContext(
         actor=AuthenticatedActor(user_id=uuid7(), device_id=uuid7(), token_id=uuid7()),
         account=account
@@ -87,12 +89,15 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_capture_update_invalidate_and_d31_historical_preservation(self):
         gp_ctx = _ctx(modules=[])
-        ped_ctx = _ctx(modules=["pediatrics"], account=SimpleNamespace(
-            id=gp_ctx.account.id,
-            time_zone="America/Caracas",
-            status="active",
-            enabled_specialty_modules=["pediatrics"],
-        ))
+        ped_ctx = _ctx(
+            modules=["pediatrics"],
+            account=SimpleNamespace(
+                id=gp_ctx.account.id,
+                time_zone="America/Caracas",
+                status="active",
+                enabled_specialty_modules=["pediatrics"],
+            ),
+        )
         patient_id = uuid7()
         encounter_id = uuid7()
         exam_id = uuid7()
@@ -114,16 +119,46 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
 
         fake_db = object()
         with (
-            patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.get_by", side_effect=fake_get_by),
-            patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.add", side_effect=fake_add),
-            patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.flush", new=AsyncMock()),
-            patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.active_for_encounter", new=AsyncMock(return_value=Empty)),
-            patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exam_histories.add", side_effect=fake_add_hist),
-            patch("src.api.clinical_records.application.general_exam_cases.lock_clinical_patient", new=AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-            patch("src.api.clinical_records.application.general_exam_cases.valid_encounter_for_record", new=AsyncMock(return_value=True)),
-            patch("src.api.clinical_records.application.general_exam_cases.is_encounter_closed", new=AsyncMock(return_value=False)),
-            patch("src.api.clinical_records.application.general_exam_cases.clinical_server_time", new=AsyncMock(return_value=now)),
-            patch("src.api.clinical_records.application.general_exam_cases.project_general_physical_exam", new=AsyncMock()),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.get_by",
+                side_effect=fake_get_by,
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.add",
+                side_effect=fake_add,
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.flush",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.active_for_encounter",
+                new=AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exam_histories.add",
+                side_effect=fake_add_hist,
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.lock_clinical_patient",
+                new=AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.valid_encounter_for_record",
+                new=AsyncMock(return_value=True),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.is_encounter_closed",
+                new=AsyncMock(return_value=False),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.clinical_server_time",
+                new=AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.project_general_physical_exam",
+                new=AsyncMock(),
+            ),
         ):
             cap = await apply_general_physical_exam_operation(
                 fake_db,
@@ -190,15 +225,31 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
             class _Tx:
                 async def __aenter__(self):
                     return None
+
                 async def __aexit__(self, *args):
                     return False
 
             with (
-                patch("src.api.clinical_records.application.general_exam_cases.transaction", return_value=_Tx()),
-                patch("src.api.clinical_records.application.general_exam_cases.clinical_read_scope", new=AsyncMock(return_value=Ok(ped_ctx))),
-                patch("src.api.clinical_records.application.general_exam_cases.clinical_patient", new=AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-                patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.page", new=AsyncMock(return_value=([stored[exam_id]], 1))),
-                patch("src.api.clinical_records.application.general_exam_cases.record_clinical_read", new=AsyncMock()),
+                patch(
+                    "src.api.clinical_records.application.general_exam_cases.transaction",
+                    return_value=_Tx(),
+                ),
+                patch(
+                    "src.api.clinical_records.application.general_exam_cases.clinical_read_scope",
+                    new=AsyncMock(return_value=Ok(ped_ctx)),
+                ),
+                patch(
+                    "src.api.clinical_records.application.general_exam_cases.clinical_patient",
+                    new=AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+                ),
+                patch(
+                    "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.page",
+                    new=AsyncMock(return_value=([stored[exam_id]], 1)),
+                ),
+                patch(
+                    "src.api.clinical_records.application.general_exam_cases.record_clinical_read",
+                    new=AsyncMock(),
+                ),
             ):
                 hist_read = await read_general_physical_exams(
                     fake_db,
@@ -222,7 +273,9 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(inv, Ok)
             self.assertEqual(inv.value.state.record_status, "entered-in-error")
 
-    async def test_d58_linked_non_confidential_child_types_includes_general_physical_exams(self):
+    async def test_d58_linked_non_confidential_child_types_includes_general_physical_exams(
+        self,
+    ):
         called_sqls: list[str] = []
 
         class FakeDb:
@@ -231,17 +284,20 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
                 called_sqls.append(sql)
                 return 1 if "general_physical_exams" in sql else None
 
-        found = await ClinicalEncounterDAO(SimpleNamespace()).linked_non_confidential_child_types(
-            FakeDb(), uuid7(), uuid7()
-        )
+        found = await ClinicalEncounterDAO(
+            SimpleNamespace()
+        ).linked_non_confidential_child_types(FakeDb(), uuid7(), uuid7())
         self.assertIn("general_physical_exams", found)
 
     async def test_invalidate_allowed_after_module_enabled_and_type_hints_resolve(self):
         import typing
+
         from src.api.accounts.domain.accounts import ProfessionalPayload
         from src.api.clinical_records.repository.dao import GeneralPhysicalExamDAO
 
-        self.assertTrue(typing.get_type_hints(GeneralPhysicalExamDAO.active_for_encounter))
+        self.assertTrue(
+            typing.get_type_hints(GeneralPhysicalExamDAO.active_for_encounter)
+        )
         self.assertTrue(typing.get_type_hints(ProfessionalPayload.present_fields))
 
         ped_ctx = _ctx(modules=["pediatrics"])
@@ -281,11 +337,26 @@ class GeneralPhysicalExamsTests(unittest.IsolatedAsyncioTestCase):
             version=1,
         )
         with (
-            patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.get_by", new=AsyncMock(return_value=row)),
-            patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.flush", new=AsyncMock()),
-            patch("src.api.clinical_records.application.general_exam_cases.dao_general_physical_exam_histories.add", new=AsyncMock()),
-            patch("src.api.clinical_records.application.general_exam_cases.clinical_server_time", new=AsyncMock(return_value=now)),
-            patch("src.api.clinical_records.application.general_exam_cases.project_general_physical_exam", new=AsyncMock()),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.get_by",
+                new=AsyncMock(return_value=row),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exams.flush",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.dao_general_physical_exam_histories.add",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.clinical_server_time",
+                new=AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.clinical_records.application.general_exam_cases.project_general_physical_exam",
+                new=AsyncMock(),
+            ),
         ):
             inv = await apply_general_physical_exam_operation(
                 SimpleNamespace(),

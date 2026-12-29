@@ -34,9 +34,15 @@ def upgrade():
             updated_at timestamptz NOT NULL CHECK (isfinite(updated_at))
         )
     """)
-    op.execute("CREATE INDEX ix_analytic_points_source ON analytics.measurement_points(account_id,source_measurement_id)")
-    op.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON analytics.measurement_points TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON analytics.etl_state TO nightingale_runtime")
+    op.execute(
+        "CREATE INDEX ix_analytic_points_source ON analytics.measurement_points(account_id,source_measurement_id)"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE,DELETE ON analytics.measurement_points TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE,DELETE ON analytics.etl_state TO nightingale_runtime"
+    )
 
 
 def downgrade():

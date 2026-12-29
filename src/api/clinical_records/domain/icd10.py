@@ -11,7 +11,9 @@ from pydantic import Field
 from src.core.schema import BaseModel, PageQuery
 
 ICD10_CODE_PATTERN = re.compile(r"^[A-Z][0-9]{2}(\.[0-9])?$")
-ICD10_DATASET_SHA256 = "f8fe760f6f1e73029527832fee73b1f24162d6f48841d19485545efc4669da33"
+ICD10_DATASET_SHA256 = (
+    "f8fe760f6f1e73029527832fee73b1f24162d6f48841d19485545efc4669da33"
+)
 _DOMAIN_DIR = Path(__file__).resolve().parent
 ICD10_DATASET_PATH = _DOMAIN_DIR / "icd10_dataset.json"
 ICD10_MANIFEST_PATH = _DOMAIN_DIR / "icd10_manifest.json"
@@ -67,20 +69,24 @@ def _load_icd10_catalog_from_paths(
 
     manifest = json.loads(manifest_path.read_bytes().decode("utf-8"))
     if manifest.get("sha256") != expected_sha256:
-        raise ValueError("El manifiesto CIE-10 no coincide con el hash SHA-256 esperado")
+        raise ValueError(
+            "El manifiesto CIE-10 no coincide con el hash SHA-256 esperado"
+        )
     if manifest.get("filename") != dataset_path.name:
-        raise ValueError("El manifiesto CIE-10 no corresponde al archivo de catálogo esperado")
+        raise ValueError(
+            "El manifiesto CIE-10 no corresponde al archivo de catálogo esperado"
+        )
 
     payload = json.loads(normalized_dataset.decode("utf-8"))
     raw_entries = payload.get("entries")
     if not isinstance(raw_entries, list):
-        raise ValueError("El catálogo CIE-10 no contiene una lista válida de entradas")
+        raise ValueError("El catálogo CIE-10 no contiene una lista válida de entradas")  # noqa: TRY004
 
     entries: list[Icd10CatalogEntry] = []
     by_code: dict[str, Icd10CatalogEntry] = {}
     for item in raw_entries:
         if not isinstance(item, dict):
-            raise ValueError("Entrada inválida en el catálogo CIE-10")
+            raise ValueError("Entrada inválida en el catálogo CIE-10")  # noqa: TRY004
         code = item.get("code")
         display = item.get("display")
         if not isinstance(code, str) or not ICD10_CODE_PATTERN.fullmatch(code):
@@ -189,11 +195,14 @@ def normalize_icd10_update_changes(
         code = normalized["icd10_code"]
         if code is None and "icd10_display" not in normalized:
             normalized["icd10_display"] = None
-        elif isinstance(code, str) and "icd10_display" not in normalized:
-            if code != current_code or current_display is None:
-                matched = lookup_icd10_code(code)
-                if matched is not None:
-                    normalized["icd10_display"] = matched.display
+        elif (
+            isinstance(code, str)
+            and "icd10_display" not in normalized
+            and (code != current_code or current_display is None)
+        ):
+            matched = lookup_icd10_code(code)
+            if matched is not None:
+                normalized["icd10_display"] = matched.display
 
     effective_code = normalized.get("icd10_code", current_code)
     effective_display = normalized.get("icd10_display", current_display)

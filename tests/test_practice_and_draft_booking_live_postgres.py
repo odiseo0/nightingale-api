@@ -6,7 +6,7 @@ import runpy
 import subprocess
 import sys
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID, uuid7
@@ -15,7 +15,12 @@ import asyncpg
 import httpx
 from pydantic import SecretStr
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_HOST = os.environ.get("NIGHTINGALE_PG_HOST", "127.0.0.1")
@@ -23,7 +28,9 @@ PG_PORT = int(runpy.run_path(str(ROOT / "test-support/persistence/check.py"))["P
 PG_SUPERUSER = os.environ.get("NIGHTINGALE_PG_SUPERUSER", "nightingale_fixture")
 PG_SUPERPASS = os.environ.get("NIGHTINGALE_PG_SUPERPASS", "Fixture-postgres-only-2026!")
 PG_MIGRATOR = os.environ.get("NIGHTINGALE_PG_MIGRATOR", "nightingale_migrator")
-PG_MIGRATOR_PASS = os.environ.get("NIGHTINGALE_PG_MIGRATOR_PASS", "Fixture-migrator-2026!")
+PG_MIGRATOR_PASS = os.environ.get(
+    "NIGHTINGALE_PG_MIGRATOR_PASS", "Fixture-migrator-2026!"
+)
 PG_APP = os.environ.get("NIGHTINGALE_PG_APP", "nightingale_app")
 PG_APP_PASS = os.environ.get("NIGHTINGALE_PG_APP_PASS", "Fixture-app-2026!")
 
@@ -36,22 +43,22 @@ os.environ.setdefault(
     "postgresql+asyncpg://fixture:fictional@127.0.0.1:1/fixture",
 )
 
-from src.api.accounts.application.accounts_cases import bootstrap_practice  # noqa: E402
-from src.api.accounts.domain.accounts import BootstrapPracticeInput  # noqa: E402
-from src.api.accounts.domain.errors import PracticeAlreadyExists, UnknownTimeZone  # noqa: E402
-from src.api.accounts.repository.models import AccountDeviceAccess, Professional  # noqa: E402
-from src.api.authorization.repository.models import AppUser, Device, DeviceToken  # noqa: E402
-from src.api.sync.application import snapshot_cases  # noqa: E402
-from src.api.sync.application.operations_cases import accept_operation  # noqa: E402
-from src.api.sync.application.snapshot_cases import create_snapshot, snapshot_page  # noqa: E402
-from src.api.sync.domain.downloads import SnapshotRequest  # noqa: E402
-from src.api.sync.domain.operations import OperationEnvelope  # noqa: E402
-from src.api.sync.repository.dao import dao_snapshots  # noqa: E402
-from src.application import app  # noqa: E402
-from src.core import Err, Ok  # noqa: E402
-from src.core.db import get_db  # noqa: E402
-from src.core.schema import PageQuery  # noqa: E402
-from src.core.services.device_tokens import issue_token  # noqa: E402
+from src.api.accounts.application.accounts_cases import bootstrap_practice
+from src.api.accounts.domain.accounts import BootstrapPracticeInput
+from src.api.accounts.domain.errors import PracticeAlreadyExists, UnknownTimeZone
+from src.api.accounts.repository.models import AccountDeviceAccess, Professional
+from src.api.authorization.repository.models import AppUser, Device, DeviceToken
+from src.api.sync.application import snapshot_cases
+from src.api.sync.application.operations_cases import accept_operation
+from src.api.sync.application.snapshot_cases import create_snapshot, snapshot_page
+from src.api.sync.domain.downloads import SnapshotRequest
+from src.api.sync.domain.operations import OperationEnvelope
+from src.api.sync.repository.dao import dao_snapshots
+from src.application import app
+from src.core import Err, Ok
+from src.core.db import get_db
+from src.core.schema import PageQuery
+from src.core.services.device_tokens import issue_token
 
 
 async def _admin_connect(database: str = "postgres") -> asyncpg.Connection:
@@ -92,7 +99,9 @@ def _envelope(
             "operationId": str(uuid7()),
             "contractVersion": 1,
             "action": action,
-            "entityKey": str(entity_key) if isinstance(entity_key, UUID) else entity_key,
+            "entityKey": str(entity_key)
+            if isinstance(entity_key, UUID)
+            else entity_key,
             "expectedVersion": expected_version,
             "payload": payload if payload is not None else {},
             "dependsOn": [],
@@ -108,17 +117,15 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
     @classmethod
     def setUpClass(cls) -> None:
         cls.temp_db = f"nightingale_practice_test_{uuid7().hex[:12]}"
-        cls.migrator_uri = (
-            f"postgresql+asyncpg://{PG_MIGRATOR}:{PG_MIGRATOR_PASS}@{PG_HOST}:{PG_PORT}/{cls.temp_db}"
-        )
-        cls.app_uri = (
-            f"postgresql+asyncpg://{PG_APP}:{PG_APP_PASS}@{PG_HOST}:{PG_PORT}/{cls.temp_db}"
-        )
+        cls.migrator_uri = f"postgresql+asyncpg://{PG_MIGRATOR}:{PG_MIGRATOR_PASS}@{PG_HOST}:{PG_PORT}/{cls.temp_db}"
+        cls.app_uri = f"postgresql+asyncpg://{PG_APP}:{PG_APP_PASS}@{PG_HOST}:{PG_PORT}/{cls.temp_db}"
 
         async def _create_db() -> None:
             conn = await _admin_connect("postgres")
             try:
-                await conn.execute(f'CREATE DATABASE "{cls.temp_db}" OWNER "{PG_MIGRATOR}"')
+                await conn.execute(
+                    f'CREATE DATABASE "{cls.temp_db}" OWNER "{PG_MIGRATOR}"'
+                )
                 await conn.execute(
                     f'GRANT CONNECT ON DATABASE "{cls.temp_db}" TO nightingale_runtime'
                 )
@@ -153,7 +160,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
 
         asyncio.run(_drop_db())
 
-    def _engine_and_maker(self, uri: str) -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
+    def _engine_and_maker(
+        self, uri: str
+    ) -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
         engine = create_async_engine(uri, pool_pre_ping=True)
         return engine, async_sessionmaker(engine, expire_on_commit=False)
 
@@ -166,40 +175,39 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
         user_id = uuid7()
         device_id = uuid7()
         token_id, credential, secret_hash = issue_token()
-        async with maker() as db:
-            async with db.begin():
-                db.add(
-                    AppUser(
-                        id=user_id,
-                        oidc_issuer="https://auth.example.invalid",
-                        oidc_subject=f"sub-{user_id}",
-                        display_name=display_name,
-                        status="active",
-                        date_added=now,
-                        date_updated=now,
-                    )
+        async with maker() as db, db.begin():
+            db.add(
+                AppUser(
+                    id=user_id,
+                    oidc_issuer="https://auth.example.invalid",
+                    oidc_subject=f"sub-{user_id}",
+                    display_name=display_name,
+                    status="active",
+                    date_added=now,
+                    date_updated=now,
                 )
-                db.add(
-                    Device(
-                        id=device_id,
-                        user_id=user_id,
-                        display_name="Escritorio Demo",
-                        client_version="0.1.0",
-                        local_schema_version=1,
-                        status="active",
-                        date_added=now,
-                        date_updated=now,
-                    )
+            )
+            db.add(
+                Device(
+                    id=device_id,
+                    user_id=user_id,
+                    display_name="Escritorio Demo",
+                    client_version="0.1.0",
+                    local_schema_version=1,
+                    status="active",
+                    date_added=now,
+                    date_updated=now,
                 )
-                db.add(
-                    DeviceToken(
-                        id=token_id,
-                        device_id=device_id,
-                        user_id=user_id,
-                        secret_hash=secret_hash,
-                        date_added=now,
-                    )
+            )
+            db.add(
+                DeviceToken(
+                    id=token_id,
+                    device_id=device_id,
+                    user_id=user_id,
+                    secret_hash=secret_hash,
+                    date_added=now,
                 )
+            )
         return user_id, device_id, credential
 
     async def _grant_device_access(
@@ -210,22 +218,23 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
         device_id: UUID,
     ) -> None:
         now = datetime.now(UTC)
-        async with maker() as db:
-            async with db.begin():
-                db.add(
-                    AccountDeviceAccess(
-                        account_id=account_id,
-                        device_id=device_id,
-                        user_id=user_id,
-                        status="active",
-                        created_by_user_id=user_id,
-                        changed_by_user_id=user_id,
-                        date_added=now,
-                        date_updated=now,
-                    )
+        async with maker() as db, db.begin():
+            db.add(
+                AccountDeviceAccess(
+                    account_id=account_id,
+                    device_id=device_id,
+                    user_id=user_id,
+                    status="active",
+                    created_by_user_id=user_id,
+                    changed_by_user_id=user_id,
+                    date_added=now,
+                    date_updated=now,
                 )
+            )
 
-    async def test_post_accounts_create_practice_lifecycle_under_runtime_role(self) -> None:
+    async def test_post_accounts_create_practice_lifecycle_under_runtime_role(
+        self,
+    ) -> None:
         engine, maker = self._engine_and_maker(self.app_uri)
 
         async def _override_get_db():
@@ -249,7 +258,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
             }
 
             transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://test"
+            ) as client:
                 bad_tz = await client.post(
                     "/v1/accounts",
                     headers=headers1,
@@ -277,7 +288,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                 account_id = UUID(body["id"])
                 self.assertEqual(UUID(body["ownerUserId"]), user1_id)
                 self.assertEqual(body["status"], "active")
-                self.assertEqual(body["enabledSpecialtyModules"], ["pediatrics", "neonatology"])
+                self.assertEqual(
+                    body["enabledSpecialtyModules"], ["pediatrics", "neonatology"]
+                )
 
                 duplicate = await client.post(
                     "/v1/accounts",
@@ -298,7 +311,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     },
                 )
                 self.assertEqual(second.status_code, 201, second.text)
-                self.assertEqual(second.json()["enabledSpecialtyModules"], ["pediatric_dentistry"])
+                self.assertEqual(
+                    second.json()["enabledSpecialtyModules"], ["pediatric_dentistry"]
+                )
 
             async with maker() as db:
                 for table in (
@@ -310,18 +325,26 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     "audit_events",
                 ):
                     if table == "accounts":
-                        sql = "SELECT count(*) FROM nightingale.accounts WHERE id = :aid"
+                        sql = (
+                            "SELECT count(*) FROM nightingale.accounts WHERE id = :aid"
+                        )
                     elif table == "professionals":
                         sql = "SELECT count(*) FROM nightingale.professionals WHERE user_id = :uid"
                     else:
                         sql = f"SELECT count(*) FROM nightingale.{table} WHERE account_id = :aid"
-                    count = await db.scalar(text(sql), {"aid": account_id, "uid": user1_id})
-                    self.assertEqual(count, 1, f"Expected 1 row in {table} for created practice")
+                    count = await db.scalar(
+                        text(sql), {"aid": account_id, "uid": user1_id}
+                    )
+                    self.assertEqual(
+                        count, 1, f"Expected 1 row in {table} for created practice"
+                    )
         finally:
             app.dependency_overrides.pop(get_db, None)
             await engine.dispose()
 
-    async def test_bootstrap_practice_real_postgres_rollback_leaves_no_orphan_user(self) -> None:
+    async def test_bootstrap_practice_real_postgres_rollback_leaves_no_orphan_user(
+        self,
+    ) -> None:
         engine, maker = self._engine_and_maker(self.migrator_uri)
         try:
             missing_subject = f"orphan-{uuid7()}"
@@ -345,7 +368,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
             self.assertIsInstance(res_tz.error, UnknownTimeZone)
             async with maker() as db:
                 orphan_count = await db.scalar(
-                    text("SELECT count(*) FROM nightingale.app_users WHERE oidc_subject = :s"),
+                    text(
+                        "SELECT count(*) FROM nightingale.app_users WHERE oidc_subject = :s"
+                    ),
                     {"s": missing_subject},
                 )
             self.assertEqual(orphan_count, 0)
@@ -353,30 +378,29 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
             now = datetime.now(UTC)
             existing_user_id = uuid7()
             existing_subject = f"existing-{existing_user_id}"
-            async with maker() as db:
-                async with db.begin():
-                    db.add(
-                        AppUser(
-                            id=existing_user_id,
-                            oidc_issuer="https://auth.example.invalid",
-                            oidc_subject=existing_subject,
-                            display_name="Nombre Original",
-                            status="active",
-                            date_added=now,
-                            date_updated=now,
-                        )
+            async with maker() as db, db.begin():
+                db.add(
+                    AppUser(
+                        id=existing_user_id,
+                        oidc_issuer="https://auth.example.invalid",
+                        oidc_subject=existing_subject,
+                        display_name="Nombre Original",
+                        status="active",
+                        date_added=now,
+                        date_updated=now,
                     )
-                    await db.flush()
-                    db.add(
-                        Professional(
-                            id=uuid7(),
-                            user_id=existing_user_id,
-                            public_name="Dr. Inactivo",
-                            status="inactive",
-                            date_added=now,
-                            date_updated=now,
-                        )
+                )
+                await db.flush()
+                db.add(
+                    Professional(
+                        id=uuid7(),
+                        user_id=existing_user_id,
+                        public_name="Dr. Inactivo",
+                        status="inactive",
+                        date_added=now,
+                        date_updated=now,
                     )
+                )
 
             inactive_prof_input = BootstrapPracticeInput.model_validate(
                 {
@@ -398,11 +422,15 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
 
             async with maker() as db:
                 kept_name = await db.scalar(
-                    text("SELECT display_name FROM nightingale.app_users WHERE id = :uid"),
+                    text(
+                        "SELECT display_name FROM nightingale.app_users WHERE id = :uid"
+                    ),
                     {"uid": existing_user_id},
                 )
                 created_accounts = await db.scalar(
-                    text("SELECT count(*) FROM nightingale.accounts WHERE owner_user_id = :uid"),
+                    text(
+                        "SELECT count(*) FROM nightingale.accounts WHERE owner_user_id = :uid"
+                    ),
                     {"uid": existing_user_id},
                 )
             self.assertEqual(kept_name, "Nombre Original")
@@ -449,14 +477,18 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
 
             async with maker() as db:
                 stored_name = await db.scalar(
-                    text("SELECT display_name FROM nightingale.app_users WHERE oidc_subject = :s"),
+                    text(
+                        "SELECT display_name FROM nightingale.app_users WHERE oidc_subject = :s"
+                    ),
                     {"s": ok_subject},
                 )
             self.assertEqual(stored_name, "Titular Original")
         finally:
             await engine.dispose()
 
-    async def test_domain_presence_and_create_snapshot_on_empty_and_template_only_practice(self) -> None:
+    async def test_domain_presence_and_create_snapshot_on_empty_and_template_only_practice(
+        self,
+    ) -> None:
         engine, maker = self._engine_and_maker(self.app_uri)
 
         async def _override_get_db():
@@ -465,9 +497,13 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
 
         app.dependency_overrides[get_db] = _override_get_db
         try:
-            user_id, device_id, cred = await self._seed_user_device(maker, "Dra. Snapshot")
+            user_id, device_id, cred = await self._seed_user_device(
+                maker, "Dra. Snapshot"
+            )
             transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://test"
+            ) as client:
                 created = await client.post(
                     "/v1/accounts",
                     headers={"Authorization": f"Bearer {cred}"},
@@ -599,7 +635,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
             app.dependency_overrides.pop(get_db, None)
             await engine.dispose()
 
-    async def test_draft_patient_booking_and_reschedule_end_to_end_in_postgres(self) -> None:
+    async def test_draft_patient_booking_and_reschedule_end_to_end_in_postgres(
+        self,
+    ) -> None:
         engine, maker = self._engine_and_maker(self.app_uri)
 
         async def _override_get_db():
@@ -610,7 +648,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
         try:
             user_id, device_id, cred = await self._seed_user_device(maker, "Dra. Citas")
             transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://test"
+            ) as client:
                 created = await client.post(
                     "/v1/accounts",
                     headers={"Authorization": f"Bearer {cred}"},
@@ -630,7 +670,9 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
 
             async with maker() as db:
                 prof_id = await db.scalar(
-                    text("SELECT professional_id FROM nightingale.account_professionals WHERE account_id = :aid"),
+                    text(
+                        "SELECT professional_id FROM nightingale.account_professionals WHERE account_id = :aid"
+                    ),
                     {"aid": account_id},
                 )
 
@@ -810,7 +852,10 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     account_id,
                     _envelope(
                         "CreatePatientContactRelationship",
-                        {"patientId": str(minor_id), "contactPersonId": str(contact_id)},
+                        {
+                            "patientId": str(minor_id),
+                            "contactPersonId": str(contact_id),
+                        },
                         0,
                         {
                             "relationshipKind": "mother",
@@ -907,7 +952,10 @@ class PracticeAndDraftBookingLivePostgresTests(unittest.IsolatedAsyncioTestCase)
                     account_id,
                     _envelope(
                         "CreatePatientContactRelationship",
-                        {"patientId": str(adult_no_phone), "contactPersonId": str(contact_id)},
+                        {
+                            "patientId": str(adult_no_phone),
+                            "contactPersonId": str(contact_id),
+                        },
                         0,
                         {
                             "relationshipKind": "other",

@@ -1,21 +1,29 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from uuid import uuid7
 from unittest.mock import AsyncMock, patch
+from uuid import uuid7
 
 from pydantic import ValidationError
 
-from src.api.accounts.domain.accounts import ClinicalPermissions, ClinicalPermissionsPayload
 from src.api.accounts.application.accounts_cases import readable_clinical_sections
+from src.api.accounts.domain.accounts import (
+    ClinicalPermissions,
+    ClinicalPermissionsPayload,
+)
 from src.api.clinical_records.application.access_cases import (
+    clinical_read_scope,
     clinical_result_allowed,
     clinical_result_section,
-    clinical_read_scope,
 )
-from src.api.clinical_records.domain.conditions import SetPatientClinicalSectionReviewPayload
+from src.api.clinical_records.domain.conditions import (
+    SetPatientClinicalSectionReviewPayload,
+)
 from src.api.sync.application.capabilities_cases import get_capabilities
-from src.api.sync.application.download_cases import clinical_change_allowed, position_for_scope
+from src.api.sync.application.download_cases import (
+    clinical_change_allowed,
+    position_for_scope,
+)
 from src.api.sync.domain.downloads import SnapshotRequest, SyncPosition, SyncWindow
 from src.core import Err, Ok
 from src.core.services.sync_signatures import sign_position
@@ -30,13 +38,15 @@ class ClinicalPermissionTests(unittest.TestCase):
         self.assertEqual(ClinicalPermissions().level("profile"), "read_write")
 
     def test_permission_payload_and_online_catalog(self):
-        payload = ClinicalPermissionsPayload.model_validate({
-            "clinicalPermissions": {
-                "clinicalProfile": "none",
-                "conditions": "read",
-                "allergies": "read_write",
+        payload = ClinicalPermissionsPayload.model_validate(
+            {
+                "clinicalPermissions": {
+                    "clinicalProfile": "none",
+                    "conditions": "read",
+                    "allergies": "read_write",
+                }
             }
-        })
+        )
         self.assertEqual(payload.clinical_permissions.conditions, "read")
         self.assertEqual(payload.clinical_permissions.encounters, "read_write")
         self.assertEqual(payload.clinical_permissions.notes, "read_write")
@@ -47,7 +57,9 @@ class ClinicalPermissionTests(unittest.TestCase):
         self.assertIn("SetMemberClinicalPermissions", capabilities.operation_catalog)
         self.assertIn("SetMemberClinicalPermissions", capabilities.online_only_actions)
         with self.assertRaises(ValidationError):
-            ClinicalPermissionsPayload.model_validate({"clinicalPermissions": {}, "ownerUserId": str(uuid7())})
+            ClinicalPermissionsPayload.model_validate(
+                {"clinicalPermissions": {}, "ownerUserId": str(uuid7())}
+            )
 
     def test_result_scope_covers_every_clinical_action_and_fails_closed(self):
         expected = {
@@ -99,14 +111,24 @@ class ClinicalPermissionTests(unittest.TestCase):
                 for level in ("none", "read", "read_write"):
                     context = SimpleNamespace(
                         owner=False,
-                        clinical_permissions=ClinicalPermissions.model_validate({
-                            section if section != "profile" else "clinicalProfile": level,
-                        }),
+                        clinical_permissions=ClinicalPermissions.model_validate(
+                            {
+                                section
+                                if section != "profile"
+                                else "clinicalProfile": level,
+                            }
+                        ),
                     )
-                    self.assertEqual(clinical_result_allowed(context, section), level == "read_write")
-                    self.assertEqual(section in readable_clinical_sections(context), level != "none")
                     self.assertEqual(
-                        clinical_change_allowed("clinical_" + section, readable_clinical_sections(context)),
+                        clinical_result_allowed(context, section), level == "read_write"
+                    )
+                    self.assertEqual(
+                        section in readable_clinical_sections(context), level != "none"
+                    )
+                    self.assertEqual(
+                        clinical_change_allowed(
+                            "clinical_" + section, readable_clinical_sections(context)
+                        ),
                         level != "none",
                     )
         for section in ("conditions", "allergies"):
@@ -136,9 +158,9 @@ class ClinicalPermissionTests(unittest.TestCase):
             for level in ("none", "read", "read_write"):
                 context = SimpleNamespace(
                     owner=False,
-                    clinical_permissions=ClinicalPermissions.model_validate({
-                        section if section != "profile" else "clinicalProfile": level
-                    }),
+                    clinical_permissions=ClinicalPermissions.model_validate(
+                        {section if section != "profile" else "clinicalProfile": level}
+                    ),
                 )
                 with self.subTest(section=section, level=level):
                     self.assertEqual(
@@ -193,7 +215,9 @@ class ClinicalPermissionTests(unittest.TestCase):
 
     def test_snapshot_opt_in_is_strict_and_off_by_default(self):
         self.assertFalse(SnapshotRequest().include_clinical)
-        self.assertTrue(SnapshotRequest.model_validate({"includeClinical": True}).include_clinical)
+        self.assertTrue(
+            SnapshotRequest.model_validate({"includeClinical": True}).include_clinical
+        )
         for value in ("true", 1, None):
             with self.assertRaises(ValidationError):
                 SnapshotRequest.model_validate({"includeClinical": value})
@@ -207,9 +231,13 @@ class ClinicalPermissionTests(unittest.TestCase):
             account=SimpleNamespace(id=account_id),
             actor=SimpleNamespace(user_id=user_id, device_id=device_id),
             owner=False,
-            clinical_permissions=ClinicalPermissions(clinical_profile="none", conditions="read", allergies="none"),
+            clinical_permissions=ClinicalPermissions(
+                clinical_profile="none", conditions="read", allergies="none"
+            ),
         )
-        head = SimpleNamespace(permission_epoch=4, retained_from_sequence=1, last_sequence=10)
+        head = SimpleNamespace(
+            permission_epoch=4, retained_from_sequence=1, last_sequence=10
+        )
         position = SyncPosition(
             account_id=account_id,
             user_id=user_id,
@@ -235,19 +263,44 @@ class ClinicalPermissionTests(unittest.TestCase):
         cursor = sign_position(denied.model_dump_json(by_alias=True).encode(), key)
         self.assertIsInstance(position_for_scope(context, head, cursor, key, now), Err)
         with self.assertRaises(ValidationError):
-            SyncPosition.model_validate({**position.model_dump(), "clinical_sections": ["conditions", "conditions"]})
+            SyncPosition.model_validate(
+                {
+                    **position.model_dump(),
+                    "clinical_sections": ["conditions", "conditions"],
+                }
+            )
 
 
 class ClinicalReadPolicyTests(unittest.IsolatedAsyncioTestCase):
     async def test_every_section_reauthorizes_read_levels_and_requires_a_device(self):
-        for section in ("profile", "conditions", "allergies", "encounters", "notes", "measurements", "immunizations", "antecedents"):
+        for section in (
+            "profile",
+            "conditions",
+            "allergies",
+            "encounters",
+            "notes",
+            "measurements",
+            "immunizations",
+            "antecedents",
+        ):
             for level in ("none", "read", "read_write"):
                 field = "clinical_profile" if section == "profile" else section
-                context = SimpleNamespace(owner=False, account=SimpleNamespace(status="active"),
-                                          clinical_permissions=ClinicalPermissions(**{field: level}))
-                with self.subTest(section=section, level=level), \
-                    patch("src.api.clinical_records.application.access_cases.authenticate", new=AsyncMock(return_value=Ok(SimpleNamespace()))) as identity, \
-                    patch("src.api.clinical_records.application.access_cases.account_context", new=AsyncMock(return_value=Ok(context))) as scope:
+                context = SimpleNamespace(
+                    owner=False,
+                    account=SimpleNamespace(status="active"),
+                    clinical_permissions=ClinicalPermissions(**{field: level}),
+                )
+                with (
+                    self.subTest(section=section, level=level),
+                    patch(
+                        "src.api.clinical_records.application.access_cases.authenticate",
+                        new=AsyncMock(return_value=Ok(SimpleNamespace())),
+                    ) as identity,
+                    patch(
+                        "src.api.clinical_records.application.access_cases.account_context",
+                        new=AsyncMock(return_value=Ok(context)),
+                    ) as scope,
+                ):
                     result = await clinical_read_scope(None, None, uuid7(), section)
                     self.assertEqual(isinstance(result, Ok), level != "none")
                     identity.assert_awaited_once()

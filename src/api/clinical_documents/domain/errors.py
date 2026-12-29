@@ -15,5 +15,3 @@ class ClinicalDocumentRuleError:
 @dataclass(frozen=True, slots=True)
 class DocumentGrantNotUsable:
     """Expired, revoked, foreign or action-less links fail uniformly (D28 / D30)."""
-
-    pass

@@ -4,7 +4,7 @@ import runpy
 import subprocess
 import sys
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid7
@@ -57,7 +57,9 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
         )
         await admin.execute(f'CREATE DATABASE "{db_name}" OWNER nightingale_migrator')
         await admin.execute(f'REVOKE ALL ON DATABASE "{db_name}" FROM PUBLIC')
-        await admin.execute(f'GRANT CONNECT ON DATABASE "{db_name}" TO nightingale_runtime')
+        await admin.execute(
+            f'GRANT CONNECT ON DATABASE "{db_name}" TO nightingale_runtime'
+        )
         await admin.close()
 
         tmp_storage = TemporaryDirectory(prefix="cd-http-")
@@ -68,8 +70,11 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
 
         try:
             env = os.environ.copy()
-            env["ALEMBIC_DATABASE_URI"] = _dsn("nightingale_migrator", MIGRATOR_PASS, db_name)
-            subprocess.run(
+            env["ALEMBIC_DATABASE_URI"] = _dsn(
+                "nightingale_migrator", MIGRATOR_PASS, db_name
+            )
+            await asyncio.to_thread(
+                subprocess.run,
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
                 check=True,
                 env=env,
@@ -90,7 +95,7 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
             account_id = uuid7()
             professional_id = uuid7()
             patient_id = uuid7()
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
 
             owner_tok_id, owner_bearer, owner_tok_hash = issue_token()
             asst_tok_id, asst_bearer, asst_tok_hash = issue_token()
@@ -268,7 +273,9 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
                     ):
                         self.assertIn(action, cap_json["operationCatalog"])
                     self.assertIn("EmitClinicalDocument", cap_json["onlineOnlyActions"])
-                    self.assertNotIn("CreatePrescriptionDraft", cap_json["onlineOnlyActions"])
+                    self.assertNotIn(
+                        "CreatePrescriptionDraft", cap_json["onlineOnlyActions"]
+                    )
 
                     # 2. Batch create draft + emit + set member permissions
                     doc_id = str(uuid7())
@@ -319,9 +326,14 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertEqual(batch.status_code, 200, batch.text)
                     results = batch.json()["results"]
-                    self.assertEqual([r["status"] for r in results], ["accepted", "accepted", "accepted"])
+                    self.assertEqual(
+                        [r["status"] for r in results],
+                        ["accepted", "accepted", "accepted"],
+                    )
                     self.assertEqual(results[1]["state"]["status"], "issued")
-                    self.assertTrue(results[1]["state"]["documentNumber"].startswith("REC-"))
+                    self.assertTrue(
+                        results[1]["state"]["documentNumber"].startswith("REC-")
+                    )
 
                     # 3. Staff HTTP read & PDF download
                     list_res = await client.get(
@@ -367,9 +379,7 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(asst_grant.status_code, 403)
 
                     # Public QR verification with derived token returns 200 and 6 minimal fields
-                    issued_at = datetime.fromisoformat(
-                        results[1]["state"]["issuedAt"].replace("Z", "+00:00")
-                    )
+                    issued_at = datetime.fromisoformat(results[1]["state"]["issuedAt"])
                     derived_tok = derive_document_qr_token(
                         account_id, results[1]["state"]["id"], issued_at
                     )
@@ -453,5 +463,7 @@ class ClinicalDocumentsHttpTests(unittest.IsolatedAsyncioTestCase):
                 password=ADMIN_PASS,
                 database="postgres",
             )
-            await admin_cleanup.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+            await admin_cleanup.execute(
+                f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)'
+            )
             await admin_cleanup.close()

@@ -52,7 +52,9 @@ class AnalyticPointDAO(DAO[AnalyticMeasurementPoint, BaseModel, BaseModel]):
 class AnalyticEtlStateDAO(DAO[AnalyticEtlState, BaseModel, BaseModel]):
     async def lock(self, db: AsyncSession) -> None:
         await db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended('nightingale_analytics_etl',0))")
+            text(
+                "SELECT pg_advisory_xact_lock(hashtextextended('nightingale_analytics_etl',0))"
+            )
         )
 
     async def for_account(

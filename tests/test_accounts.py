@@ -30,13 +30,15 @@ class AccountSchemaTests(unittest.TestCase):
         }
 
     def test_bootstrap_uses_base_aliases_without_changing_external_identity(self):
-        data = BootstrapPracticeInput.model_validate({
-            **self.details(),
-            "ownerIssuer": "https://fixture.invalid/realm ",
-            "ownerSubject": " fixture-subject ",
-            "ownerName": " Fixture Owner ",
-            "professionalName": " Fixture Professional ",
-        })
+        data = BootstrapPracticeInput.model_validate(
+            {
+                **self.details(),
+                "ownerIssuer": "https://fixture.invalid/realm ",
+                "ownerSubject": " fixture-subject ",
+                "ownerName": " Fixture Owner ",
+                "professionalName": " Fixture Professional ",
+            }
+        )
 
         self.assertIsInstance(data, BaseModel)
         self.assertEqual(data.display_name, "Fixture Practice")
@@ -48,21 +50,33 @@ class AccountSchemaTests(unittest.TestCase):
 
     def test_details_reject_unknown_country_blank_zone_and_injected_fields(self):
         for change in (
-            {"locationCountry": "ZZ"}, {"timeZone": " "},
-            {"ownerUserId": str(uuid7())}, {"displayName": " "},
+            {"locationCountry": "ZZ"},
+            {"timeZone": " "},
+            {"ownerUserId": str(uuid7())},
+            {"displayName": " "},
         ):
-            with self.subTest(fields=list(change)):
-                with self.assertRaises(ValidationError):
-                    AccountDetails.model_validate({**self.details(), **change})
+            with self.subTest(fields=list(change)), self.assertRaises(ValidationError):
+                AccountDetails.model_validate({**self.details(), **change})
 
     def test_responses_use_the_base_and_explicit_utc_projection(self):
-        for schema in (AccountResponse, ProfessionalResponse, AccessResponse, MeResponse, PracticeCreated):
+        for schema in (
+            AccountResponse,
+            ProfessionalResponse,
+            AccessResponse,
+            MeResponse,
+            PracticeCreated,
+        ):
             self.assertTrue(issubclass(schema, BaseModel))
 
         now = datetime(2026, 10, 26, 13, tzinfo=UTC)
         response = ProfessionalResponse(
-            id=uuid7(), user_id=uuid7(), public_name="Fixture", status="active",
-            created_at=now, updated_at=now, version=1,
+            id=uuid7(),
+            user_id=uuid7(),
+            public_name="Fixture",
+            status="active",
+            created_at=now,
+            updated_at=now,
+            version=1,
         ).model_dump(mode="json", by_alias=True)
 
         self.assertEqual(response["createdAt"], "2026-10-26T13:00:00Z")
@@ -71,7 +85,9 @@ class AccountSchemaTests(unittest.TestCase):
 
     def test_page_parameters_keep_existing_defaults_and_reject_old_cursor_fields(self):
         self.assertEqual(PageQuery().model_dump(), {"page": 1, "shows": 100})
-        self.assertEqual(PageQuery(page=2, shows=MAX_PAGE_SIZE - 1).shows, MAX_PAGE_SIZE - 1)
+        self.assertEqual(
+            PageQuery(page=2, shows=MAX_PAGE_SIZE - 1).shows, MAX_PAGE_SIZE - 1
+        )
         self.assertEqual(PageQuery(page=2, shows=MAX_PAGE_SIZE).page, 2)
         for fields in (
             {"page": 0},
@@ -80,9 +96,8 @@ class AccountSchemaTests(unittest.TestCase):
             {"cursor": "old"},
             {"limit": 100},
         ):
-            with self.subTest(fields=list(fields)):
-                with self.assertRaises(ValidationError):
-                    PageQuery(**fields)
+            with self.subTest(fields=list(fields)), self.assertRaises(ValidationError):
+                PageQuery(**fields)
 
 
 class AccessMatrixTests(unittest.TestCase):
@@ -90,7 +105,8 @@ class AccessMatrixTests(unittest.TestCase):
     database_settings = foundation.FoundationTests.database_settings
 
     def test_roles_account_and_device_states_keep_exact_actions_and_order(self):
-        result = self.run_python('''
+        result = self.run_python(
+            '''
             import asyncio
             from datetime import UTC, datetime
             from types import SimpleNamespace
@@ -218,8 +234,10 @@ class AccessMatrixTests(unittest.TestCase):
                 assert clinical.count('SetPatientClinicalSectionReview') == 2
                 return {'states': count}
             print(json.dumps(asyncio.run(check())))
-        ''', self.database_settings())
-        self.assertEqual(result, {'states': 12})
+        ''',
+            self.database_settings(),
+        )
+        self.assertEqual(result, {"states": 12})
 
 
 if __name__ == "__main__":

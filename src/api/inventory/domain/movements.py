@@ -131,7 +131,9 @@ class RecordInventoryRestockInPayload(BaseModel):
     def validate_pairs(self) -> Self:
         validate_cost_pair(self.unit_cost, self.cost_currency)
         if (self.batch_code is None) != (self.expires_at is None):
-            raise ValueError("El código de lote y la fecha de vencimiento van en pareja")
+            raise ValueError(
+                "El código de lote y la fecha de vencimiento van en pareja"
+            )
         return self
 
 
@@ -211,7 +213,9 @@ class InventoryMovementQuery(PageQuery):
 
 
 class ExpiringBatchesQuery(PageQuery):
-    band: Literal["expired", "expiring_30d", "expiring_60d", "expiring_90d"] | None = None
+    band: Literal["expired", "expiring_30d", "expiring_60d", "expiring_90d"] | None = (
+        None
+    )
 
 
 class InventoryMovementResponse(AdministrativeResponse):

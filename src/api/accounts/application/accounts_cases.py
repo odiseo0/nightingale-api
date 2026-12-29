@@ -11,8 +11,8 @@ from src.api.accounts.domain.accounts import (
     AccountResponse,
     AccountSummary,
     BillingPermissions,
-    ClinicalDocumentPermissions,
     BootstrapPracticeInput,
+    ClinicalDocumentPermissions,
     ClinicalPermissions,
     ClinicalSection,
     CreatePracticeRequest,
@@ -84,9 +84,7 @@ async def _create_independent_practice(
     if existing is not Empty:
         return Err(PracticeAlreadyExists(owner_user_id))
 
-    professional = await dao_professionals.get_by(
-        db, where={"user_id": owner_user_id}
-    )
+    professional = await dao_professionals.get_by(db, where={"user_id": owner_user_id})
 
     if professional is not Empty and professional.status != "active":
         return Err(AccessDenied())

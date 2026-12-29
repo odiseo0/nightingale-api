@@ -22,7 +22,9 @@ def upgrade():
             UNIQUE (professional_id,id)
         )
     """)
-    op.execute("CREATE INDEX ix_services_professional_status ON nightingale.services(professional_id,status)")
+    op.execute(
+        "CREATE INDEX ix_services_professional_status ON nightingale.services(professional_id,status)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_service_record() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -34,9 +36,13 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_service_record BEFORE UPDATE ON nightingale.services FOR EACH ROW EXECUTE FUNCTION nightingale.guard_service_record()")
+    op.execute(
+        "CREATE TRIGGER guard_service_record BEFORE UPDATE ON nightingale.services FOR EACH ROW EXECUTE FUNCTION nightingale.guard_service_record()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.guard_service_record() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.services TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.services TO nightingale_runtime"
+    )
 
 
 def downgrade():

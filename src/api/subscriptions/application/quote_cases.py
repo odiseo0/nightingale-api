@@ -175,15 +175,11 @@ async def list_global_bcv_rates(
     return [_global_rate_from_row(row) for row in rows], total
 
 
-async def existing_global_bcv_dates(
-    db: AsyncSession, dates: list[date]
-) -> set[date]:
+async def existing_global_bcv_dates(db: AsyncSession, dates: list[date]) -> set[date]:
     return await dao_bcv_rates.existing_dates(db, dates)
 
 
-async def persist_automatic_bcv_rate(
-    db: AsyncSession, fetched: FetchedBcvRate
-) -> bool:
+async def persist_automatic_bcv_rate(db: AsyncSession, fetched: FetchedBcvRate) -> bool:
     async with transaction(db):
         existing = await dao_bcv_rates.by_date(db, fetched.rate_date)
         if existing is not Empty:
@@ -264,7 +260,9 @@ async def sync_official_bcv_rate_once(
         today_caracas = datetime.now(CARACAS).date()
         async with session_factory() as db:
             total_count = await dao_bcv_rates.count_all(db)
-            current_applicable = await dao_bcv_rates.latest_on_or_before(db, today_caracas)
+            current_applicable = await dao_bcv_rates.latest_on_or_before(
+                db, today_caracas
+            )
             needs_backfill = (
                 total_count < 2
                 or current_applicable is Empty

@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid7
 
 from src.api.accounts.domain.policies import projection_allowed, projection_audiences
@@ -35,18 +35,14 @@ class ClinicalDocumentSyncUnitTests(unittest.TestCase):
                 clinical_documents=False,
             )
         )
-        self.assertFalse(
-            projection_allowed("clinical_document", "members", True, [])
-        )
+        self.assertFalse(projection_allowed("clinical_document", "members", True, []))
         self.assertFalse(
             projection_allowed("clinical_document", "clinical_notes", True, ["notes"])
         )
 
     def test_sync_item_accepts_clinical_document_projection(self) -> None:
-        self.assertIs(
-            PROJECTION_SCHEMAS["clinical_document"], ClinicalDocumentResponse
-        )
-        now = datetime(2026, 12, 6, 16, 0, tzinfo=timezone.utc)
+        self.assertIs(PROJECTION_SCHEMAS["clinical_document"], ClinicalDocumentResponse)
+        now = datetime(2026, 12, 6, 16, 0, tzinfo=UTC)
         doc = ClinicalDocumentResponse(
             id=uuid7(),
             account_id=uuid7(),

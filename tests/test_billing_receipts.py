@@ -2,7 +2,8 @@ import asyncio
 import runpy
 import unittest
 from pathlib import Path
-from uuid import UUID, uuid7
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid7
 
 import asyncpg
 from sqlalchemy import text
@@ -18,8 +19,13 @@ from src.api.billing.application.report_cases import StorageUnavailableError
 from src.core import Err
 from src.core.services import report_storage
 from src.settings.storage_settings import storage_settings
-from unittest.mock import AsyncMock, MagicMock, patch
-from tests.test_billing_corrections import ACCOUNT_ID, CHARGE_ID, PATIENT_ID, USER_ID, context
+from tests.test_billing_corrections import (
+    ACCOUNT_ID,
+    CHARGE_ID,
+    PATIENT_ID,
+    USER_ID,
+    context,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 support = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
@@ -51,8 +57,12 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.payment_receipts, nightingale.patient_payments,
@@ -109,13 +119,21 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
                 {"id": uuid7(), "aid": ACCOUNT_ID, "uid": USER_ID},
             )
             paid = await register_direct_payment(
-                db, context(), CHARGE_ID,
-                DirectPaymentRequest.model_validate({
-                    "operationId": str(uuid7()), "expectedVersion": 1,
-                    "paidOn": "2026-11-27", "amount": "1600.00", "currency": "VES",
-                    "method": "pago móvil", "referenceLast4": "0071",
-                    "evidenceNote": "recibo interno\ncon salto",
-                }),
+                db,
+                context(),
+                CHARGE_ID,
+                DirectPaymentRequest.model_validate(
+                    {
+                        "operationId": str(uuid7()),
+                        "expectedVersion": 1,
+                        "paidOn": "2026-11-27",
+                        "amount": "1600.00",
+                        "currency": "VES",
+                        "method": "pago móvil",
+                        "referenceLast4": "0071",
+                        "evidenceNote": "recibo interno\ncon salto",
+                    }
+                ),
             )
             payment_id = paid.value.payment_id
 
@@ -133,11 +151,14 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Consulta: Clínica Niño Jesús".encode("cp1252"), content)
             self.assertIn("Paciente: María José Peña".encode("cp1252"), content)
             self.assertIn(
-                rb"Importe original verificado: 1600.00 VES \(redondeo half-up\)", content
+                rb"Importe original verificado: 1600.00 VES \(redondeo half-up\)",
+                content,
             )
 
             db_receipt_id = await db.scalar(
-                text("SELECT id FROM nightingale.payment_receipts WHERE payment_id=:pid"),
+                text(
+                    "SELECT id FROM nightingale.payment_receipts WHERE payment_id=:pid"
+                ),
                 {"pid": payment_id},
             )
             self.assertIn(f"Comprobante: {db_receipt_id}".encode(), content)
@@ -181,11 +202,13 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
         fake_client = MagicMock()
         fake_http = AsyncMock()
         fake_client.download = AsyncMock(side_effect=_FakeNotFound("NoSuchKey"))
-        with patch.object(
-            report_storage, "_import_s3", return_value=(fake_client, fake_http)
+        with (
+            patch.object(
+                report_storage, "_import_s3", return_value=(fake_client, fake_http)
+            ),
+            self.assertRaises(report_storage.StorageNotFoundError),
         ):
-            with self.assertRaises(report_storage.StorageNotFoundError):
-                await report_storage.fetch("s3://bucket/missing")
+            await report_storage.fetch("s3://bucket/missing")
 
         fake_client.download = AsyncMock(side_effect=_FakeOutage("service down"))
         with patch.object(
@@ -198,13 +221,20 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
     async def test_read_receipt_detached_handles_first_and_cached_download(self):
         async with self.sessions() as db, db.begin():
             paid = await register_direct_payment(
-                db, context(), CHARGE_ID,
-                DirectPaymentRequest.model_validate({
-                    "operationId": str(uuid7()), "expectedVersion": 1,
-                    "paidOn": "2026-11-27", "amount": "25.00", "currency": "USD",
-                    "method": "efectivo ficticio",
-                    "evidenceNote": "recibo detached",
-                }),
+                db,
+                context(),
+                CHARGE_ID,
+                DirectPaymentRequest.model_validate(
+                    {
+                        "operationId": str(uuid7()),
+                        "expectedVersion": 1,
+                        "paidOn": "2026-11-27",
+                        "amount": "25.00",
+                        "currency": "USD",
+                        "method": "efectivo ficticio",
+                        "evidenceNote": "recibo detached",
+                    }
+                ),
             )
             payment_id = paid.value.payment_id
 

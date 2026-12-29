@@ -32,6 +32,7 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         os.environ.setdefault("API_ENVIRONMENT", "test")
 
         from http.cookies import SimpleCookie
+
         from src.api.authorization.application import authorization_cases
         from src.application import app
         from src.core.db import get_db
@@ -107,7 +108,9 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
 
         self.app.dependency_overrides[self.get_db] = override_get_db
 
-        self.patch_settings = patch.object(self.authentik, "oidc_settings", self.settings)
+        self.patch_settings = patch.object(
+            self.authentik, "oidc_settings", self.settings
+        )
         self.patch_auth_settings = patch.object(
             self.authorization_cases, "oidc_settings", self.settings
         )
@@ -186,7 +189,9 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         def handler(request: httpx.Request) -> httpx.Response:
             path = request.url.path
             cookies = parse_cookies(request)
-            if request.method == "GET" and path.endswith("/default-authentication-flow/"):
+            if request.method == "GET" and path.endswith(
+                "/default-authentication-flow/"
+            ):
                 if cookies.get("authentik_session") == f"sess-{uid}":
                     return httpx.Response(
                         200,
@@ -212,7 +217,9 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
                     headers=[("Set-Cookie", "authentik_csrf=csrf-tok; Path=/")],
                 )
 
-            if request.method == "POST" and path.endswith("/default-authentication-flow/"):
+            if request.method == "POST" and path.endswith(
+                "/default-authentication-flow/"
+            ):
                 body = json.loads(request.content.decode())
                 component = body.get("component")
                 if component == "ak-stage-identification":
@@ -224,12 +231,18 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
                                 "/api/v3/flows/executor/default-authentication-flow/?query=",
                             ),
                             ("Set-Cookie", "authentik_stage=password; Path=/"),
-                            ("Set-Cookie", f"authentik_ident={body.get('uid_field')}; Path=/"),
+                            (
+                                "Set-Cookie",
+                                f"authentik_ident={body.get('uid_field')}; Path=/",
+                            ),
                         ],
                     )
                 if component == "ak-stage-password":
                     ident = cookies.get("authentik_ident")
-                    if ident != expected_identifier or body.get("password") != expected_password:
+                    if (
+                        ident != expected_identifier
+                        or body.get("password") != expected_password
+                    ):
                         return httpx.Response(
                             200,
                             json={
@@ -266,7 +279,9 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
                             200,
                             json={
                                 "component": "ak-stage-authenticator-validate",
-                                "response_errors": {"code": [{"string": "Invalid code"}]},
+                                "response_errors": {
+                                    "code": [{"string": "Invalid code"}]
+                                },
                             },
                         )
                     return httpx.Response(
@@ -283,7 +298,11 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
             if request.method == "GET" and path.endswith("/default-invalidation-flow/"):
                 return httpx.Response(
                     200,
-                    json={"component": "xak-flow-redirect", "final_redirect": True, "to": "/"},
+                    json={
+                        "component": "xak-flow-redirect",
+                        "final_redirect": True,
+                        "to": "/",
+                    },
                 )
 
             if request.method == "GET" and path == "/api/v3/core/users/me/":
@@ -368,7 +387,9 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(devices.status_code, 200, devices.text)
         self.assertEqual(devices.json()["total"], 1)
 
-    async def test_uniform_401_for_bad_password_unknown_user_and_disabled_authentik_user(self):
+    async def test_uniform_401_for_bad_password_unknown_user_and_disabled_authentik_user(
+        self,
+    ):
         self._install_authentik_transport(
             self._flow_handler(user_active_in_authentik=False)
         )
@@ -462,7 +483,9 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(replay.json()["code"], "AUTHENTICATION_REQUIRED")
 
         # Issued token works on /v1/me.
-        me = await self.client.get("/v1/me", headers={"Authorization": f"Bearer {token}"})
+        me = await self.client.get(
+            "/v1/me", headers={"Authorization": f"Bearer {token}"}
+        )
         self.assertEqual(me.status_code, 200)
 
         # Expired challenge returns 401.
@@ -479,7 +502,9 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
                         "client_version": "0.1.0",
                         "local_schema_version": 1,
                     },
-                    "expires_at": (datetime.now(UTC) - timedelta(seconds=5)).isoformat(),
+                    "expires_at": (
+                        datetime.now(UTC) - timedelta(seconds=5)
+                    ).isoformat(),
                 }
             ),
             ttl_seconds=60,
@@ -516,7 +541,8 @@ class NativeLoginHttpTests(unittest.IsolatedAsyncioTestCase):
             await self.admin.fetchval("SELECT count(*) FROM nightingale.devices"), 0
         )
         self.assertEqual(
-            await self.admin.fetchval("SELECT count(*) FROM nightingale.device_tokens"), 0
+            await self.admin.fetchval("SELECT count(*) FROM nightingale.device_tokens"),
+            0,
         )
 
     async def test_operator_native_login_mfa_and_strict_cross_target_isolation(self):

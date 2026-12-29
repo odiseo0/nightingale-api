@@ -5,14 +5,14 @@ Revises: 20261213_08
 Create Date: 2026-12-15
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "20261215_01"
-down_revision: Union[str, Sequence[str], None] = "20261213_08"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261213_08"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -151,5 +151,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DROP TABLE IF EXISTS nightingale.pediatric_dental_preventive_record_histories CASCADE")
-    op.execute("DROP TABLE IF EXISTS nightingale.pediatric_dental_preventive_records CASCADE")
+    op.execute(
+        "DROP TABLE IF EXISTS nightingale.pediatric_dental_preventive_record_histories CASCADE"
+    )
+    op.execute(
+        "DROP TABLE IF EXISTS nightingale.pediatric_dental_preventive_records CASCADE"
+    )

@@ -26,7 +26,6 @@ from src.api.vademecum.domain.products import VademecumDataset
 from src.api.vademecum.infrastructure.products_api import router
 from src.core import Err, Ok
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = json.loads(
     (ROOT / "vademecum/vademecum_venezuela_2026-11-03.json").read_text(encoding="utf-8")
@@ -41,8 +40,10 @@ class VademecumProductsApiTests(unittest.IsolatedAsyncioTestCase):
         self.account_id = uuid7()
         self.base = f"/v1/accounts/{self.account_id}/vademecum/products"
         self.context = VademecumCatalogContext(
-            schema_version="1.0.0", registry_cutoff_date=date(2026, 11, 3),
-            medical_notice="Fixture warning", source_sha256="a" * 64,
+            schema_version="1.0.0",
+            registry_cutoff_date=date(2026, 11, 3),
+            medical_notice="Fixture warning",
+            source_sha256="a" * 64,
         )
         dataset = VademecumDataset.model_validate(SOURCE)
         self.product = dataset.products[0].public()
@@ -50,17 +51,23 @@ class VademecumProductsApiTests(unittest.IsolatedAsyncioTestCase):
     async def request(self, path, result):
         target = (
             "src.api.vademecum.infrastructure.products_api.read_products"
-            if path == self.base else "src.api.vademecum.infrastructure.products_api.read_product"
+            if path == self.base
+            else "src.api.vademecum.infrastructure.products_api.read_product"
         )
         with patch(target, new=AsyncMock(return_value=result)):
-            async with httpx.AsyncClient(transport=self.transport, base_url="http://fixture") as client:
+            async with httpx.AsyncClient(
+                transport=self.transport, base_url="http://fixture"
+            ) as client:
                 return await client.get(path)
 
     async def test_list_has_typed_context_items_and_total(self):
         response = await self.request(
-            self.base, Ok(VademecumProductPage(
-                catalog=self.context, items=[self.product], total=1
-            ))
+            self.base,
+            Ok(
+                VademecumProductPage(
+                    catalog=self.context, items=[self.product], total=1
+                )
+            ),
         )
         self.assertEqual(response.status_code, 200)
         body = response.json()
@@ -84,22 +91,29 @@ class VademecumProductsApiTests(unittest.IsolatedAsyncioTestCase):
         result = Ok(VademecumProductResponse(catalog=self.context, product=product))
 
         for path in (registration, "P.B.1.289%2F12"):
-            with self.subTest(path=path), patch(
-                "src.api.vademecum.infrastructure.products_api.read_product",
-                new=AsyncMock(return_value=result),
-            ) as read:
+            with (
+                self.subTest(path=path),
+                patch(
+                    "src.api.vademecum.infrastructure.products_api.read_product",
+                    new=AsyncMock(return_value=result),
+                ) as read,
+            ):
                 async with httpx.AsyncClient(
                     transport=self.transport, base_url="http://fixture"
                 ) as client:
                     response = await client.get(self.base + "/" + path)
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.json()["product"]["registrationNumber"], registration)
+                self.assertEqual(
+                    response.json()["product"]["registrationNumber"], registration
+                )
                 self.assertEqual(read.await_args.args[-1], registration)
 
     async def test_errors_distinguish_access_missing_and_unavailable(self):
         cases = (
-            (InvalidCredential(), 401), (AccessDenied(), 403),
-            (AccountNotFound(uuid7()), 404), (VademecumUnavailable(), 503),
+            (InvalidCredential(), 401),
+            (AccessDenied(), 403),
+            (AccountNotFound(uuid7()), 404),
+            (VademecumUnavailable(), 503),
         )
         for error, status in cases:
             with self.subTest(status=status):
@@ -110,9 +124,12 @@ class VademecumProductsApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 404)
 
     async def test_unknown_and_invalid_query_parameters_are_rejected(self):
-        async with httpx.AsyncClient(transport=self.transport, base_url="http://fixture") as client:
+        async with httpx.AsyncClient(
+            transport=self.transport, base_url="http://fixture"
+        ) as client:
             for path in (
-                self.base + "?unknown=1", self.base + "?shows=501",
+                self.base + "?unknown=1",
+                self.base + "?shows=501",
                 self.base + "/E.F.43.258?unknown=1",
             ):
                 response = await client.get(path)
@@ -122,9 +139,14 @@ class VademecumProductsApiTests(unittest.IsolatedAsyncioTestCase):
         document = self.app.openapi()
         for path, model in (
             ("/v1/accounts/{account_id}/vademecum/products", "VademecumProductPage"),
-            ("/v1/accounts/{account_id}/vademecum/products/{registration_number}", "VademecumProductResponse"),
+            (
+                "/v1/accounts/{account_id}/vademecum/products/{registration_number}",
+                "VademecumProductResponse",
+            ),
         ):
-            reference = document["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+            reference = document["paths"][path]["get"]["responses"]["200"]["content"][
+                "application/json"
+            ]["schema"]["$ref"]
             self.assertEqual(reference, f"#/components/schemas/{model}")
 
 

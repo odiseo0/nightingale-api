@@ -42,13 +42,22 @@ class Plan(PlanModel):
 # Initial catalog decided in D21 (2026-11-26); version 1 of each plan.
 INITIAL_PLAN_VERSIONS: dict[PlanCode, PlanVersion] = {
     "independent": PlanVersion(
-        version=1, seat_limit=2, price_30d_usd=Decimal("18.00"), price_year_usd=Decimal("100.00")
+        version=1,
+        seat_limit=2,
+        price_30d_usd=Decimal("18.00"),
+        price_year_usd=Decimal("100.00"),
     ),
     "small_practice": PlanVersion(
-        version=1, seat_limit=5, price_30d_usd=Decimal("24.00"), price_year_usd=Decimal("240.00")
+        version=1,
+        seat_limit=5,
+        price_30d_usd=Decimal("24.00"),
+        price_year_usd=Decimal("240.00"),
     ),
     "medical_center": PlanVersion(
-        version=1, seat_limit=20, price_30d_usd=Decimal("75.00"), price_year_usd=Decimal("500.00")
+        version=1,
+        seat_limit=20,
+        price_30d_usd=Decimal("75.00"),
+        price_year_usd=Decimal("500.00"),
     ),
 }
 

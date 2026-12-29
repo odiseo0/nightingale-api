@@ -1,10 +1,19 @@
 from typing import Literal, Self
 
-from pydantic import UUID7, AwareDatetime, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    UUID7,
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from src.api.clinical_records.domain.clinical import ClinicalSourceType
 from src.api.clinical_records.domain.conditions import ClinicalDate
-from src.api.diagnostic_results.domain.results import CorrectDiagnosticReportResultPayload
+from src.api.diagnostic_results.domain.results import (
+    CorrectDiagnosticReportResultPayload,
+)
 from src.api.specialties.domain.odontogram import ToothFdi, _valid_fdi
 from src.core.schema import BaseModel, PageQuery
 

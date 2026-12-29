@@ -351,7 +351,11 @@ async def read_evidence_authorized(
     db: AsyncSession, credential: str | None, account_id: UUID, report_id: UUID
 ) -> Result[
     tuple[str, bytes],
-    InvalidCredential | AccessDenied | AccountNotFound | ReportNotFound | EvidenceNotFound,
+    InvalidCredential
+    | AccessDenied
+    | AccountNotFound
+    | ReportNotFound
+    | EvidenceNotFound,
 ]:
     context = await get_account_context(db, credential, account_id, require_device=True)
 

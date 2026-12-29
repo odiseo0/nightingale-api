@@ -122,8 +122,11 @@ async def event_status(
             position.user_id != context.actor.user_id
             or position.device_id != context.actor.device_id
             or not sync_scope_matches(
-                context, position.audience, position.clinical_sections,
-                position.permission_epoch, head.permission_epoch,
+                context,
+                position.audience,
+                position.clinical_sections,
+                position.permission_epoch,
+                head.permission_epoch,
             )
         ):
             return Err(AccessDenied())
@@ -164,7 +167,7 @@ async def stream_events(
     credential: str | None,
     connection: EventConnection,
     slot: NotificationSlot,
-) -> AsyncGenerator[StreamEvent, None]:
+) -> AsyncGenerator[StreamEvent]:
     last_sequence = connection.position.sequence
     loop = asyncio.get_running_loop()
     heartbeat_at = loop.time()
@@ -218,9 +221,8 @@ async def close_events(connection: EventConnection, slot: NotificationSlot) -> N
     notifications.unsubscribe(str(connection.position.account_id), slot)
 
     try:
-        async with session() as db:
-            async with transaction(db):
-                await dao_streams.release(db, connection.lease_id)
+        async with session() as db, transaction(db):
+            await dao_streams.release(db, connection.lease_id)
     except DAOError, OSError, TimeoutError:
         # A failed release does not grant a slot forever: leases expire in 45 s.
         pass

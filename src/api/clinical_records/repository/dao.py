@@ -269,7 +269,9 @@ class PatientNoteDAO(DAO[PatientNote, BaseModel, BaseModel]):
         )
 
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
 
         if query.record_status is not None:
             statement = statement.where(self.model.record_status == query.record_status)
@@ -299,7 +301,9 @@ class PatientNoteDAO(DAO[PatientNote, BaseModel, BaseModel]):
             self.model.account_id == account_id, self.model.record_status == "valid"
         )
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
         rows = await db.scalars(statement)
 
         return list(rows)
@@ -518,6 +522,7 @@ class PatientClinicalTimelineDAO(DAO[PatientClinicalTimeline, BaseModel, BaseMod
     @staticmethod
     def _instant_sort_key(value: datetime) -> str:
         return value.astimezone(UTC).isoformat(timespec="microseconds")
+
     async def page(
         self,
         db: AsyncSession,

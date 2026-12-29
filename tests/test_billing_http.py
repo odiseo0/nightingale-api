@@ -1,9 +1,10 @@
+import asyncio
 import os
 import runpy
 import subprocess
 import sys
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -53,7 +54,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
         )
         await admin.execute(f'CREATE DATABASE "{db_name}" OWNER nightingale_migrator')
         await admin.execute(f'REVOKE ALL ON DATABASE "{db_name}" FROM PUBLIC')
-        await admin.execute(f'GRANT CONNECT ON DATABASE "{db_name}" TO nightingale_runtime')
+        await admin.execute(
+            f'GRANT CONNECT ON DATABASE "{db_name}" TO nightingale_runtime'
+        )
         await admin.close()
 
         tmp_storage = TemporaryDirectory(prefix="billing-http-")
@@ -65,8 +68,11 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
 
         try:
             env = os.environ.copy()
-            env["ALEMBIC_DATABASE_URI"] = _dsn("nightingale_migrator", MIGRATOR_PASS, db_name)
-            subprocess.run(
+            env["ALEMBIC_DATABASE_URI"] = _dsn(
+                "nightingale_migrator", MIGRATOR_PASS, db_name
+            )
+            await asyncio.to_thread(
+                subprocess.run,
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
                 check=True,
                 env=env,
@@ -95,7 +101,7 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
             cancelled_charge_id = uuid7()
             free_charge_id = uuid7()
             draft_charge_id = uuid7()
-            now = datetime.now(timezone.utc).replace(microsecond=0)
+            now = datetime.now(UTC).replace(microsecond=0)
             old_issued = now - timedelta(days=45)
 
             owner_tok_id, owner_bearer, owner_tok_hash = issue_token()
@@ -262,7 +268,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         old_issued,
                         ves_charge_id,
                     )
-                    appt_start = (now + timedelta(days=1)).replace(second=0, microsecond=0)
+                    appt_start = (now + timedelta(days=1)).replace(
+                        second=0, microsecond=0
+                    )
                     appt_end = appt_start + timedelta(minutes=30)
                     await admin_db.execute(
                         """
@@ -360,7 +368,10 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 r_no_price = await client.get(
                     f"/v1/accounts/{account_id}/billing/price-resolution",
                     headers=owner_headers,
-                    params={"serviceId": str(service_id), "professionalId": str(prof_id)},
+                    params={
+                        "serviceId": str(service_id),
+                        "professionalId": str(prof_id),
+                    },
                 )
                 self.assertEqual(r_no_price.status_code, 404, r_no_price.text)
                 self.assertEqual(r_no_price.json()["code"], "PRICE_NOT_DEFINED")
@@ -434,7 +445,10 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 r_rates = await client.get(
                     f"/v1/accounts/{account_id}/billing/exchange-rates",
                     headers=owner_headers,
-                    params={"from": now.date().isoformat(), "until": now.date().isoformat()},
+                    params={
+                        "from": now.date().isoformat(),
+                        "until": now.date().isoformat(),
+                    },
                 )
                 self.assertEqual(r_rates.status_code, 200)
                 self.assertEqual(r_rates.json()["total"], 1)
@@ -494,7 +508,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 detail = r_detail.json()
                 self.assertEqual(len(detail["history"]), 1)
                 self.assertEqual(len(detail["payments"]), 1)
-                self.assertEqual(detail["payments"][0]["evidenceNote"], "Recibo #42 firmado")
+                self.assertEqual(
+                    detail["payments"][0]["evidenceNote"], "Recibo #42 firmado"
+                )
 
                 # List charges filtered by currency and window
                 r_charges = await client.get(
@@ -682,7 +698,12 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         "operationId": grant_op,
                         "patientId": str(patient_id),
                         "chargeId": str(issued_charge_id),
-                        "actions": ["read_charge", "submit_report", "read_result", "read_receipt"],
+                        "actions": [
+                            "read_charge",
+                            "submit_report",
+                            "read_result",
+                            "read_receipt",
+                        ],
                     },
                 )
                 self.assertEqual(r_grant.status_code, 201, r_grant.text)
@@ -724,10 +745,15 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         "actions": ["read_charge"],
                     },
                 )
-                self.assertEqual(r_grant_cancelled.status_code, 404, r_grant_cancelled.text)
+                self.assertEqual(
+                    r_grant_cancelled.status_code, 404, r_grant_cancelled.text
+                )
 
                 # 4b. SetServiceOfferPrice -> RemoveServiceOfferPrice emits tombstone change_kind="remove" (BIL-20)
-                offer_key = {"professionalId": str(prof_id), "serviceId": str(service_id)}
+                offer_key = {
+                    "professionalId": str(prof_id),
+                    "serviceId": str(service_id),
+                }
                 r_set_offer = await client.post(
                     f"/v1/accounts/{account_id}/sync/operations",
                     headers=owner_headers,
@@ -767,6 +793,7 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r_rem_offer.json()["results"][0]["status"], "accepted")
                 async with session_factory() as check_db:
                     from sqlalchemy import text as sa_text
+
                     row = (
                         await check_db.execute(
                             sa_text(
@@ -897,7 +924,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                     "/v1/patient/billing/charge", headers=patient_headers
                 )
                 self.assertEqual(r_pt_charge.status_code, 200, r_pt_charge.text)
-                self.assertEqual(r_pt_charge.json()["items"][0]["reviewState"], "pending")
+                self.assertEqual(
+                    r_pt_charge.json()["items"][0]["reviewState"], "pending"
+                )
 
                 # AUD-H12: GET /billing/reports?status=all returns rejected + pending
                 r_all_reports = await client.get(
@@ -908,7 +937,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r_all_reports.status_code, 200, r_all_reports.text)
                 self.assertEqual(r_all_reports.json()["total"], 2)
                 self.assertIn("sizeBytes", r_all_reports.json()["items"][0]["evidence"])
-                self.assertIn("uploadedAt", r_all_reports.json()["items"][0]["evidence"])
+                self.assertIn(
+                    "uploadedAt", r_all_reports.json()["items"][0]["evidence"]
+                )
 
                 # Evidence download route (owner authorized)
                 r_ev = await client.get(
@@ -964,12 +995,8 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 m = r_metrics.json()
                 self.assertIn("from", m)
                 self.assertNotIn("from_", m)
-                self.assertEqual(
-                    Decimal(m["charged"][0]["amount"]), Decimal("100.00")
-                )
-                self.assertEqual(
-                    Decimal(m["collected"][0]["amount"]), Decimal("91.25")
-                )
+                self.assertEqual(Decimal(m["charged"][0]["amount"]), Decimal("100.00"))
+                self.assertEqual(Decimal(m["collected"][0]["amount"]), Decimal("91.25"))
                 self.assertEqual(
                     Decimal(m["outstanding"][0]["amount"]), Decimal("58.75")
                 )
@@ -1125,7 +1152,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-                self.assertEqual(r_lc1.json()["results"][0]["status"], "accepted", r_lc1.text)
+                self.assertEqual(
+                    r_lc1.json()["results"][0]["status"], "accepted", r_lc1.text
+                )
                 r_lc2 = await client.post(
                     f"/v1/accounts/{account_id}/sync/operations",
                     headers=owner_headers,
@@ -1142,7 +1171,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-                self.assertEqual(r_lc2.json()["results"][0]["status"], "accepted", r_lc2.text)
+                self.assertEqual(
+                    r_lc2.json()["results"][0]["status"], "accepted", r_lc2.text
+                )
                 r_lc3 = await client.post(
                     f"/v1/accounts/{account_id}/sync/operations",
                     headers=owner_headers,
@@ -1159,7 +1190,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-                self.assertEqual(r_lc3.json()["results"][0]["status"], "accepted", r_lc3.text)
+                self.assertEqual(
+                    r_lc3.json()["results"][0]["status"], "accepted", r_lc3.text
+                )
                 r_lc4 = await client.post(
                     f"/v1/accounts/{account_id}/sync/operations",
                     headers=owner_headers,
@@ -1176,7 +1209,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-                self.assertEqual(r_lc4.json()["results"][0]["status"], "accepted", r_lc4.text)
+                self.assertEqual(
+                    r_lc4.json()["results"][0]["status"], "accepted", r_lc4.text
+                )
 
                 # Whitespace-only CreatePatientCharge description rejected at validation.
                 r_blank_charge = await client.post(
@@ -1202,7 +1237,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-                self.assertEqual(r_blank_charge.json()["results"][0]["status"], "rejected")
+                self.assertEqual(
+                    r_blank_charge.json()["results"][0]["status"], "rejected"
+                )
 
                 # 9c. Receipt storage failure on save returns 503 (not 500) for both staff and patient.
                 pay_no_receipt = str(uuid7())
@@ -1315,8 +1352,12 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         "actions": ["read_charge"],
                     },
                 )
-                self.assertEqual(r_expired_anchor.status_code, 422, r_expired_anchor.text)
-                self.assertEqual(r_expired_anchor.json()["code"], "GRANT_ANCHOR_EXPIRED")
+                self.assertEqual(
+                    r_expired_anchor.status_code, 422, r_expired_anchor.text
+                )
+                self.assertEqual(
+                    r_expired_anchor.json()["code"], "GRANT_ANCHOR_EXPIRED"
+                )
 
                 # 9e. Cross-account operation_id collision on approve_report returns 404 (not 409).
                 other_owner_id = uuid7()
@@ -1458,7 +1499,10 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 r_idor = await client.get(
                     f"/v1/accounts/{account_id}/billing/price-resolution",
                     headers=owner_headers,
-                    params={"serviceId": str(other_svc_id), "professionalId": str(other_prof_id)},
+                    params={
+                        "serviceId": str(other_svc_id),
+                        "professionalId": str(other_prof_id),
+                    },
                 )
                 self.assertEqual(r_idor.status_code, 404, r_idor.text)
                 self.assertEqual(r_idor.json()["code"], "PRICE_NOT_DEFINED")
@@ -1662,7 +1706,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                     headers=owner_headers,
                 )
                 self.assertEqual(r_ref_detail.status_code, 200, r_ref_detail.text)
-                warn_ids = [w["reportId"] for w in r_ref_detail.json()["referenceWarnings"]]
+                warn_ids = [
+                    w["reportId"] for w in r_ref_detail.json()["referenceWarnings"]
+                ]
                 self.assertIn(str(rep_other_chg), warn_ids)
 
                 # 9e6. M3: transient StorageError on receipt fetch returns 503 (not 404).
@@ -1687,13 +1733,17 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         f"/v1/accounts/{account_id}/billing/payments/{ves_op_id}/receipt",
                         headers=owner_headers,
                     )
-                    self.assertEqual(r_rcpt_fetch_503.status_code, 503, r_rcpt_fetch_503.text)
+                    self.assertEqual(
+                        r_rcpt_fetch_503.status_code, 503, r_rcpt_fetch_503.text
+                    )
 
                 # Evidence 404 vs 503 (R2-14 / R2-25)
                 with patch.object(
                     report_storage,
                     "fetch",
-                    new=AsyncMock(side_effect=report_storage.StorageNotFoundError("gone")),
+                    new=AsyncMock(
+                        side_effect=report_storage.StorageNotFoundError("gone")
+                    ),
                 ):
                     r_ev_404 = await client.get(
                         f"/v1/accounts/{account_id}/billing/reports/{rep1_op}/evidence",
@@ -1816,20 +1866,35 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                     headers=owner_headers,
                     json={"operations": [asst_grant_op]},
                 )
-                self.assertEqual(r_grant_c.json()["results"][0]["status"], "accepted", r_grant_c.text)
+                self.assertEqual(
+                    r_grant_c.json()["results"][0]["status"], "accepted", r_grant_c.text
+                )
                 # billing_charges alone CAN resolve price, CANNOT read reports/payments.
                 r_c_price = await client.get(
                     f"/v1/accounts/{account_id}/billing/price-resolution",
                     headers=asst_headers,
-                    params={"serviceId": str(service_id), "professionalId": str(prof_id)},
+                    params={
+                        "serviceId": str(service_id),
+                        "professionalId": str(prof_id),
+                    },
                 )
                 self.assertEqual(r_c_price.status_code, 200, r_c_price.text)
                 self.assertEqual(
-                    (await client.get(f"/v1/accounts/{account_id}/billing/reports", headers=asst_headers)).status_code,
+                    (
+                        await client.get(
+                            f"/v1/accounts/{account_id}/billing/reports",
+                            headers=asst_headers,
+                        )
+                    ).status_code,
                     403,
                 )
                 self.assertEqual(
-                    (await client.get(f"/v1/accounts/{account_id}/billing/payments", headers=asst_headers)).status_code,
+                    (
+                        await client.get(
+                            f"/v1/accounts/{account_id}/billing/payments",
+                            headers=asst_headers,
+                        )
+                    ).status_code,
                     403,
                 )
                 # Assistant creates a charge draft via sync.
@@ -1853,7 +1918,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                     headers=asst_headers,
                     json={"operations": [asst_charge_op]},
                 )
-                self.assertEqual(r_ac.json()["results"][0]["status"], "accepted", r_ac.text)
+                self.assertEqual(
+                    r_ac.json()["results"][0]["status"], "accepted", r_ac.text
+                )
                 # Switch assistant to billing_read ONLY (revoking billing_charges).
                 r_grant_r = await client.post(
                     f"/v1/accounts/{account_id}/sync/operations",
@@ -1877,7 +1944,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-                self.assertEqual(r_grant_r.json()["results"][0]["status"], "accepted", r_grant_r.text)
+                self.assertEqual(
+                    r_grant_r.json()["results"][0]["status"], "accepted", r_grant_r.text
+                )
                 # R2-01: revoked assistant gets 403 on GET /sync/operations/{op} and replay POST.
                 r_rev_get = await client.get(
                     f"/v1/accounts/{account_id}/sync/operations/{asst_charge_op_id}",
@@ -1902,7 +1971,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                     f"/v1/accounts/{account_id}/billing/grants",
                 ):
                     r_ok = await client.get(url, headers=asst_headers)
-                    self.assertEqual(r_ok.status_code, 200, f"{url}: {r_ok.status_code} {r_ok.text}")
+                    self.assertEqual(
+                        r_ok.status_code, 200, f"{url}: {r_ok.status_code} {r_ok.text}"
+                    )
                 # Switch assistant to billing_review ONLY.
                 r_grant_v = await client.post(
                     f"/v1/accounts/{account_id}/sync/operations",
@@ -1926,7 +1997,9 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-                self.assertEqual(r_grant_v.json()["results"][0]["status"], "accepted", r_grant_v.text)
+                self.assertEqual(
+                    r_grant_v.json()["results"][0]["status"], "accepted", r_grant_v.text
+                )
                 for url in (
                     f"/v1/accounts/{account_id}/billing/reports",
                     f"/v1/accounts/{account_id}/billing/reports/{rep1_op}",
@@ -1938,13 +2011,18 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                     f"/v1/accounts/{account_id}/billing/grants",
                 ):
                     r_ok = await client.get(url, headers=asst_headers)
-                    self.assertEqual(r_ok.status_code, 200, f"{url}: {r_ok.status_code} {r_ok.text}")
+                    self.assertEqual(
+                        r_ok.status_code, 200, f"{url}: {r_ok.status_code} {r_ok.text}"
+                    )
                 self.assertEqual(
                     (
                         await client.get(
                             f"/v1/accounts/{account_id}/billing/price-resolution",
                             headers=asst_headers,
-                            params={"serviceId": str(service_id), "professionalId": str(prof_id)},
+                            params={
+                                "serviceId": str(service_id),
+                                "professionalId": str(prof_id),
+                            },
                         )
                     ).status_code,
                     403,
@@ -1982,7 +2060,10 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 r_inact_price = await client.get(
                     f"/v1/accounts/{account_id}/billing/price-resolution",
                     headers=owner_headers,
-                    params={"serviceId": str(inactive_svc_id), "professionalId": str(prof_id)},
+                    params={
+                        "serviceId": str(inactive_svc_id),
+                        "professionalId": str(prof_id),
+                    },
                 )
                 self.assertEqual(r_inact_price.status_code, 404, r_inact_price.text)
                 self.assertEqual(r_inact_price.json()["code"], "PRICE_NOT_DEFINED")
@@ -2132,9 +2213,7 @@ class BillingHttpTests(unittest.IsolatedAsyncioTestCase):
                 database="postgres",
             )
             try:
-                await admin.execute(
-                    f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)'
-                )
+                await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
             finally:
                 await admin.close()
 

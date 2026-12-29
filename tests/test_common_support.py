@@ -1,10 +1,10 @@
 import unittest
 from uuid import uuid7
 
-from tests import test_foundation as foundation
 from pydantic import ValidationError
 
 from src.core.schema import ApiError, BaseModel, FieldError, PaginatedResponse
+from tests import test_foundation as foundation
 
 
 class CommonSchemaTests(unittest.TestCase):
@@ -66,7 +66,8 @@ class CommonSupportTests(unittest.TestCase):
             self.assertIs(loads(dumps(value)), value)
 
     def test_http_errors_keep_correlation_headers_and_safe_details(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             from uuid import UUID
 
@@ -149,7 +150,9 @@ class CommonSupportTests(unittest.TestCase):
                 }
 
             print(json.dumps(asyncio.run(check())))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(result["statuses"], [422, 401, 429, 503, 503, 405])
         self.assertEqual(result["authenticate"], "Bearer")
@@ -159,7 +162,8 @@ class CommonSupportTests(unittest.TestCase):
         self.assertNotIn("correlation_id", result["error_properties"])
 
     def test_transaction_uses_the_given_session_and_rolls_back_on_failure(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             from sqlalchemy import event
             from sqlalchemy.exc import InvalidRequestError
@@ -210,7 +214,9 @@ class CommonSupportTests(unittest.TestCase):
                 return outcomes
 
             print(json.dumps({"outcomes": asyncio.run(check())}))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(
             result["outcomes"], ["commit", "rollback", "rollback", "rollback", "commit"]

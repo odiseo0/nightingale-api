@@ -71,7 +71,9 @@ class InMemoryCache:
             return 1
 
         next_value = int(entry.value) + 1
-        expires_at = entry.expires_at if entry.expires_at is not None else now + safe_ttl
+        expires_at = (
+            entry.expires_at if entry.expires_at is not None else now + safe_ttl
+        )
         self._entries[key] = _CacheEntry(value=str(next_value), expires_at=expires_at)
         return next_value
 

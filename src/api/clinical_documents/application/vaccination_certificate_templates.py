@@ -82,9 +82,7 @@ def build_vaccination_certificate_layout(
 
     if document.guardian_snapshot is not None:
         g = document.guardian_snapshot
-        rel_label = _RELATIONSHIP_LABELS.get(
-            g.relationship_kind, g.relationship_kind
-        )
+        rel_label = _RELATIONSHIP_LABELS.get(g.relationship_kind, g.relationship_kind)
         guardian_lines = [f"Nombre: {g.full_name} ({rel_label})"]
         if g.document_label:
             guardian_lines.append(f"Documento: {g.document_label}")
@@ -190,7 +188,8 @@ def build_vaccination_certificate_layout(
         signature_heading="Firma y sello manuscritos del profesional",
         no_qr_title="Sin código QR",
         no_qr_subtitle="(Borrador no emitido)",
-        template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        template_version=document.template_version
+        or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
     )
 

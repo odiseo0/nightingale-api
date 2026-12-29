@@ -2,7 +2,6 @@
 
 from alembic import op
 
-
 revision = "20261127_03"
 down_revision = "20261127_02"
 branch_labels = None
@@ -331,7 +330,9 @@ def upgrade():
 
 def downgrade():
     for table, privileges in GRANTS:
-        op.execute(f"REVOKE {privileges} ON nightingale.{table} FROM nightingale_runtime")
+        op.execute(
+            f"REVOKE {privileges} ON nightingale.{table} FROM nightingale_runtime"
+        )
 
     op.execute("DROP TABLE nightingale.payment_receipts")
     op.execute("DROP TABLE nightingale.patient_payments")

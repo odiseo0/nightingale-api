@@ -46,7 +46,7 @@ async def _bcv_sync_loop() -> None:
                 _logger.info("Synchronized official BCV exchange rate")
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - keep daemon loop alive on transient failures
             _logger.warning("Automatic BCV sync iteration failed: %s", exc)
         await asyncio.sleep(api_settings.bcv_sync_interval_seconds)
 

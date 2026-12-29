@@ -37,7 +37,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="python -m scripts.seed",
         description="Poblar datos de prueba incrementales (niveles 0–3) para Nightingale",
     )
-    parser.add_argument("--config", type=Path, required=True, help="Ruta al JSON de configuración")
+    parser.add_argument(
+        "--config", type=Path, required=True, help="Ruta al JSON de configuración"
+    )
     parser.add_argument(
         "--level",
         type=int,
@@ -57,12 +59,20 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=Path(".tmp/seed-manifest.json"),
         help="Ruta al archivo de manifiesto para idempotencia incremental",
     )
-    parser.add_argument("--issuer", type=str, default=None, help="Sobrescribe el OIDC issuer")
     parser.add_argument(
-        "--owner-subject", type=str, default=None, help="Sobrescribe el subject del médico titular"
+        "--issuer", type=str, default=None, help="Sobrescribe el OIDC issuer"
     )
     parser.add_argument(
-        "--assistant-subject", type=str, default=None, help="Sobrescribe el subject del asistente"
+        "--owner-subject",
+        type=str,
+        default=None,
+        help="Sobrescribe el subject del médico titular",
+    )
+    parser.add_argument(
+        "--assistant-subject",
+        type=str,
+        default=None,
+        help="Sobrescribe el subject del asistente",
     )
     parser.add_argument(
         "--profile",
@@ -111,7 +121,7 @@ def _run_dry(
         assistant_device_id=assistant_device_id,
         dates=compute_schedule_dates(base_date),
     )
-    for lvl in range(0, target_level + 1):
+    for lvl in range(target_level + 1):
         level_builders[lvl](ctx)  # type: ignore[operator]
 
     validate_planned_operations(ctx.planned, manifest)
@@ -138,8 +148,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         raw_config = args.config.read_text(encoding="utf-8")
         config = SeedConfig.model_validate_json(raw_config)
-    except (OSError, UnicodeError, ValidationError):
-        print("El archivo de configuración no es válido o no se pudo leer", file=sys.stderr)
+    except OSError, UnicodeError, ValidationError:
+        print(
+            "El archivo de configuración no es válido o no se pudo leer",
+            file=sys.stderr,
+        )
         return 2
 
     if args.profile:
@@ -190,7 +203,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         return 0
 
-    uri = os.environ.get("SEED_DATABASE_URI") or os.environ.get("BOOTSTRAP_DATABASE_URI")
+    uri = os.environ.get("SEED_DATABASE_URI") or os.environ.get(
+        "BOOTSTRAP_DATABASE_URI"
+    )
     if not uri:
         print(
             "Configura SEED_DATABASE_URI o BOOTSTRAP_DATABASE_URI con la conexión a PostgreSQL",
@@ -220,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     except SeedOperationError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    except (SQLAlchemyError, PostgresError, OSError, TimeoutError, RuntimeError):
+    except SQLAlchemyError, PostgresError, OSError, TimeoutError, RuntimeError:
         print(
             "No se pudo completar el sembrado contra PostgreSQL; revisa conexión, migraciones y estado",
             file=sys.stderr,
@@ -230,7 +245,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         manifest.save(args.manifest)
     except OSError:
-        print("El sembrado terminó pero no se pudo guardar el manifiesto", file=sys.stderr)
+        print(
+            "El sembrado terminó pero no se pudo guardar el manifiesto", file=sys.stderr
+        )
         return 2
 
     print(json.dumps(summary, indent=2, ensure_ascii=False))

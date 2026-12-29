@@ -2,9 +2,9 @@ import asyncio
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from anyio import create_task_group, sleep
 from fastapi.sse import ServerSentEvent
 from starlette.requests import ClientDisconnect
-from anyio import create_task_group, sleep
 
 from src.core.services.pg_notifications import NotificationListener
 from src.core.services.sse import BoundedEventSourceResponse
@@ -13,10 +13,13 @@ from src.core.services.sse import BoundedEventSourceResponse
 class NotificationTests(unittest.IsolatedAsyncioTestCase):
     def test_sync_scope_requires_the_current_role_epoch_and_readable_sections(self):
         from types import SimpleNamespace
+
         from src.api.accounts.domain.accounts import ClinicalPermissions
         from src.api.accounts.domain.policies import sync_scope_matches
 
-        context = SimpleNamespace(owner=False, clinical_permissions=ClinicalPermissions(notes="read"))
+        context = SimpleNamespace(
+            owner=False, clinical_permissions=ClinicalPermissions(notes="read")
+        )
         self.assertTrue(sync_scope_matches(context, "members", ["notes"], 3, 3))
         self.assertFalse(sync_scope_matches(context, "owner", ["notes"], 3, 3))
         self.assertFalse(sync_scope_matches(context, "members", ["notes"], 2, 3))
@@ -25,18 +28,24 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancelled_stream_finishes_cleanup_in_the_cancel_scope(self):
         cleaned = asyncio.Event()
+
         async def events():
             await asyncio.Event().wait()
             yield ServerSentEvent(event="heartbeat")
 
         async def cleanup():
-            await sleep(.01)
+            await sleep(0.01)
             cleaned.set()
 
         response = BoundedEventSourceResponse(events(), cleanup)
         async with create_task_group() as tasks:
-            tasks.start_soon(response, {"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), AsyncMock())
-            await sleep(.01)
+            tasks.start_soon(
+                response,
+                {"type": "http", "asgi": {"spec_version": "2.4"}},
+                AsyncMock(),
+                AsyncMock(),
+            )
+            await sleep(0.01)
             tasks.cancel_scope.cancel()
         self.assertTrue(cleaned.is_set())
 
@@ -52,7 +61,9 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         listener.unsubscribe("fixture-account", slot)
         self.assertEqual(listener.slots, {})
 
-    async def test_listen_is_confirmed_before_ready_and_recovery_wakes_subscribers(self):
+    async def test_listen_is_confirmed_before_ready_and_recovery_wakes_subscribers(
+        self,
+    ):
         listener = NotificationListener()
         slot = listener.subscribe("fixture-account")
         connection = MagicMock()
@@ -65,8 +76,13 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
             await confirmed.wait()
 
         connection.add_listener = AsyncMock(side_effect=listen)
-        with patch("src.core.services.pg_notifications.asyncpg.connect", AsyncMock(return_value=connection)):
-            await listener.start("postgresql+asyncpg://fixture:fictional@127.0.0.1/fixture")
+        with patch(
+            "src.core.services.pg_notifications.asyncpg.connect",
+            AsyncMock(return_value=connection),
+        ):
+            await listener.start(
+                "postgresql+asyncpg://fixture:fictional@127.0.0.1/fixture"
+            )
             await asyncio.sleep(0)
             self.assertFalse(listener.ready)
             confirmed.set()
@@ -85,7 +101,9 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_slow_network_send_times_out_and_releases_resources(self):
         async def events():
-            yield ServerSentEvent(event="heartbeat", raw_data='{"serverTime":"fixture"}', retry=3000)
+            yield ServerSentEvent(
+                event="heartbeat", raw_data='{"serverTime":"fixture"}', retry=3000
+            )
 
         async def send(message):
             if message["type"] == "http.response.body":
@@ -94,12 +112,19 @@ class NotificationTests(unittest.IsolatedAsyncioTestCase):
         cleanup = AsyncMock()
         response = BoundedEventSourceResponse(events(), cleanup)
         with self.assertRaises(ClientDisconnect):
-            await response({"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), send)
+            await response(
+                {"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), send
+            )
         cleanup.assert_awaited_once()
 
     async def test_native_sse_encoding_preserves_event_id_retry_and_json(self):
         async def events():
-            yield ServerSentEvent(event="changes_available", id="12", retry=3000, raw_data='{"cursor":"fixture"}')
+            yield ServerSentEvent(
+                event="changes_available",
+                id="12",
+                retry=3000,
+                raw_data='{"cursor":"fixture"}',
+            )
 
         response = BoundedEventSourceResponse(events(), AsyncMock())
         frame = await anext(response.frames)

@@ -62,6 +62,4 @@ class PediatricDentalPreventiveDAO(
 dao_pediatric_dental_preventive = PediatricDentalPreventiveDAO(
     PediatricDentalPreventiveRecord
 )
-dao_pediatric_dental_preventive_histories = DAO(
-    PediatricDentalPreventiveRecordHistory
-)
+dao_pediatric_dental_preventive_histories = DAO(PediatricDentalPreventiveRecordHistory)

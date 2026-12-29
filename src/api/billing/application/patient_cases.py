@@ -117,7 +117,9 @@ async def read_patient_charges(
             db, scope.account_id, scope.patient_id, scope.appointment_id
         )
     ):
-        from src.api.appointments.application.appointments_cases import grant_anchor_service
+        from src.api.appointments.application.appointments_cases import (
+            grant_anchor_service,
+        )
         from src.api.billing.domain.payments import PatientPriceEstimate
         from src.api.services.application.services_cases import resolve_service_price
 

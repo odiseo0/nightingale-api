@@ -73,9 +73,11 @@ class NotificationListener:
             connection: asyncpg.Connection | None = None
             lost = asyncio.Event()
 
-            def terminated(connection: asyncpg.Connection) -> None:
+            def terminated(
+                connection: asyncpg.Connection, _lost: asyncio.Event = lost
+            ) -> None:
                 self.ready = False
-                lost.set()
+                _lost.set()
 
             def received(
                 connection: asyncpg.Connection, pid: int, channel: str, payload: str

@@ -20,12 +20,12 @@ from src.api.appointments.domain.appointments import AppointmentResponse
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
-from src.api.subscriptions.application.access_cases import CommerciallySuspended
 from src.api.schedule.domain.schedule import (
     ScheduleBlockResponse,
     ScheduleExceptionResponse,
     ScheduleRuleResponse,
 )
+from src.api.subscriptions.application.access_cases import CommerciallySuspended
 from src.api.sync.application.operations_cases import authorized_context
 from src.api.sync.domain.downloads import (
     ChangeGroup,

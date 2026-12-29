@@ -1,7 +1,7 @@
 import asyncio
 import runpy
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import asyncpg
@@ -22,7 +22,7 @@ REVIEW_ID = "019c0000-0000-7000-8000-0000000000f4"
 
 
 def ts(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+    return datetime.fromisoformat(value).astimezone(UTC)
 
 
 class SubscriptionPersistenceTests(unittest.IsolatedAsyncioTestCase):
@@ -53,12 +53,20 @@ class SubscriptionPersistenceTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         self.app = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_app",
-            password=support["APP_PASSWORD"], database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_app",
+            password=support["APP_PASSWORD"],
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute("""
             TRUNCATE nightingale.subscription_periods, nightingale.subscription_reviews,
@@ -100,8 +108,13 @@ class SubscriptionPersistenceTests(unittest.IsolatedAsyncioTestCase):
         await self.app.close()
         await self.admin.close()
 
-    async def insert_report(self, report_id=REPORT_ID, account_id=ACCOUNT_ID,
-                            subscription_id=SUBSCRIPTION_ID, last4="0071"):
+    async def insert_report(
+        self,
+        report_id=REPORT_ID,
+        account_id=ACCOUNT_ID,
+        subscription_id=SUBSCRIPTION_ID,
+        last4="0071",
+    ):
         await self.app.execute(f"""
             INSERT INTO nightingale.payment_reports
                 (id,account_id,subscription_id,plan_version_id,periodicity,
@@ -112,9 +125,14 @@ class SubscriptionPersistenceTests(unittest.IsolatedAsyncioTestCase):
                     '{last4}','{USER_ID}')
         """)
 
-    async def insert_review(self, review_id=REVIEW_ID, report_id=REPORT_ID,
-                            decision="approved", reason="NULL",
-                            verified="'2026-11-20',18.00,'USD'"):
+    async def insert_review(
+        self,
+        review_id=REVIEW_ID,
+        report_id=REPORT_ID,
+        decision="approved",
+        reason="NULL",
+        verified="'2026-11-20',18.00,'USD'",
+    ):
         await self.app.execute(f"""
             INSERT INTO nightingale.subscription_reviews
                 (id,report_id,operator_id,decision,verified_paid_on,verified_amount,
@@ -168,33 +186,64 @@ class SubscriptionPersistenceTests(unittest.IsolatedAsyncioTestCase):
             VALUES ($1,$2,$3,'days_30',$4,$5,$6,$7)
         """
         await self.app.execute(
-            insert, "019c0000-0000-7000-8000-0000000000e1", SUBSCRIPTION_ID, VERSION_ID,
-            ts("2027-01-01T00:00:00Z"), ts("2027-01-31T00:00:00Z"), 1, REVIEW_ID,
+            insert,
+            "019c0000-0000-7000-8000-0000000000e1",
+            SUBSCRIPTION_ID,
+            VERSION_ID,
+            ts("2027-01-01T00:00:00Z"),
+            ts("2027-01-31T00:00:00Z"),
+            1,
+            REVIEW_ID,
         )
         # [starts, ends): a period starting exactly at the previous end does not overlap.
         await self.insert_report("019c0000-0000-7000-8000-0000000000f5")
-        await self.insert_review("019c0000-0000-7000-8000-0000000000f6",
-                                 "019c0000-0000-7000-8000-0000000000f5")
+        await self.insert_review(
+            "019c0000-0000-7000-8000-0000000000f6",
+            "019c0000-0000-7000-8000-0000000000f5",
+        )
         await self.app.execute(
-            insert, "019c0000-0000-7000-8000-0000000000e2", SUBSCRIPTION_ID, VERSION_ID,
-            ts("2027-01-31T00:00:00Z"), ts("2027-03-02T00:00:00Z"), 2,
+            insert,
+            "019c0000-0000-7000-8000-0000000000e2",
+            SUBSCRIPTION_ID,
+            VERSION_ID,
+            ts("2027-01-31T00:00:00Z"),
+            ts("2027-03-02T00:00:00Z"),
+            2,
             "019c0000-0000-7000-8000-0000000000f6",
         )
         with self.assertRaises(asyncpg.ExclusionViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000e3", SUBSCRIPTION_ID, VERSION_ID,
-                ts("2027-01-15T00:00:00Z"), ts("2027-02-15T00:00:00Z"), 3, REVIEW_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000e3",
+                SUBSCRIPTION_ID,
+                VERSION_ID,
+                ts("2027-01-15T00:00:00Z"),
+                ts("2027-02-15T00:00:00Z"),
+                3,
+                REVIEW_ID,
             )
         # One approval produces at most one ordinary period (§11.6).
         with self.assertRaises(asyncpg.UniqueViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000e4", SUBSCRIPTION_ID, VERSION_ID,
-                ts("2027-03-02T00:00:00Z"), ts("2027-04-01T00:00:00Z"), 4, REVIEW_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000e4",
+                SUBSCRIPTION_ID,
+                VERSION_ID,
+                ts("2027-03-02T00:00:00Z"),
+                ts("2027-04-01T00:00:00Z"),
+                4,
+                REVIEW_ID,
             )
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000e5", SUBSCRIPTION_ID, VERSION_ID,
-                ts("2027-04-01T00:00:00Z"), ts("2027-04-01T00:00:00Z"), 5, REVIEW_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000e5",
+                SUBSCRIPTION_ID,
+                VERSION_ID,
+                ts("2027-04-01T00:00:00Z"),
+                ts("2027-04-01T00:00:00Z"),
+                5,
+                REVIEW_ID,
             )
 
     async def test_reports_never_cross_accounts_and_last4_is_not_unique(self):
@@ -219,25 +268,47 @@ class SubscriptionPersistenceTests(unittest.IsolatedAsyncioTestCase):
             VALUES ($1,$2,$3,$4,$5,$6,$7)
         """
         await self.app.execute(
-            insert, "019c0000-0000-7000-8000-0000000000e6", REPORT_ID,
-            "evidence/fixture-1", "image/png", 1024, "a" * 64, USER_ID,
+            insert,
+            "019c0000-0000-7000-8000-0000000000e6",
+            REPORT_ID,
+            "evidence/fixture-1",
+            "image/png",
+            1024,
+            "a" * 64,
+            USER_ID,
         )
         with self.assertRaises(asyncpg.UniqueViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000e7", REPORT_ID,
-                "evidence/fixture-2", "image/png", 1024, "b" * 64, USER_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000e7",
+                REPORT_ID,
+                "evidence/fixture-2",
+                "image/png",
+                1024,
+                "b" * 64,
+                USER_ID,
             )
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000e8",
-                "019c0000-0000-7000-8000-0000000000f5", "evidence/fixture-3",
-                "image/gif", 1024, "c" * 64, USER_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000e8",
+                "019c0000-0000-7000-8000-0000000000f5",
+                "evidence/fixture-3",
+                "image/gif",
+                1024,
+                "c" * 64,
+                USER_ID,
             )
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000e9",
-                "019c0000-0000-7000-8000-0000000000f5", "evidence/fixture-4",
-                "image/png", 5242881, "d" * 64, USER_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000e9",
+                "019c0000-0000-7000-8000-0000000000f5",
+                "evidence/fixture-4",
+                "image/png",
+                5242881,
+                "d" * 64,
+                USER_ID,
             )
 
     async def test_reviews_enforce_one_decision_and_coherence(self):

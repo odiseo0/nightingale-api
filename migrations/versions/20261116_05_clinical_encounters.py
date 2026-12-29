@@ -9,7 +9,9 @@ depends_on = None
 
 
 def upgrade():
-    op.execute("ALTER TABLE nightingale.appointments ADD CONSTRAINT appointments_account_id_id_patient_id_key UNIQUE (account_id,id,patient_id)")
+    op.execute(
+        "ALTER TABLE nightingale.appointments ADD CONSTRAINT appointments_account_id_id_patient_id_key UNIQUE (account_id,id,patient_id)"
+    )
     op.execute("""
         CREATE TABLE nightingale.clinical_encounters (
             id uuid PRIMARY KEY CHECK (uuid_extract_version(id) IS NOT DISTINCT FROM 7),
@@ -73,7 +75,9 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("ALTER TABLE nightingale.clinical_encounters ADD CONSTRAINT clinical_encounter_current_version FOREIGN KEY (account_id,id,version) REFERENCES nightingale.clinical_encounter_histories(account_id,id,version) DEFERRABLE INITIALLY DEFERRED")
+    op.execute(
+        "ALTER TABLE nightingale.clinical_encounters ADD CONSTRAINT clinical_encounter_current_version FOREIGN KEY (account_id,id,version) REFERENCES nightingale.clinical_encounter_histories(account_id,id,version) DEFERRABLE INITIALLY DEFERRED"
+    )
     op.execute("""
         CREATE TABLE nightingale.patient_clinical_timeline (
             account_id uuid NOT NULL,
@@ -94,11 +98,21 @@ def upgrade():
             FOREIGN KEY (account_id,patient_id) REFERENCES nightingale.account_patients(account_id,patient_id) ON DELETE RESTRICT
         )
     """)
-    op.execute("CREATE INDEX ix_clinical_encounters_last_visit ON nightingale.clinical_encounters(account_id,patient_id,record_status,occurred_at,id)")
-    op.execute("CREATE INDEX ix_clinical_encounters_appointment ON nightingale.clinical_encounters(account_id,appointment_id,patient_id)")
-    op.execute("CREATE INDEX ix_clinical_encounter_history_receipt ON nightingale.clinical_encounter_histories(account_id,actor_user_id,operation_id)")
-    op.execute("CREATE INDEX ix_clinical_timeline_history ON nightingale.patient_clinical_timeline(account_id,patient_id,record_status,sort_key,entry_type,entry_id)")
-    op.execute("CREATE INDEX ix_clinical_timeline_section ON nightingale.patient_clinical_timeline(account_id,patient_id,source_section,record_status,sort_key,entry_type,entry_id)")
+    op.execute(
+        "CREATE INDEX ix_clinical_encounters_last_visit ON nightingale.clinical_encounters(account_id,patient_id,record_status,occurred_at,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_clinical_encounters_appointment ON nightingale.clinical_encounters(account_id,appointment_id,patient_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_clinical_encounter_history_receipt ON nightingale.clinical_encounter_histories(account_id,actor_user_id,operation_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_clinical_timeline_history ON nightingale.patient_clinical_timeline(account_id,patient_id,record_status,sort_key,entry_type,entry_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_clinical_timeline_section ON nightingale.patient_clinical_timeline(account_id,patient_id,source_section,record_status,sort_key,entry_type,entry_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.check_clinical_encounter() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE current_version integer; entries integer;
@@ -118,14 +132,30 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE CONSTRAINT TRIGGER check_clinical_encounter_current AFTER INSERT OR UPDATE ON nightingale.clinical_encounters DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_clinical_encounter()")
-    op.execute("CREATE CONSTRAINT TRIGGER check_clinical_encounter_history AFTER INSERT ON nightingale.clinical_encounter_histories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_clinical_encounter()")
-    op.execute("CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.clinical_encounter_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-    op.execute("CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.clinical_encounters FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.clinical_encounters TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.clinical_encounter_histories TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON nightingale.patient_clinical_timeline TO nightingale_runtime")
+    op.execute(
+        "CREATE CONSTRAINT TRIGGER check_clinical_encounter_current AFTER INSERT OR UPDATE ON nightingale.clinical_encounters DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_clinical_encounter()"
+    )
+    op.execute(
+        "CREATE CONSTRAINT TRIGGER check_clinical_encounter_history AFTER INSERT ON nightingale.clinical_encounter_histories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_clinical_encounter()"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.clinical_encounter_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.clinical_encounters FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.clinical_encounters TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.clinical_encounter_histories TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE,DELETE ON nightingale.patient_clinical_timeline TO nightingale_runtime"
+    )
 
 
 def downgrade():
@@ -133,4 +163,6 @@ def downgrade():
     op.execute("DROP TABLE nightingale.clinical_encounters CASCADE")
     op.execute("DROP TABLE nightingale.clinical_encounter_histories")
     op.execute("DROP FUNCTION nightingale.check_clinical_encounter()")
-    op.execute("ALTER TABLE nightingale.appointments DROP CONSTRAINT appointments_account_id_id_patient_id_key")
+    op.execute(
+        "ALTER TABLE nightingale.appointments DROP CONSTRAINT appointments_account_id_id_patient_id_key"
+    )

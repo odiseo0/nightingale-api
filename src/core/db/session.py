@@ -68,7 +68,6 @@ async def warm_pool(count: int = 4) -> None:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
 
-    try:
-        await asyncio.gather(*(_ping() for _ in range(max(1, count))), return_exceptions=True)
-    except Exception:
-        pass
+    await asyncio.gather(
+        *(_ping() for _ in range(max(1, count))), return_exceptions=True
+    )

@@ -192,9 +192,7 @@ _SERIES_LABELS: dict[AntigenSeriesCode, str] = {
 }
 
 # (target_doses, min_age_days_dose1, min_interval_days, recommended_ages_days)
-_SERIES_RULES: dict[
-    AntigenSeriesCode, tuple[int, int, int, tuple[int, ...]]
-] = {
+_SERIES_RULES: dict[AntigenSeriesCode, tuple[int, int, int, tuple[int, ...]]] = {
     "bcg": (1, 0, 0, (0,)),
     "hepb": (3, 0, 28, (0, 60, 180)),
     "dtap_hib_polio": (4, 42, 28, (60, 120, 180, 540)),
@@ -293,7 +291,9 @@ def _match_series(
 ) -> tuple[AntigenSeriesCode, ...]:
     if record.cvx_code:
         norm = _normalize_cvx(record.cvx_code)
-        table = _VE_CVX_TO_SERIES if schedule_profile == "ve_pai_svpp" else _CVX_TO_SERIES
+        table = (
+            _VE_CVX_TO_SERIES if schedule_profile == "ve_pai_svpp" else _CVX_TO_SERIES
+        )
         if norm in table:
             return table[norm]
     name = record.vaccine_name.strip().lower()
@@ -309,7 +309,10 @@ def _match_series(
             return ("dtap_hib", "hepb", "hib")
         if "pentaxim" in name:
             return ("dtap_hib", "polio", "hib")
-        if "triple bacteriana" in name or re.search(r"\b(dtap|dpt|dtp)\b", name) is not None:
+        if (
+            "triple bacteriana" in name
+            or re.search(r"\b(dtap|dpt|dtp)\b", name) is not None
+        ):
             matched.append("dtap_hib")
         if (
             re.search(r"\bhib\b", name) is not None
@@ -368,12 +371,19 @@ def _match_series(
 
     if "bcg" in name:
         matched.append("bcg")
-    if (
-        "hepatitis b" in name
-        or re.search(r"\bhep[\s-]?b\b", name) is not None
-    ):
+    if "hepatitis b" in name or re.search(r"\bhep[\s-]?b\b", name) is not None:
         matched.append("hepb")
-    if any(tok in name for tok in ("neumococo", "pcv", "prevenar", "prevnar", "synflorix", "vaxneuvance")):
+    if any(
+        tok in name
+        for tok in (
+            "neumococo",
+            "pcv",
+            "prevenar",
+            "prevnar",
+            "synflorix",
+            "vaxneuvance",
+        )
+    ):
         matched.append("pcv")
     if "rotavirus" in name or "rotateq" in name or "rotarix" in name:
         matched.append("rotavirus")
@@ -617,7 +627,9 @@ def _required_interval_from_prev(
             return 56, None
         return 28, None
     if code == "varicella":
-        ref_dt = valid_exact_dates[0] if valid_exact_dates else (dose_date or evaluated_on)
+        ref_dt = (
+            valid_exact_dates[0] if valid_exact_dates else (dose_date or evaluated_on)
+        )
         if birth_date is not None and _age_years_on(birth_date, ref_dt) >= 13:
             return 28, None
         return 84, None
@@ -650,9 +662,7 @@ def evaluate_immunization_schedule(
             AntigenSeriesCode, tuple[int, int, int, tuple[int, ...], ProgramTier]
         ] = _VE_PAI_SVPP_RULES
     else:
-        rule_table = {
-            code: (*spec, "standard") for code, spec in _SERIES_RULES.items()
-        }
+        rule_table = {code: (*spec, "standard") for code, spec in _SERIES_RULES.items()}
 
     valid_records = [r for r in records if r.record_status == "valid"]
     by_series: dict[
@@ -682,7 +692,11 @@ def evaluate_immunization_schedule(
         for code in series_list:
             if code in by_series:
                 by_series[code].append((exact_dt, rec))
-            if exact_dt is not None and exact_dt <= evaluated_on and code in _LIVE_ANTIGENS:
+            if (
+                exact_dt is not None
+                and exact_dt <= evaluated_on
+                and code in _LIVE_ANTIGENS
+            ):
                 live_doses.append((exact_dt, code, rec.immunization_id))
 
     # Check 28-day spacing rule between different live attenuated vaccines.
@@ -741,13 +755,16 @@ def evaluate_immunization_schedule(
         partial_count = sum(
             1
             for dt, rec in entries
-            if dt is None and not _is_future_partial_date(rec.occurrence_date, evaluated_on)
+            if dt is None
+            and not _is_future_partial_date(rec.occurrence_date, evaluated_on)
         )
 
         # AUD-11: HPV 3-dose series when initiating >= 15 years of age (ignore invalid <9y doses).
         if code == "hpv" and birth_date is not None:
             eligible_hpv_dates = [
-                dt for dt, _ in exact_entries if dt <= evaluated_on and (dt - birth_date).days >= min_age
+                dt
+                for dt, _ in exact_entries
+                if dt <= evaluated_on and (dt - birth_date).days >= min_age
             ]
             ref_hpv_dt = eligible_hpv_dates[0] if eligible_hpv_dates else evaluated_on
             if _age_years_on(birth_date, ref_hpv_dt) >= 15:
@@ -837,7 +854,10 @@ def evaluate_immunization_schedule(
                             ),
                         )
                     )
-                elif req_d1_interval is not None and (dt - valid_exact_dates[0]).days < req_d1_interval:
+                elif (
+                    req_d1_interval is not None
+                    and (dt - valid_exact_dates[0]).days < req_d1_interval
+                ):
                     dose_valid = False
                     d1_interval = (dt - valid_exact_dates[0]).days
                     signals.append(
@@ -908,21 +928,24 @@ def evaluate_immunization_schedule(
             )
             continue
 
-        if code == "rotavirus" and age_days is not None:
-            if (valid_dose_count == 0 and age_days >= 105) or age_days > 244:
-                series_evals.append(
-                    AntigenSeriesEvaluation(
-                        antigen=code,
-                        label=_SERIES_LABELS[code],
-                        program_tier=program_tier,
-                        valid_doses_recorded=valid_dose_count,
-                        target_doses=effective_target_doses,
-                        status="aged_out",
-                        next_due_dose_number=None,
-                        note="Ventana máxima de rotavirus superada (>=15 sem sin iniciar o >8 meses); no iniciar ni continuar.",
-                    )
+        if (
+            code == "rotavirus"
+            and age_days is not None
+            and ((valid_dose_count == 0 and age_days >= 105) or age_days > 244)
+        ):
+            series_evals.append(
+                AntigenSeriesEvaluation(
+                    antigen=code,
+                    label=_SERIES_LABELS[code],
+                    program_tier=program_tier,
+                    valid_doses_recorded=valid_dose_count,
+                    target_doses=effective_target_doses,
+                    status="aged_out",
+                    next_due_dose_number=None,
+                    note="Ventana máxima de rotavirus superada (>=15 sem sin iniciar o >8 meses); no iniciar ni continuar.",
                 )
-                continue
+            )
+            continue
 
         next_dose_num = valid_dose_count + 1
         if age_days is None:
@@ -948,8 +971,7 @@ def evaluate_immunization_schedule(
                 evaluated_on=evaluated_on,
             )
             prev_ok = (
-                last_dt is None
-                or (evaluated_on - last_dt).days >= req_prev_interval
+                last_dt is None or (evaluated_on - last_dt).days >= req_prev_interval
             )
             d1_ok = (
                 req_d1_interval is None

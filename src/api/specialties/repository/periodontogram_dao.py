@@ -84,7 +84,9 @@ class DentalPeriodontalToothDAO(DAO[DentalPeriodontalTooth, BaseModel, BaseModel
                 self.model.account_id == account_id,
                 tuple_(self.model.chart_id, self.model.chart_version).in_(versions),
             )
-            .order_by(self.model.chart_id, self.model.chart_version, self.model.tooth_fdi)
+            .order_by(
+                self.model.chart_id, self.model.chart_version, self.model.tooth_fdi
+            )
         )
         grouped: dict[tuple[UUID, int], list[DentalPeriodontalTooth]] = {}
         for row in rows:

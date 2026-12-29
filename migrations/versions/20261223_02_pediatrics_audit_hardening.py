@@ -95,7 +95,9 @@ def upgrade() -> None:
 
     # 2. patient_clinical_timeline widening + backfill for dev & screenings (AUD-46)
     _replace_constraint(
-        "patient_clinical_timeline", "patient_clinical_timeline_check1", _NEW_TIMELINE_PAIRS
+        "patient_clinical_timeline",
+        "patient_clinical_timeline_check1",
+        _NEW_TIMELINE_PAIRS,
     )
     _replace_constraint(
         "patient_clinical_timeline",
@@ -534,7 +536,9 @@ def downgrade() -> None:
         """
     )
     _replace_constraint(
-        "patient_clinical_timeline", "patient_clinical_timeline_check1", _PREV_TIMELINE_PAIRS
+        "patient_clinical_timeline",
+        "patient_clinical_timeline_check1",
+        _PREV_TIMELINE_PAIRS,
     )
     _replace_constraint(
         "patient_clinical_timeline",

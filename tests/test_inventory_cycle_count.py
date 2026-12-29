@@ -62,7 +62,9 @@ class _MemItemRepo:
     def __init__(self, rows: list[SimpleNamespace]) -> None:
         self.rows = {r.id: r for r in rows}
 
-    async def by_id(self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False):
+    async def by_id(
+        self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False
+    ):
         row = self.rows.get(item_id)
         return Empty if row is None or row.account_id != account_id else row
 
@@ -85,9 +87,15 @@ class _MemBatchRepo:
     def __init__(self, rows: list[SimpleNamespace] | None = None) -> None:
         self.rows = {r.id: r for r in (rows or [])}
 
-    async def list_for_item(self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False):
+    async def list_for_item(
+        self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False
+    ):
         return sorted(
-            [r for r in self.rows.values() if r.account_id == account_id and r.item_id == item_id],
+            [
+                r
+                for r in self.rows.values()
+                if r.account_id == account_id and r.item_id == item_id
+            ],
             key=lambda b: (b.expires_at, str(b.id)),
         )
 
@@ -130,7 +138,9 @@ def _item(account_id: UUID, kind: str, qty: int) -> SimpleNamespace:
         sku=None,
         template_item_code=None,
         item_kind=kind,
-        category="reusable_instruments" if kind == "reusable_instrument" else "ppe_biosafety",
+        category="reusable_instruments"
+        if kind == "reusable_instrument"
+        else "ppe_biosafety",
         counting_unit="unit" if kind == "reusable_instrument" else "box",
         pack_size_note=None,
         location_id=None,
@@ -152,7 +162,9 @@ def _item(account_id: UUID, kind: str, qty: int) -> SimpleNamespace:
 
 
 class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
-    async def test_cycle_count_adjusts_only_differences_and_rejects_no_changes(self) -> None:
+    async def test_cycle_count_adjusts_only_differences_and_rejects_no_changes(
+        self,
+    ) -> None:
         account_id = uuid7()
         ctx = _ctx(account_id)
         item_same = _item(account_id, "consumable", qty=5)
@@ -165,7 +177,10 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(cycle_count_cases, "dao_inventory_items", items),
             patch.object(cycle_count_cases, "dao_inventory_batches", _MemBatchRepo()),
-            patch("src.api.inventory.application.movement_cases.dao_inventory_movements", moves),
+            patch(
+                "src.api.inventory.application.movement_cases.dao_inventory_movements",
+                moves,
+            ),
         ):
             no_diff = await cycle_count_cases.apply_cycle_count_operation(
                 None,
@@ -205,7 +220,10 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(cycle_count_cases, "dao_inventory_items", items),
-            patch("src.api.inventory.application.movement_cases.dao_inventory_movements", moves),
+            patch(
+                "src.api.inventory.application.movement_cases.dao_inventory_movements",
+                moves,
+            ),
         ):
             bad = await cycle_count_cases.apply_instrument_status_operation(
                 None,
@@ -234,7 +252,9 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(moves.rows[0].movement_kind, "instrument_status_change")
             self.assertEqual(moves.rows[0].qty_delta, 0)
 
-    async def test_cycle_count_expirable_shortage_deducts_batches_and_rejects_surplus(self) -> None:
+    async def test_cycle_count_expirable_shortage_deducts_batches_and_rejects_surplus(
+        self,
+    ) -> None:
         account_id = uuid7()
         ctx = _ctx(account_id)
         exp = _item(account_id, "expirable_consumable", qty=5)
@@ -272,7 +292,10 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(cycle_count_cases, "dao_inventory_items", items),
             patch.object(cycle_count_cases, "dao_inventory_batches", batches),
-            patch("src.api.inventory.application.movement_cases.dao_inventory_movements", moves),
+            patch(
+                "src.api.inventory.application.movement_cases.dao_inventory_movements",
+                moves,
+            ),
         ):
             surplus = await cycle_count_cases.apply_cycle_count_operation(
                 None,
@@ -282,7 +305,9 @@ class InventoryCycleCountCasesTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(surplus, Err)
-            self.assertEqual(surplus.error, AccountRuleError("BATCH_REQUIRED_FOR_EXPIRABLE", 1))
+            self.assertEqual(
+                surplus.error, AccountRuleError("BATCH_REQUIRED_FOR_EXPIRABLE", 1)
+            )
             self.assertEqual(exp.current_qty, 5)
 
             shortage = await cycle_count_cases.apply_cycle_count_operation(

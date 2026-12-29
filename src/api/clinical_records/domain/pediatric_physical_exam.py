@@ -82,19 +82,25 @@ class PediatricPhysicalExamFields(BaseModel):
     captured_at_local: AwareDatetime | None = None
     age_stage: PhysicalExamAgeStage | None = None
     general_appearance_status: SystemExamStatus = "not_examined"
-    general_appearance_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    general_appearance_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     skin_status: SystemExamStatus = "not_examined"
     skin_note: str | None = Field(default=None, min_length=1, max_length=1000)
     head_ent_status: SystemExamStatus = "not_examined"
     head_ent_note: str | None = Field(default=None, min_length=1, max_length=1000)
     cardiopulmonary_status: SystemExamStatus = "not_examined"
-    cardiopulmonary_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    cardiopulmonary_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     abdomen_status: SystemExamStatus = "not_examined"
     abdomen_note: str | None = Field(default=None, min_length=1, max_length=1000)
     genitourinary_status: SystemExamStatus = "not_examined"
     genitourinary_note: str | None = Field(default=None, min_length=1, max_length=1000)
     musculoskeletal_status: SystemExamStatus = "not_examined"
-    musculoskeletal_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    musculoskeletal_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     neurological_status: SystemExamStatus = "not_examined"
     neurological_note: str | None = Field(default=None, min_length=1, max_length=1000)
     anterior_fontanelle_status: AnteriorFontanelleStatus = "not_examined"
@@ -131,19 +137,25 @@ class UpdatePediatricPhysicalExamPayload(BaseModel):
     captured_at_local: AwareDatetime | None = None
     age_stage: PhysicalExamAgeStage | None = None
     general_appearance_status: SystemExamStatus | None = None
-    general_appearance_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    general_appearance_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     skin_status: SystemExamStatus | None = None
     skin_note: str | None = Field(default=None, min_length=1, max_length=1000)
     head_ent_status: SystemExamStatus | None = None
     head_ent_note: str | None = Field(default=None, min_length=1, max_length=1000)
     cardiopulmonary_status: SystemExamStatus | None = None
-    cardiopulmonary_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    cardiopulmonary_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     abdomen_status: SystemExamStatus | None = None
     abdomen_note: str | None = Field(default=None, min_length=1, max_length=1000)
     genitourinary_status: SystemExamStatus | None = None
     genitourinary_note: str | None = Field(default=None, min_length=1, max_length=1000)
     musculoskeletal_status: SystemExamStatus | None = None
-    musculoskeletal_note: str | None = Field(default=None, min_length=1, max_length=1000)
+    musculoskeletal_note: str | None = Field(
+        default=None, min_length=1, max_length=1000
+    )
     neurological_status: SystemExamStatus | None = None
     neurological_note: str | None = Field(default=None, min_length=1, max_length=1000)
     anterior_fontanelle_status: AnteriorFontanelleStatus | None = None

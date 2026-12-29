@@ -1,7 +1,8 @@
 from contextvars import ContextVar
 from typing import Self
 
-from pydantic import BaseModel as _BaseModel, ModelWrapValidatorHandler, model_validator
+from pydantic import BaseModel as _BaseModel
+from pydantic import ModelWrapValidatorHandler, model_validator
 from pydantic.alias_generators import to_camel
 
 _null_bytes_checked: ContextVar[bool] = ContextVar("_null_bytes_checked", default=False)
@@ -71,7 +72,9 @@ class BaseModel(_BaseModel):
     def _no_null_bytes(
         cls, value: object, handler: ModelWrapValidatorHandler[Self]
     ) -> Self:
-        if _null_bytes_checked.get() or not isinstance(value, (dict, list, tuple, set, frozenset, str)):
+        if _null_bytes_checked.get() or not isinstance(
+            value, (dict, list, tuple, set, frozenset, str)
+        ):
             return handler(value)
 
         _reject_null_bytes(value)

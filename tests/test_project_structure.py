@@ -9,17 +9,25 @@ from pydantic import BaseModel as PydanticModel
 
 from src.core.schema import BaseModel, PageQuery, PaginatedResponse
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ProjectStructureTests(unittest.TestCase):
     def test_retired_modules_have_no_sources_or_imports(self):
-        for name in ("src/cli.py", "src/core/cursors.py", "src/settings/cursor_settings.py"):
+        for name in (
+            "src/cli.py",
+            "src/core/cursors.py",
+            "src/settings/cursor_settings.py",
+        ):
             self.assertFalse((ROOT / name).exists(), name)
         self.assertEqual(list((ROOT / "src/api/access").rglob("*.py")), [])
 
-        retired = ("src.cli", "src.core.cursors", "src.settings.cursor_settings", "src.api.access")
+        retired = (
+            "src.cli",
+            "src.core.cursors",
+            "src.settings.cursor_settings",
+            "src.api.access",
+        )
         for path in (ROOT / "src").rglob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
@@ -29,10 +37,16 @@ class ProjectStructureTests(unittest.TestCase):
                 elif isinstance(node, ast.Import):
                     modules = [name.name for name in node.names]
                 for module in modules:
-                    self.assertFalse(any(
-                        module == prefix or module.startswith(prefix + ".") for prefix in retired
-                    ), f"Retired import in {path}")
-                    self.assertFalse(module == "scripts" or module.startswith("scripts."), str(path))
+                    self.assertFalse(
+                        any(
+                            module == prefix or module.startswith(prefix + ".")
+                            for prefix in retired
+                        ),
+                        f"Retired import in {path}",
+                    )
+                    self.assertFalse(
+                        module == "scripts" or module.startswith("scripts."), str(path)
+                    )
 
     def test_data_schemas_inherit_the_project_base_and_its_aliases(self):
         files = list((ROOT / "src/api").glob("*/domain/*.py"))
@@ -45,11 +59,15 @@ class ProjectStructureTests(unittest.TestCase):
             module = importlib.import_module(module_name)
             for value in vars(module).values():
                 if (
-                    inspect.isclass(value) and value.__module__ == module_name
+                    inspect.isclass(value)
+                    and value.__module__ == module_name
                     and issubclass(value, PydanticModel)
                 ):
                     self.assertTrue(issubclass(value, BaseModel), value.__name__)
-                    self.assertIs(value.model_config.get("alias_generator"), BaseModel.model_config["alias_generator"])
+                    self.assertIs(
+                        value.model_config.get("alias_generator"),
+                        BaseModel.model_config["alias_generator"],
+                    )
                     checked += 1
         self.assertGreater(checked, 0)
 
@@ -59,10 +77,13 @@ class ProjectStructureTests(unittest.TestCase):
         settings = ROOT / "src/settings"
         for path in settings.glob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"))
-            self.assertFalse(any(
-                isinstance(node, ast.Constant) and node.value == "CURSOR_"
-                for node in ast.walk(tree)
-            ), str(path))
+            self.assertFalse(
+                any(
+                    isinstance(node, ast.Constant) and node.value == "CURSOR_"
+                    for node in ast.walk(tree)
+                ),
+                str(path),
+            )
 
     def test_core_never_imports_api_components(self):
         for path in (ROOT / "src/core").rglob("*.py"):
@@ -71,7 +92,11 @@ class ProjectStructureTests(unittest.TestCase):
                 modules = (
                     [node.module or ""]
                     if isinstance(node, ast.ImportFrom)
-                    else ([n.name for n in node.names] if isinstance(node, ast.Import) else [])
+                    else (
+                        [n.name for n in node.names]
+                        if isinstance(node, ast.Import)
+                        else []
+                    )
                 )
                 for module in modules:
                     self.assertFalse(
@@ -109,7 +134,9 @@ class ProjectStructureTests(unittest.TestCase):
                             and inner.func.value.id == "time"
                             and inner.func.attr == "sleep"
                         ):
-                            self.fail(f"Blocking time.sleep in async def {path}:{inner.lineno}")
+                            self.fail(
+                                f"Blocking time.sleep in async def {path}:{inner.lineno}"
+                            )
 
     def test_routes_declare_return_annotations(self):
         for path in (ROOT / "src/api").glob("*/infrastructure/*.py"):
@@ -132,7 +159,11 @@ class ProjectStructureTests(unittest.TestCase):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Name) and node.id == "Any":
                     any_uses += 1
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "cast":
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "cast"
+                ):
                     casts += 1
         self.assertLessEqual(type_ignores, 4)
         self.assertLessEqual(any_uses, 17)
@@ -145,7 +176,10 @@ class ProjectStructureTests(unittest.TestCase):
             target = match.group(1).split("#", 1)[0]
             if not target or target.startswith(("http://", "https://", "mailto:")):
                 continue
-            self.assertTrue((agents_md.parent / target).exists(), f"Broken link in AGENTS.md: {target}")
+            self.assertTrue(
+                (agents_md.parent / target).exists(),
+                f"Broken link in AGENTS.md: {target}",
+            )
 
     def test_routes_with_dict_return_declare_response_model_and_ratchet(self):
         dict_routes = 0

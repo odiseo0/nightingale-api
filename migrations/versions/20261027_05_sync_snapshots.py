@@ -36,9 +36,15 @@ def upgrade():
                 AND window_ends_at=(appointments_until::timestamp AT TIME ZONE window_time_zone))
         )
     """)
-    for name, columns in (("owner", "account_id,user_id,id"), ("device", "device_id,user_id"),
-                          ("access", "account_id,device_id"), ("expiry", "expires_at")):
-        op.execute(f"CREATE INDEX ix_sync_snapshots_{name} ON nightingale.sync_snapshots({columns})")
+    for name, columns in (
+        ("owner", "account_id,user_id,id"),
+        ("device", "device_id,user_id"),
+        ("access", "account_id,device_id"),
+        ("expiry", "expires_at"),
+    ):
+        op.execute(
+            f"CREATE INDEX ix_sync_snapshots_{name} ON nightingale.sync_snapshots({columns})"
+        )
     op.execute("""
         CREATE TABLE nightingale.sync_snapshot_items (
             snapshot_id uuid NOT NULL REFERENCES nightingale.sync_snapshots(id) ON DELETE CASCADE,
@@ -67,8 +73,12 @@ def upgrade():
         END; $$
     """)
     for table in ("sync_snapshots", "sync_snapshot_items"):
-        op.execute(f"CREATE TRIGGER guard_snapshot BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_operation_history()")
-        op.execute(f"CREATE CONSTRAINT TRIGGER check_snapshot_items AFTER INSERT OR UPDATE OR DELETE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_snapshot_items()")
+        op.execute(
+            f"CREATE TRIGGER guard_snapshot BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_operation_history()"
+        )
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER check_snapshot_items AFTER INSERT OR UPDATE OR DELETE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_snapshot_items()"
+        )
         op.execute(f"GRANT SELECT,INSERT ON nightingale.{table} TO nightingale_runtime")
     op.execute("GRANT DELETE ON nightingale.sync_snapshots TO nightingale_runtime")
     op.execute("""
@@ -80,9 +90,13 @@ def upgrade():
             RETURN OLD;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_snapshot_item_delete BEFORE DELETE ON nightingale.sync_snapshot_items FOR EACH ROW EXECUTE FUNCTION nightingale.guard_snapshot_item_delete()")
+    op.execute(
+        "CREATE TRIGGER guard_snapshot_item_delete BEFORE DELETE ON nightingale.sync_snapshot_items FOR EACH ROW EXECUTE FUNCTION nightingale.guard_snapshot_item_delete()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.check_snapshot_items() FROM PUBLIC")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.guard_snapshot_item_delete() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.guard_snapshot_item_delete() FROM PUBLIC"
+    )
 
 
 def downgrade():

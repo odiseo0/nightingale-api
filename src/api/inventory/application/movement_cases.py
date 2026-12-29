@@ -522,7 +522,8 @@ async def apply_batch_quarantine_operation(
     )
     next_reason = payload.reason if payload.quarantined else None
     if batch.status == target_status and (
-        not payload.quarantined or getattr(batch, "quarantine_reason", None) == next_reason
+        not payload.quarantined
+        or getattr(batch, "quarantine_reason", None) == next_reason
     ):
         return Err(AccountRuleError("NO_CHANGES", batch.version))
 

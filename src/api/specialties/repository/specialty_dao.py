@@ -76,7 +76,9 @@ class DentalFindingDAO(DAO[DentalFinding, BaseModel, BaseModel]):
             self.model.finding_kind == finding_kind,
             self.model.finding_status == "active",
             self.model.record_status == "valid",
-            self.model.surface.is_(None) if surface is None else self.model.surface == surface,
+            self.model.surface.is_(None)
+            if surface is None
+            else self.model.surface == surface,
         )
         if exclude_id is not None:
             statement = statement.where(self.model.id != exclude_id)

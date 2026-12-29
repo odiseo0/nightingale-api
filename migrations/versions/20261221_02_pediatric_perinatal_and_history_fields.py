@@ -88,7 +88,9 @@ def upgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_clinical_profile() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_clinical_profile() FROM PUBLIC"
+    )
 
     # Drop only the category IN (...) check, preserving the family->related_person_description check.
     for table, cname in (
@@ -164,7 +166,9 @@ def upgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_declared_medication() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_declared_medication() FROM PUBLIC"
+    )
 
 
 def downgrade() -> None:
@@ -180,7 +184,9 @@ def downgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_declared_medication() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_declared_medication() FROM PUBLIC"
+    )
     for table, pfx in (
         ("declared_medication_histories", "dmh"),
         ("declared_medications", "dm"),
@@ -246,7 +252,9 @@ def downgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_clinical_profile() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_clinical_profile() FROM PUBLIC"
+    )
     for table, pfx in reversed(_PERINATAL_TABLES):
         op.execute(f"""
             ALTER TABLE nightingale.{table}

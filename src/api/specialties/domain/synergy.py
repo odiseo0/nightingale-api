@@ -1,5 +1,5 @@
-from dataclasses import dataclass
 import calendar
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
@@ -107,7 +107,9 @@ def _completed_years(birth_date: date | None, reference_date: date) -> int | Non
     return years
 
 
-def _urgency_for(suggested: date, today: date, *, upcoming_days: int) -> FollowUpUrgency:
+def _urgency_for(
+    suggested: date, today: date, *, upcoming_days: int
+) -> FollowUpUrgency:
     if suggested < today:
         return "overdue"
     if suggested <= today + timedelta(days=upcoming_days):
@@ -209,7 +211,11 @@ def evaluate_clinical_follow_up_suggestions(
     # 3. Dental lab orders with promised date
     if "specialty_templates" not in missing_read_sections and lab_orders:
         for order in lab_orders:
-            if order.order_status not in ("ordered", "sent_to_lab", "received_from_lab"):
+            if order.order_status not in (
+                "ordered",
+                "sent_to_lab",
+                "received_from_lab",
+            ):
                 continue
             promised = _parse_clinical_date(order.promised_date)
             if promised is None:

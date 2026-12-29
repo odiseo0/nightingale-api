@@ -30,7 +30,6 @@ from src.api.vademecum.repository.dao import dao_vademecum
 from src.api.vademecum.repository.models import VademecumDataset, VademecumMonograph
 from src.core import Err, Ok
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DATA = json.loads(
     (ROOT / "vademecum/vademecum_venezuela_2026-11-03.json").read_text(encoding="utf-8")
@@ -44,16 +43,23 @@ async def fake_transaction(db):
 
 def active_dataset():
     return VademecumDataset(
-        id=uuid7(), source_sha256="a" * 64, schema_version="1.0.0",
-        registry_cutoff_date=date(2026, 11, 3), medical_notice="Fixture warning",
+        id=uuid7(),
+        source_sha256="a" * 64,
+        schema_version="1.0.0",
+        registry_cutoff_date=date(2026, 11, 3),
+        medical_notice="Fixture warning",
         active=True,
     )
 
 
 def monograph_row(document):
     return VademecumMonograph(
-        dataset_id=uuid7(), id=document["id"], name=document["name"],
-        atc_code=document["atc"]["code"], document=document, search_text="fixture",
+        dataset_id=uuid7(),
+        id=document["id"],
+        name=document["name"],
+        atc_code=document["atc"]["code"],
+        document=document,
+        search_text="fixture",
     )
 
 
@@ -62,8 +68,14 @@ class VademecumMonographReadTests(unittest.IsolatedAsyncioTestCase):
         row = monograph_row(DATA["monographs"][0])
         with (
             patch.object(read_cases, "transaction", fake_transaction),
-            patch.object(read_cases, "authorized_dataset", new=AsyncMock(return_value=Ok(active_dataset()))),
-            patch.object(dao_vademecum, "monograph_page", new=AsyncMock(return_value=([row], 1))),
+            patch.object(
+                read_cases,
+                "authorized_dataset",
+                new=AsyncMock(return_value=Ok(active_dataset())),
+            ),
+            patch.object(
+                dao_vademecum, "monograph_page", new=AsyncMock(return_value=([row], 1))
+            ),
         ):
             result = await read_cases.read_monographs(
                 Mock(), "fixture", uuid7(), VademecumMonographQuery(q="J05AF")
@@ -78,8 +90,14 @@ class VademecumMonographReadTests(unittest.IsolatedAsyncioTestCase):
         row = monograph_row(document)
         with (
             patch.object(read_cases, "transaction", fake_transaction),
-            patch.object(read_cases, "authorized_dataset", new=AsyncMock(return_value=Ok(active_dataset()))),
-            patch.object(dao_vademecum, "monograph_detail", new=AsyncMock(return_value=row)),
+            patch.object(
+                read_cases,
+                "authorized_dataset",
+                new=AsyncMock(return_value=Ok(active_dataset())),
+            ),
+            patch.object(
+                dao_vademecum, "monograph_detail", new=AsyncMock(return_value=row)
+            ),
         ):
             result = await read_cases.read_monograph(
                 Mock(), "fixture", uuid7(), document["id"]
@@ -92,10 +110,20 @@ class VademecumMonographReadTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_monograph_is_not_found(self):
         with (
             patch.object(read_cases, "transaction", fake_transaction),
-            patch.object(read_cases, "authorized_dataset", new=AsyncMock(return_value=Ok(active_dataset()))),
-            patch.object(dao_vademecum, "monograph_detail", new=AsyncMock(return_value=read_cases.Empty)),
+            patch.object(
+                read_cases,
+                "authorized_dataset",
+                new=AsyncMock(return_value=Ok(active_dataset())),
+            ),
+            patch.object(
+                dao_vademecum,
+                "monograph_detail",
+                new=AsyncMock(return_value=read_cases.Empty),
+            ),
         ):
-            result = await read_cases.read_monograph(Mock(), "fixture", uuid7(), "missing")
+            result = await read_cases.read_monograph(
+                Mock(), "fixture", uuid7(), "missing"
+            )
         self.assertIsInstance(result.error, VademecumNotFound)
 
 
@@ -106,8 +134,10 @@ class VademecumMonographsHttpTests(unittest.IsolatedAsyncioTestCase):
         self.transport = httpx.ASGITransport(app=self.app)
         self.base = f"/v1/accounts/{uuid7()}/vademecum/monographs"
         self.context = VademecumCatalogContext(
-            schema_version="1.0.0", registry_cutoff_date=date(2026, 11, 3),
-            medical_notice="Fixture warning", source_sha256="a" * 64,
+            schema_version="1.0.0",
+            registry_cutoff_date=date(2026, 11, 3),
+            medical_notice="Fixture warning",
+            source_sha256="a" * 64,
         )
         self.document = DATA["monographs"][0]
         self.monograph = Monograph.model_validate(self.document)
@@ -115,31 +145,39 @@ class VademecumMonographsHttpTests(unittest.IsolatedAsyncioTestCase):
     async def request(self, path, result):
         target = (
             "src.api.vademecum.infrastructure.monographs_api.read_monographs"
-            if path == self.base else "src.api.vademecum.infrastructure.monographs_api.read_monograph"
+            if path == self.base
+            else "src.api.vademecum.infrastructure.monographs_api.read_monograph"
         )
         with patch(target, new=AsyncMock(return_value=result)):
-            async with httpx.AsyncClient(transport=self.transport, base_url="http://fixture") as client:
+            async with httpx.AsyncClient(
+                transport=self.transport, base_url="http://fixture"
+            ) as client:
                 return await client.get(path)
 
     async def test_list_and_detail_response_models(self):
         summary = VademecumMonographSummary(
-            id=self.monograph.id, name=self.monograph.name,
+            id=self.monograph.id,
+            name=self.monograph.name,
             sismed_aliases=self.monograph.sismed_aliases,
-            atc=self.monograph.atc, review=self.monograph.review,
+            atc=self.monograph.atc,
+            review=self.monograph.review,
         )
         response = await self.request(
-            self.base, Ok(VademecumMonographPage(
-                catalog=self.context, items=[summary], total=1
-            ))
+            self.base,
+            Ok(VademecumMonographPage(catalog=self.context, items=[summary], total=1)),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["items"][0]["review"]["status"], "pending_local_review")
+        self.assertEqual(
+            response.json()["items"][0]["review"]["status"], "pending_local_review"
+        )
 
         response = await self.request(
             self.base + "/abacavir",
-            Ok(VademecumMonographResponse(
-                catalog=self.context, monograph=self.monograph
-            )),
+            Ok(
+                VademecumMonographResponse(
+                    catalog=self.context, monograph=self.monograph
+                )
+            ),
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["monograph"], self.document)
@@ -151,18 +189,28 @@ class VademecumMonographsHttpTests(unittest.IsolatedAsyncioTestCase):
         response = await self.request(self.base + "/missing", Err(VademecumNotFound()))
         self.assertEqual(response.status_code, 404)
 
-        async with httpx.AsyncClient(transport=self.transport, base_url="http://fixture") as client:
-            self.assertEqual((await client.get(self.base + "?unknown=1")).status_code, 422)
-            self.assertEqual((await client.get(self.base + "/abacavir?unknown=1")).status_code, 422)
+        async with httpx.AsyncClient(
+            transport=self.transport, base_url="http://fixture"
+        ) as client:
+            self.assertEqual(
+                (await client.get(self.base + "?unknown=1")).status_code, 422
+            )
+            self.assertEqual(
+                (await client.get(self.base + "/abacavir?unknown=1")).status_code, 422
+            )
 
     def test_openapi_response_models(self):
         paths = self.app.openapi()["paths"]
         self.assertEqual(
-            paths["/v1/accounts/{account_id}/vademecum/monographs"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            paths["/v1/accounts/{account_id}/vademecum/monographs"]["get"]["responses"][
+                "200"
+            ]["content"]["application/json"]["schema"]["$ref"],
             "#/components/schemas/VademecumMonographPage",
         )
         self.assertEqual(
-            paths["/v1/accounts/{account_id}/vademecum/monographs/{monograph_id}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            paths["/v1/accounts/{account_id}/vademecum/monographs/{monograph_id}"][
+                "get"
+            ]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
             "#/components/schemas/VademecumMonographResponse",
         )
 

@@ -1,8 +1,8 @@
+import unittest
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -147,7 +147,9 @@ class PediatricClinicalDocumentsTests(unittest.TestCase):
         self.assertNotIn("condition_text", PharmacyCopyItem.model_fields)
 
     def test_parent_guidance_layout_and_vademecum_isolation(self):
-        self.assertEqual(format_document_number("parent_guidance", 2026, 7), "GUI-2026-000007")
+        self.assertEqual(
+            format_document_number("parent_guidance", 2026, 7), "GUI-2026-000007"
+        )
         now = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
         doc = ClinicalDocumentResponse(
             id=uuid7(),
@@ -208,7 +210,9 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                 location_city="Caracas",
                 location_state="DC",
                 location_country="VE",
-                enabled_specialty_modules=["pediatrics"] if modules is None else modules,
+                enabled_specialty_modules=["pediatrics"]
+                if modules is None
+                else modules,
             ),
             actor=SimpleNamespace(user_id=uuid7(), device_id=uuid7()),
             clinical_document_permissions=SimpleNamespace(granted=lambda _k: True),
@@ -301,7 +305,9 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsInstance(updated, Ok)
             self.assertEqual(updated.value.version, 2)
-            self.assertEqual(updated.value.clinical_reason, "Control febril persistente")
+            self.assertEqual(
+                updated.value.clinical_reason, "Control febril persistente"
+            )
 
     async def test_parent_guidance_create_update_emit_and_module_gate(self):
         patient_id = uuid7()
@@ -698,23 +704,92 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         token = "a" * 32
 
         with (
-            patch("src.api.clinical_documents.application.document_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-            patch("src.api.clinical_documents.application.document_cases.clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-            patch("src.api.clinical_documents.application.document_cases.clinical_server_time", AsyncMock(return_value=now)),
-            patch("src.api.clinical_documents.application.document_cases.clinical_date", AsyncMock(return_value=date(2026, 12, 21))),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.get_for_account", side_effect=_get_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.get_for_account_update", side_effect=_get_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.add", side_effect=_add_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.flush", AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.dao_histories.add", AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.own_professional", AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7())))),
-            patch("src.api.clinical_documents.application.document_cases.account_professional", AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7(), public_name="Dra. Ana", user_id=owner_ctx.actor.user_id, registration_number=None, specialty=None)))),
-            patch("src.api.clinical_documents.application.document_cases.build_patient_snapshot", AsyncMock(return_value=Ok(PatientSnapshot(patient_id=patient_id, full_name="Mateo Ruiz", birth_date=date(2026, 1, 1))))),
-            patch("src.api.clinical_documents.application.snapshot_cases.active_responsible_guardian_summary", AsyncMock(return_value=guardian_summary)),
-            patch("src.api.clinical_documents.application.snapshot_cases.valid_immunization_details_for_certificate", AsyncMock(return_value=[valid_dose])),
-            patch("src.api.clinical_documents.application.document_cases.dao_sequences.next_value", AsyncMock(return_value=1)),
-            patch("src.api.clinical_documents.application.document_cases.dao_artifacts.add_many", AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.project_stage3_entry", AsyncMock()),
+            patch(
+                "src.api.clinical_documents.application.document_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_date",
+                AsyncMock(return_value=date(2026, 12, 21)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account",
+                side_effect=_get_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account_update",
+                side_effect=_get_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.add",
+                side_effect=_add_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.flush",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.own_professional",
+                AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7()))),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.account_professional",
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            id=uuid7(),
+                            public_name="Dra. Ana",
+                            user_id=owner_ctx.actor.user_id,
+                            registration_number=None,
+                            specialty=None,
+                        )
+                    )
+                ),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.build_patient_snapshot",
+                AsyncMock(
+                    return_value=Ok(
+                        PatientSnapshot(
+                            patient_id=patient_id,
+                            full_name="Mateo Ruiz",
+                            birth_date=date(2026, 1, 1),
+                        )
+                    )
+                ),
+            ),
+            patch(
+                "src.api.clinical_documents.application.snapshot_cases.active_responsible_guardian_summary",
+                AsyncMock(return_value=guardian_summary),
+            ),
+            patch(
+                "src.api.clinical_documents.application.snapshot_cases.valid_immunization_details_for_certificate",
+                AsyncMock(return_value=[valid_dose]),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_sequences.next_value",
+                AsyncMock(return_value=1),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_artifacts.add_many",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.project_stage3_entry",
+                AsyncMock(),
+            ),
         ):
             # Disabled pediatrics module rejected
             denied_mod = await create_vaccination_certificate_draft(
@@ -782,7 +857,11 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             # Hub grant strictly rejected with 409 code
             with patch(
                 "src.api.clinical_documents.application.patient_cases.dao_grants.get",
-                AsyncMock(return_value=__import__("src.core.utils.utils", fromlist=["Empty"]).Empty),
+                AsyncMock(
+                    return_value=__import__(
+                        "src.core.utils.utils", fromlist=["Empty"]
+                    ).Empty
+                ),
             ):
                 grant_res = await issue_document_grant(
                     SimpleNamespace(),
@@ -794,7 +873,9 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
                     ),
                 )
             self.assertIsInstance(grant_res, Err)
-            self.assertEqual(grant_res.error.code, "VACCINATION_CERTIFICATE_HUB_FORBIDDEN")
+            self.assertEqual(
+                grant_res.error.code, "VACCINATION_CERTIFICATE_HUB_FORBIDDEN"
+            )
 
             # Minimal public QR verification returns zero patient/dose data
             with patch(
@@ -809,7 +890,9 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("patientId", qr_dump)
             self.assertNotIn("vaccinationSnapshot", qr_dump)
 
-    def test_prescription_draft_fingerprint_preserves_legacy_default_dose_basis_mode(self):
+    def test_prescription_draft_fingerprint_preserves_legacy_default_dose_basis_mode(
+        self,
+    ):
         from src.api.sync.application.operations_cases import _operation_fingerprint
         from src.api.sync.domain.operations import OperationEnvelope
 
@@ -942,7 +1025,9 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Pública (PAI)", rendered_text)
         self.assertNotIn("administered_here", rendered_text)
         self.assertNotIn("(mother)", rendered_text)
-        dose_blocks = [b for b in layout.blocks if b.heading.startswith("Dosis válidas")]
+        dose_blocks = [
+            b for b in layout.blocks if b.heading.startswith("Dosis válidas")
+        ]
         self.assertEqual(len(dose_blocks), 3)  # 8 + 8 + 2
 
     async def test_vac_adult_patient_omits_guardian_snapshot(self):
@@ -992,25 +1077,100 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         async def _get_doc(_db, _acc, _id):
             return stored.get("doc")
 
-        guardian_mock = AsyncMock(return_value={"contact_person_id": uuid7(), "full_name": "Should Not Be Used", "relationship_kind": "mother"})
+        guardian_mock = AsyncMock(
+            return_value={
+                "contact_person_id": uuid7(),
+                "full_name": "Should Not Be Used",
+                "relationship_kind": "mother",
+            }
+        )
         with (
-            patch("src.api.clinical_documents.application.document_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-            patch("src.api.clinical_documents.application.document_cases.clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-            patch("src.api.clinical_documents.application.document_cases.clinical_server_time", AsyncMock(return_value=now)),
-            patch("src.api.clinical_documents.application.document_cases.clinical_date", AsyncMock(return_value=date(2025, 6, 15))),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.get_for_account", side_effect=_get_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.get_for_account_update", side_effect=_get_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.add", side_effect=_add_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.flush", AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.dao_histories.add", AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.own_professional", AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7())))),
-            patch("src.api.clinical_documents.application.document_cases.account_professional", AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7(), public_name="Dra. Ana", user_id=owner_ctx.actor.user_id, registration_number=None, specialty=None)))),
-            patch("src.api.clinical_documents.application.document_cases.build_patient_snapshot", AsyncMock(return_value=Ok(PatientSnapshot(patient_id=patient_id, full_name="Adulto Demo", birth_date=date(2000, 1, 1))))),
-            patch("src.api.clinical_documents.application.snapshot_cases.active_responsible_guardian_summary", guardian_mock),
-            patch("src.api.clinical_documents.application.snapshot_cases.valid_immunization_details_for_certificate", AsyncMock(return_value=[])),
-            patch("src.api.clinical_documents.application.document_cases.dao_sequences.next_value", AsyncMock(return_value=1)),
-            patch("src.api.clinical_documents.application.document_cases.dao_artifacts.add_many", AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.project_stage3_entry", AsyncMock()),
+            patch(
+                "src.api.clinical_documents.application.document_cases.lock_clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_patient",
+                AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_date",
+                AsyncMock(return_value=date(2025, 6, 15)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account",
+                side_effect=_get_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account_update",
+                side_effect=_get_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.add",
+                side_effect=_add_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.flush",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_histories.add",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.own_professional",
+                AsyncMock(return_value=Ok(SimpleNamespace(id=uuid7()))),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.account_professional",
+                AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(
+                            id=uuid7(),
+                            public_name="Dra. Ana",
+                            user_id=owner_ctx.actor.user_id,
+                            registration_number=None,
+                            specialty=None,
+                        )
+                    )
+                ),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.build_patient_snapshot",
+                AsyncMock(
+                    return_value=Ok(
+                        PatientSnapshot(
+                            patient_id=patient_id,
+                            full_name="Adulto Demo",
+                            birth_date=date(2000, 1, 1),
+                        )
+                    )
+                ),
+            ),
+            patch(
+                "src.api.clinical_documents.application.snapshot_cases.active_responsible_guardian_summary",
+                guardian_mock,
+            ),
+            patch(
+                "src.api.clinical_documents.application.snapshot_cases.valid_immunization_details_for_certificate",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_sequences.next_value",
+                AsyncMock(return_value=1),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_artifacts.add_many",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.project_stage3_entry",
+                AsyncMock(),
+            ),
         ):
             drafted = await create_vaccination_certificate_draft(
                 SimpleNamespace(),
@@ -1036,13 +1196,34 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             ctx_c = self._ctx(["pediatrics"])
             ctx_c.account.location_country = country
             with (
-                patch("src.api.clinical_documents.application.document_cases.lock_clinical_patient", AsyncMock(return_value=SimpleNamespace(id=patient_id))),
-                patch("src.api.clinical_documents.application.document_cases.clinical_server_time", AsyncMock(return_value=now)),
-                patch("src.api.clinical_documents.application.document_cases.dao_documents.get_for_account", AsyncMock(return_value=None)),
-                patch("src.api.clinical_documents.application.document_cases.dao_documents.add", AsyncMock()),
-                patch("src.api.clinical_documents.application.document_cases.dao_documents.flush", AsyncMock()),
-                patch("src.api.clinical_documents.application.document_cases.dao_histories.add", AsyncMock()),
-                patch("src.api.clinical_documents.application.document_cases.project_stage3_entry", AsyncMock()),
+                patch(
+                    "src.api.clinical_documents.application.document_cases.lock_clinical_patient",
+                    AsyncMock(return_value=SimpleNamespace(id=patient_id)),
+                ),
+                patch(
+                    "src.api.clinical_documents.application.document_cases.clinical_server_time",
+                    AsyncMock(return_value=now),
+                ),
+                patch(
+                    "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account",
+                    AsyncMock(return_value=None),
+                ),
+                patch(
+                    "src.api.clinical_documents.application.document_cases.dao_documents.add",
+                    AsyncMock(),
+                ),
+                patch(
+                    "src.api.clinical_documents.application.document_cases.dao_documents.flush",
+                    AsyncMock(),
+                ),
+                patch(
+                    "src.api.clinical_documents.application.document_cases.dao_histories.add",
+                    AsyncMock(),
+                ),
+                patch(
+                    "src.api.clinical_documents.application.document_cases.project_stage3_entry",
+                    AsyncMock(),
+                ),
             ):
                 d_res = await create_vaccination_certificate_draft(
                     SimpleNamespace(),
@@ -1057,24 +1238,46 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         t0 = datetime(2024, 1, 1, 10, 0, tzinfo=UTC)
         t1 = datetime(2025, 1, 1, 10, 0, tzinfo=UTC)
         older_rel = SimpleNamespace(
-            status="active", is_responsible_contact=True, representation_status="verified",
-            valid_from=t0, valid_until=None, relationship_kind="father", date_added=t0,
+            status="active",
+            is_responsible_contact=True,
+            representation_status="verified",
+            valid_from=t0,
+            valid_until=None,
+            relationship_kind="father",
+            date_added=t0,
         )
         older_contact = SimpleNamespace(
-            id=uuid7(), status="active", full_name="Padre Primero",
-            document_type="national_id", document_number="V-10000001", phone_code=None, phone=None,
+            id=uuid7(),
+            status="active",
+            full_name="Padre Primero",
+            document_type="national_id",
+            document_number="V-10000001",
+            phone_code=None,
+            phone=None,
         )
         newer_rel = SimpleNamespace(
-            status="active", is_responsible_contact=True, representation_status="verified",
-            valid_from=t0, valid_until=None, relationship_kind="mother", date_added=t1,
+            status="active",
+            is_responsible_contact=True,
+            representation_status="verified",
+            valid_from=t0,
+            valid_until=None,
+            relationship_kind="mother",
+            date_added=t1,
         )
         newer_contact = SimpleNamespace(
-            id=uuid7(), status="active", full_name="Madre Posterior",
-            document_type="national_id", document_number="V-20000002", phone_code=None, phone=None,
+            id=uuid7(),
+            status="active",
+            full_name="Madre Posterior",
+            document_type="national_id",
+            document_number="V-20000002",
+            phone_code=None,
+            phone=None,
         )
         with patch(
             "src.api.patients.application.contacts_cases.dao_relationships.candidates",
-            AsyncMock(return_value=[(newer_rel, newer_contact), (older_rel, older_contact)]),
+            AsyncMock(
+                return_value=[(newer_rel, newer_contact), (older_rel, older_contact)]
+            ),
         ):
             picked = await active_responsible_guardian_summary(
                 SimpleNamespace(), uuid7(), uuid7(), now
@@ -1084,23 +1287,46 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
 
         # 4. AUD-20: voided doc with stale artifact triggers PDF watermark regeneration
         stale_doc = SimpleNamespace(
-            id=doc_id, account_id=owner_ctx.account.id, document_type="prescription",
-            status="voided", template_version="v1", updated_at=t1, version=2,
+            id=doc_id,
+            account_id=owner_ctx.account.id,
+            document_type="prescription",
+            status="voided",
+            template_version="v1",
+            updated_at=t1,
+            version=2,
         )
         stale_artifact = SimpleNamespace(
-            status="ready", storage_key="k1", content_type="application/pdf", updated_at=t0,
+            status="ready",
+            storage_key="k1",
+            content_type="application/pdf",
+            updated_at=t0,
         )
         fresh_artifact = SimpleNamespace(
-            status="ready", storage_key="k2", content_type="application/pdf", updated_at=t1,
+            status="ready",
+            storage_key="k2",
+            content_type="application/pdf",
+            updated_at=t1,
         )
         regen_mock = AsyncMock(return_value=Ok(fresh_artifact))
         with (
-            patch("src.api.clinical_documents.application.artifact_cases.dao_documents.get_for_account", AsyncMock(return_value=stale_doc)),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy", AsyncMock(side_effect=[stale_artifact, fresh_artifact])),
-            patch("src.api.clinical_documents.application.artifact_cases.render_and_store_artifact", regen_mock),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_documents.get_for_account",
+                AsyncMock(return_value=stale_doc),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy",
+                AsyncMock(side_effect=[stale_artifact, fresh_artifact]),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.render_and_store_artifact",
+                regen_mock,
+            ),
         ):
             dl_res = await download_document_artifact(
-                SimpleNamespace(), owner_ctx, doc_id, "patient",
+                SimpleNamespace(),
+                owner_ctx,
+                doc_id,
+                "patient",
                 storage_fetch=AsyncMock(return_value=b"%PDF-ANULADO"),
             )
         self.assertIsInstance(dl_res, Ok)
@@ -1109,71 +1335,155 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
 
         # 5. D56 / O3: parent_guidance blocked in Hub and omitted from PatientClinicalDocumentView
         pg_doc = SimpleNamespace(
-            id=doc_id, account_id=owner_ctx.account.id, document_type="parent_guidance",
-            status="issued", version=1,
+            id=doc_id,
+            account_id=owner_ctx.account.id,
+            document_type="parent_guidance",
+            status="issued",
+            version=1,
         )
         with (
-            patch("src.api.clinical_documents.application.patient_cases.dao_documents.get_for_account", AsyncMock(return_value=pg_doc)),
-            patch("src.api.clinical_documents.application.patient_cases.dao_grants.get", AsyncMock(return_value=__import__("src.core.utils.utils", fromlist=["Empty"]).Empty)),
+            patch(
+                "src.api.clinical_documents.application.patient_cases.dao_documents.get_for_account",
+                AsyncMock(return_value=pg_doc),
+            ),
+            patch(
+                "src.api.clinical_documents.application.patient_cases.dao_grants.get",
+                AsyncMock(
+                    return_value=__import__(
+                        "src.core.utils.utils", fromlist=["Empty"]
+                    ).Empty
+                ),
+            ),
         ):
             pg_grant = await issue_document_grant(
-                SimpleNamespace(), owner_ctx,
-                DocumentGrantCreateRequest(operation_id=uuid7(), document_id=doc_id, actions=["read_document"]),
+                SimpleNamespace(),
+                owner_ctx,
+                DocumentGrantCreateRequest(
+                    operation_id=uuid7(), document_id=doc_id, actions=["read_document"]
+                ),
             )
         self.assertIsInstance(pg_grant, Err)
         self.assertEqual(pg_grant.error.code, "PARENT_GUIDANCE_HUB_FORBIDDEN")
-        self.assertNotIn("safety_netting_notes", PatientClinicalDocumentView.model_fields)
-        self.assertNotIn("anticipatory_guidance_notes", PatientClinicalDocumentView.model_fields)
+        self.assertNotIn(
+            "safety_netting_notes", PatientClinicalDocumentView.model_fields
+        )
+        self.assertNotIn(
+            "anticipatory_guidance_notes", PatientClinicalDocumentView.model_fields
+        )
 
         # 6. AUD-19 / AUD-53: Rx patient copy shows weight basis; pharmacy omits; VAC shows product/admin; Unicode safe
         hdr = AccountHeaderSnapshot(
-            account_id=owner_ctx.account.id, display_name="Clínica Pediátrica Demo",
-            location_name="Sede", location_address="Av. Principal",
-            location_city="Caracas", location_state="DC", location_country="VE",
+            account_id=owner_ctx.account.id,
+            display_name="Clínica Pediátrica Demo",
+            location_name="Sede",
+            location_address="Av. Principal",
+            location_city="Caracas",
+            location_state="DC",
+            location_country="VE",
         )
-        prof = ProfessionalSnapshot(professional_id=uuid7(), user_id=owner_ctx.actor.user_id, public_name="Dra. Ana")
-        pat = PatientSnapshot(patient_id=patient_id, full_name="Mateo", birth_date=date(2024, 1, 1))
+        prof = ProfessionalSnapshot(
+            professional_id=uuid7(),
+            user_id=owner_ctx.actor.user_id,
+            public_name="Dra. Ana",
+        )
+        pat = PatientSnapshot(
+            patient_id=patient_id, full_name="Mateo", birth_date=date(2024, 1, 1)
+        )
         rx_doc = ClinicalDocumentResponse(
-            id=uuid7(), account_id=hdr.account_id, patient_id=patient_id,
-            document_type="prescription", status="issued", draft_author_user_id=owner_ctx.actor.user_id,
-            document_number="RX-2025-000001", issued_at=now, issued_date=date(2025, 6, 15),
+            id=uuid7(),
+            account_id=hdr.account_id,
+            patient_id=patient_id,
+            document_type="prescription",
+            status="issued",
+            draft_author_user_id=owner_ctx.actor.user_id,
+            document_number="RX-2025-000001",
+            issued_at=now,
+            issued_date=date(2025, 6, 15),
             template_version="v1",
             prescription_items=[
                 PrescriptionItemResponse(
-                    id=uuid7(), position=1, medication_name="Amoxicilina",
+                    id=uuid7(),
+                    position=1,
+                    medication_name="Amoxicilina",
                     dosage_instructions="5 ml cada 8 h",
-                    weight_kg_basis=Decimal("12.50"), mg_per_kg_basis=Decimal("50.000"),
+                    weight_kg_basis=Decimal("12.50"),
+                    mg_per_kg_basis=Decimal("50.000"),
                     dose_basis_mode="per_day",
                 )
             ],
-            created_at=now, updated_at=now, version=1,
+            created_at=now,
+            updated_at=now,
+            version=1,
         )
-        pat_txt = "\n".join(l for b in build_patient_copy_layout(rx_doc, preview_header=hdr, preview_professional=prof, preview_patient=pat).blocks for l in b.lines)
-        pharm_txt = "\n".join(l for b in build_pharmacy_copy_layout(rx_doc, preview_header=hdr, preview_professional=prof, preview_patient=pat).blocks for l in b.lines)
+        pat_txt = "\n".join(
+            line
+            for b in build_patient_copy_layout(
+                rx_doc,
+                preview_header=hdr,
+                preview_professional=prof,
+                preview_patient=pat,
+            ).blocks
+            for line in b.lines
+        )
+        pharm_txt = "\n".join(
+            line
+            for b in build_pharmacy_copy_layout(
+                rx_doc,
+                preview_header=hdr,
+                preview_professional=prof,
+                preview_patient=pat,
+            ).blocks
+            for line in b.lines
+        )
         self.assertIn("12.50 kg", pat_txt)
         self.assertIn("50.000 mg/kg/día", pat_txt)
         self.assertNotIn("5 ml cada 8 h", pharm_txt)
         self.assertNotIn("50.000", pharm_txt)
 
         vac_doc = ClinicalDocumentResponse(
-            id=uuid7(), account_id=hdr.account_id, patient_id=patient_id,
-            document_type="vaccination_certificate", status="issued", draft_author_user_id=owner_ctx.actor.user_id,
-            document_number="VAC-2025-000001", issued_at=now, issued_date=date(2025, 6, 15),
-            template_version="v1", schedule_profile="ve_pai_svpp",
+            id=uuid7(),
+            account_id=hdr.account_id,
+            patient_id=patient_id,
+            document_type="vaccination_certificate",
+            status="issued",
+            draft_author_user_id=owner_ctx.actor.user_id,
+            document_number="VAC-2025-000001",
+            issued_at=now,
+            issued_date=date(2025, 6, 15),
+            template_version="v1",
+            schedule_profile="ve_pai_svpp",
             vaccination_snapshot=VaccinationSnapshot(
-                schedule_profile="ve_pai_svpp", schedule_version="ve-pai-svpp-2026",
+                schedule_profile="ve_pai_svpp",
+                schedule_version="ve-pai-svpp-2026",
                 evaluated_on=date(2025, 6, 15),
-                doses=[VaccinationDoseSnapshot(
-                    immunization_id=uuid7(), vaccine_name="Pentavalente",
-                    product_name="Pentaxim", administrator_name="Enf. Luisa Gómez",
-                    occurrence_date="2024-03-01", record_kind="administered_here",
-                    funding_source="private", source_type="professional",
-                )],
+                doses=[
+                    VaccinationDoseSnapshot(
+                        immunization_id=uuid7(),
+                        vaccine_name="Pentavalente",
+                        product_name="Pentaxim",
+                        administrator_name="Enf. Luisa Gómez",
+                        occurrence_date="2024-03-01",
+                        record_kind="administered_here",
+                        funding_source="private",
+                        source_type="professional",
+                    )
+                ],
                 vaccination_summary=[],
             ),
-            created_at=now, updated_at=now, version=1,
+            created_at=now,
+            updated_at=now,
+            version=1,
         )
-        vac_txt = "\n".join(l for b in build_vaccination_certificate_layout(vac_doc, preview_header=hdr, preview_professional=prof, preview_patient=pat).blocks for l in b.lines)
+        vac_txt = "\n".join(
+            line
+            for b in build_vaccination_certificate_layout(
+                vac_doc,
+                preview_header=hdr,
+                preview_professional=prof,
+                preview_patient=pat,
+            ).blocks
+            for line in b.lines
+        )
         self.assertIn("Pentaxim", vac_txt)
         self.assertIn("Enf. Luisa Gómez", vac_txt)
         escaped = _pdf_escape("Fiebre ≥ 38.0 °C ≤ 40 → evaluar")
@@ -1182,8 +1492,11 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<=", escaped)
         self.assertIn("->", escaped)
 
-    async def test_download_artifact_http_persists_phase2_failure_and_blocks_version_race(self):
+    async def test_download_artifact_http_persists_phase2_failure_and_blocks_version_race(
+        self,
+    ):
         from contextlib import asynccontextmanager
+
         from src.api.clinical_documents.application.artifact_cases import (
             download_document_artifact_http,
         )
@@ -1238,11 +1551,13 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             created_at=now,
             updated_at=now,
         )
-        scope = Ok(SimpleNamespace(
-            owner=True,
-            actor=SimpleNamespace(user_id=uuid7(), device_id=uuid7()),
-            clinical_document_permissions=SimpleNamespace(granted=lambda _k: True),
-        ))
+        scope = Ok(
+            SimpleNamespace(
+                owner=True,
+                actor=SimpleNamespace(user_id=uuid7(), device_id=uuid7()),
+                clinical_document_permissions=SimpleNamespace(granted=lambda _k: True),
+            )
+        )
         fake_state = SimpleNamespace(
             document_id=doc_id,
             document_type="diagnostic_order",
@@ -1254,16 +1569,48 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
 
         # Case 1: Phase 2 render failure persists failed status and increments attempt_count.
         with (
-            patch("src.api.clinical_documents.application.artifact_cases.transaction", _fake_txn),
-            patch("src.api.clinical_documents.application.artifact_cases.clinical_document_scope", AsyncMock(return_value=scope)),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_documents.get_for_account", AsyncMock(return_value=doc)),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy", AsyncMock(return_value=artifact)),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy_update", AsyncMock(return_value=artifact)),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_artifacts.flush", AsyncMock()),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_order_items.list_for_document", AsyncMock(return_value=[])),
-            patch("src.api.clinical_documents.application.artifact_cases._to_response", return_value=fake_state),
-            patch("src.api.clinical_documents.application.artifact_cases._render_pdf_bytes_for_doc", AsyncMock(return_value=Err(ClinicalDocumentRuleError("RENDER_ERROR", 1)))),
-            patch("src.api.clinical_documents.application.artifact_cases.clinical_server_time", AsyncMock(return_value=now)),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.transaction",
+                _fake_txn,
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.clinical_document_scope",
+                AsyncMock(return_value=scope),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_documents.get_for_account",
+                AsyncMock(return_value=doc),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy",
+                AsyncMock(return_value=artifact),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy_update",
+                AsyncMock(return_value=artifact),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_artifacts.flush",
+                AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_order_items.list_for_document",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases._to_response",
+                return_value=fake_state,
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases._render_pdf_bytes_for_doc",
+                AsyncMock(
+                    return_value=Err(ClinicalDocumentRuleError("RENDER_ERROR", 1))
+                ),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
         ):
             res = await download_document_artifact_http(
                 SimpleNamespace(), "tok", account_id, doc_id, "diagnostic_order"
@@ -1277,18 +1624,50 @@ class PediatricDocumentsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         # Case 2: Concurrent void/version bump between Phase 1 and Phase 3 rejects stale commit.
         artifact.status = "pending"
         artifact.attempt_count = 0
-        doc_bumped = SimpleNamespace(**{**doc.__dict__, "version": 2, "status": "voided"})
+        doc_bumped = SimpleNamespace(
+            **{**doc.__dict__, "version": 2, "status": "voided"}
+        )
         with (
-            patch("src.api.clinical_documents.application.artifact_cases.transaction", _fake_txn),
-            patch("src.api.clinical_documents.application.artifact_cases.clinical_document_scope", AsyncMock(return_value=scope)),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_documents.get_for_account", AsyncMock(side_effect=[doc, doc_bumped])),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy", AsyncMock(return_value=artifact)),
-            patch("src.api.clinical_documents.application.artifact_cases.dao_order_items.list_for_document", AsyncMock(return_value=[])),
-            patch("src.api.clinical_documents.application.artifact_cases._to_response", return_value=fake_state),
-            patch("src.api.clinical_documents.application.artifact_cases._render_pdf_bytes_for_doc", AsyncMock(return_value=Ok(("application/pdf", "abc", b"%PDF-1.4")))),
-            patch("src.api.clinical_documents.application.artifact_cases.report_storage.save", AsyncMock(return_value="k/1.pdf")),
-            patch("src.api.clinical_documents.application.artifact_cases.clinical_server_time", AsyncMock(return_value=now)),
-            patch("src.api.clinical_documents.application.artifact_cases.record_control", AsyncMock()),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.transaction",
+                _fake_txn,
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.clinical_document_scope",
+                AsyncMock(return_value=scope),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_documents.get_for_account",
+                AsyncMock(side_effect=[doc, doc_bumped]),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy",
+                AsyncMock(return_value=artifact),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.dao_order_items.list_for_document",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases._to_response",
+                return_value=fake_state,
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases._render_pdf_bytes_for_doc",
+                AsyncMock(return_value=Ok(("application/pdf", "abc", b"%PDF-1.4"))),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.report_storage.save",
+                AsyncMock(return_value="k/1.pdf"),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.clinical_server_time",
+                AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.clinical_documents.application.artifact_cases.record_control",
+                AsyncMock(),
+            ),
         ):
             res2 = await download_document_artifact_http(
                 SimpleNamespace(), "tok", account_id, doc_id, "diagnostic_order"

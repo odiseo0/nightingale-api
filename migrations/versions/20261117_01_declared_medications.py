@@ -14,7 +14,9 @@ def upgrade():
         ADD COLUMN declared_medications_access text NOT NULL DEFAULT 'read_write'
         CHECK (declared_medications_access IN ('none','read','read_write'))
     """)
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.operation_receipts
         ADD CONSTRAINT operation_receipts_clinical_section_check
@@ -23,7 +25,9 @@ def upgrade():
             'measurements','immunizations','antecedents','declared_medications'
         ))
     """)
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -108,11 +112,21 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("ALTER TABLE nightingale.declared_medications ADD CONSTRAINT declared_medication_current_version FOREIGN KEY (account_id,id,version) REFERENCES nightingale.declared_medication_histories(account_id,id,version) DEFERRABLE INITIALLY DEFERRED")
-    op.execute("CREATE INDEX ix_declared_medications_list ON nightingale.declared_medications(account_id,patient_id,record_status,id)")
-    op.execute("CREATE INDEX ix_declared_medications_review ON nightingale.declared_medications(account_id,patient_id,review_status,id)")
-    op.execute("CREATE INDEX ix_declared_medications_encounter ON nightingale.declared_medications(account_id,encounter_id,patient_id)")
-    op.execute("CREATE INDEX ix_declared_medication_history_receipt ON nightingale.declared_medication_histories(account_id,actor_user_id,operation_id)")
+    op.execute(
+        "ALTER TABLE nightingale.declared_medications ADD CONSTRAINT declared_medication_current_version FOREIGN KEY (account_id,id,version) REFERENCES nightingale.declared_medication_histories(account_id,id,version) DEFERRABLE INITIALLY DEFERRED"
+    )
+    op.execute(
+        "CREATE INDEX ix_declared_medications_list ON nightingale.declared_medications(account_id,patient_id,record_status,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_declared_medications_review ON nightingale.declared_medications(account_id,patient_id,review_status,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_declared_medications_encounter ON nightingale.declared_medications(account_id,encounter_id,patient_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_declared_medication_history_receipt ON nightingale.declared_medication_histories(account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.check_declared_medication() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE current_version integer; entries integer;
@@ -125,13 +139,27 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE CONSTRAINT TRIGGER check_declared_medication_current AFTER INSERT OR UPDATE ON nightingale.declared_medications DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_declared_medication()")
-    op.execute("CREATE CONSTRAINT TRIGGER check_declared_medication_history AFTER INSERT ON nightingale.declared_medication_histories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_declared_medication()")
-    op.execute("CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.declared_medication_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-    op.execute("CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.declared_medications FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_declared_medication() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.declared_medications TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.declared_medication_histories TO nightingale_runtime")
+    op.execute(
+        "CREATE CONSTRAINT TRIGGER check_declared_medication_current AFTER INSERT OR UPDATE ON nightingale.declared_medications DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_declared_medication()"
+    )
+    op.execute(
+        "CREATE CONSTRAINT TRIGGER check_declared_medication_history AFTER INSERT ON nightingale.declared_medication_histories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_declared_medication()"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.declared_medication_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.declared_medications FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_declared_medication() FROM PUBLIC"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.declared_medications TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.declared_medication_histories TO nightingale_runtime"
+    )
 
 
 def downgrade():
@@ -147,7 +175,9 @@ def downgrade():
                     FROM jsonb_array_elements_text(value) AS section(item));
         $$
     """)
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -157,7 +187,9 @@ def downgrade():
             'clinical_immunizations','clinical_antecedents'
         ))
     """)
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.operation_receipts
         ADD CONSTRAINT operation_receipts_clinical_section_check
@@ -166,4 +198,6 @@ def downgrade():
             'measurements','immunizations','antecedents'
         ))
     """)
-    op.execute("ALTER TABLE nightingale.account_memberships DROP COLUMN declared_medications_access")
+    op.execute(
+        "ALTER TABLE nightingale.account_memberships DROP COLUMN declared_medications_access"
+    )

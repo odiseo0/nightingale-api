@@ -2,7 +2,7 @@ import asyncio
 import runpy
 import unittest
 from pathlib import Path
-from uuid import UUID, uuid7
+from uuid import uuid7
 
 import asyncpg
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -13,7 +13,13 @@ from src.api.billing.application.direct_payment_cases import (
     register_direct_payment,
 )
 from src.api.billing.application.projection_cases import snapshot_billing
-from tests.test_billing_corrections import ACCOUNT_ID, CHARGE_ID, PATIENT_ID, USER_ID, context
+from tests.test_billing_corrections import (
+    ACCOUNT_ID,
+    CHARGE_ID,
+    PATIENT_ID,
+    USER_ID,
+    context,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 support = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
@@ -22,9 +28,13 @@ support = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
 class BillingAudienceTests(unittest.TestCase):
     def test_billing_audience_needs_owner_or_the_read_grant(self):
         self.assertTrue(projection_allowed("billing_charge", "billing", True, []))
-        self.assertTrue(projection_allowed("billing_payment", "billing", False, [], billing=True))
+        self.assertTrue(
+            projection_allowed("billing_payment", "billing", False, [], billing=True)
+        )
         self.assertFalse(projection_allowed("billing_charge", "billing", False, []))
-        self.assertFalse(projection_allowed("billing_payment", "billing", False, ["conditions"]))
+        self.assertFalse(
+            projection_allowed("billing_payment", "billing", False, ["conditions"])
+        )
         self.assertFalse(projection_allowed("billing_charge", "members", True, []))
 
 
@@ -54,8 +64,12 @@ class BillingSnapshotTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.patient_payments, nightingale.charge_histories,
@@ -99,15 +113,25 @@ class BillingSnapshotTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
         await self.admin.close()
 
-    async def test_snapshot_projects_balances_and_payments_without_drafts_or_bytes(self):
+    async def test_snapshot_projects_balances_and_payments_without_drafts_or_bytes(
+        self,
+    ):
         async with self.sessions() as db, db.begin():
             paid = await register_direct_payment(
-                db, context(), CHARGE_ID,
-                DirectPaymentRequest.model_validate({
-                    "operationId": str(uuid7()), "expectedVersion": 1,
-                    "paidOn": "2026-11-27", "amount": "40.00", "currency": "USD",
-                    "method": "efectivo ficticio", "evidenceNote": "recibo ficticio",
-                }),
+                db,
+                context(),
+                CHARGE_ID,
+                DirectPaymentRequest.model_validate(
+                    {
+                        "operationId": str(uuid7()),
+                        "expectedVersion": 1,
+                        "paidOn": "2026-11-27",
+                        "amount": "40.00",
+                        "currency": "USD",
+                        "method": "efectivo ficticio",
+                        "evidenceNote": "recibo ficticio",
+                    }
+                ),
             )
             items = await snapshot_billing(db, context())
             kinds = {(item.entity_type, str(item.entity_key)) for item in items}
@@ -137,15 +161,19 @@ class BillingSnapshotTests(unittest.IsolatedAsyncioTestCase):
 
         assistant = context()
         assistant = type(assistant)(
-            actor=assistant.actor, account=assistant.account,
-            device_status="active", owner=False,
+            actor=assistant.actor,
+            account=assistant.account,
+            device_status="active",
+            owner=False,
             billing_permissions=BillingPermissions(),
         )
         async with self.sessions() as db, db.begin():
             self.assertEqual(await snapshot_billing(db, assistant), [])
             granted = type(assistant)(
-                actor=assistant.actor, account=assistant.account,
-                device_status="active", owner=False,
+                actor=assistant.actor,
+                account=assistant.account,
+                device_status="active",
+                owner=False,
                 billing_permissions=BillingPermissions(billing_read="granted"),
             )
             self.assertNotEqual(await snapshot_billing(db, granted), [])

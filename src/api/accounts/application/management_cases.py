@@ -180,9 +180,7 @@ async def apply_management_operation(
                     return Err(AccountRuleError("VALIDATION_ERROR"))
 
                 changes = {
-                    "enabled_specialty_modules": list(
-                        payload.enabled_specialty_modules
-                    )
+                    "enabled_specialty_modules": list(payload.enabled_specialty_modules)
                 }
             else:
                 if not isinstance(payload, MembershipStatusPayload):

@@ -27,7 +27,6 @@ from src.api.clinical_records.application.entries_cases import (
     read_section_review as read_entry_review,
 )
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
-from src.api.clinical_records.domain.icd10 import normalize_icd10_update_changes
 from src.api.clinical_records.domain.conditions import (
     ClinicalSectionReviewResponse,
     ConditionQuery,
@@ -38,6 +37,7 @@ from src.api.clinical_records.domain.conditions import (
     SetPatientClinicalSectionReviewPayload,
     UpdatePatientConditionPayload,
 )
+from src.api.clinical_records.domain.icd10 import normalize_icd10_update_changes
 from src.api.clinical_records.repository.conditions import (
     PatientCondition,
     PatientConditionHistory,
@@ -298,9 +298,15 @@ async def apply_condition_operation(
         payload,
         operation_id,
         EntryAdapter(
-            read=lambda key: dao_conditions.get_by(db, where={"account_id": context.account.id, "id": key}, execution_options={"populate_existing": True}),
+            read=lambda key: dao_conditions.get_by(
+                db,
+                where={"account_id": context.account.id, "id": key},
+                execution_options={"populate_existing": True},
+            ),
             create=create,
-            revise=lambda entry, changes, now: dao_conditions.revise(db, entry, changes, now),
+            revise=lambda entry, changes, now: dao_conditions.revise(
+                db, entry, changes, now
+            ),
             response=condition_response,
             history=lambda ctx, entry, event, op: record_condition_history(
                 db, ctx, entry, event, op
@@ -356,7 +362,11 @@ async def read_conditions(
         "conditions",
         condition_id,
         query,
-        lambda key: dao_conditions.get_by(db, where={"account_id": account_id, "id": key}, execution_options={"populate_existing": True}),
+        lambda key: dao_conditions.get_by(
+            db,
+            where={"account_id": account_id, "id": key},
+            execution_options={"populate_existing": True},
+        ),
         lambda filters: dao_conditions.page(db, account_id, patient_id, filters),
         condition_response,
         "ReadPatientConditions",
@@ -380,10 +390,18 @@ async def read_condition_history(
         "conditions",
         condition_id,
         query,
-        lambda key: dao_conditions.get_by(db, where={"account_id": account_id, "id": key}, execution_options={"populate_existing": True}),
+        lambda key: dao_conditions.get_by(
+            db,
+            where={"account_id": account_id, "id": key},
+            execution_options={"populate_existing": True},
+        ),
         lambda offset, shows, after: dao_condition_histories.get_multi(
-            db, where={"account_id": account_id, "id": condition_id},
-            page=offset, shows=shows, ordering=[("version", False)], after_version=after,
+            db,
+            where={"account_id": account_id, "id": condition_id},
+            page=offset,
+            shows=shows,
+            ordering=[("version", False)],
+            after_version=after,
         ),
         condition_history_response,
         "ReadPatientConditionHistory",

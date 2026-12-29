@@ -58,10 +58,19 @@ async def booking_responsible(
         return Err(AccountRuleError("COMPLETENESS_CONFLICT")) if required else Ok(None)
 
     link = await dao_relationships.get_by(
-        db, where={"account_id": context.account.id, "patient_id": patient_id, "contact_person_id": contact_id},
-        execution_options={"populate_existing": True}
+        db,
+        where={
+            "account_id": context.account.id,
+            "patient_id": patient_id,
+            "contact_person_id": contact_id,
+        },
+        execution_options={"populate_existing": True},
     )
-    contact = await dao_contacts.get_by(db, where={"account_id": context.account.id, "id": contact_id}, execution_options={"populate_existing": True})
+    contact = await dao_contacts.get_by(
+        db,
+        where={"account_id": context.account.id, "id": contact_id},
+        execution_options={"populate_existing": True},
+    )
 
     if link is Empty or contact is Empty:
         return Err(AccountObjectNotFound())
@@ -135,9 +144,7 @@ async def active_responsible_guardian_summary(
     relationship, contact = eligible[0]
     doc_label: str | None = None
     if contact.document_type and contact.document_number:
-        prefix = _VE_DOCUMENT_PREFIXES.get(
-            contact.document_type, contact.document_type
-        )
+        prefix = _VE_DOCUMENT_PREFIXES.get(contact.document_type, contact.document_type)
         doc_label = f"{prefix} {contact.document_number}"
     phone: str | None = None
     if contact.phone_code and contact.phone:
@@ -170,15 +177,28 @@ async def apply_contact_operation(
             return Err(AccountRuleError("VALIDATION_ERROR"))
 
         patient_id, contact_id = entity_key["patientId"], entity_key["contactPersonId"]
-        profile = await dao_profiles.get_by(db, where={"account_id": context.account.id, "patient_id": patient_id}, execution_options={"populate_existing": True})
-        contact = await dao_contacts.get_by(db, where={"account_id": context.account.id, "id": contact_id}, execution_options={"populate_existing": True})
+        profile = await dao_profiles.get_by(
+            db,
+            where={"account_id": context.account.id, "patient_id": patient_id},
+            execution_options={"populate_existing": True},
+        )
+        contact = await dao_contacts.get_by(
+            db,
+            where={"account_id": context.account.id, "id": contact_id},
+            execution_options={"populate_existing": True},
+        )
 
         if profile is Empty or contact is Empty:
             return Err(AccountObjectNotFound())
 
         link = await dao_relationships.get_by(
-            db, where={"account_id": context.account.id, "patient_id": patient_id, "contact_person_id": contact_id},
-            execution_options={"populate_existing": True}
+            db,
+            where={
+                "account_id": context.account.id,
+                "patient_id": patient_id,
+                "contact_person_id": contact_id,
+            },
+            execution_options={"populate_existing": True},
         )
         row = link
     else:
@@ -191,7 +211,11 @@ async def apply_contact_operation(
             if existing is not Empty and existing.account_id != context.account.id:
                 return Err(AccountRuleError("INVALID_STATE_TRANSITION"))
 
-        row = await dao_contacts.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True})
+        row = await dao_contacts.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            execution_options={"populate_existing": True},
+        )
 
     creating = action.startswith("Create")
 
@@ -372,12 +396,21 @@ async def read_contacts(
 
         if (
             patient_id is not None
-            and await dao_profiles.get_by(db, where={"account_id": account_id, "patient_id": patient_id}, execution_options={"populate_existing": True}) is Empty
+            and await dao_profiles.get_by(
+                db,
+                where={"account_id": account_id, "patient_id": patient_id},
+                execution_options={"populate_existing": True},
+            )
+            is Empty
         ):
             return Err(AccountObjectNotFound())
 
         if contact_id is not None:
-            contact = await dao_contacts.get_by(db, where={"account_id": account_id, "id": contact_id}, execution_options={"populate_existing": True})
+            contact = await dao_contacts.get_by(
+                db,
+                where={"account_id": account_id, "id": contact_id},
+                execution_options={"populate_existing": True},
+            )
 
             if contact is Empty:
                 return Err(AccountObjectNotFound())

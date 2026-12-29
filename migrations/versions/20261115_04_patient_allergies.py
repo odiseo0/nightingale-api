@@ -34,9 +34,15 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    op.execute("CREATE INDEX ix_allergies_patient ON nightingale.patient_allergy_intolerances(account_id,patient_id,id)")
-    op.execute("CREATE INDEX ix_allergies_created_by ON nightingale.patient_allergy_intolerances(account_id,created_by_user_id)")
-    op.execute("CREATE INDEX ix_allergies_updated_by ON nightingale.patient_allergy_intolerances(account_id,updated_by_user_id)")
+    op.execute(
+        "CREATE INDEX ix_allergies_patient ON nightingale.patient_allergy_intolerances(account_id,patient_id,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_allergies_created_by ON nightingale.patient_allergy_intolerances(account_id,created_by_user_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_allergies_updated_by ON nightingale.patient_allergy_intolerances(account_id,updated_by_user_id)"
+    )
     op.execute("""
         CREATE TABLE nightingale.patient_allergy_intolerance_histories (
             account_id uuid NOT NULL,
@@ -61,7 +67,9 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("CREATE INDEX ix_allergy_history_receipt ON nightingale.patient_allergy_intolerance_histories(account_id,actor_user_id,operation_id)")
+    op.execute(
+        "CREATE INDEX ix_allergy_history_receipt ON nightingale.patient_allergy_intolerance_histories(account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         ALTER TABLE nightingale.patient_allergy_intolerances ADD CONSTRAINT allergy_current_version
         FOREIGN KEY (account_id,id,version) REFERENCES nightingale.patient_allergy_intolerance_histories(account_id,id,version)
@@ -98,14 +106,27 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    for table in ("patient_allergy_intolerances", "patient_allergy_intolerance_histories"):
-        op.execute(f"CREATE CONSTRAINT TRIGGER check_allergy AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_allergy()")
-        op.execute(f"CREATE CONSTRAINT TRIGGER check_review AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_allergy_review()")
-    op.execute("CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.patient_allergy_intolerance_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
+    for table in (
+        "patient_allergy_intolerances",
+        "patient_allergy_intolerance_histories",
+    ):
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER check_allergy AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_allergy()"
+        )
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER check_review AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_allergy_review()"
+        )
+    op.execute(
+        "CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.patient_allergy_intolerance_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.check_patient_allergy() FROM PUBLIC")
     op.execute("REVOKE ALL ON FUNCTION nightingale.check_allergy_review() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.patient_allergy_intolerances TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.patient_allergy_intolerance_histories TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.patient_allergy_intolerances TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.patient_allergy_intolerance_histories TO nightingale_runtime"
+    )
 
 
 def downgrade():

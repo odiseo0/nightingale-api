@@ -89,9 +89,13 @@ async def apply_inventory_operation(
     if action == "ApplyInventoryTemplate":
         return await apply_template_operation(db, context, payload, operation_id)
     if action == "RecordInventoryUsage":
-        return await apply_usage_operation(db, context, entity_key, payload, operation_id)
+        return await apply_usage_operation(
+            db, context, entity_key, payload, operation_id
+        )
     if action == "RecordInventoryWaste":
-        return await apply_waste_operation(db, context, entity_key, payload, operation_id)
+        return await apply_waste_operation(
+            db, context, entity_key, payload, operation_id
+        )
     if action == "RecordInventoryRestockIn":
         return await apply_restock_in_operation(
             db, context, entity_key, payload, operation_id

@@ -251,7 +251,9 @@ class BillingApprovalRequest(ReviewModel):
     verified_currency: Literal["USD", "VES"]
     method: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
-    internal_note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    internal_note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
 
 
 class ApprovalResult(ReviewModel):
@@ -431,7 +433,9 @@ async def approve_report(
                     "verified_paid_on": data.verified_paid_on,
                     "verified_amount": data.verified_amount,
                     "verified_currency": data.verified_currency,
-                    "billing_exchange_rate_id": None if rate_row is None else rate_row.id,
+                    "billing_exchange_rate_id": None
+                    if rate_row is None
+                    else rate_row.id,
                     "internal_note": data.internal_note,
                 },
             )
@@ -451,7 +455,9 @@ async def approve_report(
                     "source_amount": None
                     if conversion is None
                     else conversion.source_amount,
-                    "exchange_rate": None if conversion is None else conversion.exchange_rate,
+                    "exchange_rate": None
+                    if conversion is None
+                    else conversion.exchange_rate,
                     "exchange_rate_date": None
                     if conversion is None
                     else conversion.exchange_rate_date,
@@ -524,7 +530,9 @@ class BillingRejectionRequest(ReviewModel):
     expected_version: Annotated[int, Field(ge=1)]
     # Safe reason without full bank data; the declaration and capture remain.
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    internal_note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    internal_note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
 
 
 async def reject_report(

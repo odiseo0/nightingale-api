@@ -135,7 +135,9 @@ class ReceiveOrderLineInput(BaseModel):
     def validate_line(self) -> Self:
         validate_cost_pair(self.unit_cost, self.cost_currency)
         if (self.batch_code is None) != (self.expires_at is None):
-            raise ValueError("El código de lote y la fecha de vencimiento van en pareja")
+            raise ValueError(
+                "El código de lote y la fecha de vencimiento van en pareja"
+            )
         return self
 
 

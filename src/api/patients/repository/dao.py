@@ -176,9 +176,7 @@ class AccountPatientDAO(DAO[AccountPatient, BaseModel, BaseModel]):
         statement = select(self.model).where(self.model.account_id == account_id)
         if after_patient_id is not None:
             statement = statement.where(self.model.patient_id > after_patient_id)
-        rows = await db.scalars(
-            statement.order_by(self.model.patient_id).limit(limit)
-        )
+        rows = await db.scalars(statement.order_by(self.model.patient_id).limit(limit))
         return list(rows)
 
 

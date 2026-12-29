@@ -3,49 +3,82 @@ import unittest
 from pathlib import Path
 from uuid import uuid7
 
-from tests import test_foundation as foundation
 from pydantic import ValidationError
 
-from src.core.constants import MAX_BATCH_OPERATIONS
 from src.api.sync.domain.operations import OperationBatch, OperationEnvelope
 from src.api.sync.repository.models import ChangeLog
+from src.core.constants import MAX_BATCH_OPERATIONS
+from tests import test_foundation as foundation
 
 
 class OperationSchemaTests(unittest.TestCase):
     def operation(self, **changes):
         return {
-            "operationId": str(uuid7()), "contractVersion": 1,
-            "action": "RegisterAccountDevice", "entityKey": str(uuid7()),
-            "expectedVersion": 0, "payload": {}, **changes,
+            "operationId": str(uuid7()),
+            "contractVersion": 1,
+            "action": "RegisterAccountDevice",
+            "entityKey": str(uuid7()),
+            "expectedVersion": 0,
+            "payload": {},
+            **changes,
         }
 
     def test_envelope_preserves_payload_and_normalizes_optional_fields(self):
-        operation = OperationEnvelope.model_validate(self.operation(payload={"name": " Fixture "}))
+        operation = OperationEnvelope.model_validate(
+            self.operation(payload={"name": " Fixture "})
+        )
         self.assertEqual(operation.payload, {"name": " Fixture "})
         self.assertEqual(operation.depends_on, [])
         self.assertIsNone(operation.occurred_at_local)
-        self.assertEqual(operation.model_dump(mode="json", by_alias=True)["dependsOn"], [])
-        self.assertEqual(OperationEnvelope.model_validate(self.operation(action=" FutureOperation ")).action, " FutureOperation ")
+        self.assertEqual(
+            operation.model_dump(mode="json", by_alias=True)["dependsOn"], []
+        )
+        self.assertEqual(
+            OperationEnvelope.model_validate(
+                self.operation(action=" FutureOperation ")
+            ).action,
+            " FutureOperation ",
+        )
 
     def test_batch_rejects_duplicate_and_forward_dependencies_before_effects(self):
         first, second = self.operation(), self.operation()
         for operations in (
-            [first, first], [dict(first, dependsOn=[first["operationId"]])],
+            [first, first],
+            [dict(first, dependsOn=[first["operationId"]])],
             [dict(first, dependsOn=[second["operationId"]]), second],
             [dict(first, dependsOn=[second["operationId"]] * 2)],
         ):
-            with self.subTest(operations=operations), self.assertRaises(ValidationError):
+            with (
+                self.subTest(operations=operations),
+                self.assertRaises(ValidationError),
+            ):
                 OperationBatch.model_validate({"operations": operations})
-        self.assertEqual(len(OperationBatch.model_validate({
-            "operations": [first, dict(second, dependsOn=[first["operationId"]])],
-        }).operations), 2)
+        self.assertEqual(
+            len(
+                OperationBatch.model_validate(
+                    {
+                        "operations": [
+                            first,
+                            dict(second, dependsOn=[first["operationId"]]),
+                        ],
+                    }
+                ).operations
+            ),
+            2,
+        )
 
     def test_structural_limits_and_unsafe_values_are_rejected(self):
         for change in (
-            {"expectedVersion": True}, {"contractVersion": True}, {"expectedVersion": -1}, {"action": " "},
-            {"contractVersion": 2}, {"actorUserId": str(uuid7())},
-            {"entityKey": {"arbitrary": str(uuid7())}}, {"occurredAtLocal": "2026-10-26T12:00:00"},
-            {"dependsOn": [str(uuid7()) for _ in range(9)]}, {"payload": {"value": float("nan")}},
+            {"expectedVersion": True},
+            {"contractVersion": True},
+            {"expectedVersion": -1},
+            {"action": " "},
+            {"contractVersion": 2},
+            {"actorUserId": str(uuid7())},
+            {"entityKey": {"arbitrary": str(uuid7())}},
+            {"occurredAtLocal": "2026-10-26T12:00:00"},
+            {"dependsOn": [str(uuid7()) for _ in range(9)]},
+            {"payload": {"value": float("nan")}},
         ):
             with self.subTest(change=change), self.assertRaises(ValidationError):
                 OperationEnvelope.model_validate(self.operation(**change))
@@ -73,8 +106,11 @@ class InvitationOperationTests(unittest.TestCase):
     run_python = foundation.FoundationTests.run_python
     database_settings = foundation.FoundationTests.database_settings
 
-    def test_invitation_results_keep_the_original_and_reject_missing_internal_data(self):
-        result = self.run_python("""
+    def test_invitation_results_keep_the_original_and_reject_missing_internal_data(
+        self,
+    ):
+        result = self.run_python(
+            """
             import asyncio
             from unittest.mock import AsyncMock, patch
             from uuid import uuid7
@@ -158,7 +194,9 @@ class InvitationOperationTests(unittest.TestCase):
                 return {"invalid_results": len(invalid)}
 
             print(json.dumps(asyncio.run(check())))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(result["invalid_results"], 8)
 
@@ -168,7 +206,8 @@ class ClinicalResultTests(unittest.TestCase):
     database_settings = foundation.FoundationTests.database_settings
 
     def test_duplicate_and_get_enforce_shared_scope_and_audit(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             import hashlib
             import json
@@ -272,7 +311,9 @@ class ClinicalResultTests(unittest.TestCase):
                 return {'checks': 15}
 
             print(json.dumps(asyncio.run(check())))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
         self.assertEqual(result, {"checks": 15})
 
 
@@ -281,7 +322,8 @@ class PayloadReuseTests(unittest.TestCase):
     database_settings = foundation.FoundationTests.database_settings
 
     def test_legacy_permission_receipt_survives_the_new_default_section(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio, hashlib
             from datetime import UTC, datetime, timedelta
             from types import SimpleNamespace
@@ -327,14 +369,21 @@ class PayloadReuseTests(unittest.TestCase):
                     assert validated.clinical_permissions.declared_medications == (level or 'read_write')
                 return {'statuses': statuses}
             print(json.dumps(asyncio.run(check())))
-        """, self.database_settings())
-        self.assertEqual(result['statuses'], ['duplicate', 'duplicate', 'conflict', 'conflict'])
+        """,
+            self.database_settings(),
+        )
+        self.assertEqual(
+            result["statuses"], ["duplicate", "duplicate", "conflict", "conflict"]
+        )
 
     def test_previous_fingerprints_and_single_payload_selection(self):
         fixture = json.loads(
-            (Path(__file__).parent / "fixtures/operation_hashes.json").read_text(encoding="utf-8")
+            (Path(__file__).parent / "fixtures/operation_hashes.json").read_text(
+                encoding="utf-8"
+            )
         )
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             import hashlib
             from contextlib import ExitStack
@@ -369,12 +418,15 @@ class PayloadReuseTests(unittest.TestCase):
                 return {'compared': len(hashes)}
 
             print(json.dumps(asyncio.run(check())))
-        """.replace("FIXTURE", repr(fixture)), self.database_settings())
+        """.replace("FIXTURE", repr(fixture)),
+            self.database_settings(),
+        )
 
         self.assertEqual(result["compared"], 48)
 
     def test_correction_fingerprint_preserves_present_absent_and_null(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import json
             from src.api.sync.application.operations_cases import _operation_fingerprint
             from src.api.sync.domain.operations import OperationEnvelope
@@ -397,11 +449,14 @@ class PayloadReuseTests(unittest.TestCase):
             assert len(set(legacy)) == 2
             assert legacy[1] == legacy[2]
             print(json.dumps({'current': len(set(current)), 'legacy': len(set(legacy))}))
-        """, self.database_settings())
-        self.assertEqual(result, {'current': 3, 'legacy': 2})
+        """,
+            self.database_settings(),
+        )
+        self.assertEqual(result, {"current": 3, "legacy": 2})
 
     def test_correction_receipts_keep_legacy_compatibility(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             from datetime import UTC, datetime, timedelta
             from types import SimpleNamespace
@@ -453,12 +508,20 @@ class PayloadReuseTests(unittest.TestCase):
                 return outcomes
 
             print(json.dumps(asyncio.run(check())))
-        """, self.database_settings())
-        self.assertEqual(result, {'legacy': ['duplicate', 'duplicate'],
-                                  'current': ['duplicate', 'conflict']})
+        """,
+            self.database_settings(),
+        )
+        self.assertEqual(
+            result,
+            {
+                "legacy": ["duplicate", "duplicate"],
+                "current": ["duplicate", "conflict"],
+            },
+        )
 
     def test_account_cases_reuse_the_validated_instance(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             from datetime import UTC, datetime
             from types import SimpleNamespace
@@ -490,7 +553,9 @@ class PayloadReuseTests(unittest.TestCase):
                 return {'cases': 2}
 
             print(json.dumps(asyncio.run(check())))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(result["cases"], 2)
 
@@ -500,7 +565,8 @@ class AdministrativePolicyTests(unittest.TestCase):
     database_settings = foundation.FoundationTests.database_settings
 
     def test_all_owner_actions_deny_assistants_before_receipt_lookup(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             from datetime import UTC, datetime
             from types import SimpleNamespace
@@ -540,11 +606,14 @@ class AdministrativePolicyTests(unittest.TestCase):
                                     assert isinstance(outcome.error, AccessDenied) and read.await_count == 0, action
                 return {'role_checks': len(actions) * 2}
             print(json.dumps(asyncio.run(check())))
-        """, self.database_settings())
-        self.assertEqual(result, {'role_checks': 32})
+        """,
+            self.database_settings(),
+        )
+        self.assertEqual(result, {"role_checks": 32})
 
     def test_pediatric_ve_optional_defaults_preserve_legacy_fingerprints(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import hashlib
             import json
             from datetime import UTC, datetime
@@ -659,5 +728,7 @@ class AdministrativePolicyTests(unittest.TestCase):
                 ),
             )
             print('{"ok": true}')
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
         self.assertEqual(result, {"ok": True})

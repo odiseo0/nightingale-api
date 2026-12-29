@@ -48,7 +48,9 @@ class AccountDetails(BaseModel):
         return value
 
 
-def _validate_specialty_modules(modules: list[SpecialtyModule]) -> list[SpecialtyModule]:
+def _validate_specialty_modules(
+    modules: list[SpecialtyModule],
+) -> list[SpecialtyModule]:
     if len(set(modules)) != len(modules):
         raise ValueError("Los módulos de especialidad no admiten duplicados")
 
@@ -89,7 +91,7 @@ class CreatePracticeRequest(AccountDetails):
     enabled_specialty_modules: list[SpecialtyModule] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def validate_modules(self) -> "CreatePracticeRequest":
+    def validate_modules(self) -> CreatePracticeRequest:
         _validate_specialty_modules(self.enabled_specialty_modules)
         return self
 
@@ -222,7 +224,9 @@ class BillingPermissions(BaseModel):
 
 
 type ClinicalDocumentAccess = Literal["none", "granted"]
-type ClinicalDocumentAction = Literal["clinical_documents_read", "clinical_documents_draft"]
+type ClinicalDocumentAction = Literal[
+    "clinical_documents_read", "clinical_documents_draft"
+]
 
 
 class ClinicalDocumentPermissions(BaseModel):
@@ -508,7 +512,7 @@ class AccountPolicyPayload(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def validate_policy_combination(self) -> "AccountPolicyPayload":
+    def validate_policy_combination(self) -> AccountPolicyPayload:
         if not self.model_fields_set:
             raise ValueError("La política requiere al menos un campo")
         if (
@@ -526,7 +530,7 @@ class AccountSpecialtyModulesPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="after")
-    def validate_modules(self) -> "AccountSpecialtyModulesPayload":
+    def validate_modules(self) -> AccountSpecialtyModulesPayload:
         _validate_specialty_modules(self.enabled_specialty_modules)
         return self
 
@@ -536,7 +540,9 @@ class ProfessionalPayload(BaseModel):
     license_mpps: str | None = Field(default=None, min_length=1, max_length=80)
     medical_board_number: str | None = Field(default=None, min_length=1, max_length=80)
     specialty_title: str | None = Field(default=None, min_length=1, max_length=160)
-    professional_subtitle: str | None = Field(default=None, min_length=1, max_length=200)
+    professional_subtitle: str | None = Field(
+        default=None, min_length=1, max_length=200
+    )
 
     model_config = ConfigDict(extra="forbid")
 
@@ -588,18 +594,24 @@ def is_general_medicine_mode(context: AccountContext) -> bool:
 
 def has_dentistry_module(context: AccountContext) -> bool:
     """Return whether dentistry or standalone pediatric dentistry is active."""
-    return bool(enabled_specialty_modules(context) & {"dentistry", "pediatric_dentistry"})
+    return bool(
+        enabled_specialty_modules(context) & {"dentistry", "pediatric_dentistry"}
+    )
 
 
 def has_pediatrics_module(context: AccountContext) -> bool:
     """Return whether pediatrics or standalone pediatric dentistry is active."""
-    return bool(enabled_specialty_modules(context) & {"pediatrics", "pediatric_dentistry"})
+    return bool(
+        enabled_specialty_modules(context) & {"pediatrics", "pediatric_dentistry"}
+    )
 
 
 def has_pediatric_dentistry_module(context: AccountContext) -> bool:
     """Return whether pediatric dentistry is active standalone or via pediatrics + dentistry (D42)."""
     modules = enabled_specialty_modules(context)
-    return "pediatric_dentistry" in modules or {"pediatrics", "dentistry"}.issubset(modules)
+    return "pediatric_dentistry" in modules or {"pediatrics", "dentistry"}.issubset(
+        modules
+    )
 
 
 def has_adolescent_medicine_module(context: AccountContext) -> bool:

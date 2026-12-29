@@ -29,7 +29,9 @@ def upgrade():
             UNIQUE NULLS NOT DISTINCT (account_id,professional_id,iso_weekday,local_start_minute,local_end_minute,valid_from,valid_until)
         )
     """)
-    op.execute("CREATE INDEX ix_schedule_rules_professional ON nightingale.schedule_rules(professional_id,account_id,iso_weekday)")
+    op.execute(
+        "CREATE INDEX ix_schedule_rules_professional ON nightingale.schedule_rules(professional_id,account_id,iso_weekday)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_schedule_rule() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -41,9 +43,13 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_schedule_rule BEFORE UPDATE ON nightingale.schedule_rules FOR EACH ROW EXECUTE FUNCTION nightingale.guard_schedule_rule()")
+    op.execute(
+        "CREATE TRIGGER guard_schedule_rule BEFORE UPDATE ON nightingale.schedule_rules FOR EACH ROW EXECUTE FUNCTION nightingale.guard_schedule_rule()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.guard_schedule_rule() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.schedule_rules TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.schedule_rules TO nightingale_runtime"
+    )
 
 
 def downgrade():

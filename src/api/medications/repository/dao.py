@@ -23,9 +23,7 @@ class DeclaredMedicationDAO(DAO[DeclaredMedication, BaseModel, BaseModel]):
         )
 
         if query.review_status is not None:
-            statement = statement.where(
-                self.model.review_status == query.review_status
-            )
+            statement = statement.where(self.model.review_status == query.review_status)
 
         if query.source_type is not None:
             statement = statement.where(self.model.source_type == query.source_type)

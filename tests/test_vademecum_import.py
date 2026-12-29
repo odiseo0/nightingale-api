@@ -22,7 +22,6 @@ from src.api.vademecum.repository.models import (
     VademecumProductMonograph,
 )
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -38,8 +37,10 @@ class VademecumPersistenceTests(unittest.TestCase):
         self.assertEqual(
             {model.__tablename__ for model in models},
             {
-                "vademecum_datasets", "vademecum_products",
-                "vademecum_product_ingredients", "vademecum_monographs",
+                "vademecum_datasets",
+                "vademecum_products",
+                "vademecum_product_ingredients",
+                "vademecum_monographs",
                 "vademecum_product_monographs",
             },
         )
@@ -56,9 +57,9 @@ class VademecumPersistenceTests(unittest.TestCase):
         )
 
     def test_migration_is_reversible_and_grants_only_select(self):
-        migration = (
-            ROOT / "migrations/versions/20261122_01_vademecum.py"
-        ).read_text(encoding="utf-8")
+        migration = (ROOT / "migrations/versions/20261122_01_vademecum.py").read_text(
+            encoding="utf-8"
+        )
         self.assertIn('down_revision = "20261120_01"', migration)
         self.assertIn("def downgrade():", migration)
         self.assertIn("GRANT SELECT ON", migration)
@@ -71,7 +72,9 @@ class VademecumPersistenceTests(unittest.TestCase):
 class VademecumImportValidationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.content = (ROOT / "vademecum/vademecum_venezuela_2026-11-03.json").read_bytes()
+        cls.content = (
+            ROOT / "vademecum/vademecum_venezuela_2026-11-03.json"
+        ).read_bytes()
         cls.data = json.loads(cls.content)
 
     def test_authoritative_dataset_passes_all_current_statistics(self):
@@ -85,7 +88,9 @@ class VademecumImportValidationTests(unittest.TestCase):
         duplicate_product["products"][1]["ef"] = duplicate_product["products"][0]["ef"]
         mutations.append(duplicate_product)
         duplicate_monograph = copy.deepcopy(self.data)
-        duplicate_monograph["monographs"][1]["id"] = duplicate_monograph["monographs"][0]["id"]
+        duplicate_monograph["monographs"][1]["id"] = duplicate_monograph["monographs"][
+            0
+        ]["id"]
         mutations.append(duplicate_monograph)
         broken = copy.deepcopy(self.data)
         broken["products"][0]["monographIds"] = ["missing"]
@@ -104,7 +109,10 @@ class VademecumImportValidationTests(unittest.TestCase):
                 validate_vademecum(content)
 
     def test_search_normalization_handles_accents_case_and_spaces(self):
-        self.assertEqual(normalize_search_text("  Ácido   ACETILSALICÍLICO "), "acido acetilsalicilico")
+        self.assertEqual(
+            normalize_search_text("  Ácido   ACETILSALICÍLICO "),
+            "acido acetilsalicilico",
+        )
 
 
 class VademecumImportCaseTests(unittest.IsolatedAsyncioTestCase):
@@ -126,8 +134,13 @@ class VademecumImportCaseTests(unittest.IsolatedAsyncioTestCase):
         db = Mock()
 
         with (
-            patch("src.api.vademecum.application.import_cases.transaction", fake_transaction),
-            patch.object(dao_vademecum, "get_by", new=AsyncMock(return_value=existing)) as get_by,
+            patch(
+                "src.api.vademecum.application.import_cases.transaction",
+                fake_transaction,
+            ),
+            patch.object(
+                dao_vademecum, "get_by", new=AsyncMock(return_value=existing)
+            ) as get_by,
             patch.object(dao_vademecum, "insert_dataset", new=AsyncMock()) as insert,
         ):
             result = await import_vademecum(db, content)

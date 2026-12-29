@@ -137,8 +137,12 @@ def build_level_1(ctx: SeedContext) -> None:
         payload={
             "professionalId": str(ctx.professional_id),
             "accountId": str(ctx.account_id),
-            "startsAt": iso_utc(caracas_utc(ctx.dates.admin_block_day, 10, 0, ctx.tz_name)),
-            "endsAt": iso_utc(caracas_utc(ctx.dates.admin_block_day, 11, 0, ctx.tz_name)),
+            "startsAt": iso_utc(
+                caracas_utc(ctx.dates.admin_block_day, 10, 0, ctx.tz_name)
+            ),
+            "endsAt": iso_utc(
+                caracas_utc(ctx.dates.admin_block_day, 11, 0, ctx.tz_name)
+            ),
             "reasonCode": "administrative",
         },
         expected_version=0,

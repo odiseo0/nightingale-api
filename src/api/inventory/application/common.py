@@ -105,9 +105,7 @@ def supplier_projection(row: InventorySupplier) -> InventorySupplierResponse:
     return InventorySupplierResponse.model_validate(row)
 
 
-def batch_projection(
-    row: InventoryBatch, today_local: date
-) -> InventoryBatchResponse:
+def batch_projection(row: InventoryBatch, today_local: date) -> InventoryBatchResponse:
     return InventoryBatchResponse(
         id=row.id,
         account_id=row.account_id,

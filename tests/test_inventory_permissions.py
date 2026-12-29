@@ -59,12 +59,16 @@ class InventoryPermissionsTests(unittest.TestCase):
         self.assertEqual(normalized.inventory_use, "granted")
         self.assertEqual(normalized.inventory_manage, "granted")
 
-        use_only = normalize_inventory_permissions(InventoryPermissions(inventory_use="granted"))
+        use_only = normalize_inventory_permissions(
+            InventoryPermissions(inventory_use="granted")
+        )
         self.assertEqual(use_only.inventory_read, "granted")
         self.assertEqual(use_only.inventory_use, "granted")
         self.assertEqual(use_only.inventory_manage, "none")
 
-    def test_set_member_inventory_permissions_is_owner_only_and_changes_scope(self) -> None:
+    def test_set_member_inventory_permissions_is_owner_only_and_changes_scope(
+        self,
+    ) -> None:
         self.assertTrue(scope_changes("SetMemberInventoryPermissions"))
         self.assertTrue(
             policy_allows(self._context(owner=True), "SetMemberInventoryPermissions")
@@ -97,7 +101,9 @@ class InventoryPermissionsTests(unittest.TestCase):
             )
         )
 
-    def test_closed_inventory_projection_audience_isolates_clinical_and_billing(self) -> None:
+    def test_closed_inventory_projection_audience_isolates_clinical_and_billing(
+        self,
+    ) -> None:
         audiences = projection_audiences()
         for entity in (
             "inventory_location",
@@ -119,9 +125,17 @@ class InventoryPermissionsTests(unittest.TestCase):
                     inventory=False,
                 )
             )
-            self.assertFalse(projection_allowed(entity, "members", True, [], inventory=True))
-            self.assertFalse(projection_allowed(entity, "billing", True, [], billing=True, inventory=True))
-            self.assertTrue(projection_allowed(entity, "inventory", False, [], inventory=True))
+            self.assertFalse(
+                projection_allowed(entity, "members", True, [], inventory=True)
+            )
+            self.assertFalse(
+                projection_allowed(
+                    entity, "billing", True, [], billing=True, inventory=True
+                )
+            )
+            self.assertTrue(
+                projection_allowed(entity, "inventory", False, [], inventory=True)
+            )
             self.assertTrue(projection_allowed(entity, None, True, [], inventory=False))
 
     def test_inventory_permission_values_mapping(self) -> None:

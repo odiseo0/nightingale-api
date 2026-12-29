@@ -268,7 +268,11 @@ async def apply_allergy_operation(
         payload,
         operation_id,
         EntryAdapter(
-            read=lambda key: dao_allergies.get_by(db, where={"account_id": context.account.id, "id": key}, execution_options={"populate_existing": True}),
+            read=lambda key: dao_allergies.get_by(
+                db,
+                where={"account_id": context.account.id, "id": key},
+                execution_options={"populate_existing": True},
+            ),
             create=create,
             revise=lambda entry, changes, now: dao_allergies.revise(
                 db, entry, changes, now
@@ -325,7 +329,11 @@ async def read_allergies(
         "allergies",
         allergy_id,
         query,
-        lambda key: dao_allergies.get_by(db, where={"account_id": account_id, "id": key}, execution_options={"populate_existing": True}),
+        lambda key: dao_allergies.get_by(
+            db,
+            where={"account_id": account_id, "id": key},
+            execution_options={"populate_existing": True},
+        ),
         lambda filters: dao_allergies.page(db, account_id, patient_id, filters),
         allergy_response,
         "ReadPatientAllergies",
@@ -349,10 +357,18 @@ async def read_allergy_history(
         "allergies",
         allergy_id,
         query,
-        lambda key: dao_allergies.get_by(db, where={"account_id": account_id, "id": key}, execution_options={"populate_existing": True}),
+        lambda key: dao_allergies.get_by(
+            db,
+            where={"account_id": account_id, "id": key},
+            execution_options={"populate_existing": True},
+        ),
         lambda offset, shows, after: dao_allergy_histories.get_multi(
-            db, where={"account_id": account_id, "id": allergy_id},
-            page=offset, shows=shows, ordering=[("version", False)], after_version=after,
+            db,
+            where={"account_id": account_id, "id": allergy_id},
+            page=offset,
+            shows=shows,
+            ordering=[("version", False)],
+            after_version=after,
         ),
         allergy_history_response,
         "ReadPatientAllergyHistory",

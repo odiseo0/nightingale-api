@@ -2,7 +2,6 @@
 
 from alembic import op
 
-
 revision = "20261127_04"
 down_revision = "20261127_03"
 branch_labels = None
@@ -17,7 +16,11 @@ AUDIENCES = (
 
 
 def upgrade():
-    for column in ("billing_read_access", "billing_charges_access", "billing_review_access"):
+    for column in (
+        "billing_read_access",
+        "billing_charges_access",
+        "billing_review_access",
+    ):
         op.execute(f"""
             ALTER TABLE nightingale.account_memberships
             ADD COLUMN {column} text NOT NULL DEFAULT 'none',
@@ -25,7 +28,9 @@ def upgrade():
                 CHECK ({column} IN ('none','granted'))
         """)
 
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute(f"""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -34,14 +39,20 @@ def upgrade():
 
 
 def downgrade():
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute(f"""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
         CHECK (audience IN ({AUDIENCES}))
     """)
 
-    for column in ("billing_review_access", "billing_charges_access", "billing_read_access"):
+    for column in (
+        "billing_review_access",
+        "billing_charges_access",
+        "billing_read_access",
+    ):
         op.execute(f"""
             ALTER TABLE nightingale.account_memberships
             DROP CONSTRAINT ck_account_memberships_{column},

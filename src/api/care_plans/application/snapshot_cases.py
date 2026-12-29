@@ -36,8 +36,12 @@ async def snapshot_care_plans(
 
     plan_ids = [plan.id for plan in plans]
     goals_by_plan = await dao_care_plan_goals.valid_for_plans(db, account_id, plan_ids)
-    actions_by_plan = await dao_care_plan_actions.valid_for_plans(db, account_id, plan_ids)
-    reviews_by_plan = await dao_care_plan_reviews.valid_for_plans(db, account_id, plan_ids)
+    actions_by_plan = await dao_care_plan_actions.valid_for_plans(
+        db, account_id, plan_ids
+    )
+    reviews_by_plan = await dao_care_plan_reviews.valid_for_plans(
+        db, account_id, plan_ids
+    )
     items: list[SyncItem] = []
 
     for plan in plans:

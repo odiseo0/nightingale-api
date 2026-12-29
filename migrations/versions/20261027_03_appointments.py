@@ -93,7 +93,9 @@ def upgrade():
         ("appointment_histories", "account_id,actor_contact_person_id"),
         ("appointment_histories", "account_id,responsible_contact_id"),
     ):
-        op.execute(f"CREATE INDEX ix_{table}_{columns.replace(',', '_')} ON nightingale.{table}({columns})")
+        op.execute(
+            f"CREATE INDEX ix_{table}_{columns.replace(',', '_')} ON nightingale.{table}({columns})"
+        )
     op.execute("""
         CREATE FUNCTION nightingale.guard_appointment() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -110,14 +112,22 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_appointment BEFORE INSERT OR UPDATE ON nightingale.appointments FOR EACH ROW EXECUTE FUNCTION nightingale.guard_appointment()")
+    op.execute(
+        "CREATE TRIGGER guard_appointment BEFORE INSERT OR UPDATE ON nightingale.appointments FOR EACH ROW EXECUTE FUNCTION nightingale.guard_appointment()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.guard_appointment() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.appointments TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.appointment_histories TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.appointments TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.appointment_histories TO nightingale_runtime"
+    )
 
 
 def downgrade():
-    op.execute("ALTER TABLE nightingale.appointments DROP CONSTRAINT current_appointment_history")
+    op.execute(
+        "ALTER TABLE nightingale.appointments DROP CONSTRAINT current_appointment_history"
+    )
     op.execute("DROP TABLE nightingale.appointment_histories")
     op.execute("DROP TABLE nightingale.appointments")
     op.execute("DROP FUNCTION nightingale.guard_appointment()")

@@ -38,7 +38,9 @@ LEGACY_PAIRS = """((entry_type='encounter' AND source_section='encounters')
 
 
 def _replace(name: str, expression: str) -> None:
-    op.execute(f"ALTER TABLE nightingale.patient_clinical_timeline DROP CONSTRAINT {name}")
+    op.execute(
+        f"ALTER TABLE nightingale.patient_clinical_timeline DROP CONSTRAINT {name}"
+    )
     op.execute(
         f"ALTER TABLE nightingale.patient_clinical_timeline "
         f"ADD CONSTRAINT {name} CHECK ({expression})"

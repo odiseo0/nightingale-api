@@ -6,7 +6,6 @@ from src.api.clinical_documents.domain.documents import (
     PatientSnapshot,
     ProfessionalSnapshot,
 )
-
 from src.core.constants import CLINICAL_DOCUMENT_NOT_REGISTERED
 
 
@@ -51,7 +50,11 @@ def status_watermark(document: ClinicalDocumentResponse) -> str | None:
 def account_header_lines(header: AccountHeaderSnapshot) -> tuple[str, ...]:
     locality = ", ".join(
         part
-        for part in (header.location_city, header.location_state, header.location_country)
+        for part in (
+            header.location_city,
+            header.location_state,
+            header.location_country,
+        )
         if part
     )
     return (
@@ -69,7 +72,10 @@ def professional_credentials_line(professional: ProfessionalSnapshot) -> str | N
         parts.append(f"MPPS: {professional.license_mpps.strip()}")
     if professional.medical_board_number and professional.medical_board_number.strip():
         parts.append(f"Colegio Médico: {professional.medical_board_number.strip()}")
-    if professional.professional_subtitle and professional.professional_subtitle.strip():
+    if (
+        professional.professional_subtitle
+        and professional.professional_subtitle.strip()
+    ):
         parts.append(professional.professional_subtitle.strip())
     return " | ".join(parts) if parts else None
 

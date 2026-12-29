@@ -18,9 +18,11 @@ FDI_CHECK = (
 
 
 def upgrade():
-    nonempty = lambda name: NONEMPTY.replace("{name}", name)  # noqa: E731
-    reason = lambda name: REASON.replace("{name}", name)  # noqa: E731
-    date = lambda name: DATE.replace("{name}", name)  # noqa: E731
+    def reason(name):
+        return REASON.replace("{name}", name)
+
+    def date(name):
+        return DATE.replace("{name}", name)
 
     authors = """,
             created_by_user_id uuid NOT NULL,
@@ -53,13 +55,21 @@ def upgrade():
             f"FOREIGN KEY (account_id,id,version) REFERENCES nightingale.{table}(account_id,id,version) "
             "DEFERRABLE INITIALLY DEFERRED"
         )
-        op.execute(f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-        op.execute(f"CREATE INDEX ix_{table}_receipt ON nightingale.{table}(account_id,actor_user_id,operation_id)")
+        op.execute(
+            f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+        )
+        op.execute(
+            f"CREATE INDEX ix_{table}_receipt ON nightingale.{table}(account_id,actor_user_id,operation_id)"
+        )
         op.execute(f"GRANT SELECT,INSERT ON nightingale.{table} TO nightingale_runtime")
 
     def guards(table):
-        op.execute(f"CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()")
-        op.execute(f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime")
+        op.execute(
+            f"CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()"
+        )
+        op.execute(
+            f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime"
+        )
 
     finding_body = f""",
             patient_id uuid NOT NULL,
@@ -68,11 +78,11 @@ def upgrade():
             surface text CHECK (surface IS NULL OR surface IN ('vestibular','palatina','lingual','mesial','distal','oclusal','incisal','cervical')),
             finding_kind text NOT NULL CHECK (finding_kind IN ('healthy','caries','missing','filling','crown','fracture','other')),
             finding_status text NOT NULL DEFAULT 'active' CHECK (finding_status IN ('active','resolved')),
-            {reason('note')},
-            {date('recorded_date')},
+            {reason("note")},
+            {date("recorded_date")},
             captured_at_local timestamptz CHECK (captured_at_local IS NULL OR isfinite(captured_at_local)),
             record_status text NOT NULL DEFAULT 'valid' CHECK (record_status IN ('valid','entered-in-error')),
-            {reason('correction_reason')}{authors}"""
+            {reason("correction_reason")}{authors}"""
 
     op.execute(f"""
         CREATE TABLE nightingale.dental_findings (
@@ -87,13 +97,23 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    history("dental_finding_histories", "dental_findings", finding_body.replace(
-        "finding_status text NOT NULL DEFAULT 'active' CHECK", "finding_status text NOT NULL CHECK"
-    ).replace(
-        "record_status text NOT NULL DEFAULT 'valid' CHECK", "record_status text NOT NULL CHECK"
-    ))
-    op.execute("CREATE INDEX ix_dental_findings_list ON nightingale.dental_findings(account_id,patient_id,tooth_fdi,surface,id)")
-    op.execute("CREATE UNIQUE INDEX uq_dental_findings_active ON nightingale.dental_findings(account_id,patient_id,tooth_fdi,surface,finding_kind) WHERE record_status='valid' AND finding_status='active'")
+    history(
+        "dental_finding_histories",
+        "dental_findings",
+        finding_body.replace(
+            "finding_status text NOT NULL DEFAULT 'active' CHECK",
+            "finding_status text NOT NULL CHECK",
+        ).replace(
+            "record_status text NOT NULL DEFAULT 'valid' CHECK",
+            "record_status text NOT NULL CHECK",
+        ),
+    )
+    op.execute(
+        "CREATE INDEX ix_dental_findings_list ON nightingale.dental_findings(account_id,patient_id,tooth_fdi,surface,id)"
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX uq_dental_findings_active ON nightingale.dental_findings(account_id,patient_id,tooth_fdi,surface,finding_kind) WHERE record_status='valid' AND finding_status='active'"
+    )
     guards("dental_findings")
 
     treatment_body = f""",
@@ -101,10 +121,10 @@ def upgrade():
             finding_id uuid NOT NULL,
             treatment_kind text NOT NULL CHECK (treatment_kind IN ('cleaning','filling','crown','extraction','other')),
             treatment_status text NOT NULL DEFAULT 'planned' CHECK (treatment_status IN ('planned','performed')),
-            {reason('note')},
-            {date('performed_date')},
+            {reason("note")},
+            {date("performed_date")},
             record_status text NOT NULL DEFAULT 'valid' CHECK (record_status IN ('valid','entered-in-error')),
-            {reason('correction_reason')}{authors}"""
+            {reason("correction_reason")}{authors}"""
 
     op.execute(f"""
         CREATE TABLE nightingale.dental_treatments (
@@ -119,12 +139,20 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    history("dental_treatment_histories", "dental_treatments", treatment_body.replace(
-        "record_status text NOT NULL DEFAULT 'valid' CHECK", "record_status text NOT NULL CHECK"
-    ).replace(
-        "treatment_status text NOT NULL DEFAULT 'planned' CHECK", "treatment_status text NOT NULL CHECK"
-    ))
-    op.execute("CREATE INDEX ix_dental_treatments_list ON nightingale.dental_treatments(account_id,finding_id,record_status,id)")
+    history(
+        "dental_treatment_histories",
+        "dental_treatments",
+        treatment_body.replace(
+            "record_status text NOT NULL DEFAULT 'valid' CHECK",
+            "record_status text NOT NULL CHECK",
+        ).replace(
+            "treatment_status text NOT NULL DEFAULT 'planned' CHECK",
+            "treatment_status text NOT NULL CHECK",
+        ),
+    )
+    op.execute(
+        "CREATE INDEX ix_dental_treatments_list ON nightingale.dental_treatments(account_id,finding_id,record_status,id)"
+    )
     guards("dental_treatments")
 
 

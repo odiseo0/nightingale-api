@@ -1,13 +1,12 @@
+import unittest
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
 from pydantic import ValidationError
 
-from src.api.accounts.domain.errors import AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.care_plans.application.plan_cases import (
     apply_care_plan_operation,
@@ -45,26 +44,29 @@ class DentalCarePlans3CDomainTests(unittest.TestCase):
     def test_five_phases_plan_abc_and_zero_financial_fields(self):
         group_id = uuid7()
         patient_id = uuid7()
-        plan_a = CreatePatientCarePlanPayload.model_validate({
-            "patientId": str(patient_id),
-            "title": "Plan A: Implante pieza 36",
-            "treatmentPhase": "4_rehabilitation_prosthetic_orthodontic",
-            "clinicalLifecycleStatus": "approved",
-            "alternativeGroupId": str(group_id),
-            "alternativeLabel": "plan_a",
-            "isSelectedAlternative": True,
-        })
+        plan_a = CreatePatientCarePlanPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "title": "Plan A: Implante pieza 36",
+                "treatmentPhase": "4_rehabilitation_prosthetic_orthodontic",
+                "clinicalLifecycleStatus": "approved",
+                "alternativeGroupId": str(group_id),
+                "alternativeLabel": "plan_a",
+                "isSelectedAlternative": True,
+            }
+        )
         self.assertEqual(plan_a.alternative_label, "plan_a")
         self.assertTrue(plan_a.is_selected_alternative)
 
         for forbidden in ("price", "amount", "currency", "budgetTotal"):
-            with self.subTest(field=forbidden):
-                with self.assertRaises(ValidationError):
-                    CreatePatientCarePlanPayload.model_validate({
+            with self.subTest(field=forbidden), self.assertRaises(ValidationError):
+                CreatePatientCarePlanPayload.model_validate(
+                    {
                         "patientId": str(patient_id),
                         "title": "Plan con precio prohibido",
                         forbidden: "100.00",
-                    })
+                    }
+                )
         self.assertFalse(
             any(
                 name in CarePlanResponse.model_fields
@@ -74,25 +76,35 @@ class DentalCarePlans3CDomainTests(unittest.TestCase):
 
     def test_provisional_overdue_and_coupling_validation(self):
         today = date(2026, 12, 14)
-        self.assertTrue(is_provisional_overdue("in_progress_provisional", "2026-12-10", today))
-        self.assertFalse(is_provisional_overdue("in_progress_provisional", "2026-12-20", today))
+        self.assertTrue(
+            is_provisional_overdue("in_progress_provisional", "2026-12-10", today)
+        )
+        self.assertFalse(
+            is_provisional_overdue("in_progress_provisional", "2026-12-20", today)
+        )
         self.assertFalse(is_provisional_overdue("completed", "2026-12-10", today))
-        self.assertTrue(is_provisional_overdue("in_progress_provisional", "2026-11", today))
+        self.assertTrue(
+            is_provisional_overdue("in_progress_provisional", "2026-11", today)
+        )
 
         with self.assertRaises(ValidationError):
-            CreatePatientCarePlanPayload.model_validate({
-                "patientId": str(uuid7()),
-                "title": "Plan sin grupo",
-                "alternativeLabel": "plan_a",
-            })
+            CreatePatientCarePlanPayload.model_validate(
+                {
+                    "patientId": str(uuid7()),
+                    "title": "Plan sin grupo",
+                    "alternativeLabel": "plan_a",
+                }
+            )
 
         with self.assertRaises(ValidationError):
-            CreatePatientCarePlanPayload.model_validate({
-                "patientId": str(uuid7()),
-                "title": "Provisional con estado incompatible",
-                "clinicalLifecycleStatus": "proposed",
-                "provisionalDueDate": "2026-12-20",
-            })
+            CreatePatientCarePlanPayload.model_validate(
+                {
+                    "patientId": str(uuid7()),
+                    "title": "Provisional con estado incompatible",
+                    "clinicalLifecycleStatus": "proposed",
+                    "provisionalDueDate": "2026-12-20",
+                }
+            )
 
 
 class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
@@ -319,7 +331,9 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
                 "UpdatePatientCarePlan",
                 plan_id,
                 1,
-                UpdatePatientCarePlanPayload.model_validate({"expectedEndDate": "2026-12-01"}),
+                UpdatePatientCarePlanPayload.model_validate(
+                    {"expectedEndDate": "2026-12-01"}
+                ),
                 uuid7(),
             )
             self.assertIsInstance(bad_dates, Err)
@@ -333,7 +347,10 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
                 plan_id,
                 1,
                 UpdatePatientCarePlanPayload.model_validate(
-                    {"clinicalLifecycleStatus": "approved", "isSelectedAlternative": True}
+                    {
+                        "clinicalLifecycleStatus": "approved",
+                        "isSelectedAlternative": True,
+                    }
                 ),
                 uuid7(),
             )
@@ -392,7 +409,9 @@ class DentalCarePlans3CCaseTests(unittest.IsolatedAsyncioTestCase):
             def all(self):
                 return self._items
 
-        fake_db = SimpleNamespace(scalars=AsyncMock(return_value=_FakeScalars(all_rows)))
+        fake_db = SimpleNamespace(
+            scalars=AsyncMock(return_value=_FakeScalars(all_rows))
+        )
         page2_rows, page2_total = await dao.page(
             fake_db,
             uuid7(),
@@ -458,7 +477,9 @@ class DentalCarePlans3CMigrationTests(unittest.TestCase):
             ROOT / "migrations/versions/20261213_06_care_plans_dental_phases.py"
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_06"', source)
-        self.assertIn('down_revision: Union[str, Sequence[str], None] = "20261213_05"', source)
+        self.assertIn(
+            'down_revision: Union[str, Sequence[str], None] = "20261213_05"', source
+        )
         self.assertIn("uq_care_plans_selected_alternative", source)
 
 

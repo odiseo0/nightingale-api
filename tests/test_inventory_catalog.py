@@ -23,7 +23,6 @@ from src.api.inventory.domain.items import (
     CreateInventoryItemPayload,
     CreateInventoryLocationPayload,
     CreateInventorySupplierPayload,
-    InventoryItemQuery,
     InventoryStatusPayload,
     UpdateInventoryItemPayload,
 )
@@ -76,13 +75,17 @@ class _MemRepo:
     def __init__(self) -> None:
         self.rows: dict[UUID, SimpleNamespace] = {}
 
-    async def by_id(self, db, account_id: UUID, obj_id: UUID, *, for_update: bool = False):
+    async def by_id(
+        self, db, account_id: UUID, obj_id: UUID, *, for_update: bool = False
+    ):
         row = self.rows.get(obj_id)
         if row is None or row.account_id != account_id:
             return Empty
         return row
 
-    async def name_exists(self, db, account_id: UUID, name: str, *, exclude_id: UUID | None = None) -> bool:
+    async def name_exists(
+        self, db, account_id: UUID, name: str, *, exclude_id: UUID | None = None
+    ) -> bool:
         key = name.strip().lower()
         return any(
             r.account_id == account_id
@@ -223,7 +226,10 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
             patch.object(catalog_cases, "dao_inventory_locations", locs),
             patch.object(catalog_cases, "dao_inventory_suppliers", sups),
             patch.object(catalog_cases, "dao_inventory_items", items),
-            patch("src.api.inventory.application.movement_cases.dao_inventory_movements", moves),
+            patch(
+                "src.api.inventory.application.movement_cases.dao_inventory_movements",
+                moves,
+            ),
         ):
             # Foreign location rejected
             bad_ref = await catalog_cases.apply_item_operation(
@@ -322,7 +328,9 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(bad_inactive, Err)
             self.assertEqual(bad_inactive.error, AccountRuleError("ENTITY_INACTIVE"))
 
-    async def test_set_item_status_preserves_batches_and_template_reactivates_location(self) -> None:
+    async def test_set_item_status_preserves_batches_and_template_reactivates_location(
+        self,
+    ) -> None:
         from datetime import date
 
         account_id = uuid7()
@@ -377,7 +385,11 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
 
         class _Batches:
             async def list_for_item(self, db, acc_id, item_id):
-                return [batch_row] if acc_id == account_id and item_id == exp_item_id else []
+                return (
+                    [batch_row]
+                    if acc_id == account_id and item_id == exp_item_id
+                    else []
+                )
 
         # Pre-seed an inactive template location ("Depósito")
         archived_loc = uuid7()
@@ -398,7 +410,10 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
             patch.object(catalog_cases, "dao_inventory_batches", _Batches()),
             patch.object(catalog_cases, "dao_inventory_items", items),
             patch.object(catalog_cases, "dao_inventory_locations", locs),
-            patch("src.api.inventory.application.movement_cases.dao_inventory_movements", moves),
+            patch(
+                "src.api.inventory.application.movement_cases.dao_inventory_movements",
+                moves,
+            ),
         ):
             status_res = await catalog_cases.apply_item_operation(
                 None,
@@ -436,7 +451,10 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(catalog_cases, "dao_inventory_locations", locs),
             patch.object(catalog_cases, "dao_inventory_items", items),
-            patch("src.api.inventory.application.movement_cases.dao_inventory_movements", moves),
+            patch(
+                "src.api.inventory.application.movement_cases.dao_inventory_movements",
+                moves,
+            ),
         ):
             first = await catalog_cases.apply_template_operation(
                 None, owner_ctx, ApplyInventoryTemplatePayload(profiles=["general"])
@@ -453,15 +471,12 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(len(instrument_items), 0)
             self.assertTrue(all(row.current_qty == 1 for row in instrument_items))
             kardex_changes = [
-                c
-                for c in first.value.changes
-                if c.entity_type == "inventory_movement"
+                c for c in first.value.changes if c.entity_type == "inventory_movement"
             ]
             self.assertEqual(len(kardex_changes), len(instrument_items))
             self.assertTrue(
                 all(
-                    c.state.movement_kind == "purchase_in"
-                    and c.state.qty_delta == 1
+                    c.state.movement_kind == "purchase_in" and c.state.qty_delta == 1
                     for c in kardex_changes
                 )
             )
@@ -472,7 +487,8 @@ class InventoryCatalogCasesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(second, Ok)
             self.assertEqual(second.value.state.created_items, 0)
             self.assertEqual(
-                second.value.state.skipped_existing_items, first.value.state.created_items
+                second.value.state.skipped_existing_items,
+                first.value.state.created_items,
             )
 
 

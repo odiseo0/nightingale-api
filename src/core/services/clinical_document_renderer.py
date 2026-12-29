@@ -434,15 +434,17 @@ def _paginate_body(
     capacity = first_page_capacity
     for block in blocks:
         # Keep short blocks atomic; for long narrative blocks, only break if < 3 lines fit.
-        if current and len(current) + len(block) > capacity:
-            if len(block) <= 8 and len(block) <= next_page_capacity:
-                pages.append(current)
-                current = []
-                capacity = next_page_capacity
-            elif capacity - len(current) < min(3, len(block)):
-                pages.append(current)
-                current = []
-                capacity = next_page_capacity
+        if (
+            current
+            and len(current) + len(block) > capacity
+            and (
+                (len(block) <= 8 and len(block) <= next_page_capacity)
+                or (capacity - len(current) < min(3, len(block)))
+            )
+        ):
+            pages.append(current)
+            current = []
+            capacity = next_page_capacity
         for line in block:
             if not current and not line.text:
                 continue
@@ -509,10 +511,16 @@ def render_clinical_document_pdf(layout: RenderedDocumentLayout) -> bytes:
         cmds: list[str] = []
 
         def draw_text(
-            x: float, y: float, text: str, *, bold: bool = False, size: int = 10
+            x: float,
+            y: float,
+            text: str,
+            *,
+            bold: bool = False,
+            size: int = 10,
+            _cmds: list[str] = cmds,
         ) -> None:
             font = "/F2" if bold else "/F1"
-            cmds.append(
+            _cmds.append(
                 f"BT {font} {size} Tf {x:.2f} {y:.2f} Td ({_pdf_escape(text)}) Tj ET"
             )
 

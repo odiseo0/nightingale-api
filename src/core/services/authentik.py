@@ -216,7 +216,9 @@ async def _fetch_identity(
         raise _AuthentikUnavailableError()
 
     raw_name = user.get("name") or user.get("username")
-    display_name = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else uid
+    display_name = (
+        raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else uid
+    )
 
     return Ok(
         AuthentikAuthenticated(
@@ -402,7 +404,7 @@ async def authenticate_credentials(
                         stored,
                         ttl_seconds=ttl,
                     )
-                except Exception:
+                except Exception:  # noqa: BLE001 - fail closed when MFA cache is unavailable
                     return Err(AuthentikError.UNAVAILABLE)
                 return Ok(
                     AuthentikMfaPending(
@@ -439,7 +441,7 @@ async def complete_mfa(
 
     try:
         raw = await active_cache.pop(cache_key)
-    except Exception:
+    except Exception:  # noqa: BLE001 - fail closed when MFA cache is unavailable
         return Err(AuthentikError.UNAVAILABLE)
 
     if raw is None:
@@ -478,7 +480,9 @@ async def complete_mfa(
         return Err(AuthentikError.INVALID_CREDENTIALS)
 
     cookies = {
-        str(k): str(v) for k, v in raw_cookies.items() if isinstance(k, str) and isinstance(v, str)
+        str(k): str(v)
+        for k, v in raw_cookies.items()
+        if isinstance(k, str) and isinstance(v, str)
     }
     metadata: dict[str, str | int] = {
         str(k): v
@@ -592,7 +596,11 @@ async def _has_conflicting_identity(
                     return True
 
                 item_pk = item.get("pk")
-                if not isinstance(item_pk, int) or isinstance(item_pk, bool) or item_pk <= 0:
+                if (
+                    not isinstance(item_pk, int)
+                    or isinstance(item_pk, bool)
+                    or item_pk <= 0
+                ):
                     raise _AuthentikUnavailableError()
                 if item_pk < older_than_pk:
                     return True
@@ -636,7 +644,12 @@ def _classify_create_400(response: httpx.Response) -> AuthentikRegistrationError
                 code = raw_code.lower() if isinstance(raw_code, str) else ""
             else:
                 continue
-            if code == "unique" or "already exists" in text or "unique" in text or "taken" in text:
+            if (
+                code == "unique"
+                or "already exists" in text
+                or "unique" in text
+                or "taken" in text
+            ):
                 return AuthentikRegistrationError.EMAIL_OR_USERNAME_TAKEN
 
     return AuthentikRegistrationError.INVALID_INPUT
@@ -755,7 +768,9 @@ async def register_user(
 
             raw_name = created.get("name")
             display_name = (
-                raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else clean_name
+                raw_name.strip()
+                if isinstance(raw_name, str) and raw_name.strip()
+                else clean_name
             )
             return Ok(
                 (

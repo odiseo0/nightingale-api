@@ -2,12 +2,13 @@ import asyncio
 import hashlib
 import runpy
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid7
 
 import asyncpg
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -39,16 +40,27 @@ DEVICE_ID = UUID("019c5000-0000-7000-8000-000000000060")
 
 
 def context() -> AccountContext:
-    now = datetime(2026, 11, 27, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 27, tzinfo=UTC)
     return AccountContext(
-        actor=AuthenticatedActor(user_id=USER_ID, device_id=DEVICE_ID, token_id=uuid7()),
+        actor=AuthenticatedActor(
+            user_id=USER_ID, device_id=DEVICE_ID, token_id=uuid7()
+        ),
         account=AccountResponse(
-            id=ACCOUNT_ID, kind="independent", owner_user_id=USER_ID,
-            display_name="Fixture", time_zone="America/Caracas",
-            location_name="Fixture", location_address="Fixture",
-            location_country="VE", location_state="Fixture",
-            location_city="Fixture", status="active", no_show_grace_minutes=15,
-            created_at=now, updated_at=now, version=1,
+            id=ACCOUNT_ID,
+            kind="independent",
+            owner_user_id=USER_ID,
+            display_name="Fixture",
+            time_zone="America/Caracas",
+            location_name="Fixture",
+            location_address="Fixture",
+            location_country="VE",
+            location_state="Fixture",
+            location_city="Fixture",
+            status="active",
+            no_show_grace_minutes=15,
+            created_at=now,
+            updated_at=now,
+            version=1,
         ),
         device_status="active",
         owner=True,
@@ -92,8 +104,12 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.audit_events, nightingale.devices,
@@ -182,12 +198,14 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             # The expiry of a charge grant is bounded to 30 days (D28).
             self.assertLessEqual(
                 issued.value.expires_at,
-                datetime.now(timezone.utc) + timedelta(days=31),
+                datetime.now(UTC) + timedelta(days=31),
             )
 
             stored = await db.scalar(
-                text("SELECT token_hash FROM nightingale.patient_billing_grants "
-                     "WHERE id=:id"),
+                text(
+                    "SELECT token_hash FROM nightingale.patient_billing_grants "
+                    "WHERE id=:id"
+                ),
                 {"id": data.operation_id},
             )
             self.assertEqual(
@@ -200,10 +218,16 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(retry.value.secret)
 
             # Mismatched payload with same operationId returns IdempotencyConflictError.
-            from src.api.billing.application.review_cases import IdempotencyConflictError
+            from src.api.billing.application.review_cases import (
+                IdempotencyConflictError,
+            )
 
             conflict = await issue_grant(
-                db, context(), grant_request(operationId=str(data.operation_id), actions=["read_charge"])
+                db,
+                context(),
+                grant_request(
+                    operationId=str(data.operation_id), actions=["read_charge"]
+                ),
             )
             self.assertIsInstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflictError)
@@ -219,7 +243,7 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             issued = await issue_grant(db, context(), data)
             self.assertEqual(
                 issued.value.expires_at,
-                datetime(2026, 12, 31, 13, 30, tzinfo=timezone.utc),
+                datetime(2026, 12, 31, 13, 30, tzinfo=UTC),
             )
 
     async def test_valid_link_reads_only_its_charge_without_drafts(self):
@@ -235,7 +259,8 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
 
             # The draft of the same appointment never appears through the link.
             appointment_grant = await issue_grant(
-                db, context(),
+                db,
+                context(),
                 grant_request(chargeId=None, appointmentId=str(APPOINTMENT_ID)),
             )
             # Cancelled charge must not appear in patient grant view (AUD-H4).
@@ -279,8 +304,10 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(after.error, GrantNotUsable)
             # The row and its history remain after revocation.
             kept = await db.scalar(
-                text("SELECT count(*) FROM nightingale.patient_billing_grants "
-                     "WHERE id=:id AND revoked_at IS NOT NULL"),
+                text(
+                    "SELECT count(*) FROM nightingale.patient_billing_grants "
+                    "WHERE id=:id AND revoked_at IS NOT NULL"
+                ),
                 {"id": issued.value.grant_id},
             )
             self.assertEqual(kept, 1)
@@ -305,12 +332,13 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.sessions() as db, db.begin():
             anchored = await issue_grant(
-                db, context(),
+                db,
+                context(),
                 grant_request(chargeId=None, appointmentId=str(APPOINTMENT_ID)),
             )
             loose = await issue_grant(db, context(), grant_request())
             revoked = await revoke_appointment_grants(
-                db, ACCOUNT_ID, APPOINTMENT_ID, datetime.now(timezone.utc)
+                db, ACCOUNT_ID, APPOINTMENT_ID, datetime.now(UTC)
             )
             self.assertEqual(revoked, 1)
             # Only the anchored grant is revoked; the charge grant survives (D28).
@@ -324,7 +352,7 @@ class PatientAccessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_grant_needs_a_coherent_object_of_the_account(self):
         async with self.sessions() as db, db.begin():
-            with self.assertRaises(Exception):
+            with self.assertRaises(ValidationError):
                 grant_request(chargeId=None)
             crossed = await issue_grant(
                 db, context(), grant_request(patientId=str(OTHER_PATIENT_ID))

@@ -2,7 +2,6 @@ import unittest
 from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid7
 
-from tests import test_foundation as foundation
 from pydantic import ValidationError
 
 from src.api.authorization.domain.authorization import (
@@ -13,30 +12,48 @@ from src.api.authorization.domain.authorization import (
     TokenRotationRequest,
 )
 from src.core.schema import BaseModel
+from tests import test_foundation as foundation
 
 
 class AuthorizationSchemaTests(unittest.TestCase):
     def test_registration_uses_the_project_base_and_public_aliases(self):
-        data = DeviceRegistrationRequest.model_validate({
-            "deviceName": " Fixture Desktop ",
-            "clientVersion": " 0.1.0 ",
-            "localSchemaVersion": 1,
-        })
+        data = DeviceRegistrationRequest.model_validate(
+            {
+                "deviceName": " Fixture Desktop ",
+                "clientVersion": " 0.1.0 ",
+                "localSchemaVersion": 1,
+            }
+        )
 
         self.assertIsInstance(data, BaseModel)
         self.assertEqual(
             data.model_dump(by_alias=True),
-            {"deviceName": "Fixture Desktop", "clientVersion": "0.1.0", "localSchemaVersion": 1},
+            {
+                "deviceName": "Fixture Desktop",
+                "clientVersion": "0.1.0",
+                "localSchemaVersion": 1,
+            },
         )
         properties = DeviceRegistrationRequest.model_json_schema()["properties"]
-        self.assertEqual(set(properties), {"deviceName", "clientVersion", "localSchemaVersion"})
+        self.assertEqual(
+            set(properties), {"deviceName", "clientVersion", "localSchemaVersion"}
+        )
 
-    def test_registration_rejects_identity_fields_boolean_versions_and_blank_names(self):
-        valid = {"deviceName": "Fixture", "clientVersion": "0.1.0", "localSchemaVersion": 1}
-        for changes in ({"userId": str(uuid7())}, {"localSchemaVersion": True}, {"deviceName": " "}):
-            with self.subTest(fields=list(changes)):
-                with self.assertRaises(ValidationError):
-                    DeviceRegistrationRequest.model_validate({**valid, **changes})
+    def test_registration_rejects_identity_fields_boolean_versions_and_blank_names(
+        self,
+    ):
+        valid = {
+            "deviceName": "Fixture",
+            "clientVersion": "0.1.0",
+            "localSchemaVersion": 1,
+        }
+        for changes in (
+            {"userId": str(uuid7())},
+            {"localSchemaVersion": True},
+            {"deviceName": " "},
+        ):
+            with self.subTest(fields=list(changes)), self.assertRaises(ValidationError):
+                DeviceRegistrationRequest.model_validate({**valid, **changes})
 
         with self.assertRaises(ValidationError):
             TokenRotationRequest.model_validate({"deviceId": str(uuid7())})
@@ -53,7 +70,8 @@ class AuthorizationSchemaTests(unittest.TestCase):
         value = issued.model_dump(mode="json", by_alias=True)
 
         self.assertEqual(
-            set(value), {"tokenType", "accessToken", "tokenId", "deviceId", "userId", "issuedAt"}
+            set(value),
+            {"tokenType", "accessToken", "tokenId", "deviceId", "userId", "issuedAt"},
         )
         self.assertEqual(value["accessToken"], token)
         self.assertEqual(value["issuedAt"], "2026-10-26T13:00:00Z")
@@ -61,9 +79,13 @@ class AuthorizationSchemaTests(unittest.TestCase):
         self.assertEqual(issued.issued_at.astimezone(UTC).hour, 13)
 
     def test_external_identity_and_provider_settings_keep_their_exact_values(self):
-        identity = ExternalIdentity("https://fixture.invalid/realm ", " subject ", "Fixture")
+        identity = ExternalIdentity(
+            "https://fixture.invalid/realm ", " subject ", "Fixture"
+        )
         config = AuthConfigResponse(
-            issuer=identity.issuer, public_client_id=" desktop ", audience=" api ",
+            issuer=identity.issuer,
+            public_client_id=" desktop ",
+            audience=" api ",
         )
 
         self.assertEqual(identity.subject, " subject ")
@@ -79,7 +101,8 @@ class AuthorizationEndpointTests(unittest.TestCase):
     database_settings = foundation.FoundationTests.database_settings
 
     def test_routes_publish_the_domain_schemas_and_use_the_common_error_handlers(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             from uuid import uuid7
             import httpx
@@ -107,22 +130,49 @@ class AuthorizationEndpointTests(unittest.TestCase):
                 }
 
             print(json.dumps(asyncio.run(check())))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(result["statuses"], [503, 422, 401, 401, 401])
-        self.assertEqual(result["codes"], [
-            "DEPENDENCY_UNAVAILABLE", "VALIDATION_ERROR", "AUTHENTICATION_REQUIRED",
-            "AUTHENTICATION_REQUIRED", "AUTHENTICATION_REQUIRED",
-        ])
-        self.assertEqual(set(result["paths"]), {
-            "/v1/auth/config", "/v1/auth/login", "/v1/auth/login/mfa", "/v1/auth/register",
-            "/v1/auth/device-tokens", "/v1/me/devices/{device_id}/rotate-token",
-            "/v1/me/devices/{device_id}/revoke", "/v1/me/devices",
-        })
-        self.assertEqual(set(result["input_fields"]), {"deviceName", "clientVersion", "localSchemaVersion"})
-        self.assertEqual(set(result["output_fields"]), {
-            "tokenType", "accessToken", "tokenId", "deviceId", "userId", "issuedAt",
-        })
+        self.assertEqual(
+            result["codes"],
+            [
+                "DEPENDENCY_UNAVAILABLE",
+                "VALIDATION_ERROR",
+                "AUTHENTICATION_REQUIRED",
+                "AUTHENTICATION_REQUIRED",
+                "AUTHENTICATION_REQUIRED",
+            ],
+        )
+        self.assertEqual(
+            set(result["paths"]),
+            {
+                "/v1/auth/config",
+                "/v1/auth/login",
+                "/v1/auth/login/mfa",
+                "/v1/auth/register",
+                "/v1/auth/device-tokens",
+                "/v1/me/devices/{device_id}/rotate-token",
+                "/v1/me/devices/{device_id}/revoke",
+                "/v1/me/devices",
+            },
+        )
+        self.assertEqual(
+            set(result["input_fields"]),
+            {"deviceName", "clientVersion", "localSchemaVersion"},
+        )
+        self.assertEqual(
+            set(result["output_fields"]),
+            {
+                "tokenType",
+                "accessToken",
+                "tokenId",
+                "deviceId",
+                "userId",
+                "issuedAt",
+            },
+        )
 
 
 if __name__ == "__main__":

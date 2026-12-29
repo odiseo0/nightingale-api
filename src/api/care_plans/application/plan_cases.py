@@ -266,7 +266,11 @@ async def apply_care_plan_operation(
 async def _plan_for_write(
     db: AsyncSession, context: AccountContext, plan_id: UUID, patient_id: UUID
 ) -> CarePlan | EmptyType:
-    plan = await dao_care_plans.get_by(db, where={"account_id": context.account.id, "id": plan_id}, execution_options={"populate_existing": True})
+    plan = await dao_care_plans.get_by(
+        db,
+        where={"account_id": context.account.id, "id": plan_id},
+        execution_options={"populate_existing": True},
+    )
 
     if plan is Empty or plan.patient_id != patient_id:
         return Empty
@@ -286,14 +290,13 @@ _DENTAL_CARE_PLAN_FIELDS = (
 
 def _uses_dental_care_plan_fields(payload: object, *, is_update: bool) -> bool:
     if is_update and hasattr(payload, "model_fields_set"):
-        fields_set = getattr(payload, "model_fields_set")
+        fields_set = payload.model_fields_set
         return any(
             name in fields_set and getattr(payload, name, None) is not None
             for name in _DENTAL_CARE_PLAN_FIELDS
         )
     return any(
-        getattr(payload, name, None) is not None
-        for name in _DENTAL_CARE_PLAN_FIELDS
+        getattr(payload, name, None) is not None for name in _DENTAL_CARE_PLAN_FIELDS
     )
 
 
@@ -304,13 +307,22 @@ async def _apply_plan(
         if not isinstance(payload, CreatePatientCarePlanPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
 
-        if _uses_dental_care_plan_fields(payload, is_update=False) and not has_dentistry_module(context):
+        if _uses_dental_care_plan_fields(
+            payload, is_update=False
+        ) and not has_dentistry_module(context):
             return Err(AccessDenied())
 
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
-        if await dao_care_plans.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
+        if (
+            await dao_care_plans.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
+            is not Empty
+        ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
 
         if (
@@ -376,9 +388,13 @@ async def _apply_plan(
         await dao_care_plans.add(db, row)
         event = "created"
     else:
-        if action == "UpdatePatientCarePlan" and isinstance(payload, UpdatePatientCarePlanPayload):
-            if _uses_dental_care_plan_fields(payload, is_update=True) and not has_dentistry_module(context):
-                return Err(AccessDenied())
+        if (
+            action == "UpdatePatientCarePlan"
+            and isinstance(payload, UpdatePatientCarePlanPayload)
+            and _uses_dental_care_plan_fields(payload, is_update=True)
+            and not has_dentistry_module(context)
+        ):
+            return Err(AccessDenied())
 
         probe = await dao_care_plans.get_by(
             db,
@@ -482,7 +498,9 @@ async def _apply_plan(
                         exclude_id=row.id,
                     )
                 ):
-                    return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+                    return Err(
+                        AccountRuleError("INVALID_STATE_TRANSITION", row.version)
+                    )
                 if (
                     candidate_selected is True
                     and await dao_care_plans.has_selected_alternative_conflict(
@@ -493,7 +511,9 @@ async def _apply_plan(
                         exclude_id=row.id,
                     )
                 ):
-                    return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+                    return Err(
+                        AccountRuleError("INVALID_STATE_TRANSITION", row.version)
+                    )
 
             for name, value in changes.items():
                 setattr(row, name, value)
@@ -585,7 +605,11 @@ async def _apply_goal(
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
         if (
-            await dao_care_plan_goals.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True})
+            await dao_care_plan_goals.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
             is not Empty
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
@@ -619,8 +643,10 @@ async def _apply_goal(
         event = "created"
     else:
         row = await dao_care_plan_goals.get_by(
-            db, where={"account_id": context.account.id, "id": entity_key},
-            for_update=True, execution_options={"populate_existing": True}
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
         )
 
         if row is Empty:
@@ -723,7 +749,11 @@ async def _apply_action(
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
         if (
-            await dao_care_plan_actions.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True})
+            await dao_care_plan_actions.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
             is not Empty
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
@@ -736,8 +766,9 @@ async def _apply_action(
 
         if payload.goal_id is not None:
             goal = await dao_care_plan_goals.get_by(
-                db, where={"account_id": context.account.id, "id": payload.goal_id},
-                execution_options={"populate_existing": True}
+                db,
+                where={"account_id": context.account.id, "id": payload.goal_id},
+                execution_options={"populate_existing": True},
             )
             if goal is Empty or goal.plan_id != payload.plan_id:
                 return Err(AccountObjectNotFound())
@@ -765,8 +796,10 @@ async def _apply_action(
         event = "created"
     else:
         row = await dao_care_plan_actions.get_by(
-            db, where={"account_id": context.account.id, "id": entity_key},
-            for_update=True, execution_options={"populate_existing": True}
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
         )
 
         if row is Empty:
@@ -868,7 +901,11 @@ async def _apply_review(
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
         if (
-            await dao_care_plan_reviews.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True})
+            await dao_care_plan_reviews.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
             is not Empty
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
@@ -901,8 +938,10 @@ async def _apply_review(
         event = "created"
     elif action == "InvalidateCarePlanReview":
         row = await dao_care_plan_reviews.get_by(
-            db, where={"account_id": context.account.id, "id": entity_key},
-            for_update=True, execution_options={"populate_existing": True}
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
         )
 
         if row is Empty:

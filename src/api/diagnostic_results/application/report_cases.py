@@ -2,6 +2,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from pydantic import BaseModel
+
 from src.api.accounts.domain.accounts import (
     AccountChange,
     AccountContext,
@@ -15,7 +17,10 @@ from src.api.clinical_records.application.access_cases import (
     clinical_read_scope,
     record_clinical_read,
 )
-from src.api.clinical_records.application.timeline_cases import _date_precision, project_stage3_entry
+from src.api.clinical_records.application.timeline_cases import (
+    _date_precision,
+    project_stage3_entry,
+)
 from src.api.clinical_records.domain.clinical import ClinicalHistoryQuery
 from src.api.diagnostic_results.domain.reports import (
     CorrectDiagnosticReportPayload,
@@ -27,8 +32,6 @@ from src.api.diagnostic_results.domain.reports import (
 )
 from src.api.diagnostic_results.domain.results import (
     AddDiagnosticReportResultPayload,
-    CorrectDiagnosticReportResultPayload,
-    DiagnosticReportResultHistoryResponse,
     DiagnosticReportResultQuery,
     DiagnosticReportResultResponse,
     InvalidateDiagnosticReportResultPayload,
@@ -63,16 +66,21 @@ from src.core import Err, Ok, Result
 from src.core.db import DAOError, transaction
 from src.core.schema import PageQuery
 from src.core.services import report_storage
-from src.core.utils.utils import Empty, EmptyType
+from src.core.utils.utils import Empty
 
 
 class AttachmentStorageUnavailableError(Exception):
     pass
 
+
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-REPORT_ACTIONS = ("CreateDiagnosticReport", "UpdateDiagnosticReport", "CorrectDiagnosticReport")
+REPORT_ACTIONS = (
+    "CreateDiagnosticReport",
+    "UpdateDiagnosticReport",
+    "CorrectDiagnosticReport",
+)
 RESULT_ACTIONS = (
     "AddDiagnosticReportResult",
     "UpdateDiagnosticReportResult",
@@ -159,7 +167,11 @@ def _history_fields(state, *extra: str) -> dict:
 async def _attachment_matches_report(
     db: AsyncSession, account_id: UUID, patient_id: UUID, attachment_id: UUID
 ) -> bool:
-    attachment = await dao_report_attachments.get_by(db, where={"account_id": account_id, "id": attachment_id}, execution_options={"populate_existing": True})
+    attachment = await dao_report_attachments.get_by(
+        db,
+        where={"account_id": account_id, "id": attachment_id},
+        execution_options={"populate_existing": True},
+    )
 
     return (
         attachment is not Empty
@@ -181,38 +193,57 @@ async def apply_diagnostic_operation(
         return Err(AccessDenied())
 
     if action in REPORT_ACTIONS:
-        return await _apply_report(db, context, action, entity_key, expected_version, payload, operation_id)
+        return await _apply_report(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
     if action in RESULT_ACTIONS:
-        return await _apply_result(db, context, action, entity_key, expected_version, payload, operation_id)
+        return await _apply_result(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
     if action in ATTACHMENT_ACTIONS:
-        return await _apply_attachment(db, context, action, entity_key, expected_version, payload, operation_id)
+        return await _apply_attachment(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
     return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
 
 
 def _uses_dental_report_fields(payload: object, *, is_update: bool) -> bool:
     if is_update and hasattr(payload, "model_fields_set"):
-        fields_set = getattr(payload, "model_fields_set")
-        if "imaging_modality" in fields_set and getattr(payload, "imaging_modality", None) is not None:
-            return True
-        if "teeth_fdi" in fields_set and bool(getattr(payload, "teeth_fdi", None)):
-            return True
-        return False
+        fields_set = payload.model_fields_set
+        return (
+            "imaging_modality" in fields_set
+            and getattr(payload, "imaging_modality", None) is not None
+        ) or ("teeth_fdi" in fields_set and bool(getattr(payload, "teeth_fdi", None)))
     return getattr(payload, "imaging_modality", None) is not None or bool(
         getattr(payload, "teeth_fdi", None)
     )
 
 
-async def _apply_report(db, context, action, entity_key, expected_version, payload, operation_id):
+async def _apply_report(
+    db, context, action, entity_key, expected_version, payload, operation_id
+):
     if action == "CreateDiagnosticReport":
         if not isinstance(payload, CreateDiagnosticReportPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
-        if _uses_dental_report_fields(payload, is_update=False) and not has_dentistry_module(context):
+        if _uses_dental_report_fields(
+            payload, is_update=False
+        ) and not has_dentistry_module(context):
             return Err(AccessDenied())
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if await dao_reports.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
+        if (
+            await dao_reports.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
+            is not Empty
+        ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
         if payload.encounter_id is not None and not await valid_encounter_for_record(
             db, context.account.id, payload.patient_id, payload.encounter_id
@@ -230,7 +261,9 @@ async def _apply_report(db, context, action, entity_key, expected_version, paylo
             account_id=context.account.id,
             patient_id=payload.patient_id,
             encounter_id=payload.encounter_id,
-            **payload.model_dump(exclude={"patient_id", "encounter_id", "attachment_id"}),
+            **payload.model_dump(
+                exclude={"patient_id", "encounter_id", "attachment_id"}
+            ),
             attachment_id=payload.attachment_id,
             record_status="valid",
             correction_reason=None,
@@ -250,7 +283,12 @@ async def _apply_report(db, context, action, entity_key, expected_version, paylo
             and not has_dentistry_module(context)
         ):
             return Err(AccessDenied())
-        row = await dao_reports.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        row = await dao_reports.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
         if row is Empty:
             return Err(AccountObjectNotFound())
         if row.version != expected_version:
@@ -311,7 +349,9 @@ async def _apply_report(db, context, action, entity_key, expected_version, paylo
         ),
     )
 
-    occurrence_date, date_precision = _date_precision(row.sample_date or row.issued_date)
+    occurrence_date, date_precision = _date_precision(
+        row.sample_date or row.issued_date
+    )
     await project_stage3_entry(
         db,
         row.account_id,
@@ -335,7 +375,9 @@ async def _apply_report(db, context, action, entity_key, expected_version, paylo
             "clinical_diagnostic_reports",
         )
     ]
-    if action == "CorrectDiagnosticReport" and isinstance(payload, CorrectDiagnosticReportPayload):
+    if action == "CorrectDiagnosticReport" and isinstance(
+        payload, CorrectDiagnosticReportPayload
+    ):
         corrected = await _replace_report_results(
             db, context, row, payload, operation_id, row.date_updated
         )
@@ -434,7 +476,9 @@ async def _replace_report_results(
             await dao_report_results.flush(db)
             event = "updated"
         retained.add(row.id)
-        changes.append(await _corrected_result_change(db, context, row, operation_id, event))
+        changes.append(
+            await _corrected_result_change(db, context, row, operation_id, event)
+        )
 
     for row in existing.values():
         if row.id not in retained and row.record_status == "valid":
@@ -444,21 +488,42 @@ async def _replace_report_results(
             row.date_updated = now
             row.version += 1
             await dao_report_results.flush(db)
-            changes.append(await _corrected_result_change(db, context, row, operation_id, "invalidated"))
+            changes.append(
+                await _corrected_result_change(
+                    db, context, row, operation_id, "invalidated"
+                )
+            )
 
     return Ok(changes)
 
 
-async def _apply_result(db, context, action, entity_key, expected_version, payload, operation_id):
+async def _apply_result(
+    db, context, action, entity_key, expected_version, payload, operation_id
+):
     if action == "AddDiagnosticReportResult":
         if not isinstance(payload, AddDiagnosticReportResultPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if await dao_report_results.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
+        if (
+            await dao_report_results.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
+            is not Empty
+        ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        report = await dao_reports.get_by(db, where={"account_id": context.account.id, "id": payload.report_id}, execution_options={"populate_existing": True})
-        if report is Empty or report.patient_id != payload.patient_id or report.record_status != "valid":
+        report = await dao_reports.get_by(
+            db,
+            where={"account_id": context.account.id, "id": payload.report_id},
+            execution_options={"populate_existing": True},
+        )
+        if (
+            report is Empty
+            or report.patient_id != payload.patient_id
+            or report.record_status != "valid"
+        ):
             return Err(AccountObjectNotFound())
 
         now = await clinical_server_time(db)
@@ -479,7 +544,12 @@ async def _apply_result(db, context, action, entity_key, expected_version, paylo
         await dao_report_results.add(db, row)
         event = "created"
     else:
-        row = await dao_report_results.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        row = await dao_report_results.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
         if row is Empty:
             return Err(AccountObjectNotFound())
         if row.version != expected_version:
@@ -550,7 +620,15 @@ async def _apply_result(db, context, action, entity_key, expected_version, paylo
         AccountEffect(
             state,
             state.version,
-            [AccountChange("diagnostic_report_result", str(row.id), state, state.version, "clinical_diagnostic_reports")],
+            [
+                AccountChange(
+                    "diagnostic_report_result",
+                    str(row.id),
+                    state,
+                    state.version,
+                    "clinical_diagnostic_reports",
+                )
+            ],
             False,
         )
     )
@@ -565,7 +643,12 @@ async def _link_report_attachment(
     operation_id: UUID,
     now: datetime,
 ) -> Result[AccountChange, AccountObjectNotFound]:
-    report = await dao_reports.get_by(db, where={"account_id": context.account.id, "id": report_id}, for_update=True, execution_options={"populate_existing": True})
+    report = await dao_reports.get_by(
+        db,
+        where={"account_id": context.account.id, "id": report_id},
+        for_update=True,
+        execution_options={"populate_existing": True},
+    )
     if (
         report is Empty
         or report.patient_id != patient_id
@@ -598,24 +681,38 @@ async def _link_report_attachment(
         ),
     )
 
-    return Ok(AccountChange(
-        "diagnostic_report",
-        str(report.id),
-        state,
-        report.version,
-        "clinical_diagnostic_reports",
-    ))
+    return Ok(
+        AccountChange(
+            "diagnostic_report",
+            str(report.id),
+            state,
+            report.version,
+            "clinical_diagnostic_reports",
+        )
+    )
 
 
-async def _apply_attachment(db, context, action, entity_key, expected_version, payload, operation_id):
+async def _apply_attachment(
+    db, context, action, entity_key, expected_version, payload, operation_id
+):
     if action == "UploadReportAttachment":
         if not isinstance(payload, UploadReportAttachmentPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if await dao_report_attachments.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
+        if (
+            await dao_report_attachments.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
+            is not Empty
+        ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
         try:
             content = report_storage.decode_and_verify(
@@ -655,7 +752,12 @@ async def _apply_attachment(db, context, action, entity_key, expected_version, p
             raise DAOError("No se pudo almacenar el adjunto") from error
         event = "created"
     else:
-        row = await dao_report_attachments.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        row = await dao_report_attachments.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
         if row is Empty:
             return Err(AccountObjectNotFound())
         if row.version != expected_version:
@@ -681,7 +783,13 @@ async def _apply_attachment(db, context, action, entity_key, expected_version, p
     linked = None
     if report_id is not None:
         linked = await _link_report_attachment(
-            db, context, report_id, row.id, row.patient_id, operation_id, row.date_updated
+            db,
+            context,
+            report_id,
+            row.id,
+            row.patient_id,
+            operation_id,
+            row.date_updated,
         )
         if isinstance(linked, Err):
             return linked
@@ -731,7 +839,9 @@ async def read_reports(
     report_id: UUID | None = None,
 ):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "diagnostic_reports")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "diagnostic_reports"
+        )
         if isinstance(scope, Err):
             return scope
 
@@ -745,24 +855,38 @@ async def read_reports(
             response = clinical_page(rows, total, report_response)
             action = "ReadPatientDiagnosticReports"
         else:
-            row = await dao_reports.get_by(db, where={"account_id": account_id, "id": report_id}, execution_options={"populate_existing": True})
+            row = await dao_reports.get_by(
+                db,
+                where={"account_id": account_id, "id": report_id},
+                execution_options={"populate_existing": True},
+            )
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
             response = report_response(row)
             action = "ReadPatientDiagnosticReport"
 
-        await record_clinical_read(db, scope.value, action, "diagnostic_report", str(report_id or patient_id))
+        await record_clinical_read(
+            db, scope.value, action, "diagnostic_report", str(report_id or patient_id)
+        )
 
     return Ok(response)
 
 
-async def read_report_history(db, credential, account_id, patient_id, report_id, query: ClinicalHistoryQuery):
+async def read_report_history(
+    db, credential, account_id, patient_id, report_id, query: ClinicalHistoryQuery
+):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "diagnostic_reports")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "diagnostic_reports"
+        )
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_reports.get_by(db, where={"account_id": account_id, "id": report_id}, execution_options={"populate_existing": True})
+        row = await dao_reports.get_by(
+            db,
+            where={"account_id": account_id, "id": report_id},
+            execution_options={"populate_existing": True},
+        )
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
@@ -775,7 +899,13 @@ async def read_report_history(db, credential, account_id, patient_id, report_id,
             after_version=query.after_version,
         )
         response = clinical_page(rows, total, _report_history)
-        await record_clinical_read(db, scope.value, "ReadPatientDiagnosticReportHistory", "diagnostic_report", str(report_id))
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadPatientDiagnosticReportHistory",
+            "diagnostic_report",
+            str(report_id),
+        )
 
     return Ok(response)
 
@@ -819,14 +949,25 @@ def report_history_view(row: DiagnosticReportHistory) -> DiagnosticReportRespons
 
 
 async def read_report_results(
-    db, credential, account_id, patient_id, report_id, query: DiagnosticReportResultQuery
+    db,
+    credential,
+    account_id,
+    patient_id,
+    report_id,
+    query: DiagnosticReportResultQuery,
 ):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "diagnostic_reports")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "diagnostic_reports"
+        )
         if isinstance(scope, Err):
             return scope
 
-        report = await dao_reports.get_by(db, where={"account_id": account_id, "id": report_id}, execution_options={"populate_existing": True})
+        report = await dao_reports.get_by(
+            db,
+            where={"account_id": account_id, "id": report_id},
+            execution_options={"populate_existing": True},
+        )
         if report is Empty or report.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
@@ -834,7 +975,13 @@ async def read_report_results(
             db, account_id, report_id, query
         )
         response = clinical_page(rows, total, result_response)
-        await record_clinical_read(db, scope.value, "ReadPatientDiagnosticReportResults", "diagnostic_report", str(report_id))
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadPatientDiagnosticReportResults",
+            "diagnostic_report",
+            str(report_id),
+        )
 
     return Ok(response)
 
@@ -848,20 +995,28 @@ async def read_attachment(
     load_content: bool = False,
 ):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "diagnostic_reports")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "diagnostic_reports"
+        )
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_report_attachments.get_by(db, where={"account_id": account_id, "id": attachment_id}, execution_options={"populate_existing": True})
-        if (
-            row is Empty
-            or row.patient_id != patient_id
-            or row.record_status != "valid"
-        ):
+        row = await dao_report_attachments.get_by(
+            db,
+            where={"account_id": account_id, "id": attachment_id},
+            execution_options={"populate_existing": True},
+        )
+        if row is Empty or row.patient_id != patient_id or row.record_status != "valid":
             return Err(AccountObjectNotFound())
 
         report_id = await dao_reports.for_attachment(db, account_id, attachment_id)
-        await record_clinical_read(db, scope.value, "ReadReportAttachment", "report_attachment", str(attachment_id))
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadReportAttachment",
+            "report_attachment",
+            str(attachment_id),
+        )
 
     content = None
     if load_content:

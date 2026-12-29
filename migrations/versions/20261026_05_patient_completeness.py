@@ -73,12 +73,26 @@ def upgrade():
             RETURN NULL;
         END; $$
     """)
-    for table in ("account_patients", "patient_identifiers", "contact_people", "patient_contact_relationships"):
-        op.execute(f"CREATE CONSTRAINT TRIGGER patient_completeness AFTER INSERT OR UPDATE OR DELETE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_completeness()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_patient_completeness() FROM PUBLIC")
+    for table in (
+        "account_patients",
+        "patient_identifiers",
+        "contact_people",
+        "patient_contact_relationships",
+    ):
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER patient_completeness AFTER INSERT OR UPDATE OR DELETE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_completeness()"
+        )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_patient_completeness() FROM PUBLIC"
+    )
 
 
 def downgrade():
-    for table in ("account_patients", "patient_identifiers", "contact_people", "patient_contact_relationships"):
+    for table in (
+        "account_patients",
+        "patient_identifiers",
+        "contact_people",
+        "patient_contact_relationships",
+    ):
         op.execute(f"DROP TRIGGER patient_completeness ON nightingale.{table}")
     op.execute("DROP FUNCTION nightingale.check_patient_completeness()")

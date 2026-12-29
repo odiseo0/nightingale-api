@@ -5,19 +5,19 @@ Revises: 20261213_02
 Create Date: 2026-12-13
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "20261213_03"
-down_revision: Union[str, Sequence[str], None] = "20261213_02"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261213_02"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def _replace_document_type_check(allowed_sql: str) -> None:
-    op.execute(f"""
+    op.execute("""
         DO $$
         DECLARE r record;
         BEGIN
@@ -115,12 +115,16 @@ def upgrade() -> None:
         sa.Column("anticipatory_guidance_notes", sa.Text(), nullable=True),
         schema="nightingale",
     )
-    _replace_document_type_check("'prescription', 'diagnostic_order', 'parent_guidance'")
+    _replace_document_type_check(
+        "'prescription', 'diagnostic_order', 'parent_guidance'"
+    )
 
 
 def downgrade() -> None:
     _replace_document_type_check("'prescription', 'diagnostic_order'")
-    op.drop_column("clinical_documents", "anticipatory_guidance_notes", schema="nightingale")
+    op.drop_column(
+        "clinical_documents", "anticipatory_guidance_notes", schema="nightingale"
+    )
     op.drop_column("clinical_documents", "safety_netting_notes", schema="nightingale")
     for name in (
         "prescription_items_bottles_count_check",
@@ -129,7 +133,9 @@ def downgrade() -> None:
         "prescription_items_mg_per_kg_basis_check",
         "prescription_items_weight_kg_basis_check",
     ):
-        op.drop_constraint(name, "prescription_items", schema="nightingale", type_="check")
+        op.drop_constraint(
+            name, "prescription_items", schema="nightingale", type_="check"
+        )
     for col in (
         "bottles_count",
         "condition_text",

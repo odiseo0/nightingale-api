@@ -1,7 +1,7 @@
 import asyncio
 import runpy
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid7
@@ -10,9 +10,9 @@ import asyncpg
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.api.subscriptions.application.metrics_cases import subscription_metrics
-from src.core import Err, Ok
+from src.core import Ok
 from src.core.services.device_tokens import issue_token
-from tests.test_subscription_reports import F_ACCOUNT, F_SEED, F_USER, F_PLAN, F_VERSION
+from tests.test_subscription_reports import F_ACCOUNT, F_SEED, F_USER, F_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 SUPPORT = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
@@ -53,10 +53,14 @@ class SubscriptionMetricsTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=SUPPORT["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=SUPPORT["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=SUPPORT["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=SUPPORT["DATABASE"],
+            timeout=10,
         )
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         ends_soon = now + timedelta(days=3)
         await self.admin.execute(f"""
             TRUNCATE nightingale.change_log, nightingale.devices, nightingale.audit_events,
@@ -93,11 +97,19 @@ class SubscriptionMetricsTests(unittest.IsolatedAsyncioTestCase):
         """)
         # One report approved in USD, one in VES, one still pending: pending is
         # never verified income and currencies stay separate (§22).
-        for index, (account, subscription_plan, currency, amount, decision) in enumerate((
-            (F_ACCOUNT, F_VERSION, "USD", "18.00", "approved"),
-            (OTHER_ACCOUNT, OTHER_VERSION, "VES", "7204.50", "approved"),
-            (F_ACCOUNT, F_VERSION, "USD", "24.00", "pending"),
-        )):
+        for index, (
+            account,
+            subscription_plan,
+            currency,
+            amount,
+            decision,
+        ) in enumerate(
+            (
+                (F_ACCOUNT, F_VERSION, "USD", "18.00", "approved"),
+                (OTHER_ACCOUNT, OTHER_VERSION, "VES", "7204.50", "approved"),
+                (F_ACCOUNT, F_VERSION, "USD", "24.00", "pending"),
+            )
+        ):
             report_id = uuid7()
             subscription = await self.admin.fetchval(
                 "SELECT id FROM nightingale.account_subscriptions WHERE account_id=$1",
@@ -128,7 +140,7 @@ class SubscriptionMetricsTests(unittest.IsolatedAsyncioTestCase):
                     VALUES ('{uuid7()}','{subscription}','{subscription_plan}','days_30',
                             '{ends_soon - timedelta(days=30)}','{ends_soon}',1,'{review_id}')
                 """)
-        _, self.metrics_token, digest = self._token()
+        _, self.metrics_token, _digest = self._token()
         await self.admin.execute(f"""
             INSERT INTO nightingale.platform_operator_credentials (id,operator_id,token_hash)
             VALUES ('{uuid7()}','{OPERATOR_ID}','{self.digest}')
@@ -144,7 +156,7 @@ class SubscriptionMetricsTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
 
     async def test_metrics_require_their_own_action(self):
-        token_id, secret, digest = issue_token()
+        _token_id, secret, digest = issue_token()
         await self.admin.execute(f"""
             INSERT INTO nightingale.platform_operators
                 (id,oidc_issuer,oidc_subject,display_name,actions)
@@ -155,9 +167,12 @@ class SubscriptionMetricsTests(unittest.IsolatedAsyncioTestCase):
         """)
         async with self.sessions() as db:
             denied = await subscription_metrics(db, secret)
-            self.assertIsInstance(denied.error, __import__(
-                "src.api.authorization.domain.errors", fromlist=["AccessDenied"]
-            ).AccessDenied)
+            self.assertIsInstance(
+                denied.error,
+                __import__(
+                    "src.api.authorization.domain.errors", fromlist=["AccessDenied"]
+                ).AccessDenied,
+            )
             self.assertEqual(
                 type((await subscription_metrics(db, None)).error).__name__,
                 "InvalidCredential",
@@ -169,15 +184,24 @@ class SubscriptionMetricsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(result, Ok)
         metrics = result.value
 
-        by_plan = {(row.plan_code, row.status): row.count for row in metrics.accounts_by_plan}
-        self.assertEqual(by_plan, {("independent", "active"): 1, ("small_practice", "suspended"): 1})
+        by_plan = {
+            (row.plan_code, row.status): row.count for row in metrics.accounts_by_plan
+        }
+        self.assertEqual(
+            by_plan, {("independent", "active"): 1, ("small_practice", "suspended"): 1}
+        )
 
         self.assertEqual(len(metrics.expiring_soon), 2)
         self.assertEqual(metrics.pending_reports.count, 1)
         self.assertIsNotNone(metrics.pending_reports.oldest_created_at)
 
-        periods = {(row.plan_code, row.periodicity): row.count for row in metrics.periods_by_plan}
-        self.assertEqual(periods, {("independent", "days_30"): 1, ("small_practice", "days_30"): 1})
+        periods = {
+            (row.plan_code, row.periodicity): row.count
+            for row in metrics.periods_by_plan
+        }
+        self.assertEqual(
+            periods, {("independent", "days_30"): 1, ("small_practice", "days_30"): 1}
+        )
 
         amounts = {row.currency: row.total for row in metrics.verified_amounts}
         self.assertEqual(amounts, {"USD": Decimal("18.00"), "VES": Decimal("7204.50")})

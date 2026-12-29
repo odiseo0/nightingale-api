@@ -31,9 +31,7 @@ class CarePlanGoalFields(BaseModel):
             and self.unit is None
             and self.measurement_kind is None
         ):
-            raise ValueError(
-                "El objetivo medible requiere meta, unidad o medición"
-            )
+            raise ValueError("El objetivo medible requiere meta, unidad o medición")
         return self
 
 
@@ -234,8 +232,8 @@ __all__ = [
     "CarePlanReviewResponse",
     "CompleteCarePlanActionPayload",
     "CompletionStatus",
-    "EvaluationStatus",
     "EvaluateCarePlanGoalPayload",
+    "EvaluationStatus",
     "GoalKind",
     "InvalidateCarePlanActionPayload",
     "InvalidateCarePlanGoalPayload",

@@ -1,6 +1,6 @@
 import re
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from uuid import uuid7
 
 from src.api.clinical_documents.application.order_templates import (
@@ -19,7 +19,7 @@ from src.api.clinical_documents.domain.documents import (
 
 def _decode_pdf(pdf: bytes) -> list[str]:
     pages: list[str] = []
-    for match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.S):
+    for match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.DOTALL):
         stream = match.group(1).decode("ascii")
         lines: list[str] = []
         for tj in re.finditer(r"\(([^()]*(?:\\.[^()]*)*)\)\s*Tj", stream):
@@ -34,7 +34,9 @@ def _decode_pdf(pdf: bytes) -> list[str]:
                         out.append(ord(nxt))
                         i += 2
                         continue
-                    if i + 3 < len(raw) and all(c in "01234567" for c in raw[i + 1 : i + 4]):
+                    if i + 3 < len(raw) and all(
+                        c in "01234567" for c in raw[i + 1 : i + 4]
+                    ):
                         out.append(int(raw[i + 1 : i + 4], 8))
                         i += 4
                         continue
@@ -57,7 +59,7 @@ def _sample_order(
     ProfessionalSnapshot,
     PatientSnapshot,
 ]:
-    now = datetime(2026, 12, 6, 14, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 6, 14, 0, tzinfo=UTC)
     account_id = uuid7()
     patient_id = uuid7()
     professional_id = uuid7()

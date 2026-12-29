@@ -32,7 +32,10 @@ from src.api.inventory.domain.items import (
     classify_expiry_band,
     compute_suggested_reorder_qty,
 )
-from src.api.inventory.domain.movements import ExpiringBatchResponse, ExpiringBatchesQuery
+from src.api.inventory.domain.movements import (
+    ExpiringBatchesQuery,
+    ExpiringBatchResponse,
+)
 from src.api.inventory.domain.restock import (
     CancelInventoryRestockOrderPayload,
     CreateInventoryRestockOrderPayload,
@@ -180,7 +183,9 @@ async def list_restock_suggestions(
             )
             for row in rows
         ]
-        return Ok(PaginatedResponse[RestockSuggestionResponse](items=items, total=total))
+        return Ok(
+            PaginatedResponse[RestockSuggestionResponse](items=items, total=total)
+        )
 
 
 async def list_restock_orders(
@@ -470,9 +475,12 @@ def _validate_receive_entries(
 ) -> AccountRuleError | None:
     for entry in entries:
         item = items_by_id[entry.item_id]
-        if entry.received_qty > 0 and item.item_kind == "expirable_consumable":
-            if entry.batch_code is None or entry.expires_at is None:
-                return AccountRuleError("VALIDATION_ERROR", order_version)
+        if (
+            entry.received_qty > 0
+            and item.item_kind == "expirable_consumable"
+            and (entry.batch_code is None or entry.expires_at is None)
+        ):
+            return AccountRuleError("VALIDATION_ERROR", order_version)
         if item.item_kind != "expirable_consumable" and entry.batch_code is not None:
             return AccountRuleError("ITEM_KIND_MISMATCH", order_version)
     return None

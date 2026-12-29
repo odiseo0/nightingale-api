@@ -81,9 +81,12 @@ class CarePlanFields(BaseModel):
 
     @model_validator(mode="after")
     def period_order(self) -> Self:
-        if self.start_date is not None and self.expected_end_date is not None:
-            if self.expected_end_date < self.start_date:
-                raise ValueError("El fin previsto no puede preceder al inicio")
+        if (
+            self.start_date is not None
+            and self.expected_end_date is not None
+            and self.expected_end_date < self.start_date
+        ):
+            raise ValueError("El fin previsto no puede preceder al inicio")
 
         if (
             self.provisional_due_date is not None
@@ -108,9 +111,7 @@ class CreatePatientCarePlanPayload(CarePlanFields):
             self.alternative_label is not None
             or self.is_selected_alternative is not None
         ) and self.alternative_group_id is None:
-            raise ValueError(
-                "Las alternativas Plan A/B/C requieren alternativeGroupId"
-            )
+            raise ValueError("Las alternativas Plan A/B/C requieren alternativeGroupId")
         return self
 
 
@@ -140,9 +141,7 @@ class UpdatePatientCarePlanPayload(CarePlanFields):
                 or self.is_selected_alternative is not None
             )
         ):
-            raise ValueError(
-                "Las alternativas Plan A/B/C requieren alternativeGroupId"
-            )
+            raise ValueError("Las alternativas Plan A/B/C requieren alternativeGroupId")
 
         if (
             self.plan_status is not None

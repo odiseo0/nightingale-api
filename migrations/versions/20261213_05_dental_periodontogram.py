@@ -5,14 +5,14 @@ Revises: 20261213_04
 Create Date: 2026-12-14
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "20261213_05"
-down_revision: Union[str, Sequence[str], None] = "20261213_04"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261213_04"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _FDI_CHECK = (
     "((tooth_fdi BETWEEN 11 AND 48 AND tooth_fdi%10 BETWEEN 1 AND 8) "
@@ -141,14 +141,24 @@ def upgrade() -> None:
         "FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
     )
 
-    op.execute("GRANT SELECT, INSERT, UPDATE ON nightingale.dental_periodontal_charts TO nightingale_runtime")
-    op.execute("GRANT SELECT, INSERT ON nightingale.dental_periodontal_chart_histories TO nightingale_runtime")
-    op.execute("GRANT SELECT, INSERT ON nightingale.dental_periodontal_teeth TO nightingale_runtime")
-    op.execute("GRANT SELECT, INSERT ON nightingale.dental_periodontal_sites TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE ON nightingale.dental_periodontal_charts TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT, INSERT ON nightingale.dental_periodontal_chart_histories TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT, INSERT ON nightingale.dental_periodontal_teeth TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT, INSERT ON nightingale.dental_periodontal_sites TO nightingale_runtime"
+    )
 
 
 def downgrade() -> None:
     op.execute("DROP TABLE IF EXISTS nightingale.dental_periodontal_sites CASCADE")
     op.execute("DROP TABLE IF EXISTS nightingale.dental_periodontal_teeth CASCADE")
-    op.execute("DROP TABLE IF EXISTS nightingale.dental_periodontal_chart_histories CASCADE")
+    op.execute(
+        "DROP TABLE IF EXISTS nightingale.dental_periodontal_chart_histories CASCADE"
+    )
     op.execute("DROP TABLE IF EXISTS nightingale.dental_periodontal_charts CASCADE")

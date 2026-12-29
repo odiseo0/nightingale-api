@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -17,8 +17,8 @@ from src.api.analytics.domain.growth import (
     compute_corrected_age_days,
     compute_growth,
     compute_pma_days,
-    format_pma_weeks,
     evaluate_growth_signals,
+    format_pma_weeks,
     sample_growth_reference_bands,
     sample_mixed_who_reference_bands,
 )
@@ -35,14 +35,14 @@ from src.api.analytics.domain.references import (
     INTERGROWTH21_PRETERM_DATASET_SHA256,
     INTERGROWTH21_PRETERM_INDICATORS,
     INTERGROWTH21_PRETERM_VERSION,
-    Indicator,
-    LenHeiMode,
-    ReferenceCode,
-    Sex,
     WHO2006_MAX_AGE_DAYS,
     WHO2006_RECUMBENT_MAX_DAYS,
     WHO_LMS_DATASET_SHA256,
     WHO_LMS_VERSION,
+    Indicator,
+    LenHeiMode,
+    ReferenceCode,
+    Sex,
 )
 from src.api.clinical_records.application.access_cases import (
     clinical_read_scope,
@@ -53,6 +53,8 @@ from src.api.clinical_records.application.clinical_cases import (
 )
 from src.api.clinical_records.application.measurements_cases import (
     read_patient_latest_measurements_by_kind as dao_measurements_latest,
+)
+from src.api.clinical_records.application.measurements_cases import (
     read_patient_measurement_series as dao_measurements_series,
 )
 from src.api.patients.application.patients_cases import (
@@ -121,12 +123,12 @@ async def read_growth(
             ga_days = getattr(profile, "gestational_age_days", None)
             birth_weight_g = getattr(profile, "birth_weight_g", None)
 
-        tz = _account_tz(getattr(getattr(scope.value, "account", None), "time_zone", None))
+        tz = _account_tz(
+            getattr(getattr(scope.value, "account", None), "time_zone", None)
+        )
         lenhei_by_date: dict[date, list] = {}
         if indicator == "weight_for_age":
-            rows = await dao_measurements_series(
-                db, account_id, patient_id, "weight"
-            )
+            rows = await dao_measurements_series(db, account_id, patient_id, "weight")
         elif indicator == "head_circumference_for_age":
             rows = await dao_measurements_series(
                 db, account_id, patient_id, "head_circumference"
@@ -142,9 +144,7 @@ async def read_growth(
                 [*lengths, *heights], key=lambda item: (item.measured_at, item.id)
             )
         else:
-            rows = await dao_measurements_series(
-                db, account_id, patient_id, "weight"
-            )
+            rows = await dao_measurements_series(db, account_id, patient_id, "weight")
             lengths = await dao_measurements_series(
                 db, account_id, patient_id, "length"
             )
@@ -252,7 +252,7 @@ async def read_growth(
                     adjusted_cm, bmi_adjustment = adjust_length_height_cm(
                         partner.value, partner.kind, effective_age_days
                     )
-                    meters = adjusted_cm / Decimal("100")
+                    meters = adjusted_cm / Decimal(100)
                     # Parity rule #6 (AUD-41): BMI quantized ROUND_HALF_UP to 4 decimals.
                     bmi_value = (row.value / (meters * meters)).quantize(
                         Decimal("0.0001"), rounding=ROUND_HALF_UP
@@ -304,7 +304,9 @@ async def read_growth(
                         x_unit=result.x_unit,
                         z_score=str(result.z_score),
                         percentile=str(result.percentile),
-                        length_height_adjustment_cm=str(adj) if adj is not None else None,
+                        length_height_adjustment_cm=str(adj)
+                        if adj is not None
+                        else None,
                         reference_code=result.reference_code,
                         source_measurement_id=str(row.id),
                         source_version=row.version,
@@ -325,7 +327,9 @@ async def read_growth(
                         postmenstrual_weeks=result.postmenstrual_weeks,
                         x_value=result.x_value,
                         x_unit=result.x_unit,
-                        length_height_adjustment_cm=str(adj) if adj is not None else None,
+                        length_height_adjustment_cm=str(adj)
+                        if adj is not None
+                        else None,
                         limit_explanation=result.limit_explanation,
                         source_measurement_id=str(row.id),
                         source_version=row.version,
@@ -333,9 +337,7 @@ async def read_growth(
                 )
 
         resolved_reference_code: ReferenceCode | None = (
-            next(iter(seen_reference_codes))
-            if len(seen_reference_codes) == 1
-            else None
+            next(iter(seen_reference_codes)) if len(seen_reference_codes) == 1 else None
         )
         if len(seen_reference_codes) > 1:
             has_preterm = "intergrowth21_preterm" in seen_reference_codes
@@ -353,7 +355,10 @@ async def read_growth(
             if band_ref == "intergrowth21_preterm" and not is_preterm:
                 band_ref = None
             today_eff: int | None = None
-            if (band_ref is None or not any(p.reference_code == band_ref for p in points)) and patient.birth_date is not None:
+            if (
+                band_ref is None
+                or not any(p.reference_code == band_ref for p in points)
+            ) and patient.birth_date is not None:
                 today = await clinical_today(
                     db,
                     getattr(getattr(scope.value, "account", None), "time_zone", None)
@@ -392,11 +397,20 @@ async def read_growth(
                 is_mixed_who = (
                     reference_code is None
                     and {"who2006", "who2007"}.issubset(seen_reference_codes)
-                    and indicator in ("weight_for_age", "length_height_for_age", "bmi_for_age")
+                    and indicator
+                    in ("weight_for_age", "length_height_for_age", "bmi_for_age")
                 )
                 if is_mixed_who:
-                    xs_06 = [Decimal(p.x_value) for p in points if p.reference_code == "who2006"]
-                    xs_07 = [Decimal(p.x_value) for p in points if p.reference_code == "who2007"]
+                    xs_06 = [
+                        Decimal(p.x_value)
+                        for p in points
+                        if p.reference_code == "who2006"
+                    ]
+                    xs_07 = [
+                        Decimal(p.x_value)
+                        for p in points
+                        if p.reference_code == "who2007"
+                    ]
                     reference_bands = sample_mixed_who_reference_bands(
                         indicator=indicator,
                         sex=sex,
@@ -415,7 +429,9 @@ async def read_growth(
                             else matching[-1].age_days
                         )
                         lenhei_mode: LenHeiMode = (
-                            "length" if last_eff <= WHO2006_RECUMBENT_MAX_DAYS else "height"
+                            "length"
+                            if last_eff <= WHO2006_RECUMBENT_MAX_DAYS
+                            else "height"
                         )
                         # AUD-16: for weight_for_length, restrict band windowing to points in the same posture mode.
                         if indicator == "weight_for_length" and band_ref == "who2006":
@@ -423,7 +439,11 @@ async def read_growth(
                                 p
                                 for p in matching
                                 if (
-                                    (p.corrected_age_days if p.corrected_age_days is not None else p.age_days)
+                                    (
+                                        p.corrected_age_days
+                                        if p.corrected_age_days is not None
+                                        else p.age_days
+                                    )
                                     <= WHO2006_RECUMBENT_MAX_DAYS
                                 )
                                 == (lenhei_mode == "length")
@@ -438,7 +458,9 @@ async def read_growth(
                         win_max_x = None
                         last_eff = today_eff if today_eff is not None else 0
                         lenhei_mode = (
-                            "length" if last_eff <= WHO2006_RECUMBENT_MAX_DAYS else "height"
+                            "length"
+                            if last_eff <= WHO2006_RECUMBENT_MAX_DAYS
+                            else "height"
                         )
                     reference_bands = sample_growth_reference_bands(
                         reference_code=band_ref,
@@ -526,9 +548,13 @@ async def read_pediatric_vitals(
             ga_weeks = getattr(profile, "gestational_age_weeks", None)
             ga_days = getattr(profile, "gestational_age_days", None)
 
-        tz = _account_tz(getattr(getattr(scope.value, "account", None), "time_zone", None))
+        tz = _account_tz(
+            getattr(getattr(scope.value, "account", None), "time_zone", None)
+        )
         today = await clinical_today(
-            db, getattr(getattr(scope.value, "account", None), "time_zone", None) or "America/Caracas"
+            db,
+            getattr(getattr(scope.value, "account", None), "time_zone", None)
+            or "America/Caracas",
         )
         birth_date = getattr(patient, "birth_date", None)
         # Parity rule #7 (AUD-41): birth_date > today yields age_days=None, age_years=None.
@@ -536,8 +562,10 @@ async def read_pediatric_vitals(
         age_years: int | None = None
         if birth_date is not None and today >= birth_date:
             age_days = (today - birth_date).days
-            age_years = today.year - birth_date.year - (
-                (today.month, today.day) < (birth_date.month, birth_date.day)
+            age_years = (
+                today.year
+                - birth_date.year
+                - ((today.month, today.day) < (birth_date.month, birth_date.day))
             )
 
         latest_rows = await dao_measurements_latest(db, account_id, patient_id)
@@ -561,11 +589,19 @@ async def read_pediatric_vitals(
             hr_date = hr_row.measured_at.astimezone(tz).date()
             hr_age_days = (hr_date - birth_date).days
             if hr_age_days >= 0:
-                hr_age_years = hr_date.year - birth_date.year - (
-                    (hr_date.month, hr_date.day) < (birth_date.month, birth_date.day)
+                hr_age_years = (
+                    hr_date.year
+                    - birth_date.year
+                    - (
+                        (hr_date.month, hr_date.day)
+                        < (birth_date.month, birth_date.day)
+                    )
                 )
                 heart_rate_eval = evaluate_heart_rate(
-                    hr_age_days, float(hr_row.value), hr_date.isoformat(), age_years=hr_age_years
+                    hr_age_days,
+                    float(hr_row.value),
+                    hr_date.isoformat(),
+                    age_years=hr_age_years,
                 )
 
         respiratory_rate_eval = None
@@ -573,11 +609,19 @@ async def read_pediatric_vitals(
             rr_date = rr_row.measured_at.astimezone(tz).date()
             rr_age_days = (rr_date - birth_date).days
             if rr_age_days >= 0:
-                rr_age_years = rr_date.year - birth_date.year - (
-                    (rr_date.month, rr_date.day) < (birth_date.month, birth_date.day)
+                rr_age_years = (
+                    rr_date.year
+                    - birth_date.year
+                    - (
+                        (rr_date.month, rr_date.day)
+                        < (birth_date.month, birth_date.day)
+                    )
                 )
                 respiratory_rate_eval = evaluate_respiratory_rate(
-                    rr_age_days, float(rr_row.value), rr_date.isoformat(), age_years=rr_age_years
+                    rr_age_days,
+                    float(rr_row.value),
+                    rr_date.isoformat(),
+                    age_years=rr_age_years,
                 )
 
         bp_eval = None
@@ -599,10 +643,12 @@ async def read_pediatric_vitals(
                 map_str = (
                     str(
                         (
-                            (Decimal(str(bp_sbp)) + Decimal("2") * Decimal(str(bp_dbp)))
-                            / Decimal("3")
+                            (Decimal(str(bp_sbp)) + Decimal(2) * Decimal(str(bp_dbp)))
+                            / Decimal(3)
                         ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-                    ).rstrip("0").rstrip(".")
+                    )
+                    .rstrip("0")
+                    .rstrip(".")
                     if bp_sbp is not None and bp_dbp is not None
                     else None
                 )
@@ -620,8 +666,10 @@ async def read_pediatric_vitals(
                 bp_age_years = age_years
                 if birth_date is not None:
                     bp_age_days = (bp_d - birth_date).days
-                    bp_age_years = bp_d.year - birth_date.year - (
-                        (bp_d.month, bp_d.day) < (birth_date.month, birth_date.day)
+                    bp_age_years = (
+                        bp_d.year
+                        - birth_date.year
+                        - ((bp_d.month, bp_d.day) < (birth_date.month, birth_date.day))
                     )
 
                 height_pct: float | None = None
@@ -657,7 +705,8 @@ async def read_pediatric_vitals(
                         if r.record_status == "valid"
                         and r.value is not None
                         and r.measured_at.astimezone(tz).date() >= birth_date
-                        and abs((r.measured_at.astimezone(tz).date() - bp_d).days) <= 365
+                        and abs((r.measured_at.astimezone(tz).date() - bp_d).days)
+                        <= 365
                     ]
                     lenhei_row = (
                         min(

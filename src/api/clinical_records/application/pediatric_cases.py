@@ -50,9 +50,9 @@ from src.api.clinical_records.domain.pediatric_development import (
     screening_score_valid,
 )
 from src.api.clinical_records.domain.pediatric_physical_exam import (
-    InvalidatePediatricPhysicalExamPayload,
     PHYSICAL_EXAM_SYSTEMS,
     PHYSICAL_EXAM_TARGETED_FIELDS,
+    InvalidatePediatricPhysicalExamPayload,
     PediatricPhysicalExamHistoryResponse,
     PediatricPhysicalExamResponse,
     RecordPediatricPhysicalExamPayload,
@@ -114,9 +114,7 @@ def _development_red_flag_signal(row: PediatricDevelopmentAssessment) -> str | N
         return None
     alerts: list[str] = []
     if row.regression_detected:
-        alerts.append(
-            "se registró pérdida o regresión de hitos previamente adquiridos"
-        )
+        alerts.append("se registró pérdida o regresión de hitos previamente adquiridos")
     pending = set(getattr(row, "milestones_pending_codes", None) or [])
     if pending:
         age_m = int(row.age_months_at_assessment)
@@ -504,9 +502,9 @@ async def apply_pediatric_screening_operation(
                 for f in ASQ3_DOMAIN_SCORE_FIELDS
             ):
                 return Err(AccountRuleError("VALIDATION_ERROR", row.version))
-            if not screening_score_valid(next_instrument, next_score) or not screening_risk_band_valid(
-                next_instrument, next_score, next_band
-            ):
+            if not screening_score_valid(
+                next_instrument, next_score
+            ) or not screening_risk_band_valid(next_instrument, next_score, next_band):
                 return Err(AccountRuleError("VALIDATION_ERROR", row.version))
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
@@ -787,7 +785,9 @@ async def apply_pediatric_physical_exam_operation(
                 db, context.account.id, payload.encounter_id
             )
             if existing is not Empty:
-                return Err(AccountRuleError("INVALID_STATE_TRANSITION", existing.version))
+                return Err(
+                    AccountRuleError("INVALID_STATE_TRANSITION", existing.version)
+                )
 
         now = await clinical_server_time(db)
         exam_data = payload.model_dump(exclude={"patient_id", "encounter_id"})
@@ -1010,7 +1010,10 @@ async def _validate_adolescent_chronology(
     has_puberty_ages = any(v is not None for v in (thelarche, pubarche, menarche))
     if lmp_date is None and (birth_date is None or not has_puberty_ages):
         return True
-    time_zone = getattr(getattr(context, "account", None), "time_zone", None) or "America/Caracas"
+    time_zone = (
+        getattr(getattr(context, "account", None), "time_zone", None)
+        or "America/Caracas"
+    )
     today = await clinical_today(db, time_zone)
     if lmp_date is not None:
         parts = [int(p) for p in lmp_date.split("-")]
@@ -1022,7 +1025,9 @@ async def _validate_adolescent_chronology(
             if tuple(parts) < bd_t[: len(parts)]:
                 return False
     if birth_date is not None and today >= birth_date:
-        age_years_dec = Decimal((today - birth_date).days) / Decimal("365.25") + Decimal("0.25")
+        age_years_dec = Decimal((today - birth_date).days) / Decimal(
+            "365.25"
+        ) + Decimal("0.25")
         for val in (thelarche, pubarche, menarche):
             if val is not None and val > age_years_dec:
                 return False
@@ -1061,7 +1066,9 @@ async def apply_pediatric_adolescent_operation(
             if bool(getattr(existing, "is_confidential", False)) and not context.owner:
                 return Err(AccessDenied())
             return Err(AccountRuleError("VERSION_CONFLICT", existing.version))
-        patient_row = await lock_clinical_patient(db, context.account.id, payload.patient_id)
+        patient_row = await lock_clinical_patient(
+            db, context.account.id, payload.patient_id
+        )
         if patient_row is Empty:
             return Err(AccountObjectNotFound())
         if not await _validate_adolescent_chronology(
@@ -1084,7 +1091,9 @@ async def apply_pediatric_adolescent_operation(
             return Err(AccountObjectNotFound())
 
         now = await clinical_server_time(db)
-        adol_data = {name: getattr(payload, name) for name in ADOLESCENT_ASSESSMENT_DATA_FIELDS}
+        adol_data = {
+            name: getattr(payload, name) for name in ADOLESCENT_ASSESSMENT_DATA_FIELDS
+        }
         if adol_data.get("captured_at_local") is None and occurred_at_local is not None:
             adol_data["captured_at_local"] = occurred_at_local
         row = PediatricAdolescentAssessment(
@@ -1146,7 +1155,9 @@ async def apply_pediatric_adolescent_operation(
                 if not context.owner:
                     return Err(AccessDenied())
                 if not has_adolescent_medicine_module(context):
-                    return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED", row.version))
+                    return Err(
+                        AccountRuleError("SPECIALTY_MODULE_DISABLED", row.version)
+                    )
             if (
                 was_confidential
                 and changes.get("is_confidential") is False
@@ -1168,7 +1179,9 @@ async def apply_pediatric_adolescent_operation(
                 thelarche=changes.get("thelarche_age_years", row.thelarche_age_years),
                 pubarche=changes.get("pubarche_age_years", row.pubarche_age_years),
                 menarche=changes.get("menarche_age_years", row.menarche_age_years),
-                lmp_date=changes.get("last_menstrual_period_date", row.last_menstrual_period_date),
+                lmp_date=changes.get(
+                    "last_menstrual_period_date", row.last_menstrual_period_date
+                ),
             ):
                 return Err(AccountRuleError("VALIDATION_ERROR", row.version))
             if all(getattr(row, name) == value for name, value in changes.items()):

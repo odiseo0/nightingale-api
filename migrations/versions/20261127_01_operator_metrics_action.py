@@ -2,7 +2,6 @@
 
 from alembic import op
 
-
 revision = "20261127_01"
 down_revision = "20261126_02"
 branch_labels = None

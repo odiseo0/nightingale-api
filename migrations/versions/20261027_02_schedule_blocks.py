@@ -24,8 +24,12 @@ def upgrade():
             FOREIGN KEY (account_id,professional_id) REFERENCES nightingale.account_professionals(account_id,professional_id) ON DELETE RESTRICT
         )
     """)
-    op.execute("CREATE INDEX ix_schedule_blocks_professional ON nightingale.schedule_blocks(professional_id,starts_at)")
-    op.execute("CREATE INDEX ix_schedule_blocks_account ON nightingale.schedule_blocks(account_id,professional_id,starts_at)")
+    op.execute(
+        "CREATE INDEX ix_schedule_blocks_professional ON nightingale.schedule_blocks(professional_id,starts_at)"
+    )
+    op.execute(
+        "CREATE INDEX ix_schedule_blocks_account ON nightingale.schedule_blocks(account_id,professional_id,starts_at)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_schedule_block() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -37,9 +41,13 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_schedule_block BEFORE UPDATE ON nightingale.schedule_blocks FOR EACH ROW EXECUTE FUNCTION nightingale.guard_schedule_block()")
+    op.execute(
+        "CREATE TRIGGER guard_schedule_block BEFORE UPDATE ON nightingale.schedule_blocks FOR EACH ROW EXECUTE FUNCTION nightingale.guard_schedule_block()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.guard_schedule_block() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.schedule_blocks TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.schedule_blocks TO nightingale_runtime"
+    )
 
 
 def downgrade():

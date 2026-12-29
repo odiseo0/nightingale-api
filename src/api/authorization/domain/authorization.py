@@ -48,7 +48,9 @@ class TokenRotationRequest(BaseModel):
 
 class DeviceTokenIssued(BaseModel):
     token_type: Literal["Bearer"] = "Bearer"
-    access_token: Annotated[str, StringConstraints(strip_whitespace=False)] = Field(repr=False)
+    access_token: Annotated[str, StringConstraints(strip_whitespace=False)] = Field(
+        repr=False
+    )
     token_id: UUID7
     device_id: UUID7
     user_id: UUID7
@@ -84,7 +86,9 @@ class NativeRegisterRequest(BaseModel):
     @field_validator("full_name", "device_name", "client_version", mode="before")
     @classmethod
     def validate_no_control_chars(cls, value: object) -> object:
-        if isinstance(value, str) and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        if isinstance(value, str) and any(
+            ord(ch) < 32 or ord(ch) == 127 for ch in value
+        ):
             raise ValueError("El campo contiene caracteres no válidos")
         return value
 

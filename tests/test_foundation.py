@@ -28,6 +28,7 @@ class FoundationTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 timeout=30,
+                check=False,
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -56,7 +57,8 @@ class FoundationTests(unittest.TestCase):
         self.assertTrue(result["requires_uri"])
 
     def test_invalid_environment_stops_startup(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             from pydantic import ValidationError
 
             try:
@@ -65,7 +67,9 @@ class FoundationTests(unittest.TestCase):
                 print(json.dumps({"failed": True}))
             else:
                 print(json.dumps({"failed": False}))
-        """, {**self.database_settings(), "API_ENVIRONMENT": "invalid"})
+        """,
+            {**self.database_settings(), "API_ENVIRONMENT": "invalid"},
+        )
 
         self.assertTrue(result["failed"])
 
@@ -161,18 +165,22 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(result["database"], "from_uri")
 
     def test_environment_takes_priority_over_dotenv(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             from pathlib import Path
 
             Path(".env").write_text("API_ENVIRONMENT=production\\n", encoding="utf-8")
             from src.settings.api_settings import api_settings
             print(json.dumps({"environment": api_settings.environment}))
-        """, {"API_ENVIRONMENT": "test"})
+        """,
+            {"API_ENVIRONMENT": "test"},
+        )
 
         self.assertEqual(result["environment"], "test")
 
     def test_import_does_not_connect_and_startup_only_starts_the_listener(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             from unittest.mock import AsyncMock, patch
 
             connect = AsyncMock(side_effect=AssertionError("Unexpected connection"))
@@ -188,13 +196,16 @@ class FoundationTests(unittest.TestCase):
                     start.assert_awaited_once()
                 connect.assert_not_awaited()
             print(json.dumps({"status": status, "connections": connect.await_count}))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(result["status"], 200)
         self.assertEqual(result["connections"], 0)
 
     def test_readiness_closes_its_session_without_committing(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             from unittest.mock import AsyncMock, MagicMock, patch
             from fastapi.testclient import TestClient
             from src.application import app
@@ -218,7 +229,9 @@ class FoundationTests(unittest.TestCase):
                 "closed": database.close.await_count,
                 "commits": database.commit.await_count,
             }))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(result["status"], 200)
         self.assertEqual(result["body"]["database"], "available")
@@ -227,7 +240,8 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(result["commits"], 0)
 
     def test_database_failure_does_not_expose_details_or_stop_liveness(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             from unittest.mock import AsyncMock, MagicMock, patch
             from fastapi.testclient import TestClient
             from sqlalchemy.exc import SQLAlchemyError
@@ -250,7 +264,9 @@ class FoundationTests(unittest.TestCase):
                             "closed": database.close.await_count,
                         })
             print(json.dumps({"responses": responses}))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         for response in result["responses"]:
             self.assertEqual(response["status"], 503)
@@ -260,7 +276,8 @@ class FoundationTests(unittest.TestCase):
         self.assertNotIn("fixture-private-details", json.dumps(result))
 
     def test_readiness_timeout_is_controlled(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             import asyncio
             from unittest.mock import AsyncMock, MagicMock, patch
             from fastapi.testclient import TestClient
@@ -280,13 +297,16 @@ class FoundationTests(unittest.TestCase):
                     with TestClient(app) as client:
                         response = client.get("/health/ready")
             print(json.dumps({"status": response.status_code, "body": response.json()}))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(result["status"], 503)
         self.assertEqual(result["body"]["database"], "unavailable")
 
     def test_existing_session_dependency_closes_without_committing(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             from typing import Annotated
             from unittest.mock import AsyncMock, MagicMock, patch
             from fastapi import Depends
@@ -314,7 +334,9 @@ class FoundationTests(unittest.TestCase):
                 "closed": database.close.await_count,
                 "commits": database.commit.await_count,
             }))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertEqual(result["responses"], [{"open": True}, {"open": True}])
         self.assertEqual(result["sessions"], 2)
@@ -322,14 +344,18 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(result["commits"], 0)
 
     def test_production_has_no_docs_or_openapi_http_routes(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             from src.application import app
             print(json.dumps({"openapi": app.openapi_url, "docs": app.docs_url, "redoc": app.redoc_url}))
-        """, {**self.database_settings(), "API_ENVIRONMENT": "production"})
+        """,
+            {**self.database_settings(), "API_ENVIRONMENT": "production"},
+        )
         self.assertEqual(result, {"openapi": None, "docs": None, "redoc": None})
 
     def test_uvicorn_loads_the_module_app_without_a_custom_entrypoint(self):
-        result = self.run_python("""
+        result = self.run_python(
+            """
             from pathlib import Path
             import tomllib
             import uvicorn
@@ -345,7 +371,9 @@ class FoundationTests(unittest.TestCase):
                 "same_app": config.loaded_app is app,
                 "custom_command": "nightingale-api" in project.get("scripts", {}),
             }))
-        """, self.database_settings())
+        """,
+            self.database_settings(),
+        )
 
         self.assertTrue(result["same_app"])
         self.assertFalse(result["custom_command"])

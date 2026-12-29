@@ -1,5 +1,5 @@
 import unittest
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -32,7 +32,7 @@ from src.api.billing.domain.payments import (
     resubmission,
 )
 
-NOW = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 27, 15, 0, tzinfo=UTC)
 
 
 def draft(amount: str = "18.00", source: str = "base") -> Charge:
@@ -68,7 +68,11 @@ def report(decl: DeclaredPayment | None = None) -> PatientPaymentReport:
 
 
 def rate(value: str = "400.25") -> BcvRate:
-    return BcvRate(rate_ves_per_usd=Decimal(value), rate_date=date(2026, 11, 26), source="bcv-ficticio")
+    return BcvRate(
+        rate_ves_per_usd=Decimal(value),
+        rate_date=date(2026, 11, 26),
+        source="bcv-ficticio",
+    )
 
 
 class ChargeTransitionTests(unittest.TestCase):
@@ -78,7 +82,9 @@ class ChargeTransitionTests(unittest.TestCase):
         issued = issue(charge, NOW)
         self.assertEqual((issued.status, issued.version), ("issued", 2))
         self.assertTrue(visible_to_patient(issued))
-        cancelled = cancel(issued, NOW, "cobro duplicado ficticio", has_active_payments=False)
+        cancelled = cancel(
+            issued, NOW, "cobro duplicado ficticio", has_active_payments=False
+        )
         self.assertEqual(cancelled.status, "cancelled")
         self.assertEqual(cancelled.cancellation_reason, "cobro duplicado ficticio")
 
@@ -141,29 +147,51 @@ class ReportTests(unittest.TestCase):
             declared("18.001")
         with self.assertRaises(ValidationError):
             DeclaredPayment(
-                paid_on=date(2026, 11, 26), amount=Decimal("1.00"),
-                currency="USD", method="x", reference_last4="12345",
+                paid_on=date(2026, 11, 26),
+                amount=Decimal("1.00"),
+                currency="USD",
+                method="x",
+                reference_last4="12345",
             )
 
 
 class PaymentTests(unittest.TestCase):
     def verified(self, amount: str, currency: str) -> VerifiedPayment:
         return VerifiedPayment(
-            paid_on=date(2026, 11, 26), amount=Decimal(amount),
-            currency=currency, method="transferencia ficticia",
+            paid_on=date(2026, 11, 26),
+            amount=Decimal(amount),
+            currency=currency,
+            method="transferencia ficticia",
         )
 
     def test_same_currency_needs_no_rate(self):
         payment = new_payment(
-            uuid4(), report(), uuid4(), uuid4(), uuid4(),
-            self.verified("18.00", "USD"), "USD", None, uuid4(),
+            uuid4(),
+            report(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            self.verified("18.00", "USD"),
+            "USD",
+            None,
+            uuid4(),
         )
-        self.assertEqual((payment.amount, payment.origin, payment.conversion), (Decimal("18.00"), "patient_report", None))
+        self.assertEqual(
+            (payment.amount, payment.origin, payment.conversion),
+            (Decimal("18.00"), "patient_report", None),
+        )
 
     def test_ves_payment_on_usd_charge_freezes_the_conversion(self):
         payment = new_payment(
-            uuid4(), report(declared("40025.00", "VES")), uuid4(), uuid4(), uuid4(),
-            self.verified("40025.00", "VES"), "USD", rate(), uuid4(),
+            uuid4(),
+            report(declared("40025.00", "VES")),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            self.verified("40025.00", "VES"),
+            "USD",
+            rate(),
+            uuid4(),
         )
         self.assertEqual(payment.amount, Decimal("100.00"))
         self.assertEqual(payment.currency, "USD")
@@ -177,15 +205,31 @@ class PaymentTests(unittest.TestCase):
 
     def test_staff_entry_has_no_origin_report(self):
         payment = new_payment(
-            uuid4(), None, uuid4(), uuid4(), uuid4(),
-            self.verified("25.00", "USD"), "USD", None, uuid4(),
+            uuid4(),
+            None,
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            self.verified("25.00", "USD"),
+            "USD",
+            None,
+            uuid4(),
         )
-        self.assertEqual((payment.origin, payment.origin_report_id), ("staff_entry", None))
+        self.assertEqual(
+            (payment.origin, payment.origin_report_id), ("staff_entry", None)
+        )
 
     def test_annulment_keeps_history_and_never_claims_refund(self):
         payment = new_payment(
-            uuid4(), report(), uuid4(), uuid4(), uuid4(),
-            self.verified("18.00", "USD"), "USD", None, uuid4(),
+            uuid4(),
+            report(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            self.verified("18.00", "USD"),
+            "USD",
+            None,
+            uuid4(),
         )
         actor = uuid4()
         annulled = annul(payment, NOW, actor, "duplicado ficticio")
@@ -197,11 +241,14 @@ class PaymentTests(unittest.TestCase):
 
 class GrantTests(unittest.TestCase):
     def grant(self, **kwargs) -> PatientBillingGrant:
-        base = dict(
-            grant_id=uuid4(), account_id=uuid4(), patient_id=uuid4(),
-            appointment_id=uuid4(), actions=["read_charge", "submit_report"],
-            expires_at=NOW + timedelta(days=30),
-        )
+        base = {
+            "grant_id": uuid4(),
+            "account_id": uuid4(),
+            "patient_id": uuid4(),
+            "appointment_id": uuid4(),
+            "actions": ["read_charge", "submit_report"],
+            "expires_at": NOW + timedelta(days=30),
+        }
         base.update(kwargs)
         return PatientBillingGrant(**base)
 

@@ -3,13 +3,19 @@ from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import UUID7, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    UUID7,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from src.api.billing.domain.money import (
     BalanceState,
     BcvRate,
     Currency,
-    usd_to_ves,
     ves_to_usd,
 )
 from src.core.schema import BaseModel
@@ -37,7 +43,9 @@ class DeclaredPayment(PaymentModel):
     method: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     # Optional and always partial; never full bank numbers (D26).
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
-    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
 
     @field_validator("amount")
     @classmethod
@@ -111,7 +119,9 @@ class VerifiedPayment(PaymentModel):
     currency: Currency
     method: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
-    internal_note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    internal_note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
 
 
 class Conversion(PaymentModel):

@@ -37,8 +37,11 @@ def local_instant(day: date, minute: int, zone: ZoneInfo) -> datetime:
 
 
 def free_intervals(
-    opened: list[AbsoluteInterval], busy: list[AbsoluteInterval],
-    start: datetime, end: datetime, duration_minutes: int,
+    opened: list[AbsoluteInterval],
+    busy: list[AbsoluteInterval],
+    start: datetime,
+    end: datetime,
+    duration_minutes: int,
 ) -> list[AbsoluteInterval]:
     """Return maximal free ranges; an interval query does not reserve them."""
     merged: list[tuple[datetime, datetime]] = []
@@ -81,16 +84,25 @@ def free_intervals(
         rounded_end = right.replace(second=0, microsecond=0)
 
         if rounded_end - rounded_start >= timedelta(minutes=duration_minutes):
-            result.append(AbsoluteInterval(starts_at=rounded_start, ends_at=rounded_end))
+            result.append(
+                AbsoluteInterval(starts_at=rounded_start, ends_at=rounded_end)
+            )
 
     return result
 
 
 async def available_schedule(
-    db: AsyncSession, context: AccountContext, professional_id: UUID,
-    start: datetime, end: datetime, duration_minutes: int,
-    *, occupied: tuple[AbsoluteInterval, ...] = (),
-) -> Result[list[AbsoluteInterval], AccessDenied | AccountObjectNotFound | AccountRuleError]:
+    db: AsyncSession,
+    context: AccountContext,
+    professional_id: UUID,
+    start: datetime,
+    end: datetime,
+    duration_minutes: int,
+    *,
+    occupied: tuple[AbsoluteInterval, ...] = (),
+) -> Result[
+    list[AbsoluteInterval], AccessDenied | AccountObjectNotFound | AccountRuleError
+]:
     """T22 must read real occupancy under the professional lock for acceptance."""
     try:
         zone = ZoneInfo(context.account.time_zone)
@@ -105,21 +117,27 @@ async def available_schedule(
                 return schedule
 
             for interval in schedule.value.intervals:
-                opened.append(AbsoluteInterval(
-                    starts_at=local_instant(day, interval.local_start_minute, zone),
-                    ends_at=local_instant(day, interval.local_end_minute, zone),
-                ))
+                opened.append(
+                    AbsoluteInterval(
+                        starts_at=local_instant(day, interval.local_start_minute, zone),
+                        ends_at=local_instant(day, interval.local_end_minute, zone),
+                    )
+                )
 
             if day == last:
                 break
 
             day += timedelta(days=1)
-    except (ValueError, OverflowError, ZoneInfoNotFoundError):
+    except ValueError, OverflowError, ZoneInfoNotFoundError:
         return Err(AccountRuleError("VALIDATION_ERROR"))
 
-    rows = await dao_blocks.overlapping(db, context.account.id, professional_id, start, end)
-    busy = [AbsoluteInterval(starts_at=row.starts_at, ends_at=row.ends_at) for row in rows]
+    rows = await dao_blocks.overlapping(
+        db, context.account.id, professional_id, start, end
+    )
+    busy = [
+        AbsoluteInterval(starts_at=row.starts_at, ends_at=row.ends_at) for row in rows
+    ]
 
-    return Ok(free_intervals(opened, busy + list(occupied), start, end, duration_minutes))
-
-
+    return Ok(
+        free_intervals(opened, busy + list(occupied), start, end, duration_minutes)
+    )

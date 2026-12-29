@@ -69,8 +69,17 @@ from src.core.utils.utils import Empty
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-FINDING_ACTIONS = ("RecordDentalFinding", "UpdateDentalFinding", "ResolveDentalFinding", "InvalidateDentalFinding")
-TREATMENT_ACTIONS = ("AddDentalTreatment", "UpdateDentalTreatment", "InvalidateDentalTreatment")
+FINDING_ACTIONS = (
+    "RecordDentalFinding",
+    "UpdateDentalFinding",
+    "ResolveDentalFinding",
+    "InvalidateDentalFinding",
+)
+TREATMENT_ACTIONS = (
+    "AddDentalTreatment",
+    "UpdateDentalTreatment",
+    "InvalidateDentalTreatment",
+)
 
 
 def finding_response(row: DentalFinding) -> DentalFindingResponse:
@@ -112,12 +121,16 @@ def treatment_response(row: DentalTreatment) -> DentalTreatmentResponse:
 
 
 def _finding_history_fields(state) -> dict:
-    data = state.model_dump(exclude={"finding_id", "version", "created_at", "updated_at"})
+    data = state.model_dump(
+        exclude={"finding_id", "version", "created_at", "updated_at"}
+    )
     return data
 
 
 def _treatment_history_fields(state) -> dict:
-    data = state.model_dump(exclude={"treatment_id", "version", "created_at", "updated_at"})
+    data = state.model_dump(
+        exclude={"treatment_id", "version", "created_at", "updated_at"}
+    )
     return data
 
 
@@ -136,12 +149,16 @@ async def apply_dental_operation(
     if action in FINDING_ACTIONS:
         if not has_dentistry_module(context):
             return Err(AccessDenied())
-        return await _apply_finding(db, context, action, entity_key, expected_version, payload, operation_id)
+        return await _apply_finding(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
 
     if action in TREATMENT_ACTIONS:
         if not has_dentistry_module(context):
             return Err(AccessDenied())
-        return await _apply_treatment(db, context, action, entity_key, expected_version, payload, operation_id)
+        return await _apply_treatment(
+            db, context, action, entity_key, expected_version, payload, operation_id
+        )
 
     if action in PERIODONTAL_ACTIONS:
         return await apply_periodontal_operation(
@@ -166,15 +183,27 @@ async def apply_dental_operation(
     return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
 
 
-async def _apply_finding(db, context, action, entity_key, expected_version, payload, operation_id):
+async def _apply_finding(
+    db, context, action, entity_key, expected_version, payload, operation_id
+):
     if action == "RecordDentalFinding":
         if not isinstance(payload, RecordDentalFindingPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if await dao_dental_findings.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
+        if (
+            await dao_dental_findings.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
+            is not Empty
+        ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
         if payload.encounter_id is not None and not await valid_encounter_for_record(
             db, context.account.id, payload.patient_id, payload.encounter_id
@@ -230,7 +259,8 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
             if not isinstance(payload, InvalidateDentalFindingPayload):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
             if row.layer == "preexisting" and (
-                payload.correction_reason is None or not payload.correction_reason.strip()
+                payload.correction_reason is None
+                or not payload.correction_reason.strip()
             ):
                 return Err(AccountRuleError("VALIDATION_ERROR", row.version))
             row.record_status = "entered-in-error"
@@ -269,11 +299,19 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
                 row.finding_kind,
             ):
                 duplicate = await _active_duplicate_values(
-                    db, context, row.patient_id, candidate_tooth, candidate_surface,
-                    candidate_kind, layer=candidate_layer, exclude_id=row.id,
+                    db,
+                    context,
+                    row.patient_id,
+                    candidate_tooth,
+                    candidate_surface,
+                    candidate_kind,
+                    layer=candidate_layer,
+                    exclude_id=row.id,
                 )
                 if duplicate:
-                    return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
+                    return Err(
+                        AccountRuleError("INVALID_STATE_TRANSITION", row.version)
+                    )
             if all(getattr(row, name) == value for name, value in changes.items()):
                 return Err(AccountRuleError("NO_CHANGES", row.version))
             for name, value in changes.items():
@@ -310,7 +348,15 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
         AccountEffect(
             state,
             state.version,
-            [AccountChange("dental_finding", str(row.id), state, state.version, "clinical_specialty_templates")],
+            [
+                AccountChange(
+                    "dental_finding",
+                    str(row.id),
+                    state,
+                    state.version,
+                    "clinical_specialty_templates",
+                )
+            ],
             False,
         )
     )
@@ -318,12 +364,27 @@ async def _apply_finding(db, context, action, entity_key, expected_version, payl
 
 async def _active_duplicate(db, context, payload) -> bool:
     return await _active_duplicate_values(
-        db, context, payload.patient_id, payload.tooth_fdi, payload.surface,
-        payload.finding_kind, layer=payload.layer,
+        db,
+        context,
+        payload.patient_id,
+        payload.tooth_fdi,
+        payload.surface,
+        payload.finding_kind,
+        layer=payload.layer,
     )
 
 
-async def _active_duplicate_values(db, context, patient_id, tooth_fdi, surface, finding_kind, *, layer="active_finding", exclude_id=None) -> bool:
+async def _active_duplicate_values(
+    db,
+    context,
+    patient_id,
+    tooth_fdi,
+    surface,
+    finding_kind,
+    *,
+    layer="active_finding",
+    exclude_id=None,
+) -> bool:
     return await dao_dental_findings.has_active_duplicate(
         db,
         context.account.id,
@@ -336,16 +397,33 @@ async def _active_duplicate_values(db, context, patient_id, tooth_fdi, surface, 
     )
 
 
-async def _apply_treatment(db, context, action, entity_key, expected_version, payload, operation_id):
+async def _apply_treatment(
+    db, context, action, entity_key, expected_version, payload, operation_id
+):
     if action == "AddDentalTreatment":
         if not isinstance(payload, AddDentalTreatmentPayload):
             return Err(AccountRuleError("VALIDATION_ERROR"))
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
-        if await dao_dental_treatments.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True}) is not Empty:
+        if (
+            await dao_dental_treatments.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
+            is not Empty
+        ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        finding = await dao_dental_findings.get_by(db, where={"account_id": context.account.id, "id": payload.finding_id}, execution_options={"populate_existing": True})
-        if finding is Empty or finding.patient_id != payload.patient_id or finding.record_status != "valid":
+        finding = await dao_dental_findings.get_by(
+            db,
+            where={"account_id": context.account.id, "id": payload.finding_id},
+            execution_options={"populate_existing": True},
+        )
+        if (
+            finding is Empty
+            or finding.patient_id != payload.patient_id
+            or finding.record_status != "valid"
+        ):
             return Err(AccountObjectNotFound())
 
         now = await clinical_server_time(db)
@@ -367,7 +445,12 @@ async def _apply_treatment(db, context, action, entity_key, expected_version, pa
         await dao_dental_treatments.add(db, row)
         event = "created"
     else:
-        row = await dao_dental_treatments.get_by(db, where={"account_id": context.account.id, "id": entity_key}, for_update=True, execution_options={"populate_existing": True})
+        row = await dao_dental_treatments.get_by(
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
         if row is Empty:
             return Err(AccountObjectNotFound())
         if row.version != expected_version:
@@ -425,17 +508,32 @@ async def _apply_treatment(db, context, action, entity_key, expected_version, pa
         AccountEffect(
             state,
             state.version,
-            [AccountChange("dental_treatment", str(row.id), state, state.version, "clinical_specialty_templates")],
+            [
+                AccountChange(
+                    "dental_treatment",
+                    str(row.id),
+                    state,
+                    state.version,
+                    "clinical_specialty_templates",
+                )
+            ],
             False,
         )
     )
 
 
 async def read_dental_findings(
-    db, credential, account_id, patient_id, query: DentalFindingQuery | PageQuery, finding_id=None
+    db,
+    credential,
+    account_id,
+    patient_id,
+    query: DentalFindingQuery | PageQuery,
+    finding_id=None,
 ):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
@@ -445,38 +543,63 @@ async def read_dental_findings(
         if finding_id is None:
             if not isinstance(query, DentalFindingQuery):
                 return Err(AccountRuleError("VALIDATION_ERROR"))
-            rows, total = await dao_dental_findings.page(db, account_id, patient_id, query)
+            rows, total = await dao_dental_findings.page(
+                db, account_id, patient_id, query
+            )
             response = clinical_page(rows, total, finding_response)
             action = "ReadDentalFindings"
         else:
-            row = await dao_dental_findings.get_by(db, where={"account_id": account_id, "id": finding_id}, execution_options={"populate_existing": True})
+            row = await dao_dental_findings.get_by(
+                db,
+                where={"account_id": account_id, "id": finding_id},
+                execution_options={"populate_existing": True},
+            )
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
             response = finding_response(row)
             action = "ReadDentalFinding"
 
-        await record_clinical_read(db, scope.value, action, "dental_finding", str(finding_id or patient_id))
+        await record_clinical_read(
+            db, scope.value, action, "dental_finding", str(finding_id or patient_id)
+        )
 
     return Ok(response)
 
 
-async def read_dental_finding_history(db, credential, account_id, patient_id, finding_id, query: ClinicalHistoryQuery):
+async def read_dental_finding_history(
+    db, credential, account_id, patient_id, finding_id, query: ClinicalHistoryQuery
+):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_dental_findings.get_by(db, where={"account_id": account_id, "id": finding_id}, execution_options={"populate_existing": True})
+        row = await dao_dental_findings.get_by(
+            db,
+            where={"account_id": account_id, "id": finding_id},
+            execution_options={"populate_existing": True},
+        )
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
         rows, total = await dao_dental_finding_histories.get_multi(
-            db, where={"account_id": account_id, "id": finding_id},
-            page=(query.page - 1) * query.shows, shows=query.shows,
-            ordering=[("version", False)], after_version=query.after_version,
+            db,
+            where={"account_id": account_id, "id": finding_id},
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("version", False)],
+            after_version=query.after_version,
         )
         response = clinical_page(rows, total, _finding_history)
-        await record_clinical_read(db, scope.value, "ReadDentalFindingHistory", "dental_finding", str(finding_id))
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadDentalFindingHistory",
+            "dental_finding",
+            str(finding_id),
+        )
 
     return Ok(response)
 
@@ -506,13 +629,21 @@ def _finding_history(row: DentalFindingHistory) -> DentalFindingHistoryResponse:
     )
 
 
-async def read_dental_treatments(db, credential, account_id, patient_id, finding_id, treatment_id=None):
+async def read_dental_treatments(
+    db, credential, account_id, patient_id, finding_id, treatment_id=None
+):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
-        finding = await dao_dental_findings.get_by(db, where={"account_id": account_id, "id": finding_id}, execution_options={"populate_existing": True})
+        finding = await dao_dental_findings.get_by(
+            db,
+            where={"account_id": account_id, "id": finding_id},
+            execution_options={"populate_existing": True},
+        )
         if finding is Empty or finding.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
@@ -521,34 +652,57 @@ async def read_dental_treatments(db, credential, account_id, patient_id, finding
             response = clinical_page(rows, len(rows), treatment_response)
             action = "ReadDentalTreatments"
         else:
-            row = await dao_dental_treatments.get_by(db, where={"account_id": account_id, "id": treatment_id}, execution_options={"populate_existing": True})
+            row = await dao_dental_treatments.get_by(
+                db,
+                where={"account_id": account_id, "id": treatment_id},
+                execution_options={"populate_existing": True},
+            )
             if row is Empty or row.finding_id != finding_id:
                 return Err(AccountObjectNotFound())
             response = treatment_response(row)
             action = "ReadDentalTreatment"
 
-        await record_clinical_read(db, scope.value, action, "dental_treatment", str(treatment_id or finding_id))
+        await record_clinical_read(
+            db, scope.value, action, "dental_treatment", str(treatment_id or finding_id)
+        )
 
     return Ok(response)
 
 
-async def read_dental_treatment_history(db, credential, account_id, patient_id, treatment_id, query: ClinicalHistoryQuery):
+async def read_dental_treatment_history(
+    db, credential, account_id, patient_id, treatment_id, query: ClinicalHistoryQuery
+):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_dental_treatments.get_by(db, where={"account_id": account_id, "id": treatment_id}, execution_options={"populate_existing": True})
+        row = await dao_dental_treatments.get_by(
+            db,
+            where={"account_id": account_id, "id": treatment_id},
+            execution_options={"populate_existing": True},
+        )
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
         rows, total = await dao_dental_treatment_histories.get_multi(
-            db, where={"account_id": account_id, "id": treatment_id},
-            page=(query.page - 1) * query.shows, shows=query.shows,
-            ordering=[("version", False)], after_version=query.after_version,
+            db,
+            where={"account_id": account_id, "id": treatment_id},
+            page=(query.page - 1) * query.shows,
+            shows=query.shows,
+            ordering=[("version", False)],
+            after_version=query.after_version,
         )
         response = clinical_page(rows, total, _treatment_history)
-        await record_clinical_read(db, scope.value, "ReadDentalTreatmentHistory", "dental_treatment", str(treatment_id))
+        await record_clinical_read(
+            db,
+            scope.value,
+            "ReadDentalTreatmentHistory",
+            "dental_treatment",
+            str(treatment_id),
+        )
 
     return Ok(response)
 
@@ -574,18 +728,30 @@ def _treatment_history(row: DentalTreatmentHistory) -> DentalTreatmentHistoryRes
     )
 
 
-async def read_dental_treatment_for_patient(db, credential, account_id, patient_id, treatment_id):
+async def read_dental_treatment_for_patient(
+    db, credential, account_id, patient_id, treatment_id
+):
     async with transaction(db):
-        scope = await clinical_read_scope(db, credential, account_id, "specialty_templates")
+        scope = await clinical_read_scope(
+            db, credential, account_id, "specialty_templates"
+        )
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_dental_treatments.get_by(db, where={"account_id": account_id, "id": treatment_id}, execution_options={"populate_existing": True})
+        row = await dao_dental_treatments.get_by(
+            db,
+            where={"account_id": account_id, "id": treatment_id},
+            execution_options={"populate_existing": True},
+        )
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
         await record_clinical_read(
-            db, scope.value, "ReadDentalTreatment", "dental_treatment", str(treatment_id)
+            db,
+            scope.value,
+            "ReadDentalTreatment",
+            "dental_treatment",
+            str(treatment_id),
         )
 
     return Ok(treatment_response(row))

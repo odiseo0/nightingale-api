@@ -1,14 +1,12 @@
 import asyncio
 import runpy
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid7
 
 import asyncpg
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-from datetime import datetime, timezone
 
 from src.api.accounts.domain.accounts import AccountContext, AccountResponse
 from src.api.authorization.domain.authorization import AuthenticatedActor
@@ -42,16 +40,27 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"fixture-capture" * 4
 
 
 def context() -> AccountContext:
-    now = datetime(2026, 11, 27, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 27, tzinfo=UTC)
     return AccountContext(
-        actor=AuthenticatedActor(user_id=USER_ID, device_id=DEVICE_ID, token_id=uuid7()),
+        actor=AuthenticatedActor(
+            user_id=USER_ID, device_id=DEVICE_ID, token_id=uuid7()
+        ),
         account=AccountResponse(
-            id=ACCOUNT_ID, kind="independent", owner_user_id=USER_ID,
-            display_name="Fixture", time_zone="America/Caracas",
-            location_name="Fixture", location_address="Fixture",
-            location_country="VE", location_state="Fixture",
-            location_city="Fixture", status="active", no_show_grace_minutes=15,
-            created_at=now, updated_at=now, version=1,
+            id=ACCOUNT_ID,
+            kind="independent",
+            owner_user_id=USER_ID,
+            display_name="Fixture",
+            time_zone="America/Caracas",
+            location_name="Fixture",
+            location_address="Fixture",
+            location_country="VE",
+            location_state="Fixture",
+            location_city="Fixture",
+            status="active",
+            no_show_grace_minutes=15,
+            created_at=now,
+            updated_at=now,
+            version=1,
         ),
         device_status="active",
         owner=True,
@@ -98,8 +107,12 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.patient_payment_evidence, nightingale.billing_reviews,
@@ -143,12 +156,16 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         async with self.sessions() as db, db.begin():
             issued = await issue_grant(
-                db, context(),
-                GrantCreateRequest.model_validate({
-                    "operationId": str(uuid7()), "patientId": str(PATIENT_ID),
-                    "chargeId": str(CHARGE_ID),
-                    "actions": ["read_charge", "submit_report", "read_result"],
-                }),
+                db,
+                context(),
+                GrantCreateRequest.model_validate(
+                    {
+                        "operationId": str(uuid7()),
+                        "patientId": str(PATIENT_ID),
+                        "chargeId": str(CHARGE_ID),
+                        "actions": ["read_charge", "submit_report", "read_result"],
+                    }
+                ),
             )
             self.secret = issued.value.secret
 
@@ -181,9 +198,13 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(evidence, 1)
 
             # Check idempotent replay with mismatched payload returns conflict.
-            from src.api.billing.application.review_cases import IdempotencyConflictError
+            from src.api.billing.application.review_cases import (
+                IdempotencyConflictError,
+            )
 
-            mismatched = submit_payload(operationId=str(data.operation_id), amount="99.00")
+            mismatched = submit_payload(
+                operationId=str(data.operation_id), amount="99.00"
+            )
             conflict = await submit_report(db, self.secret, mismatched, PNG)
             self.assertIsInstance(conflict, Err)
             self.assertIsInstance(conflict.error, IdempotencyConflictError)
@@ -200,6 +221,7 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_storage_failure_leaves_zero_report_rows(self):
         from unittest.mock import AsyncMock, patch
+
         from src.core.services import report_storage
 
         data = submit_payload()
@@ -231,10 +253,14 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_capture_is_mandatory_and_validated_by_signature(self):
         async with self.sessions() as db:
-            for content, reason in ((b"", "invalid_size"),
-                                    (b"GIF89a-no", "invalid_type")):
+            for content, reason in (
+                (b"", "invalid_size"),
+                (b"GIF89a-no", "invalid_type"),
+            ):
                 with self.subTest(reason=reason):
-                    result = await submit_report(db, self.secret, submit_payload(), content)
+                    result = await submit_report(
+                        db, self.secret, submit_payload(), content
+                    )
                     self.assertIsInstance(result, Err)
                     self.assertEqual(result.error, ReportRejected(reason))
             count = await self.admin.fetchval(
@@ -262,8 +288,10 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             first = submit_payload()
             await submit_report(db, self.secret, first, PNG)
             pending_chain = await submit_report(
-                db, self.secret,
-                submit_payload(previousReportId=str(first.operation_id)), PNG,
+                db,
+                self.secret,
+                submit_payload(previousReportId=str(first.operation_id)),
+                PNG,
             )
             self.assertIsInstance(pending_chain.error, ReportRejected)
 
@@ -276,8 +304,10 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                 WHERE id='{first.operation_id}';
             """)
             chained = await submit_report(
-                db, self.secret,
-                submit_payload(previousReportId=str(first.operation_id)), PNG,
+                db,
+                self.secret,
+                submit_payload(previousReportId=str(first.operation_id)),
+                PNG,
             )
             self.assertIsInstance(chained, Ok)
             self.assertEqual(chained.value.previous_report_id, first.operation_id)
@@ -318,16 +348,20 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             foreign = await read_own_report(db, self.secret, uuid7())
             self.assertIsInstance(foreign.error, ReportNotFound)
 
-    async def test_submit_blocked_on_inactive_or_suspended_account_while_reads_remain(self):
+    async def test_submit_blocked_on_inactive_or_suspended_account_while_reads_remain(
+        self,
+    ):
         from datetime import timedelta
 
         storage_dir = Path(storage_settings.STORAGE_ROOT) / str(ACCOUNT_ID)
         async with self.sessions() as db:
             first = await submit_report(db, self.secret, submit_payload(), PNG)
             self.assertIsInstance(first, Ok)
-        files_after_first = len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+        files_after_first = (
+            len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+        )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         sub_id = uuid7()
         op_id = uuid7()
         sub_rep_id = uuid7()
@@ -403,7 +437,9 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(listed, Ok)
             self.assertEqual(listed.value["total"], 1)
 
-        files_after_susp = len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+        files_after_susp = (
+            len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+        )
         self.assertEqual(files_after_susp, files_after_first)
 
         # Clear subscription tables and test inactive account status directly.
@@ -420,10 +456,14 @@ class PatientReportTests(unittest.IsolatedAsyncioTestCase):
                 ACCOUNT_ID,
             )
         async with self.sessions() as db:
-            blocked_inactive = await submit_report(db, self.secret, submit_payload(), PNG)
+            blocked_inactive = await submit_report(
+                db, self.secret, submit_payload(), PNG
+            )
             self.assertIsInstance(blocked_inactive, Err)
             self.assertIsInstance(blocked_inactive.error, GrantNotUsable)
-        files_after_inactive = len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+        files_after_inactive = (
+            len(list(storage_dir.glob("*.bin"))) if storage_dir.is_dir() else 0
+        )
         self.assertEqual(files_after_inactive, files_after_first)
 
 

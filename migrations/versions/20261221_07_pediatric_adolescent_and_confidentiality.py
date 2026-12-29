@@ -203,7 +203,9 @@ def upgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_pediatric_adolescent_assessment() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_pediatric_adolescent_assessment() FROM PUBLIC"
+    )
     op.execute(
         "CREATE CONSTRAINT TRIGGER check_ped_adol_current "
         "AFTER INSERT OR UPDATE ON nightingale.pediatric_adolescent_assessments "
@@ -262,7 +264,9 @@ def upgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC"
+    )
 
     op.execute(
         "ALTER TABLE nightingale.patient_notes "
@@ -310,8 +314,12 @@ def downgrade() -> None:
         END; $$
     """)
     op.execute("REVOKE ALL ON FUNCTION nightingale.check_patient_note() FROM PUBLIC")
-    op.execute("ALTER TABLE nightingale.patient_note_histories DROP COLUMN is_adolescent_confidential")
-    op.execute("ALTER TABLE nightingale.patient_notes DROP COLUMN is_adolescent_confidential")
+    op.execute(
+        "ALTER TABLE nightingale.patient_note_histories DROP COLUMN is_adolescent_confidential"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.patient_notes DROP COLUMN is_adolescent_confidential"
+    )
 
     op.execute("""
         CREATE OR REPLACE FUNCTION nightingale.check_clinical_encounter() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -332,9 +340,15 @@ def downgrade() -> None:
             RETURN NEW;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC")
-    op.execute("ALTER TABLE nightingale.clinical_encounter_histories DROP COLUMN is_adolescent_confidential")
-    op.execute("ALTER TABLE nightingale.clinical_encounters DROP COLUMN is_adolescent_confidential")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_clinical_encounter() FROM PUBLIC"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.clinical_encounter_histories DROP COLUMN is_adolescent_confidential"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.clinical_encounters DROP COLUMN is_adolescent_confidential"
+    )
 
     op.execute("DROP TABLE nightingale.pediatric_adolescent_assessments CASCADE")
     op.execute("DROP TABLE nightingale.pediatric_adolescent_assessment_histories")

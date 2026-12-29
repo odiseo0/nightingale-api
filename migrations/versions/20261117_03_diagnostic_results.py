@@ -18,7 +18,9 @@ def upgrade():
         ADD COLUMN diagnostic_reports_access text NOT NULL DEFAULT 'read_write'
         CHECK (diagnostic_reports_access IN ('none','read','read_write'))
     """)
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.operation_receipts
         ADD CONSTRAINT operation_receipts_clinical_section_check
@@ -28,7 +30,9 @@ def upgrade():
             'diagnostic_reports'
         ))
     """)
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -49,9 +53,14 @@ def upgrade():
         $$
     """)
 
-    date = lambda name: DATE.replace("{name}", name)  # noqa: E731
-    reason = lambda name: REASON.replace("{name}", name)  # noqa: E731
-    nonempty = lambda name: NONEMPTY.replace("{name}", name)  # noqa: E731
+    def date(name):
+        return DATE.replace("{name}", name)
+
+    def reason(name):
+        return REASON.replace("{name}", name)
+
+    def nonempty(name):
+        return NONEMPTY.replace("{name}", name)
 
     authors = """,
             created_by_user_id uuid NOT NULL,
@@ -84,28 +93,36 @@ def upgrade():
             f"FOREIGN KEY (account_id,id,version) REFERENCES nightingale.{table}(account_id,id,version) "
             "DEFERRABLE INITIALLY DEFERRED"
         )
-        op.execute(f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-        op.execute(f"CREATE INDEX ix_{table}_receipt ON nightingale.{table}(account_id,actor_user_id,operation_id)")
+        op.execute(
+            f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+        )
+        op.execute(
+            f"CREATE INDEX ix_{table}_receipt ON nightingale.{table}(account_id,actor_user_id,operation_id)"
+        )
         op.execute(f"GRANT SELECT,INSERT ON nightingale.{table} TO nightingale_runtime")
 
     def guards(table):
-        op.execute(f"CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()")
-        op.execute(f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime")
+        op.execute(
+            f"CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()"
+        )
+        op.execute(
+            f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime"
+        )
 
     report_body = f""",
             patient_id uuid NOT NULL,
             encounter_id uuid,
-            {nonempty('source_name')},
+            {nonempty("source_name")},
             source_type text NOT NULL DEFAULT 'unknown' CHECK (source_type IN ('patient','related_person','professional','external_document','unknown')),
-            {date('sample_date')},
-            {date('issued_date')},
+            {date("sample_date")},
+            {date("issued_date")},
             report_kind text NOT NULL CHECK (report_kind IN ('laboratory','imaging','pathology','other')),
             report_status text NOT NULL CHECK (report_status IN ('preliminary','final')),
             attachment_id uuid,
-            {reason('clinical_summary')},
+            {reason("clinical_summary")},
             captured_at_local timestamptz CHECK (captured_at_local IS NULL OR isfinite(captured_at_local)),
             record_status text NOT NULL DEFAULT 'valid' CHECK (record_status IN ('valid','entered-in-error')),
-            {reason('correction_reason')}{authors}"""
+            {reason("correction_reason")}{authors}"""
 
     op.execute(f"""
         CREATE TABLE nightingale.diagnostic_reports (
@@ -120,28 +137,38 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    history("diagnostic_report_histories", "diagnostic_reports", report_body.replace(
-        "source_type text NOT NULL DEFAULT 'unknown' CHECK", "source_type text NOT NULL CHECK"
-    ).replace(
-        "record_status text NOT NULL DEFAULT 'valid' CHECK", "record_status text NOT NULL CHECK"
-    ))
-    op.execute("CREATE INDEX ix_diagnostic_reports_list ON nightingale.diagnostic_reports(account_id,patient_id,record_status,sample_date,id)")
-    op.execute("CREATE INDEX ix_diagnostic_reports_encounter ON nightingale.diagnostic_reports(account_id,encounter_id,patient_id)")
+    history(
+        "diagnostic_report_histories",
+        "diagnostic_reports",
+        report_body.replace(
+            "source_type text NOT NULL DEFAULT 'unknown' CHECK",
+            "source_type text NOT NULL CHECK",
+        ).replace(
+            "record_status text NOT NULL DEFAULT 'valid' CHECK",
+            "record_status text NOT NULL CHECK",
+        ),
+    )
+    op.execute(
+        "CREATE INDEX ix_diagnostic_reports_list ON nightingale.diagnostic_reports(account_id,patient_id,record_status,sample_date,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_diagnostic_reports_encounter ON nightingale.diagnostic_reports(account_id,encounter_id,patient_id)"
+    )
     guards("diagnostic_reports")
 
     result_body = f""",
             patient_id uuid NOT NULL,
             report_id uuid NOT NULL,
-            {nonempty('analyte_name')},
+            {nonempty("analyte_name")},
             result_kind text NOT NULL CHECK (result_kind IN ('numeric','text')),
             value numeric,
-            {reason('text_value')},
-            {reason('unit')},
+            {reason("text_value")},
+            {reason("unit")},
             reference_low numeric,
             reference_high numeric,
-            {reason('reference_text')},
+            {reason("reference_text")},
             record_status text NOT NULL DEFAULT 'valid' CHECK (record_status IN ('valid','entered-in-error')),
-            {reason('correction_reason')}{authors}"""
+            {reason("correction_reason")}{authors}"""
 
     op.execute(f"""
         CREATE TABLE nightingale.diagnostic_report_results (
@@ -159,22 +186,29 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    history("diagnostic_report_result_histories", "diagnostic_report_results", result_body.replace(
-        "record_status text NOT NULL DEFAULT 'valid' CHECK", "record_status text NOT NULL CHECK"
-    ))
-    op.execute("CREATE INDEX ix_diagnostic_report_results_list ON nightingale.diagnostic_report_results(account_id,report_id,record_status,id)")
+    history(
+        "diagnostic_report_result_histories",
+        "diagnostic_report_results",
+        result_body.replace(
+            "record_status text NOT NULL DEFAULT 'valid' CHECK",
+            "record_status text NOT NULL CHECK",
+        ),
+    )
+    op.execute(
+        "CREATE INDEX ix_diagnostic_report_results_list ON nightingale.diagnostic_report_results(account_id,report_id,record_status,id)"
+    )
     guards("diagnostic_report_results")
 
     attachment_body = f""",
             patient_id uuid NOT NULL,
-            {nonempty('file_name')},
-            {nonempty('content_type')},
+            {nonempty("file_name")},
+            {nonempty("content_type")},
             byte_size bigint NOT NULL CHECK (byte_size>0),
             sha256 text NOT NULL CHECK (sha256~'^[0-9a-f]{{64}}$'),
-            {nonempty('storage_key')},
+            {nonempty("storage_key")},
             uploaded_at timestamptz NOT NULL CHECK (isfinite(uploaded_at)),
             record_status text NOT NULL DEFAULT 'valid' CHECK (record_status IN ('valid','entered-in-error')),
-            {reason('correction_reason')}{authors}"""
+            {reason("correction_reason")}{authors}"""
 
     op.execute(f"""
         CREATE TABLE nightingale.report_attachments (
@@ -188,20 +222,39 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    history("report_attachment_histories", "report_attachments", attachment_body.replace(
-        "record_status text NOT NULL DEFAULT 'valid' CHECK", "record_status text NOT NULL CHECK"
-    ))
-    op.execute("CREATE INDEX ix_report_attachments_list ON nightingale.report_attachments(account_id,patient_id,record_status,id)")
-    op.execute("CREATE UNIQUE INDEX uq_report_attachments_storage_key ON nightingale.report_attachments(account_id,sha256)")
+    history(
+        "report_attachment_histories",
+        "report_attachments",
+        attachment_body.replace(
+            "record_status text NOT NULL DEFAULT 'valid' CHECK",
+            "record_status text NOT NULL CHECK",
+        ),
+    )
+    op.execute(
+        "CREATE INDEX ix_report_attachments_list ON nightingale.report_attachments(account_id,patient_id,record_status,id)"
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX uq_report_attachments_storage_key ON nightingale.report_attachments(account_id,sha256)"
+    )
     guards("report_attachments")
 
 
 def downgrade():
-    for table in ("report_attachment_histories", "diagnostic_report_result_histories", "diagnostic_report_histories"):
+    for table in (
+        "report_attachment_histories",
+        "diagnostic_report_result_histories",
+        "diagnostic_report_histories",
+    ):
         op.execute(f"DROP TABLE nightingale.{table} CASCADE")
-    for table in ("report_attachments", "diagnostic_report_results", "diagnostic_reports"):
+    for table in (
+        "report_attachments",
+        "diagnostic_report_results",
+        "diagnostic_reports",
+    ):
         op.execute(f"DROP TABLE nightingale.{table} CASCADE")
-    op.execute("ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check")
+    op.execute(
+        "ALTER TABLE nightingale.operation_receipts DROP CONSTRAINT operation_receipts_clinical_section_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.operation_receipts
         ADD CONSTRAINT operation_receipts_clinical_section_check
@@ -210,7 +263,9 @@ def downgrade():
             'measurements','immunizations','antecedents','declared_medications','care_plans'
         ))
     """)
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     op.execute("""
         ALTER TABLE nightingale.change_log
         ADD CONSTRAINT change_log_audience_check
@@ -230,4 +285,6 @@ def downgrade():
                     FROM jsonb_array_elements_text(value) AS section(item));
         $$
     """)
-    op.execute("ALTER TABLE nightingale.account_memberships DROP COLUMN diagnostic_reports_access")
+    op.execute(
+        "ALTER TABLE nightingale.account_memberships DROP COLUMN diagnostic_reports_access"
+    )

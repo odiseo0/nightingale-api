@@ -18,7 +18,6 @@ from src.api.subscriptions.repository.models import (
     SubscriptionReview,
 )
 from src.core.db import DAO
-from src.core.db.model import Base
 from src.core.schema import BaseModel
 from src.core.utils.utils import Empty, EmptyType, datetime_now
 
@@ -32,6 +31,7 @@ class SubscriptionPlanDAO(DAO[SubscriptionPlan, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
+
     async def all_plans(self, db: AsyncSession) -> list[SubscriptionPlan]:
         rows = await db.scalars(
             select(SubscriptionPlan).order_by(SubscriptionPlan.code)
@@ -104,6 +104,7 @@ class SubscriptionPlanVersionDAO(DAO[SubscriptionPlanVersion, BaseModel, BaseMod
         )
 
         return Empty if row is None else row
+
     async def versions_of(
         self, db: AsyncSession, plan_ids: list[UUID]
     ) -> list[SubscriptionPlanVersion]:
@@ -121,10 +122,13 @@ class AccountSubscriptionDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
         self, db: AsyncSession, account_id: UUID
     ) -> AccountSubscription | EmptyType:
         row = await db.scalar(
-            select(AccountSubscription).where(AccountSubscription.account_id == account_id)
+            select(AccountSubscription).where(
+                AccountSubscription.account_id == account_id
+            )
         )
 
         return Empty if row is None else row
+
     async def by_account_for_update(
         self, db: AsyncSession, account_id: UUID
     ) -> AccountSubscription | EmptyType:
@@ -135,6 +139,7 @@ class AccountSubscriptionDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
+
     async def insert_subscription(
         self,
         db: AsyncSession,
@@ -246,7 +251,10 @@ class PlatformOperatorDAO(DAO[PlatformOperator, BaseModel, BaseModel]):
 
         return Empty if row is None else row
 
-class PlatformOperatorCredentialDAO(DAO[PlatformOperatorCredential, BaseModel, BaseModel]):
+
+class PlatformOperatorCredentialDAO(
+    DAO[PlatformOperatorCredential, BaseModel, BaseModel]
+):
     async def insert_credential(
         self, db: AsyncSession, credential_id: UUID, operator_id: UUID, token_hash: str
     ) -> None:
@@ -305,6 +313,7 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
+
     async def latest_on_or_before(
         self, db: AsyncSession, day: date
     ) -> BcvExchangeRate | EmptyType:
@@ -316,6 +325,7 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
+
     async def page(
         self,
         db: AsyncSession,
@@ -343,9 +353,7 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         total = await db.scalar(select(func.count()).select_from(BcvExchangeRate))
         return total or 0
 
-    async def existing_dates(
-        self, db: AsyncSession, dates: list[date]
-    ) -> set[date]:
+    async def existing_dates(self, db: AsyncSession, dates: list[date]) -> set[date]:
         if not dates:
             return set()
         rows = await db.scalars(
@@ -355,9 +363,7 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         )
         return set(rows)
 
-    async def insert_rates(
-        self, db: AsyncSession, rows: list[dict]
-    ) -> None:
+    async def insert_rates(self, db: AsyncSession, rows: list[dict]) -> None:
         if not rows:
             return
         await self.add_many(
@@ -453,6 +459,7 @@ class PaymentReportDAO(DAO[PaymentReport, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
+
     async def mark_decided(
         self, db: AsyncSession, report_id: UUID, decision: str, expected_version: int
     ) -> bool:
@@ -482,6 +489,7 @@ class PaymentReportDAO(DAO[PaymentReport, BaseModel, BaseModel]):
 
         return Empty if row is None else row
 
+
 class PaymentReportEvidenceDAO(DAO[PaymentReportEvidence, BaseModel, BaseModel]):
     async def by_report(
         self, db: AsyncSession, report_id: UUID
@@ -493,6 +501,7 @@ class PaymentReportEvidenceDAO(DAO[PaymentReportEvidence, BaseModel, BaseModel])
         )
 
         return Empty if row is None else row
+
 
 dao_payment_reports = PaymentReportDAO(PaymentReport)
 dao_report_evidence = PaymentReportEvidenceDAO(PaymentReportEvidence)
@@ -511,6 +520,7 @@ class SubscriptionReviewDAO(DAO[SubscriptionReview, BaseModel, BaseModel]):
 
         return Empty if row is None else row
 
+
 dao_subscription_reviews = SubscriptionReviewDAO(SubscriptionReview)
 
 
@@ -526,6 +536,7 @@ class SubscriptionPeriodDAO(DAO[SubscriptionPeriod, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
+
     async def period_by_origin(
         self, db: AsyncSession, origin_review_id: UUID
     ) -> SubscriptionPeriod | EmptyType:
@@ -536,6 +547,7 @@ class SubscriptionPeriodDAO(DAO[SubscriptionPeriod, BaseModel, BaseModel]):
         )
 
         return Empty if row is None else row
+
     async def insert_period(
         self,
         db: AsyncSession,
@@ -581,7 +593,9 @@ class MetricsDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
                 SubscriptionPlanVersion,
                 SubscriptionPlanVersion.id == AccountSubscription.plan_version_id,
             )
-            .join(SubscriptionPlan, SubscriptionPlan.id == SubscriptionPlanVersion.plan_id)
+            .join(
+                SubscriptionPlan, SubscriptionPlan.id == SubscriptionPlanVersion.plan_id
+            )
             .group_by(SubscriptionPlan.code, AccountSubscription.status)
             .order_by(SubscriptionPlan.code, AccountSubscription.status)
         )
@@ -639,7 +653,9 @@ class MetricsDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
                 SubscriptionPlanVersion,
                 SubscriptionPlanVersion.id == SubscriptionPeriod.plan_version_id,
             )
-            .join(SubscriptionPlan, SubscriptionPlan.id == SubscriptionPlanVersion.plan_id)
+            .join(
+                SubscriptionPlan, SubscriptionPlan.id == SubscriptionPlanVersion.plan_id
+            )
             .group_by(SubscriptionPlan.code, SubscriptionPeriod.periodicity)
             .order_by(SubscriptionPlan.code, SubscriptionPeriod.periodicity)
         )
@@ -650,7 +666,10 @@ class MetricsDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
         # Historical verified amounts stay in their own currency; VES is never
         # revalued nor mixed with USD (§22).
         rows = await db.execute(
-            select(SubscriptionReview.verified_currency, func.sum(SubscriptionReview.verified_amount))
+            select(
+                SubscriptionReview.verified_currency,
+                func.sum(SubscriptionReview.verified_amount),
+            )
             .where(SubscriptionReview.decision == "approved")
             .group_by(SubscriptionReview.verified_currency)
             .order_by(SubscriptionReview.verified_currency)

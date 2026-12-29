@@ -6,7 +6,6 @@ from uuid import uuid7
 
 from src.api.patients.application.patients_cases import (
     booking_patient,
-    profile_bookable,
     profile_satisfies,
 )
 from src.api.patients.domain.patients import PatientProfileResponse
@@ -45,7 +44,9 @@ def _profile_row(**overrides) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
-def _responsible_pair(*, valid_from=None, valid_until=None, phone="4140000000", status="active"):
+def _responsible_pair(
+    *, valid_from=None, valid_until=None, phone="4140000000", status="active"
+):
     rel = SimpleNamespace(
         contact_person_id=uuid7(),
         status=status,
@@ -65,7 +66,9 @@ def _responsible_pair(*, valid_from=None, valid_until=None, phone="4140000000", 
 class BookingDraftPatientsTests(unittest.IsolatedAsyncioTestCase):
     async def test_active_draft_adult_with_phone_and_no_document_is_bookable(self):
         ctx = _context()
-        row = _profile_row(completion_status="draft", identification_basis="own_document")
+        row = _profile_row(
+            completion_status="draft", identification_basis="own_document"
+        )
         appt_at = datetime(2026, 12, 24, 14, 0, tzinfo=UTC)
 
         with (
@@ -86,9 +89,13 @@ class BookingDraftPatientsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(res, Ok)
 
             profile = PatientProfileResponse.model_validate(row)
-            self.assertFalse(await profile_satisfies(AsyncMock(), ctx, profile, appt_at))
+            self.assertFalse(
+                await profile_satisfies(AsyncMock(), ctx, profile, appt_at)
+            )
 
-    async def test_active_draft_minor_without_birth_date_but_with_responsible_is_bookable(self):
+    async def test_active_draft_minor_without_birth_date_but_with_responsible_is_bookable(
+        self,
+    ):
         ctx = _context()
         row = _profile_row(
             completion_status="draft",
@@ -118,7 +125,9 @@ class BookingDraftPatientsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(res, Ok)
 
             profile = PatientProfileResponse.model_validate(row)
-            self.assertFalse(await profile_satisfies(AsyncMock(), ctx, profile, appt_at))
+            self.assertFalse(
+                await profile_satisfies(AsyncMock(), ctx, profile, appt_at)
+            )
 
     async def test_minor_turning_18_on_appointment_date_is_rejected(self):
         ctx = _context()

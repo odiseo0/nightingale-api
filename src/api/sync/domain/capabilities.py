@@ -26,5 +26,12 @@ class CapabilitiesResponse(BaseModel):
     max_page_size: Literal[500] = MAX_PAGE_SIZE
     sync_retention_days: Literal[90] = 90
     snapshot_ttl_seconds: Literal[900] = 900
-    recovery_required_codes: list[Literal["CURSOR_EXPIRED", "SNAPSHOT_EXPIRED", "SNAPSHOT_SCOPE_CHANGED", "RESULT_EXPIRED"]]
+    recovery_required_codes: list[
+        Literal[
+            "CURSOR_EXPIRED",
+            "SNAPSHOT_EXPIRED",
+            "SNAPSHOT_SCOPE_CHANGED",
+            "RESULT_EXPIRED",
+        ]
+    ]
     default_appointment_window: DefaultAppointmentWindow = DefaultAppointmentWindow()

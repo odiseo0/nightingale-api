@@ -3,12 +3,12 @@ from decimal import Decimal
 from typing import Literal, Self
 
 from pydantic import (
-    StrictBool,
-    StrictInt,
     UUID7,
     AwareDatetime,
     ConfigDict,
     Field,
+    StrictBool,
+    StrictInt,
     field_serializer,
     field_validator,
     model_validator,
@@ -49,17 +49,19 @@ def _validate_milestone_code_list(values: list[str]) -> list[str]:
         seen.add(code)
         normalized.append(code)
     return normalized
+
+
 type ScreeningRiskBand = Literal[
     "low", "medium", "high", "pass", "refer", "not_applicable"
 ]
 
 _INSTRUMENT_MAX_SCORES: dict[str, Decimal] = {
-    "mchat_rf": Decimal("20"),
-    "asq3": Decimal("300"),
-    "phq9a": Decimal("27"),
-    "epds": Decimal("30"),
-    "newborn_pulse_ox": Decimal("100"),
-    "hemoglobin_12m": Decimal("30"),
+    "mchat_rf": Decimal(20),
+    "asq3": Decimal(300),
+    "phq9a": Decimal(27),
+    "epds": Decimal(30),
+    "newborn_pulse_ox": Decimal(100),
+    "hemoglobin_12m": Decimal(30),
 }
 
 _INTEGER_SCORE_INSTRUMENTS: frozenset[str] = frozenset(
@@ -96,9 +98,9 @@ def screening_risk_band_valid(
             return False
         if raw_score is None:
             return True
-        if raw_score <= Decimal("2"):
+        if raw_score <= Decimal(2):
             return risk_band == "low"
-        if raw_score <= Decimal("7"):
+        if raw_score <= Decimal(7):
             return risk_band == "medium"
         return risk_band == "high"
     if instrument_code == "phq9a":
@@ -111,12 +113,12 @@ def screening_risk_band_valid(
         if risk_band in ("high", "refer"):
             return True
         if risk_band in ("low", "medium"):
-            if raw_score <= Decimal("4"):
+            if raw_score <= Decimal(4):
                 return risk_band == "low"
-            if raw_score <= Decimal("14"):
+            if raw_score <= Decimal(14):
                 return risk_band == "medium"
             return False
-        return raw_score < Decimal("10")
+        return raw_score < Decimal(10)
     if instrument_code == "epds":
         if risk_band not in ("low", "medium", "high", "pass", "refer"):
             return False
@@ -127,12 +129,12 @@ def screening_risk_band_valid(
         if risk_band in ("high", "refer"):
             return True
         if risk_band in ("low", "medium"):
-            if raw_score <= Decimal("9"):
+            if raw_score <= Decimal(9):
                 return risk_band == "low"
-            if raw_score <= Decimal("12"):
+            if raw_score <= Decimal(12):
                 return risk_band == "medium"
             return False
-        return raw_score < Decimal("10")
+        return raw_score < Decimal(10)
     return True
 
 
@@ -152,7 +154,9 @@ class PediatricDevelopmentFields(BaseModel):
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
     milestones_achieved_codes: list[str] = Field(default_factory=list, max_length=200)
     milestones_pending_codes: list[str] = Field(default_factory=list, max_length=200)
-    executive_function_notes: str | None = Field(default=None, min_length=1, max_length=2000)
+    executive_function_notes: str | None = Field(
+        default=None, min_length=1, max_length=2000
+    )
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
 
@@ -187,7 +191,9 @@ class UpdatePediatricDevelopmentAssessmentPayload(BaseModel):
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
     milestones_achieved_codes: list[str] | None = Field(default=None, max_length=200)
     milestones_pending_codes: list[str] | None = Field(default=None, max_length=200)
-    executive_function_notes: str | None = Field(default=None, min_length=1, max_length=2000)
+    executive_function_notes: str | None = Field(
+        default=None, min_length=1, max_length=2000
+    )
     correction_reason: str | None = Field(default=None, min_length=1, max_length=500)
 
     model_config = ConfigDict(extra="forbid")
@@ -297,9 +303,13 @@ class PediatricScreeningFields(BaseModel):
             raise ValueError(
                 f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
             )
-        if self.self_harm_ideation_positive is not None and self.instrument_code not in (
-            "phq9a",
-            "epds",
+        if (
+            self.self_harm_ideation_positive is not None
+            and self.instrument_code
+            not in (
+                "phq9a",
+                "epds",
+            )
         ):
             raise ValueError(
                 "selfHarmIdeationPositive solo aplica a los instrumentos phq9a y epds"
@@ -310,7 +320,9 @@ class PediatricScreeningFields(BaseModel):
             raise ValueError(
                 "Los sub-puntajes ASQ-3 solo aplican cuando instrumentCode es 'asq3'"
             )
-        if not screening_risk_band_valid(self.instrument_code, self.raw_score, self.risk_band):
+        if not screening_risk_band_valid(
+            self.instrument_code, self.raw_score, self.risk_band
+        ):
             raise ValueError(
                 f"La banda de riesgo '{self.risk_band}' no coincide con el puntaje para {self.instrument_code}"
             )
@@ -348,19 +360,22 @@ class UpdatePediatricScreeningPayload(BaseModel):
         for name in ("instrument_code", "screened_at", "risk_band"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError("Un campo presente no puede ser nulo")
-        if self.instrument_code is not None and self.raw_score is not None:
-            if not screening_score_valid(self.instrument_code, self.raw_score):
-                if (
-                    self.instrument_code in _INTEGER_SCORE_INSTRUMENTS
-                    and self.raw_score % 1 != 0
-                ):
-                    raise ValueError(
-                        f"El puntaje de {self.instrument_code} debe ser un número entero"
-                    )
-                max_score = _INSTRUMENT_MAX_SCORES.get(self.instrument_code)
+        if (
+            self.instrument_code is not None
+            and self.raw_score is not None
+            and not screening_score_valid(self.instrument_code, self.raw_score)
+        ):
+            if (
+                self.instrument_code in _INTEGER_SCORE_INSTRUMENTS
+                and self.raw_score % 1 != 0
+            ):
                 raise ValueError(
-                    f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
+                    f"El puntaje de {self.instrument_code} debe ser un número entero"
                 )
+            max_score = _INSTRUMENT_MAX_SCORES.get(self.instrument_code)
+            raise ValueError(
+                f"El puntaje de {self.instrument_code} no puede exceder {max_score}"
+            )
         if (
             self.instrument_code is not None
             and self.self_harm_ideation_positive is not None
@@ -372,7 +387,9 @@ class UpdatePediatricScreeningPayload(BaseModel):
         if (
             self.instrument_code is not None
             and self.instrument_code != "asq3"
-            and any(getattr(self, name) is not None for name in ASQ3_DOMAIN_SCORE_FIELDS)
+            and any(
+                getattr(self, name) is not None for name in ASQ3_DOMAIN_SCORE_FIELDS
+            )
         ):
             raise ValueError(
                 "Los sub-puntajes ASQ-3 solo aplican cuando instrumentCode es 'asq3'"

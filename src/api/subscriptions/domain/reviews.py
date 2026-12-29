@@ -80,7 +80,9 @@ def ensure_full_payment(review: SubscriptionReview, due: Money) -> None:
         matches = verified.amount == expected
     else:
         # Due amounts come from the USD catalog; a VES due with USD verified is out of scope.
-        raise PaymentMismatchError("verified currency cannot be compared with the due amount")
+        raise PaymentMismatchError(
+            "verified currency cannot be compared with the due amount"
+        )
 
     if not matches:
         raise PaymentMismatchError("verified amount does not match the due amount")

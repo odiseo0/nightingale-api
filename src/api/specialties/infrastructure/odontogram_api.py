@@ -35,7 +35,6 @@ router = APIRouter(
 bearer = HTTPBearer(auto_error=False)
 
 
-
 @router.get("/dental-findings", operation_id="listDentalFindings")
 async def list_findings(
     account_id: UUID7,
@@ -44,13 +43,13 @@ async def list_findings(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DentalFindingResponse]:
-    result = (await read_dental_findings(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            query,
-        ))
+    result = await read_dental_findings(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -76,14 +75,14 @@ async def get_finding(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> DentalFindingResponse:
-    result = (await read_dental_findings(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            PageQuery(),
-            finding_id,
-        ))
+    result = await read_dental_findings(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        PageQuery(),
+        finding_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -97,7 +96,9 @@ async def get_finding(
             assert_never(unexpected)
 
 
-@router.get("/dental-findings/{finding_id}/history", operation_id="listDentalFindingHistory")
+@router.get(
+    "/dental-findings/{finding_id}/history", operation_id="listDentalFindingHistory"
+)
 async def list_finding_history(
     account_id: UUID7,
     patient_id: UUID7,
@@ -106,14 +107,14 @@ async def list_finding_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DentalFindingHistoryResponse]:
-    result = (await read_dental_finding_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            finding_id,
-            query,
-        ))
+    result = await read_dental_finding_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        finding_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -139,13 +140,13 @@ async def list_treatments(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DentalTreatmentResponse]:
-    result = (await read_dental_treatments(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            finding_id,
-        ))
+    result = await read_dental_treatments(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        finding_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -171,13 +172,13 @@ async def get_treatment(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> DentalTreatmentResponse:
-    result = (await read_dental_treatment_for_patient(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            treatment_id,
-        ))
+    result = await read_dental_treatment_for_patient(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        treatment_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -203,14 +204,14 @@ async def list_treatment_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DentalTreatmentHistoryResponse]:
-    result = (await read_dental_treatment_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            treatment_id,
-            query,
-        ))
+    result = await read_dental_treatment_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        treatment_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value

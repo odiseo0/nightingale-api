@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -245,7 +245,7 @@ class UpdatePrescriptionDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_changes(self) -> "UpdatePrescriptionDraftPayload":
+    def require_changes(self) -> UpdatePrescriptionDraftPayload:
         if not self.model_fields_set:
             raise ValueError("La actualización requiere al menos un campo")
         return self
@@ -310,7 +310,7 @@ class UpdateDiagnosticOrderDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_changes(self) -> "UpdateDiagnosticOrderDraftPayload":
+    def require_changes(self) -> UpdateDiagnosticOrderDraftPayload:
         if not self.model_fields_set:
             raise ValueError("La actualización requiere al menos un campo")
         return self
@@ -395,7 +395,7 @@ class UpdateInformedConsentDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_changes(self) -> "UpdateInformedConsentDraftPayload":
+    def require_changes(self) -> UpdateInformedConsentDraftPayload:
         if not self.model_fields_set:
             raise ValueError("La actualización requiere al menos un campo")
         return self
@@ -421,7 +421,7 @@ class CreateParentGuidanceDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_guidance_content(self) -> "CreateParentGuidanceDraftPayload":
+    def require_guidance_content(self) -> CreateParentGuidanceDraftPayload:
         if not (
             self.safety_netting_notes is not None
             or self.anticipatory_guidance_notes is not None
@@ -451,7 +451,7 @@ class UpdateParentGuidanceDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_changes(self) -> "UpdateParentGuidanceDraftPayload":
+    def require_changes(self) -> UpdateParentGuidanceDraftPayload:
         if not self.model_fields_set:
             raise ValueError("La actualización requiere al menos un campo")
         return self
@@ -486,10 +486,13 @@ class UpdateVaccinationCertificateDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_changes(self) -> "UpdateVaccinationCertificateDraftPayload":
+    def require_changes(self) -> UpdateVaccinationCertificateDraftPayload:
         if not self.model_fields_set:
             raise ValueError("La actualización requiere al menos un campo")
-        if "schedule_profile" in self.model_fields_set and self.schedule_profile is None:
+        if (
+            "schedule_profile" in self.model_fields_set
+            and self.schedule_profile is None
+        ):
             raise ValueError("El perfil de esquema vacunal no puede ser nulo")
         return self
 
@@ -538,15 +541,19 @@ class CreateMedicalLeaveDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def validate_leave(self) -> "CreateMedicalLeaveDraftPayload":
+    def validate_leave(self) -> CreateMedicalLeaveDraftPayload:
         if self.end_date < self.start_date:
             raise ValueError("La fecha de fin no puede ser anterior al inicio")
         if (self.end_date - self.start_date).days + 1 > 365:
             raise ValueError("El reposo no puede exceder 365 días")
         if self.include_diagnosis and not (self.diagnosis_text or "").strip():
-            raise ValueError("Debe indicar el diagnóstico si se incluye en el documento")
+            raise ValueError(
+                "Debe indicar el diagnóstico si se incluye en el documento"
+            )
         if not self.include_diagnosis and self.diagnosis_text is not None:
-            raise ValueError("No se puede indicar diagnóstico cuando include_diagnosis es falso")
+            raise ValueError(
+                "No se puede indicar diagnóstico cuando include_diagnosis es falso"
+            )
         return self
 
 
@@ -568,7 +575,7 @@ class UpdateMedicalLeaveDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_changes(self) -> "UpdateMedicalLeaveDraftPayload":
+    def require_changes(self) -> UpdateMedicalLeaveDraftPayload:
         if not self.model_fields_set:
             raise ValueError("La actualización requiere al menos un campo")
         for name in ("scope", "start_date", "end_date", "include_diagnosis"):
@@ -584,7 +591,9 @@ class UpdateMedicalLeaveDraftPayload(BaseModel):
             and "diagnosis_text" in self.model_fields_set
             and self.diagnosis_text is not None
         ):
-            raise ValueError("No se puede indicar diagnóstico cuando include_diagnosis es falso")
+            raise ValueError(
+                "No se puede indicar diagnóstico cuando include_diagnosis es falso"
+            )
         return self
 
 
@@ -629,7 +638,7 @@ class UpdateMedicalCertificateDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_changes(self) -> "UpdateMedicalCertificateDraftPayload":
+    def require_changes(self) -> UpdateMedicalCertificateDraftPayload:
         if not self.model_fields_set:
             raise ValueError("La actualización requiere al menos un campo")
         for name in ("purpose", "certificate_body"):
@@ -695,7 +704,7 @@ class UpdateSpecialistReferralDraftPayload(BaseModel):
         return _nonblank_optional(value)
 
     @model_validator(mode="after")
-    def require_changes(self) -> "UpdateSpecialistReferralDraftPayload":
+    def require_changes(self) -> UpdateSpecialistReferralDraftPayload:
         if not self.model_fields_set:
             raise ValueError("La actualización requiere al menos un campo")
         for name in ("target_specialty", "priority", "referral_reason"):

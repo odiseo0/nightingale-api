@@ -132,8 +132,13 @@ async def current_section_review(
     active_count: int,
 ) -> ClinicalSectionReviewResponse:
     review = await dao_section_reviews.get_by(
-        db, where={"account_id": context.account.id, "patient_id": patient_id, "section": section},
-        execution_options={"populate_existing": True}
+        db,
+        where={
+            "account_id": context.account.id,
+            "patient_id": patient_id,
+            "section": section,
+        },
+        execution_options={"populate_existing": True},
     )
 
     return section_review_response(section, patient_id, review, active_count)
@@ -178,8 +183,13 @@ async def derive_section_review(
         return []
 
     review = await dao_section_reviews.get_by(
-        db, where={"account_id": context.account.id, "patient_id": patient_id, "section": section},
-        execution_options={"populate_existing": True}
+        db,
+        where={
+            "account_id": context.account.id,
+            "patient_id": patient_id,
+            "section": section,
+        },
+        execution_options={"populate_existing": True},
     )
     expected = "has_entries" if pertinent else "unknown"
 
@@ -250,8 +260,13 @@ async def apply_section_review(
         return Err(AccountObjectNotFound())
 
     review = await dao_section_reviews.get_by(
-        db, where={"account_id": context.account.id, "patient_id": patient_id, "section": section},
-        execution_options={"populate_existing": True}
+        db,
+        where={
+            "account_id": context.account.id,
+            "patient_id": patient_id,
+            "section": section,
+        },
+        execution_options={"populate_existing": True},
     )
     current_version = 0 if review is Empty else review.version
 
@@ -341,7 +356,11 @@ async def read_section_review(
         if history:
             rows, total = await dao_section_review_histories.get_multi(
                 db,
-                where={"account_id": account_id, "patient_id": patient_id, "section": section},
+                where={
+                    "account_id": account_id,
+                    "patient_id": patient_id,
+                    "section": section,
+                },
                 page=(query.page - 1) * query.shows,
                 shows=query.shows,
                 ordering=[("version", False)],

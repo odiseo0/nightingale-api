@@ -5,14 +5,14 @@ Revises: 20261211_02
 Create Date: 2026-12-11
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "20261211_03"
-down_revision: Union[str, Sequence[str], None] = "20261211_02"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261211_02"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def _replace_specialty_check(allowed_sql: str) -> None:

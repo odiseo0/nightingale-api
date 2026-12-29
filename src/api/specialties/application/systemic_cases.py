@@ -88,9 +88,7 @@ async def read_dental_systemic_crosscheck(
 
         condition_texts: list[str] = []
         if clinical_level_allows(context, "conditions", "read"):
-            conditions = await valid_conditions_for_patient(
-                db, account_id, patient_id
-            )
+            conditions = await valid_conditions_for_patient(db, account_id, patient_id)
             condition_texts = [item.name for item in conditions]
         else:
             missing_sections.append("conditions")

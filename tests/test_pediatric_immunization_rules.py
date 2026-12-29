@@ -1,7 +1,7 @@
+import unittest
 from contextlib import asynccontextmanager
 from datetime import date
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -177,7 +177,9 @@ class ImmunizationScheduleUseCaseTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsInstance(denied, Err)
 
-        scope = SimpleNamespace(account_id=account_id, user_id=uuid7(), device_id=uuid7(), owner=True)
+        scope = SimpleNamespace(
+            account_id=account_id, user_id=uuid7(), device_id=uuid7(), owner=True
+        )
         patient = SimpleNamespace(id=patient_id, birth_date=date(2026, 1, 1))
         rows = [
             SimpleNamespace(
@@ -320,11 +322,15 @@ class ImmunizationScheduleUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rv.target_doses, 3)
         self.assertEqual(rv.valid_doses_recorded, 2)
         self.assertEqual(rv.next_due_dose_number, 3)
-        self.assertFalse(any(sig.code == "rotavirus_window_exceeded" for sig in res.signals))
+        self.assertFalse(
+            any(sig.code == "rotavirus_window_exceeded" for sig in res.signals)
+        )
 
 
 class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
-    def test_pentavalente_never_satisfies_polio_and_hexavalente_satisfies_all_three(self):
+    def test_pentavalente_never_satisfies_polio_and_hexavalente_satisfies_all_three(
+        self,
+    ):
         birth = date(2026, 1, 1)
         eval_date = date(2026, 7, 15)
 
@@ -455,7 +461,9 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             "p-flu", birth_young, date(2026, 1, 10), [], schedule_profile="ve_pai_svpp"
         )
         f0 = next(s for s in r0.series if s.antigen == "influenza")
-        self.assertEqual((f0.status, f0.target_doses, f0.next_due_dose_number), ("due_now", 2, 1))
+        self.assertEqual(
+            (f0.status, f0.target_doses, f0.next_due_dose_number), ("due_now", 2, 1)
+        )
 
         # 1 dose given 10 days ago -> upcoming for 2nd priming dose
         r1_wait = evaluate_immunization_schedule(
@@ -473,7 +481,9 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             schedule_profile="ve_pai_svpp",
         )
         f1_wait = next(s for s in r1_wait.series if s.antigen == "influenza")
-        self.assertEqual((f1_wait.status, f1_wait.next_due_dose_number), ("upcoming", 2))
+        self.assertEqual(
+            (f1_wait.status, f1_wait.next_due_dose_number), ("upcoming", 2)
+        )
 
         # 1 dose given 35 days ago -> due_now for 2nd priming dose
         r1_due = evaluate_immunization_schedule(
@@ -514,7 +524,9 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             ],
             schedule_profile="ve_pai_svpp",
         )
-        self.assertTrue(any(sig.code == "min_interval_not_met" for sig in r_bad.signals))
+        self.assertTrue(
+            any(sig.code == "min_interval_not_met" for sig in r_bad.signals)
+        )
         f_bad = next(s for s in r_bad.series if s.antigen == "influenza")
         self.assertEqual((f_bad.valid_doses_recorded, f_bad.status), (1, "due_now"))
 
@@ -534,12 +546,22 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             ),
         ]
         r_ok = evaluate_immunization_schedule(
-            "p-flu", birth_young, date(2025, 5, 10), priming, schedule_profile="ve_pai_svpp"
+            "p-flu",
+            birth_young,
+            date(2025, 5, 10),
+            priming,
+            schedule_profile="ve_pai_svpp",
         )
-        self.assertEqual(next(s for s in r_ok.series if s.antigen == "influenza").status, "complete")
+        self.assertEqual(
+            next(s for s in r_ok.series if s.antigen == "influenza").status, "complete"
+        )
 
         r_expired = evaluate_immunization_schedule(
-            "p-flu", birth_young, date(2026, 3, 6), priming, schedule_profile="ve_pai_svpp"
+            "p-flu",
+            birth_young,
+            date(2026, 3, 6),
+            priming,
+            schedule_profile="ve_pai_svpp",
         )
         f_exp = next(s for s in r_expired.series if s.antigen == "influenza")
         self.assertEqual((f_exp.status, f_exp.next_due_dose_number), ("due_now", 3))
@@ -550,7 +572,9 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             "p-flu-old", birth_old, date(2026, 3, 1), [], schedule_profile="ve_pai_svpp"
         )
         fo0 = next(s for s in r_old_0.series if s.antigen == "influenza")
-        self.assertEqual((fo0.status, fo0.target_doses, fo0.next_due_dose_number), ("due_now", 1, 1))
+        self.assertEqual(
+            (fo0.status, fo0.target_doses, fo0.next_due_dose_number), ("due_now", 1, 1)
+        )
 
         old_rec = [
             ImmunizationRecordInput(
@@ -561,16 +585,26 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
         r_old_ok = evaluate_immunization_schedule(
-            "p-flu-old", birth_old, date(2026, 12, 31), old_rec, schedule_profile="ve_pai_svpp"
+            "p-flu-old",
+            birth_old,
+            date(2026, 12, 31),
+            old_rec,
+            schedule_profile="ve_pai_svpp",
         )
         self.assertEqual(
-            next(s for s in r_old_ok.series if s.antigen == "influenza").status, "complete"
+            next(s for s in r_old_ok.series if s.antigen == "influenza").status,
+            "complete",
         )
         r_old_due = evaluate_immunization_schedule(
-            "p-flu-old", birth_old, date(2027, 1, 3), old_rec, schedule_profile="ve_pai_svpp"
+            "p-flu-old",
+            birth_old,
+            date(2027, 1, 3),
+            old_rec,
+            schedule_profile="ve_pai_svpp",
         )
         self.assertEqual(
-            next(s for s in r_old_due.series if s.antigen == "influenza").status, "due_now"
+            next(s for s in r_old_due.series if s.antigen == "influenza").status,
+            "due_now",
         )
 
     def test_ve_preserves_catch_up_live_spacing_and_rotavirus_windows(self):
@@ -607,10 +641,15 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_ag["polio"].status, "catch_up_due")
         self.assertEqual(by_ag["polio"].valid_doses_recorded, 0)
         self.assertEqual(by_ag["rotavirus"].status, "aged_out")
-        self.assertTrue(any(sig.code == "live_vaccine_28d_spacing" for sig in res.signals))
+        self.assertTrue(
+            any(sig.code == "live_vaccine_28d_spacing" for sig in res.signals)
+        )
 
-    async def test_use_case_defaults_to_ve_for_venezuelan_accounts_and_allows_override(self):
+    async def test_use_case_defaults_to_ve_for_venezuelan_accounts_and_allows_override(
+        self,
+    ):
         from pydantic import ValidationError
+
         from src.api.clinical_records.domain.immunization_rules import (
             ImmunizationScheduleEvaluationQuery,
         )
@@ -618,7 +657,9 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             ImmunizationScheduleEvaluationQuery.model_validate({"unknown": "x"})
         with self.assertRaises(ValidationError):
-            ImmunizationScheduleEvaluationQuery.model_validate({"scheduleProfile": "who"})
+            ImmunizationScheduleEvaluationQuery.model_validate(
+                {"scheduleProfile": "who"}
+            )
 
         @asynccontextmanager
         async def fake_tx(_db):
@@ -633,18 +674,27 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             ("CO", "ve_pai_svpp", "ve_pai_svpp"),
         ):
             scope = SimpleNamespace(
-                account=SimpleNamespace(location_country=country, time_zone="America/Caracas"),
+                account=SimpleNamespace(
+                    location_country=country, time_zone="America/Caracas"
+                ),
                 owner=True,
             )
             with (
-                patch("src.api.clinical_records.application.immunizations_cases.transaction", fake_tx),
+                patch(
+                    "src.api.clinical_records.application.immunizations_cases.transaction",
+                    fake_tx,
+                ),
                 patch(
                     "src.api.clinical_records.application.immunizations_cases.clinical_read_scope",
                     AsyncMock(return_value=Ok(scope)),
                 ),
                 patch(
                     "src.api.clinical_records.application.immunizations_cases.clinical_patient",
-                    AsyncMock(return_value=SimpleNamespace(id=patient_id, birth_date=date(2025, 1, 1))),
+                    AsyncMock(
+                        return_value=SimpleNamespace(
+                            id=patient_id, birth_date=date(2025, 1, 1)
+                        )
+                    ),
                 ),
                 patch(
                     "src.api.clinical_records.application.immunizations_cases.clinical_today",
@@ -738,7 +788,10 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
             schedule_profile="ve_pai_svpp",
         )
         flu_exp = next(s for s in res_expired.series if s.antigen == "influenza")
-        self.assertEqual((flu_exp.status, flu_exp.valid_doses_recorded, flu_exp.target_doses), ("due_now", 2, 3))
+        self.assertEqual(
+            (flu_exp.status, flu_exp.valid_doses_recorded, flu_exp.target_doses),
+            ("due_now", 2, 3),
+        )
 
         # Malformed partial string does not crash
         res_bad_str = evaluate_immunization_schedule(
@@ -762,8 +815,11 @@ class VenezuelaPaiSvppImmunizationTests(unittest.IsolatedAsyncioTestCase):
         from src.api.clinical_records.application.immunizations_cases import (
             default_schedule_profile_for_account,
         )
+
         self.assertEqual(
-            default_schedule_profile_for_account(SimpleNamespace(location_country="ve ")),
+            default_schedule_profile_for_account(
+                SimpleNamespace(location_country="ve ")
+            ),
             "ve_pai_svpp",
         )
 

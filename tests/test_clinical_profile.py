@@ -25,7 +25,9 @@ class ClinicalProfileTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             SetPatientSexAtBirthPayload.model_validate({"sourceType": "patient"})
         with self.assertRaises(ValidationError):
-            SetPatientSexAtBirthPayload.model_validate({"sexAtBirth": "other", "actorUserId": str(uuid7())})
+            SetPatientSexAtBirthPayload.model_validate(
+                {"sexAtBirth": "other", "actorUserId": str(uuid7())}
+            )
 
     def test_birth_history_accepts_incremental_version_filter(self):
         self.assertEqual(ClinicalHistoryQuery(afterVersion=2).after_version, 2)
@@ -40,7 +42,9 @@ class ClinicalProfileTests(unittest.TestCase):
         self.assertNotIn("SetPatientSexAtBirth", capabilities.online_only_actions)
 
     def test_age_uses_full_years_and_leap_day_rule(self):
-        patient = SimpleNamespace(patient_id=uuid7(), birth_date=date(2000, 2, 29), version=3)
+        patient = SimpleNamespace(
+            patient_id=uuid7(), birth_date=date(2000, 2, 29), version=3
+        )
         profile = SimpleNamespace(
             sex_at_birth="unknown",
             source_type="patient",
@@ -48,7 +52,9 @@ class ClinicalProfileTests(unittest.TestCase):
             date_added=None,
             date_updated=None,
         )
-        self.assertEqual(clinical_profile_response(profile, patient, date(2026, 2, 28)).age_years, 25)
+        self.assertEqual(
+            clinical_profile_response(profile, patient, date(2026, 2, 28)).age_years, 25
+        )
         response = clinical_profile_response(profile, patient, date(2026, 3, 1))
         self.assertEqual(response.age_years, 26)
         self.assertEqual(response.patient_version, 3)
@@ -56,8 +62,16 @@ class ClinicalProfileTests(unittest.TestCase):
 
     def test_missing_birth_date_produces_no_age(self):
         patient = SimpleNamespace(patient_id=uuid7(), birth_date=None, version=1)
-        profile = SimpleNamespace(sex_at_birth=None, source_type="unknown", version=1, date_added=None, date_updated=None)
-        self.assertIsNone(clinical_profile_response(profile, patient, date(2026, 11, 15)).age_years)
+        profile = SimpleNamespace(
+            sex_at_birth=None,
+            source_type="unknown",
+            version=1,
+            date_added=None,
+            date_updated=None,
+        )
+        self.assertIsNone(
+            clinical_profile_response(profile, patient, date(2026, 11, 15)).age_years
+        )
 
     def test_perinatal_payload_validation_and_offline_capability(self):
         payload = SetPatientPerinatalProfilePayload.model_validate(
@@ -92,6 +106,7 @@ class ClinicalProfileTests(unittest.TestCase):
         import asyncio
         from datetime import UTC, datetime
         from unittest.mock import AsyncMock, patch
+
         from src.api.accounts.domain.accounts import AccountContext, ClinicalPermissions
         from src.api.authorization.domain.authorization import AuthenticatedActor
         from src.core import Err, Ok
@@ -101,7 +116,9 @@ class ClinicalProfileTests(unittest.TestCase):
         user_id = uuid7()
         now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
         ctx = AccountContext(
-            actor=AuthenticatedActor(user_id=user_id, device_id=uuid7(), token_id=uuid7()),
+            actor=AuthenticatedActor(
+                user_id=user_id, device_id=uuid7(), token_id=uuid7()
+            ),
             account=SimpleNamespace(
                 id=account_id,
                 time_zone="America/Caracas",
@@ -112,7 +129,9 @@ class ClinicalProfileTests(unittest.TestCase):
             owner=True,
             clinical_permissions=ClinicalPermissions(),
         )
-        patient = SimpleNamespace(patient_id=patient_id, birth_date=date(2026, 8, 1), version=1)
+        patient = SimpleNamespace(
+            patient_id=patient_id, birth_date=date(2026, 8, 1), version=1
+        )
         stored: dict[str, object] = {}
         history_rows: list[object] = []
 
@@ -125,14 +144,45 @@ class ClinicalProfileTests(unittest.TestCase):
 
         async def run():
             with (
-                patch("src.api.clinical_records.application.clinical_cases.clinical_patient", AsyncMock(return_value=patient)),
-                patch("src.api.clinical_records.application.clinical_cases.lock_clinical_patient", AsyncMock(return_value=patient)),
-                patch("src.api.clinical_records.application.clinical_cases.clinical_server_time", AsyncMock(return_value=now)),
-                patch("src.api.clinical_records.application.clinical_cases.clinical_today", AsyncMock(return_value=date(2026, 12, 11))),
-                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.get_by", AsyncMock(side_effect=lambda *a, **kw: stored.get("profile") or __import__("src.core.utils.utils", fromlist=["Empty"]).Empty)),
-                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.add", AsyncMock(side_effect=fake_add)),
-                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.flush", AsyncMock()),
-                patch("src.api.clinical_records.application.clinical_cases.dao_clinical_profile_histories.add", AsyncMock(side_effect=fake_hist_add)),
+                patch(
+                    "src.api.clinical_records.application.clinical_cases.clinical_patient",
+                    AsyncMock(return_value=patient),
+                ),
+                patch(
+                    "src.api.clinical_records.application.clinical_cases.lock_clinical_patient",
+                    AsyncMock(return_value=patient),
+                ),
+                patch(
+                    "src.api.clinical_records.application.clinical_cases.clinical_server_time",
+                    AsyncMock(return_value=now),
+                ),
+                patch(
+                    "src.api.clinical_records.application.clinical_cases.clinical_today",
+                    AsyncMock(return_value=date(2026, 12, 11)),
+                ),
+                patch(
+                    "src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.get_by",
+                    AsyncMock(
+                        side_effect=lambda *a, **kw: (
+                            stored.get("profile")
+                            or __import__(
+                                "src.core.utils.utils", fromlist=["Empty"]
+                            ).Empty
+                        )
+                    ),
+                ),
+                patch(
+                    "src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.add",
+                    AsyncMock(side_effect=fake_add),
+                ),
+                patch(
+                    "src.api.clinical_records.application.clinical_cases.dao_clinical_profiles.flush",
+                    AsyncMock(),
+                ),
+                patch(
+                    "src.api.clinical_records.application.clinical_cases.dao_clinical_profile_histories.add",
+                    AsyncMock(side_effect=fake_hist_add),
+                ),
             ):
                 from src.api.authorization.domain.errors import AccessDenied
 
@@ -169,7 +219,12 @@ class ClinicalProfileTests(unittest.TestCase):
                     patient_id,
                     0,
                     SetPatientPerinatalProfilePayload.model_validate(
-                        {"gestationalAgeWeeks": 32, "gestationalAgeDays": 3, "birthWeightG": 1600, "sourceType": "professional"}
+                        {
+                            "gestationalAgeWeeks": 32,
+                            "gestationalAgeDays": 3,
+                            "birthWeightG": 1600,
+                            "sourceType": "professional",
+                        }
                     ),
                     uuid7(),
                 )
@@ -240,7 +295,9 @@ class ClinicalProfileTests(unittest.TestCase):
                 self.assertEqual(res4.value.state.apgar_1min, 8)
                 self.assertEqual(res4.value.state.apgar_5min, 9)
                 self.assertEqual(str(res4.value.state.birth_length_cm), "48.50")
-                self.assertEqual(str(res4.value.state.birth_head_circumference_cm), "34.25")
+                self.assertEqual(
+                    str(res4.value.state.birth_head_circumference_cm), "34.25"
+                )
                 self.assertEqual(res4.value.state.blood_type_rh, "O+")
                 self.assertEqual(res4.value.state.prenatal_visits_count, 9)
                 self.assertEqual(res4.value.state.nicu_stay_days, 0)

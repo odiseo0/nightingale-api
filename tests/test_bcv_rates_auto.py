@@ -41,7 +41,9 @@ class AutomaticBcvRateTests(unittest.IsolatedAsyncioTestCase):
 
     def test_parse_bcv_html_rejects_missing_block(self) -> None:
         with self.assertRaises(ValueError):
-            parse_bcv_html("<html><body>Sin tasa</body></html>", fallback_date=date(2026, 12, 26))
+            parse_bcv_html(
+                "<html><body>Sin tasa</body></html>", fallback_date=date(2026, 12, 26)
+            )
 
     def test_parse_dolarapi_json_extracts_rate_and_caracas_date(self) -> None:
         payload = {
@@ -95,7 +97,9 @@ class AutomaticBcvRateTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(fetched)
 
-    def test_parse_dolarapi_history_json_deduplicates_sorts_and_skips_invalid(self) -> None:
+    def test_parse_dolarapi_history_json_deduplicates_sorts_and_skips_invalid(
+        self,
+    ) -> None:
         payload = [
             {"fecha": "2026-12-23", "promedio": 948.9664},
             {"fecha": "bad-date", "promedio": 100.0},

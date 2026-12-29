@@ -77,7 +77,11 @@ async def read_care_plans(
             )
             action = "ReadPatientCarePlans"
         else:
-            row = await dao_care_plans.get_by(db, where={"account_id": account_id, "id": plan_id}, execution_options={"populate_existing": True})
+            row = await dao_care_plans.get_by(
+                db,
+                where={"account_id": account_id, "id": plan_id},
+                execution_options={"populate_existing": True},
+            )
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
             response = plan_response(row, today=today)
@@ -98,7 +102,11 @@ async def read_care_plan_history(
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_care_plans.get_by(db, where={"account_id": account_id, "id": plan_id}, execution_options={"populate_existing": True})
+        row = await dao_care_plans.get_by(
+            db,
+            where={"account_id": account_id, "id": plan_id},
+            execution_options={"populate_existing": True},
+        )
 
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
@@ -153,16 +161,20 @@ _KINDS = {
 async def read_care_plan_children(
     db, credential, account_id, patient_id, plan_id, kind, query, child_id=None
 ):
-    dao, history_dao, to_response, to_history, query_type, entity, action_name = _KINDS[
-        kind
-    ]
+    dao, _history_dao, to_response, _to_history, _query_type, entity, action_name = (
+        _KINDS[kind]
+    )
 
     async with transaction(db):
         scope = await clinical_read_scope(db, credential, account_id, "care_plans")
         if isinstance(scope, Err):
             return scope
 
-        plan = await dao_care_plans.get_by(db, where={"account_id": account_id, "id": plan_id}, execution_options={"populate_existing": True})
+        plan = await dao_care_plans.get_by(
+            db,
+            where={"account_id": account_id, "id": plan_id},
+            execution_options={"populate_existing": True},
+        )
         if plan is Empty or plan.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
@@ -177,7 +189,10 @@ async def read_care_plan_children(
                     where["goal_kind"] = query.goal_kind
                 if query.evaluation_status is not None:
                     where["evaluation_status"] = query.evaluation_status
-            if isinstance(query, CarePlanActionQuery) and query.completion_status is not None:
+            if (
+                isinstance(query, CarePlanActionQuery)
+                and query.completion_status is not None
+            ):
                 where["completion_status"] = query.completion_status
             rows, total = await dao.get_multi(
                 db,
@@ -188,7 +203,11 @@ async def read_care_plan_children(
             )
             response = clinical_page(rows, total, to_response)
         else:
-            row = await dao.get_by(db, where={"account_id": account_id, "id": child_id}, execution_options={"populate_existing": True})
+            row = await dao.get_by(
+                db,
+                where={"account_id": account_id, "id": child_id},
+                execution_options={"populate_existing": True},
+            )
             if row is Empty or row.plan_id != plan_id:
                 return Err(AccountObjectNotFound())
             response = to_response(row)
@@ -210,18 +229,26 @@ async def read_care_plan_child_history(
     child_id,
     query: ClinicalHistoryQuery,
 ):
-    dao, history_dao, to_response, to_history, query_type, entity, _ = _KINDS[kind]
+    dao, history_dao, _to_response, to_history, _query_type, entity, _ = _KINDS[kind]
 
     async with transaction(db):
         scope = await clinical_read_scope(db, credential, account_id, "care_plans")
         if isinstance(scope, Err):
             return scope
 
-        plan = await dao_care_plans.get_by(db, where={"account_id": account_id, "id": plan_id}, execution_options={"populate_existing": True})
+        plan = await dao_care_plans.get_by(
+            db,
+            where={"account_id": account_id, "id": plan_id},
+            execution_options={"populate_existing": True},
+        )
         if plan is Empty or plan.patient_id != patient_id:
             return Err(AccountObjectNotFound())
 
-        row = await dao.get_by(db, where={"account_id": account_id, "id": child_id}, execution_options={"populate_existing": True})
+        row = await dao.get_by(
+            db,
+            where={"account_id": account_id, "id": child_id},
+            execution_options={"populate_existing": True},
+        )
         if row is Empty or row.plan_id != plan_id:
             return Err(AccountObjectNotFound())
 

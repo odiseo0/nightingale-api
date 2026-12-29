@@ -31,10 +31,14 @@ def upgrade():
         )
     """)
     for name, columns in (
-        ("account", "account_id,status,id"), ("recipient", "invitee_user_id,status,id"),
-        ("creator", "account_id,created_by_user_id"), ("receipt", "account_id,invitee_user_id,accepted_operation_id"),
+        ("account", "account_id,status,id"),
+        ("recipient", "invitee_user_id,status,id"),
+        ("creator", "account_id,created_by_user_id"),
+        ("receipt", "account_id,invitee_user_id,accepted_operation_id"),
     ):
-        op.execute(f"CREATE INDEX ix_account_invitations_{name} ON nightingale.account_invitations({columns})")
+        op.execute(
+            f"CREATE INDEX ix_account_invitations_{name} ON nightingale.account_invitations({columns})"
+        )
     op.execute("""
         CREATE FUNCTION nightingale.guard_invitation() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -46,9 +50,13 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_invitation BEFORE UPDATE ON nightingale.account_invitations FOR EACH ROW EXECUTE FUNCTION nightingale.guard_invitation()")
+    op.execute(
+        "CREATE TRIGGER guard_invitation BEFORE UPDATE ON nightingale.account_invitations FOR EACH ROW EXECUTE FUNCTION nightingale.guard_invitation()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.guard_invitation() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.account_invitations TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.account_invitations TO nightingale_runtime"
+    )
 
 
 def downgrade():

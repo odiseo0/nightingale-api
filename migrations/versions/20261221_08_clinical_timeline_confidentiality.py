@@ -62,7 +62,9 @@ PAIRS = """((entry_type='encounter' AND source_section='encounters')
 
 
 def _replace_timeline_constraint(name: str, check_sql: str) -> None:
-    op.execute(f"ALTER TABLE nightingale.patient_clinical_timeline DROP CONSTRAINT {name}")
+    op.execute(
+        f"ALTER TABLE nightingale.patient_clinical_timeline DROP CONSTRAINT {name}"
+    )
     op.execute(
         f"ALTER TABLE nightingale.patient_clinical_timeline ADD CONSTRAINT {name} CHECK ({check_sql})"
     )

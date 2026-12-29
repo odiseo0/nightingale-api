@@ -1,4 +1,3 @@
-from datetime import date
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -143,7 +142,11 @@ async def apply_immunization_operation(
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
         if (
-            await dao_immunizations.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True})
+            await dao_immunizations.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
             is not Empty
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
@@ -178,8 +181,10 @@ async def apply_immunization_operation(
         event = "created"
     else:
         row = await dao_immunizations.get_by(
-            db, where={"account_id": context.account.id, "id": entity_key},
-            for_update=True, execution_options={"populate_existing": True}
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
         )
 
         if row is Empty:
@@ -308,7 +313,11 @@ async def read_immunizations(
             response = clinical_page(rows, total, immunization_response)
             action = "ReadPatientImmunizations"
         else:
-            row = await dao_immunizations.get_by(db, where={"account_id": account_id, "id": immunization_id}, execution_options={"populate_existing": True})
+            row = await dao_immunizations.get_by(
+                db,
+                where={"account_id": account_id, "id": immunization_id},
+                execution_options={"populate_existing": True},
+            )
 
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
@@ -341,7 +350,11 @@ async def read_immunization_history(
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_immunizations.get_by(db, where={"account_id": account_id, "id": immunization_id}, execution_options={"populate_existing": True})
+        row = await dao_immunizations.get_by(
+            db,
+            where={"account_id": account_id, "id": immunization_id},
+            execution_options={"populate_existing": True},
+        )
 
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())
@@ -473,7 +486,11 @@ async def valid_immunization_details_for_certificate(
     # AUD-05 / D58: deduplicate encounter check (no N+1) and preserve valid doses on invalidated
     # encounters while excluding doses linked to confidential adolescent encounters from VAC.
     allowed_enc_ids: dict[UUID, bool] = {}
-    for eid in {r.encounter_id for r in rows if r.record_status == "valid" and r.encounter_id is not None}:
+    for eid in {
+        r.encounter_id
+        for r in rows
+        if r.record_status == "valid" and r.encounter_id is not None
+    }:
         allowed_enc_ids[eid] = await encounter_for_record(
             db, account_id, patient_id, eid, include_confidential=False
         )
@@ -481,7 +498,9 @@ async def valid_immunization_details_for_certificate(
     for row in rows:
         if row.record_status != "valid":
             continue
-        if row.encounter_id is not None and not allowed_enc_ids.get(row.encounter_id, False):
+        if row.encounter_id is not None and not allowed_enc_ids.get(
+            row.encounter_id, False
+        ):
             continue
         results.append(immunization_response(row))
     return results

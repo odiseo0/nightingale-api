@@ -15,7 +15,6 @@ from src.api.authorization.domain.errors import InvalidCredential
 from src.api.clinical_records.application.icd10_cases import search_icd10
 from src.api.clinical_records.domain.icd10 import (
     ICD10_CODE_PATTERN,
-    ICD10_DATASET_PATH,
     ICD10_DATASET_SHA256,
     ICD10_MANIFEST_PATH,
     Icd10Query,
@@ -79,7 +78,9 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
             bad_dataset = tmp_dir / "icd10_dataset.json"
-            bad_dataset.write_text('{"catalogVersion":"bad","entries":[]}', encoding="utf-8")
+            bad_dataset.write_text(
+                '{"catalogVersion":"bad","entries":[]}', encoding="utf-8"
+            )
             with self.assertRaises(ValueError):
                 _load_icd10_catalog_from_paths(
                     bad_dataset, ICD10_MANIFEST_PATH, ICD10_DATASET_SHA256
@@ -98,13 +99,17 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(item.code.startswith("E11") for item in e11_items))
 
         ht_plain, ht_total = search_icd10_catalog("hipertension", page=1, shows=10)
-        ht_accent, ht_accent_total = search_icd10_catalog("HIPERTENSIÓN", page=1, shows=10)
+        ht_accent, ht_accent_total = search_icd10_catalog(
+            "HIPERTENSIÓN", page=1, shows=10
+        )
         self.assertGreater(ht_total, 0)
         self.assertEqual(ht_total, ht_accent_total)
         self.assertEqual([i.code for i in ht_plain], [i.code for i in ht_accent])
         self.assertTrue(any(i.code == "I10" for i in ht_plain))
 
-        far_items, far_total = search_icd10_catalog("faringitis aguda", page=1, shows=10)
+        far_items, far_total = search_icd10_catalog(
+            "faringitis aguda", page=1, shows=10
+        )
         self.assertGreater(far_total, 0)
         self.assertTrue(any(i.code.startswith("J02") for i in far_items))
 
@@ -119,6 +124,7 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
         class _NoopTx:
             async def __aenter__(self):
                 return None
+
             async def __aexit__(self, *args):
                 return False
 
@@ -155,7 +161,9 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
                     new=AsyncMock(return_value=Ok(ctx)),
                 ),
             ):
-                res = await search_icd10(fake_db, "tok", account_id, Icd10Query(q="I10"))
+                res = await search_icd10(
+                    fake_db, "tok", account_id, Icd10Query(q="I10")
+                )
                 self.assertIsInstance(res, Ok)
                 self.assertEqual(res.value.items[0].code, "I10")
 
@@ -177,13 +185,16 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
                     new=AsyncMock(return_value=Ok(denied_ctx)),
                 ),
             ):
-                res = await search_icd10(fake_db, "tok", account_id, Icd10Query(q="I10"))
+                res = await search_icd10(
+                    fake_db, "tok", account_id, Icd10Query(q="I10")
+                )
                 self.assertIsInstance(res, Err)
 
     async def test_http_endpoint_auth_and_query_probe(self):
         class _NoopTx:
             async def __aenter__(self):
                 return None
+
             async def __aexit__(self, *args):
                 return False
 
@@ -195,7 +206,9 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
         app.dependency_overrides[get_db] = override_get_db
         try:
             transport = ASGITransport(app=app)
-            async with AsyncClient(transport=transport, base_url="http://test") as client:
+            async with AsyncClient(
+                transport=transport, base_url="http://test"
+            ) as client:
                 with (
                     patch(
                         "src.api.clinical_records.application.icd10_cases.transaction",
@@ -206,7 +219,9 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
                         new=AsyncMock(return_value=Err(InvalidCredential())),
                     ),
                 ):
-                    r401 = await client.get(f"/v1/accounts/{account_id}/clinical/icd10?q=hipertension")
+                    r401 = await client.get(
+                        f"/v1/accounts/{account_id}/clinical/icd10?q=hipertension"
+                    )
                     self.assertEqual(r401.status_code, 401)
 
                 ctx_ok = _make_context(account_id=account_id, conditions="read")
@@ -231,7 +246,9 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(r200.status_code, 200)
                     body = r200.json()
                     self.assertGreater(body["total"], 0)
-                    self.assertTrue(any(item["code"] == "I10" for item in body["items"]))
+                    self.assertTrue(
+                        any(item["code"] == "I10" for item in body["items"])
+                    )
                     for item in body["items"]:
                         self.assertRegex(item["code"], ICD10_CODE_PATTERN)
 
@@ -241,7 +258,9 @@ class ClinicalRecordsIcd10Tests(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertEqual(r422.status_code, 422)
 
-                ctx_denied = _make_context(account_id=account_id, conditions="none", encounters="none")
+                ctx_denied = _make_context(
+                    account_id=account_id, conditions="none", encounters="none"
+                )
                 with (
                     patch(
                         "src.api.clinical_records.application.icd10_cases.transaction",

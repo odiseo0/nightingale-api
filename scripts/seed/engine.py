@@ -68,8 +68,11 @@ def caracas_utc(
 
 
 def iso_utc(dt: datetime) -> str:
-    return dt.astimezone(UTC).replace(second=0, microsecond=0).isoformat().replace(
-        "+00:00", "Z"
+    return (
+        dt.astimezone(UTC)
+        .replace(second=0, microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
     )
 
 
@@ -275,7 +278,9 @@ async def execute_live_seed(
                     )
                 return existing_account.id, existing_prof.id
             case Err(error):
-                raise RuntimeError(f"No se pudo crear la consulta: {type(error).__name__}")
+                raise RuntimeError(
+                    f"No se pudo crear la consulta: {type(error).__name__}"
+                )
 
     async def provision_seeder_actor(
         db: AsyncSession, role: str, identity: ExternalIdentity
@@ -377,7 +382,7 @@ async def execute_live_seed(
                 assistant_device_id=assistant_device_id,
                 dates=compute_schedule_dates(base_date),
             )
-            for lvl in range(0, target_level + 1):
+            for lvl in range(target_level + 1):
                 level_builders[lvl](ctx)
 
             validate_planned_operations(ctx.planned, manifest)
@@ -426,9 +431,7 @@ async def execute_live_seed(
                         "payload": item.payload,
                     }
                 )
-                res = await accept_operation(
-                    db, token, account_id, envelope, corr_id
-                )
+                res = await accept_operation(db, token, account_id, envelope, corr_id)
                 match res:
                     case Ok(op_res):
                         if op_res.status == "accepted":
@@ -469,13 +472,12 @@ async def execute_live_seed(
             manifest.max_level_applied = max(manifest.max_level_applied, target_level)
     finally:
         if device_ids_to_revoke:
-            async with async_session_factory() as db:
-                async with transaction(db):
-                    now = await dao_users.get_server_time(db)
-                    for dev_id in device_ids_to_revoke:
-                        await dao_device_tokens.revoke_for_device(
-                            db, dev_id, now, commit=False
-                        )
+            async with async_session_factory() as db, transaction(db):
+                now = await dao_users.get_server_time(db)
+                for dev_id in device_ids_to_revoke:
+                    await dao_device_tokens.revoke_for_device(
+                        db, dev_id, now, commit=False
+                    )
         await engine.dispose()
 
     return {

@@ -93,9 +93,7 @@ async def _snapshot_catalog(
     return sync_items
 
 
-async def _snapshot_operations(
-    db: AsyncSession, account_id: UUID
-) -> list[SyncItem]:
+async def _snapshot_operations(db: AsyncSession, account_id: UUID) -> list[SyncItem]:
     movements = await dao_inventory_movements.all_for_account(db, account_id)
     orders = await dao_inventory_restock_orders.all_for_account(db, account_id)
     lines = await dao_inventory_restock_order_items.all_for_account(db, account_id)

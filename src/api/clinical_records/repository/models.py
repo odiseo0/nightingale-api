@@ -40,7 +40,9 @@ class PatientNote(Date, Base):
     encounter_id: Mapped[UUID | None]
     body: Mapped[str] = mapped_column(Text)
     captured_at_local: Mapped[datetime | None]
-    is_adolescent_confidential: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    is_adolescent_confidential: Mapped[bool] = mapped_column(
+        Boolean, server_default="false"
+    )
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[UUID]
@@ -63,7 +65,6 @@ class PatientNoteHistory(Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
-
 
 
 class PatientMeasurement(Date, Base):
@@ -108,7 +109,6 @@ class PatientMeasurementHistory(Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
-
 
 
 class PatientImmunization(Date, Base):
@@ -173,7 +173,6 @@ class PatientImmunizationHistory(Base):
     changed_at: Mapped[datetime]
 
 
-
 class PatientAntecedent(Date, Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
@@ -210,7 +209,6 @@ class PatientAntecedentHistory(Base):
     actor_user_id: Mapped[UUID]
     operation_id: Mapped[UUID]
     changed_at: Mapped[datetime]
-
 
 
 class PatientClinicalTimeline(Base):
@@ -317,7 +315,6 @@ class PediatricDevelopmentAssessmentHistory(Base):
     changed_at: Mapped[datetime]
 
 
-
 class PediatricScreening(Date, Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
@@ -376,29 +373,51 @@ class PediatricPhysicalExam(Date, Base):
     examined_at: Mapped[datetime]
     captured_at_local: Mapped[datetime | None]
     age_stage: Mapped[str | None] = mapped_column(Text)
-    general_appearance_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    general_appearance_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
     general_appearance_note: Mapped[str | None] = mapped_column(Text)
     skin_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
     skin_note: Mapped[str | None] = mapped_column(Text)
     head_ent_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
     head_ent_note: Mapped[str | None] = mapped_column(Text)
-    cardiopulmonary_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    cardiopulmonary_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
     cardiopulmonary_note: Mapped[str | None] = mapped_column(Text)
     abdomen_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
     abdomen_note: Mapped[str | None] = mapped_column(Text)
-    genitourinary_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    genitourinary_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
     genitourinary_note: Mapped[str | None] = mapped_column(Text)
-    musculoskeletal_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    musculoskeletal_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
     musculoskeletal_note: Mapped[str | None] = mapped_column(Text)
-    neurological_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    neurological_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
     neurological_note: Mapped[str | None] = mapped_column(Text)
-    anterior_fontanelle_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
-    ortolani_barlow_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
-    meningeal_signs_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
-    reflex_rooting_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
-    reflex_sucking_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    anterior_fontanelle_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    ortolani_barlow_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    meningeal_signs_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    reflex_rooting_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
+    reflex_sucking_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
     reflex_moro_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
-    reflex_palmar_grasp_status: Mapped[str] = mapped_column(Text, server_default="not_examined")
+    reflex_palmar_grasp_status: Mapped[str] = mapped_column(
+        Text, server_default="not_examined"
+    )
     summary_notes: Mapped[str | None] = mapped_column(Text)
     record_status: Mapped[str] = mapped_column(Text, server_default="valid")
     correction_reason: Mapped[str | None] = mapped_column(Text)

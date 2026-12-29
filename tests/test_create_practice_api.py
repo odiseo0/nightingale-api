@@ -127,20 +127,44 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
             patch.object(
                 self.cases,
                 "authenticate",
-                AsyncMock(return_value=Ok(AuthenticatedActor(user_id, device_id, uuid7()))),
+                AsyncMock(
+                    return_value=Ok(AuthenticatedActor(user_id, device_id, uuid7()))
+                ),
             ),
-            patch.object(self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)),
-            patch.object(self.cases.dao_accounts, "is_known_time_zone", AsyncMock(return_value=True)),
-            patch.object(self.cases.dao_accounts, "get_by", AsyncMock(return_value=Empty)),
-            patch.object(self.cases.dao_professionals, "get_by", AsyncMock(return_value=Empty)),
-            patch.object(self.cases.dao_accounts, "create", side_effect=fake_create_account),
-            patch.object(self.cases.dao_memberships, "create_membership", AsyncMock()) as mock_mem,
-            patch.object(self.cases.dao_professionals, "create", AsyncMock(return_value=fake_prof)) as mock_prof,
-            patch.object(self.cases.dao_account_professionals, "link", AsyncMock()) as mock_link,
+            patch.object(
+                self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)
+            ),
+            patch.object(
+                self.cases.dao_accounts,
+                "is_known_time_zone",
+                AsyncMock(return_value=True),
+            ),
+            patch.object(
+                self.cases.dao_accounts, "get_by", AsyncMock(return_value=Empty)
+            ),
+            patch.object(
+                self.cases.dao_professionals, "get_by", AsyncMock(return_value=Empty)
+            ),
+            patch.object(
+                self.cases.dao_accounts, "create", side_effect=fake_create_account
+            ),
+            patch.object(
+                self.cases.dao_memberships, "create_membership", AsyncMock()
+            ) as mock_mem,
+            patch.object(
+                self.cases.dao_professionals,
+                "create",
+                AsyncMock(return_value=fake_prof),
+            ) as mock_prof,
+            patch.object(
+                self.cases.dao_account_professionals, "link", AsyncMock()
+            ) as mock_link,
             patch.object(self.cases, "create_head", AsyncMock()) as mock_head,
             patch.object(self.cases, "record_control", AsyncMock()) as mock_audit,
         ):
-            result = await self.cases.create_own_practice(object(), "ngt_token", payload)
+            result = await self.cases.create_own_practice(
+                object(), "ngt_token", payload
+            )
 
         self.assertIsInstance(result, Ok)
         self.assertIsInstance(result.value, AccountResponse)
@@ -152,7 +176,9 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         mock_head.assert_awaited_once()
         mock_audit.assert_awaited_once()
 
-    async def test_create_own_practice_rejects_invalid_credential_duplicate_tz_and_inactive_prof(self):
+    async def test_create_own_practice_rejects_invalid_credential_duplicate_tz_and_inactive_prof(
+        self,
+    ):
         payload = CreatePracticeRequest.model_validate(_valid_payload())
         now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
         actor = AuthenticatedActor(uuid7(), uuid7(), uuid7())
@@ -163,7 +189,11 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(self.cases, "transaction", fake_tx),
-            patch.object(self.cases, "authenticate", AsyncMock(return_value=Err(InvalidCredential()))),
+            patch.object(
+                self.cases,
+                "authenticate",
+                AsyncMock(return_value=Err(InvalidCredential())),
+            ),
         ):
             res = await self.cases.create_own_practice(object(), None, payload)
             self.assertIsInstance(res, Err)
@@ -172,8 +202,14 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(self.cases, "transaction", fake_tx),
             patch.object(self.cases, "authenticate", AsyncMock(return_value=Ok(actor))),
-            patch.object(self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)),
-            patch.object(self.cases.dao_accounts, "is_known_time_zone", AsyncMock(return_value=False)),
+            patch.object(
+                self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)
+            ),
+            patch.object(
+                self.cases.dao_accounts,
+                "is_known_time_zone",
+                AsyncMock(return_value=False),
+            ),
         ):
             res = await self.cases.create_own_practice(object(), "ngt_token", payload)
             self.assertIsInstance(res, Err)
@@ -182,9 +218,19 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(self.cases, "transaction", fake_tx),
             patch.object(self.cases, "authenticate", AsyncMock(return_value=Ok(actor))),
-            patch.object(self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)),
-            patch.object(self.cases.dao_accounts, "is_known_time_zone", AsyncMock(return_value=True)),
-            patch.object(self.cases.dao_accounts, "get_by", AsyncMock(return_value=SimpleNamespace(id=uuid7()))),
+            patch.object(
+                self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)
+            ),
+            patch.object(
+                self.cases.dao_accounts,
+                "is_known_time_zone",
+                AsyncMock(return_value=True),
+            ),
+            patch.object(
+                self.cases.dao_accounts,
+                "get_by",
+                AsyncMock(return_value=SimpleNamespace(id=uuid7())),
+            ),
         ):
             res = await self.cases.create_own_practice(object(), "ngt_token", payload)
             self.assertIsInstance(res, Err)
@@ -193,9 +239,17 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(self.cases, "transaction", fake_tx),
             patch.object(self.cases, "authenticate", AsyncMock(return_value=Ok(actor))),
-            patch.object(self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)),
-            patch.object(self.cases.dao_accounts, "is_known_time_zone", AsyncMock(return_value=True)),
-            patch.object(self.cases.dao_accounts, "get_by", AsyncMock(return_value=Empty)),
+            patch.object(
+                self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)
+            ),
+            patch.object(
+                self.cases.dao_accounts,
+                "is_known_time_zone",
+                AsyncMock(return_value=True),
+            ),
+            patch.object(
+                self.cases.dao_accounts, "get_by", AsyncMock(return_value=Empty)
+            ),
             patch.object(
                 self.cases.dao_professionals,
                 "get_by",
@@ -206,7 +260,9 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(res, Err)
             self.assertIsInstance(res.error, AccessDenied)
 
-    async def test_bootstrap_practice_checks_time_zone_before_identity_and_rolls_back_on_error(self):
+    async def test_bootstrap_practice_checks_time_zone_before_identity_and_rolls_back_on_error(
+        self,
+    ):
         from src.api.accounts.domain.accounts import BootstrapPracticeInput
 
         payload = BootstrapPracticeInput.model_validate(
@@ -231,8 +287,14 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(self.cases, "transaction", recording_tx),
-            patch.object(self.cases.dao_accounts, "can_bootstrap", AsyncMock(return_value=True)),
-            patch.object(self.cases.dao_accounts, "is_known_time_zone", AsyncMock(return_value=False)),
+            patch.object(
+                self.cases.dao_accounts, "can_bootstrap", AsyncMock(return_value=True)
+            ),
+            patch.object(
+                self.cases.dao_accounts,
+                "is_known_time_zone",
+                AsyncMock(return_value=False),
+            ),
             patch.object(self.cases, "ensure_identity", AsyncMock()) as mock_ensure,
         ):
             res = await self.cases.bootstrap_practice(object(), payload)
@@ -254,9 +316,17 @@ class CreateOwnPracticeUseCaseTests(unittest.IsolatedAsyncioTestCase):
         now = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
         with (
             patch.object(self.cases, "transaction", recording_tx),
-            patch.object(self.cases.dao_accounts, "can_bootstrap", AsyncMock(return_value=True)),
-            patch.object(self.cases.dao_accounts, "is_known_time_zone", AsyncMock(return_value=True)),
-            patch.object(self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)),
+            patch.object(
+                self.cases.dao_accounts, "can_bootstrap", AsyncMock(return_value=True)
+            ),
+            patch.object(
+                self.cases.dao_accounts,
+                "is_known_time_zone",
+                AsyncMock(return_value=True),
+            ),
+            patch.object(
+                self.cases.dao_accounts, "get_server_time", AsyncMock(return_value=now)
+            ),
             patch.object(
                 self.cases,
                 "ensure_identity",

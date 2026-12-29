@@ -181,9 +181,8 @@ async def apply_general_physical_exam_operation(
 ) -> Result[AccountEffect, AccessDenied | AccountObjectNotFound | AccountRuleError]:
     if context.clinical_permissions.encounters != "read_write":
         return Err(AccessDenied())
-    if (
-        action != "InvalidateGeneralPhysicalExam"
-        and not is_general_medicine_mode(context)
+    if action != "InvalidateGeneralPhysicalExam" and not is_general_medicine_mode(
+        context
     ):
         return Err(AccountRuleError("SPECIALTY_MODULE_DISABLED"))
 
@@ -201,7 +200,10 @@ async def apply_general_physical_exam_operation(
         if existing is not Empty:
             return Err(AccountRuleError("VERSION_CONFLICT", existing.version))
 
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
 
         if payload.encounter_id is not None:

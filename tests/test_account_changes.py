@@ -13,24 +13,65 @@ from src.api.accounts.domain.accounts import (
 class AccountChangeSchemaTests(unittest.TestCase):
     def test_scope_changes_and_clinical_columns_match_the_existing_contract(self):
         from src.api.accounts.domain.accounts import ClinicalPermissions
-        from src.api.accounts.domain.policies import clinical_permission_values, operation_policies, scope_changes
+        from src.api.accounts.domain.policies import (
+            clinical_permission_values,
+            operation_policies,
+            scope_changes,
+        )
 
-        expected = {"RegisterAccountDevice", "AcceptInvitation", "SetAccountStatus", "SetMembershipStatus",
-                    "SetMemberClinicalPermissions", "SetMemberBillingPermissions",
-                    "SetMemberClinicalDocumentPermissions", "SetMemberInventoryPermissions",
-                    "RevokeAccountDevice", "RestoreAccountDevice"}
-        self.assertEqual({name for name in operation_policies() if scope_changes(name)}, expected)
+        expected = {
+            "RegisterAccountDevice",
+            "AcceptInvitation",
+            "SetAccountStatus",
+            "SetMembershipStatus",
+            "SetMemberClinicalPermissions",
+            "SetMemberBillingPermissions",
+            "SetMemberClinicalDocumentPermissions",
+            "SetMemberInventoryPermissions",
+            "RevokeAccountDevice",
+            "RestoreAccountDevice",
+        }
+        self.assertEqual(
+            {name for name in operation_policies() if scope_changes(name)}, expected
+        )
         self.assertFalse(scope_changes("UnknownAction"))
-        values = clinical_permission_values(ClinicalPermissions(clinical_profile="none", notes="read"))
-        self.assertEqual(set(values), {name + "_access" for name in (
-            "clinical_profile", "conditions", "allergies", "encounters", "notes", "measurements", "immunizations", "antecedents", "declared_medications", "care_plans", "diagnostic_reports", "specialty_templates")})
+        values = clinical_permission_values(
+            ClinicalPermissions(clinical_profile="none", notes="read")
+        )
+        self.assertEqual(
+            set(values),
+            {
+                name + "_access"
+                for name in (
+                    "clinical_profile",
+                    "conditions",
+                    "allergies",
+                    "encounters",
+                    "notes",
+                    "measurements",
+                    "immunizations",
+                    "antecedents",
+                    "declared_medications",
+                    "care_plans",
+                    "diagnostic_reports",
+                    "specialty_templates",
+                )
+            },
+        )
         self.assertEqual(values["clinical_profile_access"], "none")
         self.assertEqual(values["notes_access"], "read")
         self.assertEqual(values["encounters_access"], "read_write")
 
     def test_patch_distinguishes_absent_and_null_and_rejects_identity_fields(self):
         self.assertEqual(AccountDetailsPatch().model_dump(exclude_unset=True), {})
-        for data in ({"displayName": None}, {"timeZone": None}, {"ownerUserId": "fixture"}, {"displayName": " "}, {"locationCountry": "ZZ"}, {"locationCountry": None}):
+        for data in (
+            {"displayName": None},
+            {"timeZone": None},
+            {"ownerUserId": "fixture"},
+            {"displayName": " "},
+            {"locationCountry": "ZZ"},
+            {"locationCountry": None},
+        ):
             with self.assertRaises(ValidationError):
                 AccountDetailsPatch.model_validate(data)
 
@@ -49,17 +90,23 @@ class AccountChangeSchemaTests(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 AccountPolicyPayload.model_validate(invalid)
 
-        self.assertEqual(AccountPolicyPayload(no_show_grace_minutes=0).no_show_grace_minutes, 0)
-        partial = AccountPolicyPayload.model_validate({"remindersEnabled": False, "reminderIncludeAppointmentLink": False})
+        self.assertEqual(
+            AccountPolicyPayload(no_show_grace_minutes=0).no_show_grace_minutes, 0
+        )
+        partial = AccountPolicyPayload.model_validate(
+            {"remindersEnabled": False, "reminderIncludeAppointmentLink": False}
+        )
         self.assertEqual(
             partial.model_dump(exclude_unset=True),
             {"reminders_enabled": False, "reminder_include_appointment_link": False},
         )
-        full = AccountPolicyPayload.model_validate({
-            "noShowGraceMinutes": 20,
-            "remindersEnabled": True,
-            "reminderIncludeAppointmentLink": False,
-        })
+        full = AccountPolicyPayload.model_validate(
+            {
+                "noShowGraceMinutes": 20,
+                "remindersEnabled": True,
+                "reminderIncludeAppointmentLink": False,
+            }
+        )
         self.assertEqual(
             full.model_dump(exclude_unset=True),
             {
@@ -74,7 +121,10 @@ class AccountChangeSchemaTests(unittest.TestCase):
         from datetime import UTC, datetime
         from unittest.mock import AsyncMock, patch
         from uuid import uuid7
-        from src.api.accounts.application.management_cases import apply_management_operation
+
+        from src.api.accounts.application.management_cases import (
+            apply_management_operation,
+        )
         from src.api.accounts.domain.accounts import AccountContext, AccountResponse
         from src.api.accounts.domain.errors import AccountRuleError
         from src.api.authorization.domain.authorization import AuthenticatedActor
@@ -84,7 +134,9 @@ class AccountChangeSchemaTests(unittest.TestCase):
         user_id = uuid7()
         now = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 
-        def make_context(*, reminders_enabled: bool, include_link: bool) -> AccountContext:
+        def make_context(
+            *, reminders_enabled: bool, include_link: bool
+        ) -> AccountContext:
             account = AccountResponse(
                 id=account_id,
                 kind="independent",
@@ -109,7 +161,9 @@ class AccountChangeSchemaTests(unittest.TestCase):
                 device_id=uuid7(),
                 token_id=uuid7(),
             )
-            return AccountContext(actor=actor, account=account, device_status="active", owner=True)
+            return AccountContext(
+                actor=actor, account=account, device_status="active", owner=True
+            )
 
         async def run():
             ctx_on = make_context(reminders_enabled=True, include_link=True)
@@ -130,12 +184,18 @@ class AccountChangeSchemaTests(unittest.TestCase):
                 "UpdateAccountPolicy",
                 account_id,
                 1,
-                AccountPolicyPayload.model_validate({"reminderIncludeAppointmentLink": True}),
+                AccountPolicyPayload.model_validate(
+                    {"reminderIncludeAppointmentLink": True}
+                ),
             )
             self.assertEqual(res_bad_enable, Err(AccountRuleError("VALIDATION_ERROR")))
 
             updated_row = ctx_on.account.model_copy(
-                update={"reminders_enabled": False, "reminder_include_appointment_link": False, "version": 2}
+                update={
+                    "reminders_enabled": False,
+                    "reminder_include_appointment_link": False,
+                    "version": 2,
+                }
             )
             with patch(
                 "src.api.accounts.application.management_cases.dao_accounts.revise",
@@ -147,10 +207,12 @@ class AccountChangeSchemaTests(unittest.TestCase):
                     "UpdateAccountPolicy",
                     account_id,
                     1,
-                    AccountPolicyPayload.model_validate({
-                        "remindersEnabled": False,
-                        "reminderIncludeAppointmentLink": False,
-                    }),
+                    AccountPolicyPayload.model_validate(
+                        {
+                            "remindersEnabled": False,
+                            "reminderIncludeAppointmentLink": False,
+                        }
+                    ),
                 )
             self.assertIsInstance(res_ok, Ok)
             mock_revise.assert_awaited_once()
@@ -164,7 +226,9 @@ class AccountChangeSchemaTests(unittest.TestCase):
         from uuid import uuid7
 
         with self.assertRaises(ValidationError):
-            InvitationAcceptRequest.model_validate({"operationId": str(uuid7()), "userId": str(uuid7())})
+            InvitationAcceptRequest.model_validate(
+                {"operationId": str(uuid7()), "userId": str(uuid7())}
+            )
 
     def test_specialty_modules_payload_validates_catalog_duplicates_and_parents(self):
         from src.api.sync.application.capabilities_cases import get_capabilities
@@ -203,7 +267,10 @@ class AccountChangeSchemaTests(unittest.TestCase):
         from datetime import UTC, datetime
         from unittest.mock import AsyncMock, patch
         from uuid import uuid7
-        from src.api.accounts.application.management_cases import apply_management_operation
+
+        from src.api.accounts.application.management_cases import (
+            apply_management_operation,
+        )
         from src.api.accounts.domain.accounts import AccountContext, AccountResponse
         from src.api.accounts.domain.errors import AccountRuleError
         from src.api.authorization.domain.authorization import AuthenticatedActor
@@ -234,20 +301,34 @@ class AccountChangeSchemaTests(unittest.TestCase):
             version=1,
         )
         actor = AuthenticatedActor(user_id=user_id, device_id=uuid7(), token_id=uuid7())
-        owner_ctx = AccountContext(actor=actor, account=account, device_status="active", owner=True)
-        assistant_ctx = AccountContext(actor=actor, account=account, device_status="active", owner=False)
+        owner_ctx = AccountContext(
+            actor=actor, account=account, device_status="active", owner=True
+        )
+        assistant_ctx = AccountContext(
+            actor=actor, account=account, device_status="active", owner=False
+        )
         payload = AccountSpecialtyModulesPayload.model_validate(
             {"enabledSpecialtyModules": ["pediatrics", "neonatology"]}
         )
 
         async def run():
             res_denied = await apply_management_operation(
-                AsyncMock(), assistant_ctx, "UpdateAccountSpecialtyModules", account_id, 1, payload
+                AsyncMock(),
+                assistant_ctx,
+                "UpdateAccountSpecialtyModules",
+                account_id,
+                1,
+                payload,
             )
             self.assertEqual(res_denied, Err(AccessDenied()))
 
             res_conflict = await apply_management_operation(
-                AsyncMock(), owner_ctx, "UpdateAccountSpecialtyModules", account_id, 2, payload
+                AsyncMock(),
+                owner_ctx,
+                "UpdateAccountSpecialtyModules",
+                account_id,
+                2,
+                payload,
             )
             self.assertEqual(res_conflict, Err(AccountRuleError("VERSION_CONFLICT", 1)))
 
@@ -264,14 +345,22 @@ class AccountChangeSchemaTests(unittest.TestCase):
             self.assertEqual(res_same, Err(AccountRuleError("NO_CHANGES", 1)))
 
             updated_row = account.model_copy(
-                update={"enabled_specialty_modules": ["pediatrics", "neonatology"], "version": 2}
+                update={
+                    "enabled_specialty_modules": ["pediatrics", "neonatology"],
+                    "version": 2,
+                }
             )
             with patch(
                 "src.api.accounts.application.management_cases.dao_accounts.revise",
                 AsyncMock(return_value=updated_row),
             ):
                 res_ok = await apply_management_operation(
-                    AsyncMock(), owner_ctx, "UpdateAccountSpecialtyModules", account_id, 1, payload
+                    AsyncMock(),
+                    owner_ctx,
+                    "UpdateAccountSpecialtyModules",
+                    account_id,
+                    1,
+                    payload,
                 )
             self.assertIsInstance(res_ok, Ok)
             self.assertEqual(res_ok.value.version, 2)

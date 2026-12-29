@@ -1,13 +1,12 @@
+import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
 from pydantic import ValidationError
 
-from src.api.accounts.domain.errors import AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.specialties.application.odontogram_cases import apply_dental_operation
 from src.api.specialties.domain.odontogram import (
@@ -38,58 +37,69 @@ def _context(level: str = "read_write", modules: list[str] | None = None):
 class DentalOdontogram3ADomainTests(unittest.TestCase):
     def test_three_layers_and_expanded_catalogs(self):
         patient_id = uuid7()
-        default_finding = RecordDentalFindingPayload.model_validate({
-            "patientId": str(patient_id),
-            "toothFdi": 16,
-            "surface": "radicular",
-            "findingKind": "periapical_lesion",
-        })
+        default_finding = RecordDentalFindingPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "toothFdi": 16,
+                "surface": "radicular",
+                "findingKind": "periapical_lesion",
+            }
+        )
         self.assertEqual(default_finding.layer, "active_finding")
         self.assertEqual(default_finding.surface, "radicular")
 
-        preexisting = RecordDentalFindingPayload.model_validate({
-            "patientId": str(patient_id),
-            "layer": "preexisting",
-            "toothFdi": 36,
-            "surface": "oclusal",
-            "findingKind": "amalgam",
-        })
+        preexisting = RecordDentalFindingPayload.model_validate(
+            {
+                "patientId": str(patient_id),
+                "layer": "preexisting",
+                "toothFdi": 36,
+                "surface": "oclusal",
+                "findingKind": "amalgam",
+            }
+        )
         self.assertEqual(preexisting.layer, "preexisting")
 
-        treatment = AddDentalTreatmentPayload.model_validate({
-            "findingId": str(uuid7()),
-            "patientId": str(patient_id),
-            "treatmentKind": "endodontics",
-        })
+        treatment = AddDentalTreatmentPayload.model_validate(
+            {
+                "findingId": str(uuid7()),
+                "patientId": str(patient_id),
+                "treatmentKind": "endodontics",
+            }
+        )
         self.assertEqual(treatment.treatment_kind, "endodontics")
 
     def test_mixed_dentition_fdi_validation(self):
         patient_id = uuid7()
         for valid_fdi in (11, 18, 28, 38, 48, 51, 55, 65, 75, 85):
-            row = RecordDentalFindingPayload.model_validate({
-                "patientId": str(patient_id),
-                "toothFdi": valid_fdi,
-                "findingKind": "caries",
-            })
+            row = RecordDentalFindingPayload.model_validate(
+                {
+                    "patientId": str(patient_id),
+                    "toothFdi": valid_fdi,
+                    "findingKind": "caries",
+                }
+            )
             self.assertEqual(row.tooth_fdi, valid_fdi)
 
         for invalid_fdi in (0, 10, 19, 49, 50, 56, 69, 86, 89, 91):
-            with self.subTest(fdi=invalid_fdi):
-                with self.assertRaises(ValidationError):
-                    RecordDentalFindingPayload.model_validate({
+            with self.subTest(fdi=invalid_fdi), self.assertRaises(ValidationError):
+                RecordDentalFindingPayload.model_validate(
+                    {
                         "patientId": str(patient_id),
                         "toothFdi": invalid_fdi,
                         "findingKind": "caries",
-                    })
+                    }
+                )
 
     def test_extra_fields_forbidden(self):
         with self.assertRaises(ValidationError):
-            RecordDentalFindingPayload.model_validate({
-                "patientId": str(uuid7()),
-                "toothFdi": 11,
-                "findingKind": "caries",
-                "price": "100.00",
-            })
+            RecordDentalFindingPayload.model_validate(
+                {
+                    "patientId": str(uuid7()),
+                    "toothFdi": 11,
+                    "findingKind": "caries",
+                    "price": "100.00",
+                }
+            )
 
 
 class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
@@ -208,7 +218,9 @@ class DentalOdontogram3ACaseTests(unittest.IsolatedAsyncioTestCase):
                 "InvalidateDentalFinding",
                 finding_id,
                 1,
-                InvalidateDentalFindingPayload(correction_reason="Pieza errónea en captura inicial"),
+                InvalidateDentalFindingPayload(
+                    correction_reason="Pieza errónea en captura inicial"
+                ),
                 uuid7(),
             )
         self.assertIsInstance(inv_ok, Ok)
@@ -338,7 +350,9 @@ class DentalOdontogram3AMigrationTests(unittest.TestCase):
             ROOT / "migrations/versions/20261213_04_dental_odontogram_3layers.py"
         ).read_text(encoding="utf-8")
         self.assertIn('revision: str = "20261213_04"', source)
-        self.assertIn('down_revision: Union[str, Sequence[str], None] = "20261213_03"', source)
+        self.assertIn(
+            'down_revision: Union[str, Sequence[str], None] = "20261213_03"', source
+        )
         self.assertIn("guard_dental_preexisting_immutable", source)
         self.assertIn("'radicular'", source)
 

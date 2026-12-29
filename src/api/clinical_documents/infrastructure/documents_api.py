@@ -85,7 +85,10 @@ async def get_clinical_document(
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> ClinicalDocumentResponse:
     result = await read_document_http(
-        db, authorization.credentials if authorization else None, account_id, document_id
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        document_id,
     )
     match result:
         case Ok(response):

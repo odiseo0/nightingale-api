@@ -1,11 +1,12 @@
 import os
 import unittest
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
-os.environ.setdefault("SQLALCHEMY_DATABASE_URI", "postgresql+asyncpg://test:test@localhost:5432/test")
+os.environ.setdefault(
+    "SQLALCHEMY_DATABASE_URI", "postgresql+asyncpg://test:test@localhost:5432/test"
+)
 os.environ.setdefault("API_ENVIRONMENT", "test")
 
 from src.api.accounts.domain.accounts import (
@@ -17,7 +18,7 @@ from src.api.accounts.domain.accounts import (
     ClinicalPermissions,
     InventoryPermissions,
 )
-from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
+from src.api.accounts.domain.errors import AccountObjectNotFound
 from src.api.accounts.domain.policies import (
     clinical_audiences,
     policy_allows,
@@ -51,7 +52,9 @@ from src.core import Err
 from src.core.utils.utils import Empty
 
 
-def _ctx(*, owner: bool = False, read: str = "none", use: str = "none", manage: str = "none") -> AccountContext:
+def _ctx(
+    *, owner: bool = False, read: str = "none", use: str = "none", manage: str = "none"
+) -> AccountContext:
     now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
     user_id = uuid7()
     return AccountContext(
@@ -101,7 +104,11 @@ class InventorySecurityTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(catalog_cases, "transaction", return_value=_DummyTx()),
-            patch.object(catalog_cases, "inventory_scope", new=AsyncMock(return_value=Err(AccessDenied()))),
+            patch.object(
+                catalog_cases,
+                "inventory_scope",
+                new=AsyncMock(return_value=Err(AccessDenied())),
+            ),
         ):
             res = await catalog_cases.list_items(
                 None, "tok", none_ctx.account.id, InventoryItemQuery()
@@ -161,7 +168,9 @@ class InventorySecurityTests(unittest.IsolatedAsyncioTestCase):
             patch.object(catalog_cases.dao_inventory_locations, "by_id", empty_get),
             patch.object(catalog_cases.dao_inventory_suppliers, "by_id", empty_get),
             patch.object(movement_cases.dao_inventory_batches, "by_id", empty_get),
-            patch.object(restock_cases.dao_inventory_restock_orders, "by_id", empty_get),
+            patch.object(
+                restock_cases.dao_inventory_restock_orders, "by_id", empty_get
+            ),
         ):
             r_loc = await catalog_cases.apply_location_operation(
                 None,
@@ -196,12 +205,18 @@ class InventorySecurityTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r_use, Err(AccountObjectNotFound()))
 
             r_batch = await movement_cases.apply_batch_quarantine_operation(
-                None, ctx, foreign_id, 1, SetInventoryBatchQuarantinePayload(quarantined=True)
+                None,
+                ctx,
+                foreign_id,
+                1,
+                SetInventoryBatchQuarantinePayload(quarantined=True),
             )
             self.assertEqual(r_batch, Err(AccountObjectNotFound()))
 
             with patch.object(
-                cycle_count_cases.dao_inventory_items, "by_ids_for_update", new=AsyncMock(return_value=[])
+                cycle_count_cases.dao_inventory_items,
+                "by_ids_for_update",
+                new=AsyncMock(return_value=[]),
             ):
                 r_cnt = await cycle_count_cases.apply_cycle_count_operation(
                     None,
@@ -229,7 +244,8 @@ class InventorySecurityTests(unittest.IsolatedAsyncioTestCase):
             if "inventory" in path:
                 self.assertTrue(
                     path.startswith("/v1/accounts/{account_id}/inventory")
-                    or path == "/v1/accounts/{account_id}/members/{user_id}/inventory-permissions",
+                    or path
+                    == "/v1/accounts/{account_id}/members/{user_id}/inventory-permissions",
                     f"Unexpected inventory path: {path}",
                 )
                 self.assertNotIn("/public/", path)

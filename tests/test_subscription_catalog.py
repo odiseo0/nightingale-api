@@ -16,7 +16,10 @@ from src.api.subscriptions.application.catalog_cases import (
     list_plans,
     retire_plan,
 )
-from src.api.subscriptions.domain.plans import PlanRetirementRequest, PlanVersionCreateRequest
+from src.api.subscriptions.domain.plans import (
+    PlanRetirementRequest,
+    PlanVersionCreateRequest,
+)
 from src.core import Err, Ok
 from src.core.services.device_tokens import issue_token
 
@@ -65,8 +68,12 @@ class SubscriptionCatalogTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.subscription_periods, nightingale.subscription_reviews,
@@ -83,8 +90,11 @@ class SubscriptionCatalogTests(unittest.IsolatedAsyncioTestCase):
 
     async def _operators(self):
         tokens = {}
-        for subject, actions in (("catalog-op", ["catalog"]), ("review-op", ["review"])):
-            token_id, secret, digest = issue_token()
+        for subject, actions in (
+            ("catalog-op", ["catalog"]),
+            ("review-op", ["review"]),
+        ):
+            _token_id, secret, digest = issue_token()
             await self.admin.execute(f"""
                 INSERT INTO nightingale.platform_operators
                     (id,oidc_issuer,oidc_subject,display_name,actions)
@@ -112,7 +122,10 @@ class SubscriptionCatalogTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_authentication_and_action_are_required(self):
         async with self.sessions() as db:
-            for token, error in ((None, "InvalidCredential"), ("ngt_bad", "InvalidCredential")):
+            for token, error in (
+                (None, "InvalidCredential"),
+                ("ngt_bad", "InvalidCredential"),
+            ):
                 result = await list_plans(db, token)
                 self.assertIsInstance(result, Err)
                 self.assertEqual(type(result.error).__name__, error)
@@ -129,8 +142,12 @@ class SubscriptionCatalogTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(page.total, 3)
             by_code = {plan.code: plan for plan in page.items}
             self.assertEqual(by_code["independent"].versions[0].seat_limit, 2)
-            self.assertEqual(by_code["small_practice"].versions[0].price_30d_usd, Decimal("24.00"))
-            self.assertEqual(by_code["medical_center"].versions[0].price_year_usd, Decimal("500.00"))
+            self.assertEqual(
+                by_code["small_practice"].versions[0].price_30d_usd, Decimal("24.00")
+            )
+            self.assertEqual(
+                by_code["medical_center"].versions[0].price_year_usd, Decimal("500.00")
+            )
 
     async def test_new_version_preserves_history(self):
         async with self.sessions() as db:

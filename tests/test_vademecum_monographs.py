@@ -7,7 +7,6 @@ from pydantic import ValidationError
 
 from src.api.vademecum.domain.monographs import Monograph
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "vademecum/vademecum_venezuela_2026-11-03.json"
 

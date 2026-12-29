@@ -14,7 +14,12 @@ from uuid import UUID, uuid7
 import asyncpg
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_HOST = os.environ.get("NIGHTINGALE_PG_HOST", "127.0.0.1")
@@ -22,7 +27,9 @@ PG_PORT = int(runpy.run_path(str(ROOT / "test-support/persistence/check.py"))["P
 PG_SUPERUSER = os.environ.get("NIGHTINGALE_PG_SUPERUSER", "nightingale_fixture")
 PG_SUPERPASS = os.environ.get("NIGHTINGALE_PG_SUPERPASS", "Fixture-postgres-only-2026!")
 PG_MIGRATOR = os.environ.get("NIGHTINGALE_PG_MIGRATOR", "nightingale_migrator")
-PG_MIGRATOR_PASS = os.environ.get("NIGHTINGALE_PG_MIGRATOR_PASS", "Fixture-migrator-2026!")
+PG_MIGRATOR_PASS = os.environ.get(
+    "NIGHTINGALE_PG_MIGRATOR_PASS", "Fixture-migrator-2026!"
+)
 PG_APP = os.environ.get("NIGHTINGALE_PG_APP", "nightingale_app")
 PG_APP_PASS = os.environ.get("NIGHTINGALE_PG_APP_PASS", "Fixture-app-2026!")
 
@@ -35,28 +42,28 @@ os.environ.setdefault(
     f"postgresql+asyncpg://{PG_APP}:{PG_APP_PASS}@{PG_HOST}:{PG_PORT}/postgres",
 )
 
-from src.api.accounts.repository.models import (  # noqa: E402
+from src.api.accounts.repository.models import (
     Account,
     AccountDeviceAccess,
     AccountMembership,
     AccountProfessional,
     Professional,
 )
-from src.api.authorization.repository.models import AppUser, Device, DeviceToken  # noqa: E402
-from src.api.specialties.application.anesthetic_cases import (  # noqa: E402
+from src.api.authorization.repository.models import AppUser, Device, DeviceToken
+from src.api.specialties.application.anesthetic_cases import (
     read_dental_anesthetic_ceiling,
 )
-from src.api.specialties.application.synergy_cases import (  # noqa: E402
+from src.api.specialties.application.synergy_cases import (
     read_clinical_follow_up_suggestions,
 )
-from src.api.specialties.domain.local_anesthetic_ceiling import (  # noqa: E402
+from src.api.specialties.domain.local_anesthetic_ceiling import (
     DentalAnestheticCeilingQuery,
 )
-from src.api.sync.application.operations_cases import accept_operation  # noqa: E402
-from src.api.sync.domain.operations import OperationEnvelope  # noqa: E402
-from src.api.sync.repository.models import AccountSyncHead  # noqa: E402
-from src.core import Ok  # noqa: E402
-from src.core.services.device_tokens import issue_token  # noqa: E402
+from src.api.sync.application.operations_cases import accept_operation
+from src.api.sync.domain.operations import OperationEnvelope
+from src.api.sync.repository.models import AccountSyncHead
+from src.core import Ok
+from src.core.services.device_tokens import issue_token
 
 
 async def _admin_connect(database: str = "postgres") -> asyncpg.Connection:
@@ -113,17 +120,15 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.temp_db = f"nightingale_spec_test_{uuid7().hex[:12]}"
-        cls.migrator_uri = (
-            f"postgresql+asyncpg://{PG_MIGRATOR}:{PG_MIGRATOR_PASS}@{PG_HOST}:{PG_PORT}/{cls.temp_db}"
-        )
-        cls.app_uri = (
-            f"postgresql+asyncpg://{PG_APP}:{PG_APP_PASS}@{PG_HOST}:{PG_PORT}/{cls.temp_db}"
-        )
+        cls.migrator_uri = f"postgresql+asyncpg://{PG_MIGRATOR}:{PG_MIGRATOR_PASS}@{PG_HOST}:{PG_PORT}/{cls.temp_db}"
+        cls.app_uri = f"postgresql+asyncpg://{PG_APP}:{PG_APP_PASS}@{PG_HOST}:{PG_PORT}/{cls.temp_db}"
 
         async def _create_db() -> None:
             conn = await _admin_connect("postgres")
             try:
-                await conn.execute(f'CREATE DATABASE "{cls.temp_db}" OWNER "{PG_MIGRATOR}"')
+                await conn.execute(
+                    f'CREATE DATABASE "{cls.temp_db}" OWNER "{PG_MIGRATOR}"'
+                )
                 await conn.execute(
                     f'GRANT CONNECT ON DATABASE "{cls.temp_db}" TO nightingale_runtime'
                 )
@@ -177,104 +182,103 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
         token_id, owner_cred, secret_hash = issue_token()
         account_id = uuid7()
 
-        async with maker() as db:
-            async with db.begin():
-                db.add(
-                    AppUser(
-                        id=owner_id,
-                        oidc_issuer="https://test.local/realm",
-                        oidc_subject=f"sub-{owner_id}",
-                        display_name="Dra. Especialista",
+        async with maker() as db, db.begin():
+            db.add(
+                AppUser(
+                    id=owner_id,
+                    oidc_issuer="https://test.local/realm",
+                    oidc_subject=f"sub-{owner_id}",
+                    display_name="Dra. Especialista",
+                    status="active",
+                    date_added=now,
+                    date_updated=now,
+                )
+            )
+            await db.flush()
+            db.add_all(
+                [
+                    Device(
+                        id=owner_device_id,
+                        user_id=owner_id,
+                        display_name="Specialty PC",
+                        status="active",
+                        client_version="1.0.0",
+                        local_schema_version=29,
+                        date_added=now,
+                        date_updated=now,
+                    ),
+                    Account(
+                        id=account_id,
+                        kind="independent",
+                        owner_user_id=owner_id,
+                        display_name="Consultorio Especialidades",
+                        time_zone="America/Caracas",
+                        location_name="Sede Principal",
+                        location_address="Av. 1",
+                        location_country="VE",
+                        location_state="Miranda",
+                        location_city="Caracas",
                         status="active",
                         date_added=now,
                         date_updated=now,
-                    )
-                )
-                await db.flush()
-                db.add_all(
-                    [
-                        Device(
-                            id=owner_device_id,
-                            user_id=owner_id,
-                            display_name="Specialty PC",
-                            status="active",
-                            client_version="1.0.0",
-                            local_schema_version=29,
-                            date_added=now,
-                            date_updated=now,
-                        ),
-                        Account(
-                            id=account_id,
-                            kind="independent",
-                            owner_user_id=owner_id,
-                            display_name="Consultorio Especialidades",
-                            time_zone="America/Caracas",
-                            location_name="Sede Principal",
-                            location_address="Av. 1",
-                            location_country="VE",
-                            location_state="Miranda",
-                            location_city="Caracas",
-                            status="active",
-                            date_added=now,
-                            date_updated=now,
-                        ),
-                        Professional(
-                            id=owner_prof_id,
-                            user_id=owner_id,
-                            public_name="Dra. Especialista",
-                            status="active",
-                            date_added=now,
-                            date_updated=now,
-                        ),
-                    ]
-                )
-                await db.flush()
-                db.add_all(
-                    [
-                        DeviceToken(
-                            id=token_id,
-                            device_id=owner_device_id,
-                            user_id=owner_id,
-                            secret_hash=secret_hash,
-                            date_added=now,
-                        ),
-                        AccountSyncHead(
-                            account_id=account_id,
-                            date_added=now,
-                            date_updated=now,
-                        ),
-                        AccountMembership(
-                            account_id=account_id,
-                            user_id=owner_id,
-                            status="active",
-                            date_added=now,
-                            date_updated=now,
-                        ),
-                    ]
-                )
-                await db.flush()
-                db.add_all(
-                    [
-                        AccountDeviceAccess(
-                            account_id=account_id,
-                            device_id=owner_device_id,
-                            user_id=owner_id,
-                            status="active",
-                            created_by_user_id=owner_id,
-                            changed_by_user_id=owner_id,
-                            date_added=now,
-                            date_updated=now,
-                        ),
-                        AccountProfessional(
-                            account_id=account_id,
-                            professional_id=owner_prof_id,
-                            user_id=owner_id,
-                            status="active",
-                            date_added=now,
-                            date_updated=now,
-                        ),
-                    ]
-                )
+                    ),
+                    Professional(
+                        id=owner_prof_id,
+                        user_id=owner_id,
+                        public_name="Dra. Especialista",
+                        status="active",
+                        date_added=now,
+                        date_updated=now,
+                    ),
+                ]
+            )
+            await db.flush()
+            db.add_all(
+                [
+                    DeviceToken(
+                        id=token_id,
+                        device_id=owner_device_id,
+                        user_id=owner_id,
+                        secret_hash=secret_hash,
+                        date_added=now,
+                    ),
+                    AccountSyncHead(
+                        account_id=account_id,
+                        date_added=now,
+                        date_updated=now,
+                    ),
+                    AccountMembership(
+                        account_id=account_id,
+                        user_id=owner_id,
+                        status="active",
+                        date_added=now,
+                        date_updated=now,
+                    ),
+                ]
+            )
+            await db.flush()
+            db.add_all(
+                [
+                    AccountDeviceAccess(
+                        account_id=account_id,
+                        device_id=owner_device_id,
+                        user_id=owner_id,
+                        status="active",
+                        created_by_user_id=owner_id,
+                        changed_by_user_id=owner_id,
+                        date_added=now,
+                        date_updated=now,
+                    ),
+                    AccountProfessional(
+                        account_id=account_id,
+                        professional_id=owner_prof_id,
+                        user_id=owner_id,
+                        status="active",
+                        date_added=now,
+                        date_updated=now,
+                    ),
+                ]
+            )
 
         return account_id, owner_id, owner_cred
 
@@ -334,7 +338,9 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.value.status, "accepted", res.value)
         return patient_id
 
-    async def test_fase1_modules_perinatal_measurements_and_pediatric_templates(self) -> None:
+    async def test_fase1_modules_perinatal_measurements_and_pediatric_templates(
+        self,
+    ) -> None:
         engine, maker = self._engine_and_maker()
         try:
             acc, _, cred = await self._seed_practice(maker)
@@ -369,7 +375,9 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                                 ),
                                 {"mods": bad_modules, "id": acc},
                             )
-                    self.assertEqual(getattr(ctx_mod.exception.orig, "sqlstate", None), "23514")
+                    self.assertEqual(
+                        getattr(ctx_mod.exception.orig, "sqlstate", None), "23514"
+                    )
                     self.assertIn(expected_ck, str(ctx_mod.exception.orig))
 
             # 2. Perinatal profile (D32) + CHECK ranges
@@ -400,8 +408,12 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                             ),
                             {"acc": acc, "pat": patient_id},
                         )
-                self.assertEqual(getattr(ctx_ga.exception.orig, "sqlstate", None), "23514")
-                self.assertIn("ck_patient_clinical_profiles_ga_weeks", str(ctx_ga.exception.orig))
+                self.assertEqual(
+                    getattr(ctx_ga.exception.orig, "sqlstate", None), "23514"
+                )
+                self.assertIn(
+                    "ck_patient_clinical_profiles_ga_weeks", str(ctx_ga.exception.orig)
+                )
 
             # 3. Extended measurements (length, height, head_circumference, respiratory_rate)
             now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
@@ -427,7 +439,9 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     },
                 )
                 self.assertIsInstance(res_m, Ok)
-                self.assertEqual(res_m.value.status, "accepted", f"{kind}: {res_m.value}")
+                self.assertEqual(
+                    res_m.value.status, "accepted", f"{kind}: {res_m.value}"
+                )
 
             # 4. specialty="pediatrics" in specialty_templates
             tpl_res = await self._op(
@@ -456,7 +470,9 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await engine.dispose()
 
-    async def test_fase2_immunizations_development_screenings_and_parent_guidance(self) -> None:
+    async def test_fase2_immunizations_development_screenings_and_parent_guidance(
+        self,
+    ) -> None:
         engine, maker = self._engine_and_maker()
         mig_engine, mig_maker = self._engine_and_maker(self.migrator_uri)
         try:
@@ -552,10 +568,14 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises(DBAPIError) as ctx_del:
                         async with db.begin():
                             await db.execute(
-                                text(f"DELETE FROM nightingale.{table} WHERE account_id = :acc"),
+                                text(
+                                    f"DELETE FROM nightingale.{table} WHERE account_id = :acc"
+                                ),
                                 {"acc": acc},
                             )
-                    self.assertEqual(getattr(ctx_del.exception.orig, "sqlstate", None), "42501")
+                    self.assertEqual(
+                        getattr(ctx_del.exception.orig, "sqlstate", None), "42501"
+                    )
 
             async with mig_maker() as db:
                 with self.assertRaises(DBAPIError) as ctx_upd:
@@ -567,8 +587,12 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                             ),
                             {"acc": acc},
                         )
-                self.assertEqual(getattr(ctx_upd.exception.orig, "sqlstate", None), "42501")
-                self.assertIn("Clinical history is append-only", str(ctx_upd.exception.orig))
+                self.assertEqual(
+                    getattr(ctx_upd.exception.orig, "sqlstate", None), "42501"
+                )
+                self.assertIn(
+                    "Clinical history is append-only", str(ctx_upd.exception.orig)
+                )
 
             # 3. Pediatric Rx metadata + parent_guidance deliverable (2D)
             res_rx = await self._op(
@@ -724,7 +748,9 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                             ),
                             {"acc": acc, "id": pre_id},
                         )
-                self.assertEqual(getattr(ctx_pre.exception.orig, "sqlstate", None), "23514")
+                self.assertEqual(
+                    getattr(ctx_pre.exception.orig, "sqlstate", None), "23514"
+                )
                 self.assertIn(
                     "Preexisting odontogram layer is immutable after creation",
                     str(ctx_pre.exception.orig),
@@ -845,8 +871,12 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                             ),
                             {"acc": acc, "id": cp_b_id},
                         )
-                self.assertEqual(getattr(ctx_alt.exception.orig, "sqlstate", None), "23505")
-                self.assertIn("uq_care_plans_selected_alternative", str(ctx_alt.exception.orig))
+                self.assertEqual(
+                    getattr(ctx_alt.exception.orig, "sqlstate", None), "23505"
+                )
+                self.assertIn(
+                    "uq_care_plans_selected_alternative", str(ctx_alt.exception.orig)
+                )
 
             # 4. 3D: Dental session note & lab order
             res_sess = await self._op(
@@ -1037,7 +1067,9 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                             ),
                             {"acc": acc},
                         )
-                self.assertEqual(getattr(ctx_del.exception.orig, "sqlstate", None), "42501")
+                self.assertEqual(
+                    getattr(ctx_del.exception.orig, "sqlstate", None), "42501"
+                )
 
                 with self.assertRaises(IntegrityError) as ctx_fl:
                     async with db.begin():
@@ -1050,9 +1082,16 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
                                 "VALUES (:id, :acc, :pat, now(), 'low', false, 'NaF 5%', 'mixed', "
                                 ":usr, :usr, now(), now(), 1)"
                             ),
-                            {"id": uuid7(), "acc": acc, "pat": patient_id, "usr": owner_id},
+                            {
+                                "id": uuid7(),
+                                "acc": acc,
+                                "pat": patient_id,
+                                "usr": owner_id,
+                            },
                         )
-                self.assertEqual(getattr(ctx_fl.exception.orig, "sqlstate", None), "23514")
+                self.assertEqual(
+                    getattr(ctx_fl.exception.orig, "sqlstate", None), "23514"
+                )
                 self.assertIn("ck_pd_prev_fluoride_prod", str(ctx_fl.exception.orig))
 
             # 4A: AAPD weight-based local anesthetic ceiling reading live weight measurement
@@ -1090,7 +1129,9 @@ class SpecialtyLivePostgresTests(unittest.IsolatedAsyncioTestCase):
 
             # 4C: Non-invasive Agenda <-> Clinical follow-up suggestions from live PG
             async with maker() as db:
-                syn_res = await read_clinical_follow_up_suggestions(db, cred, acc, patient_id)
+                syn_res = await read_clinical_follow_up_suggestions(
+                    db, cred, acc, patient_id
+                )
             self.assertIsInstance(syn_res, Ok)
             self.assertTrue(
                 any(

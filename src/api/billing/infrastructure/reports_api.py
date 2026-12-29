@@ -10,7 +10,6 @@ from pydantic import UUID7, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.billing.application.patient_cases import GrantNotUsable
-from src.api.billing.application.review_cases import IdempotencyConflictError
 from src.api.billing.application.report_cases import (
     PatientReportDetail,
     PatientReportSubmit,
@@ -22,6 +21,7 @@ from src.api.billing.application.report_cases import (
     read_own_report,
     submit_report,
 )
+from src.api.billing.application.review_cases import IdempotencyConflictError
 from src.api.billing.domain.payments import EVIDENCE_MAX_BYTES, PatientReportPage
 from src.core import Err, Ok
 from src.core.db import get_db
@@ -100,7 +100,9 @@ async def list_patient_payment_reports(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> dict[str, object]:
-    result = await list_own_reports(db, authorization.credentials if authorization else None)
+    result = await list_own_reports(
+        db, authorization.credentials if authorization else None
+    )
 
     match result:
         case Ok(response):
@@ -121,7 +123,9 @@ async def read_patient_payment_report(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PatientReportDetail:
-    result = await read_own_report(db, authorization.credentials if authorization else None, report_id)
+    result = await read_own_report(
+        db, authorization.credentials if authorization else None, report_id
+    )
 
     match result:
         case Ok(response):

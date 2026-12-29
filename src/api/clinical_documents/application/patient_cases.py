@@ -148,7 +148,9 @@ async def issue_document_grant(
         )
     if doc.document_type == "vaccination_certificate":
         return Err(
-            ClinicalDocumentRuleError("VACCINATION_CERTIFICATE_HUB_FORBIDDEN", doc.version)
+            ClinicalDocumentRuleError(
+                "VACCINATION_CERTIFICATE_HUB_FORBIDDEN", doc.version
+            )
         )
     if doc.document_type == "medical_leave":
         return Err(
@@ -288,9 +290,7 @@ async def usable_document_grant(
 async def _accessible_documents(
     db: AsyncSession, grant: PatientDocumentGrant
 ) -> list[ClinicalDocument]:
-    root = await dao_documents.get_for_account(
-        db, grant.account_id, grant.document_id
-    )
+    root = await dao_documents.get_for_account(db, grant.account_id, grant.document_id)
     if (
         root is None
         or root.patient_id != grant.patient_id
@@ -341,9 +341,7 @@ async def _to_patient_view(
         else []
     )
     available_copies: list[CopyKind] = (
-        ["patient"]
-        if doc.document_type == "prescription"
-        else ["diagnostic_order"]
+        ["patient"] if doc.document_type == "prescription" else ["diagnostic_order"]
     )
     return PatientClinicalDocumentView(
         id=doc.id,
@@ -414,9 +412,7 @@ async def download_patient_document_artifact(
         return Err(DocumentGrantNotUsable())
 
     expected_copy: CopyKind = (
-        "patient"
-        if target.document_type == "prescription"
-        else "diagnostic_order"
+        "patient" if target.document_type == "prescription" else "diagnostic_order"
     )
     if copy_kind != expected_copy:
         return Err(DocumentGrantNotUsable())
@@ -577,9 +573,7 @@ async def download_patient_document_artifact_http(
         if target is None:
             return Err(DocumentGrantNotUsable())
         expected_copy: CopyKind = (
-            "patient"
-            if target.document_type == "prescription"
-            else "diagnostic_order"
+            "patient" if target.document_type == "prescription" else "diagnostic_order"
         )
         if copy_kind != expected_copy:
             return Err(DocumentGrantNotUsable())
@@ -592,7 +586,9 @@ async def download_patient_document_artifact_http(
             target.status in ("voided", "superseded")
             and artifact.updated_at < target.updated_at
         )
-        needs_render = artifact.status != "ready" or artifact.storage_key is None or is_stale
+        needs_render = (
+            artifact.status != "ready" or artifact.storage_key is None or is_stale
+        )
         account_id = target.account_id
         doc_id = target.id
         doc_version = target.version
@@ -633,7 +629,7 @@ async def download_patient_document_artifact_http(
                 rendered_meta = (ct, sha256, len(pdf_bytes), new_key)
                 content = pdf_bytes
                 content_type = ct
-            except Exception:
+            except report_storage.StorageError, OSError:
                 render_error_code = "STORAGE_ERROR"
                 content = b""
     else:
@@ -653,7 +649,10 @@ async def download_patient_document_artifact_http(
             )
             now = await clinical_server_time(db)
             if render_error_code is not None:
-                if artifact_row is not None and render_error_code != "QR_SIGNING_KEY_NOT_CONFIGURED":
+                if (
+                    artifact_row is not None
+                    and render_error_code != "QR_SIGNING_KEY_NOT_CONFIGURED"
+                ):
                     artifact_row.attempt_count += 1
                     artifact_row.status = "failed"
                     artifact_row.last_error_code = render_error_code

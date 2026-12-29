@@ -4,8 +4,8 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from src.api.subscriptions.domain.operators import (
-    PlatformOperator,
     OperatorAccessDeniedError,
+    PlatformOperator,
     ensure_operator_action,
     revoke_operator,
 )
@@ -28,7 +28,9 @@ class OperatorAccessTests(unittest.TestCase):
         ensure_operator_action(reviewer, credential_revoked=False, action="review")
         for denied in ("catalog", "rates", "operators"):
             with self.assertRaises(OperatorAccessDeniedError, msg=denied):
-                ensure_operator_action(reviewer, credential_revoked=False, action=denied)
+                ensure_operator_action(
+                    reviewer, credential_revoked=False, action=denied
+                )
 
     def test_revoked_operator_loses_access_even_with_a_valid_credential(self):
         revoked = revoke_operator(operator())
@@ -74,7 +76,13 @@ class OperatorCredentialTests(unittest.TestCase):
         self.assertEqual(parsed_digest, digest)
 
     def test_malformed_credentials_do_not_parse(self):
-        for invalid in ("", "ngt_", "ngt_not-a-uuid.x", "bearer abc", "ngt_" + "0" * 36 + ".short"):
+        for invalid in (
+            "",
+            "ngt_",
+            "ngt_not-a-uuid.x",
+            "bearer abc",
+            "ngt_" + "0" * 36 + ".short",
+        ):
             self.assertIsNone(parse_token(invalid), invalid)
 
 

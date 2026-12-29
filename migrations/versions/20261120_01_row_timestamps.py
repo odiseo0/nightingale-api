@@ -2,7 +2,6 @@
 
 from alembic import op
 
-
 revision = "20261120_01"
 down_revision = "20261118_05"
 branch_labels = None
@@ -89,4 +88,3 @@ def downgrade():
             ALTER COLUMN created_at DROP DEFAULT,
             ALTER COLUMN updated_at DROP DEFAULT
         """)
-

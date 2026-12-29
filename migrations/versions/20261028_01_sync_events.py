@@ -19,11 +19,21 @@ def upgrade():
             FOREIGN KEY (account_id,device_id) REFERENCES nightingale.account_device_accesses(account_id,device_id) ON DELETE RESTRICT
         )
     """)
-    op.execute("CREATE INDEX ix_sync_stream_leases_scope ON nightingale.sync_stream_leases(account_id,device_id,expires_at)")
-    op.execute("CREATE INDEX ix_sync_stream_leases_user ON nightingale.sync_stream_leases(account_id,user_id)")
-    op.execute("CREATE INDEX ix_sync_stream_leases_device ON nightingale.sync_stream_leases(device_id,user_id)")
-    op.execute("CREATE INDEX ix_sync_stream_leases_expiry ON nightingale.sync_stream_leases(expires_at)")
-    op.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON nightingale.sync_stream_leases TO nightingale_runtime")
+    op.execute(
+        "CREATE INDEX ix_sync_stream_leases_scope ON nightingale.sync_stream_leases(account_id,device_id,expires_at)"
+    )
+    op.execute(
+        "CREATE INDEX ix_sync_stream_leases_user ON nightingale.sync_stream_leases(account_id,user_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_sync_stream_leases_device ON nightingale.sync_stream_leases(device_id,user_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_sync_stream_leases_expiry ON nightingale.sync_stream_leases(expires_at)"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE,DELETE ON nightingale.sync_stream_leases TO nightingale_runtime"
+    )
     # PostgreSQL delivers this hint only after the surrounding commit succeeds.
     # https://www.postgresql.org/docs/18/sql-notify.html
     op.execute("""

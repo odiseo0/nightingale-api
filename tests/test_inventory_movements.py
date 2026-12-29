@@ -30,7 +30,9 @@ from src.core import Err, Ok
 from src.core.utils.utils import Empty
 
 
-def _ctx(account_id: UUID, *, owner: bool = True, use: str = "none", manage: str = "none") -> AccountContext:
+def _ctx(
+    account_id: UUID, *, owner: bool = True, use: str = "none", manage: str = "none"
+) -> AccountContext:
     now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
     user_id = uuid7()
     return AccountContext(
@@ -68,7 +70,9 @@ class _MemItemRepo:
     def __init__(self, rows: list[SimpleNamespace]) -> None:
         self.rows = {r.id: r for r in rows}
 
-    async def by_id(self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False):
+    async def by_id(
+        self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False
+    ):
         row = self.rows.get(item_id)
         return Empty if row is None or row.account_id != account_id else row
 
@@ -84,17 +88,34 @@ class _MemBatchRepo:
     def __init__(self, rows: list[SimpleNamespace]) -> None:
         self.rows = {r.id: r for r in rows}
 
-    async def by_id(self, db, account_id: UUID, batch_id: UUID, *, for_update: bool = False):
+    async def by_id(
+        self, db, account_id: UUID, batch_id: UUID, *, for_update: bool = False
+    ):
         row = self.rows.get(batch_id)
         return Empty if row is None or row.account_id != account_id else row
 
-    async def list_for_item(self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False):
+    async def list_for_item(
+        self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False
+    ):
         return sorted(
-            [r for r in self.rows.values() if r.account_id == account_id and r.item_id == item_id],
+            [
+                r
+                for r in self.rows.values()
+                if r.account_id == account_id and r.item_id == item_id
+            ],
             key=lambda b: (b.expires_at, str(b.id)),
         )
 
-    async def by_code_and_expiry(self, db, account_id: UUID, item_id: UUID, batch_code: str, expires_at: date, *, for_update: bool = False):
+    async def by_code_and_expiry(
+        self,
+        db,
+        account_id: UUID,
+        item_id: UUID,
+        batch_code: str,
+        expires_at: date,
+        *,
+        for_update: bool = False,
+    ):
         for r in self.rows.values():
             if (
                 r.account_id == account_id
@@ -145,7 +166,9 @@ class _MemMoveRepo:
         return row
 
 
-def _make_item(account_id: UUID, kind: str, qty: int, min_stock: int = 2) -> SimpleNamespace:
+def _make_item(
+    account_id: UUID, kind: str, qty: int, min_stock: int = 2
+) -> SimpleNamespace:
     now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
     return SimpleNamespace(
         id=uuid7(),
@@ -175,7 +198,14 @@ def _make_item(account_id: UUID, kind: str, qty: int, min_stock: int = 2) -> Sim
     )
 
 
-def _make_batch(account_id: UUID, item_id: UUID, code: str, expires: date, qty: int, status: str = "active") -> SimpleNamespace:
+def _make_batch(
+    account_id: UUID,
+    item_id: UUID,
+    code: str,
+    expires: date,
+    qty: int,
+    status: str = "active",
+) -> SimpleNamespace:
     now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
     return SimpleNamespace(
         id=uuid7(),
@@ -231,7 +261,9 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
         account_id = uuid7()
         item = _make_item(account_id, "expirable_consumable", qty=12)
         b_exp = _make_batch(account_id, item.id, "EXP", date(2026, 12, 1), 3)
-        b_quar = _make_batch(account_id, item.id, "QUAR", date(2026, 12, 20), 4, status="quarantined")
+        b_quar = _make_batch(
+            account_id, item.id, "QUAR", date(2026, 12, 20), 4, status="quarantined"
+        )
         b_soon = _make_batch(account_id, item.id, "SOON", date(2027, 1, 10), 2)
         b_later = _make_batch(account_id, item.id, "LATER", date(2027, 6, 1), 3)
 
@@ -244,11 +276,18 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
             patch.object(movement_cases, "dao_inventory_items", items),
             patch.object(movement_cases, "dao_inventory_batches", batches),
             patch.object(movement_cases, "dao_inventory_movements", moves),
-            patch.object(movement_cases, "datetime_now", return_value=datetime(2026, 12, 16, 14, 0, tzinfo=UTC)),
+            patch.object(
+                movement_cases,
+                "datetime_now",
+                return_value=datetime(2026, 12, 16, 14, 0, tzinfo=UTC),
+            ),
         ):
             # Explicit expired batch rejected
             bad_exp = await movement_cases.apply_usage_operation(
-                None, use_ctx, item.id, RecordInventoryUsagePayload(qty=1, batchId=b_exp.id)
+                None,
+                use_ctx,
+                item.id,
+                RecordInventoryUsagePayload(qty=1, batchId=b_exp.id),
             )
             self.assertIsInstance(bad_exp, Err)
             self.assertEqual(bad_exp.error, AccountRuleError("BATCH_EXPIRED"))
@@ -301,7 +340,9 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 mgr_ctx,
                 batch.id,
                 1,
-                SetInventoryBatchQuarantinePayload(quarantined=True, reason="Sello dañado"),
+                SetInventoryBatchQuarantinePayload(
+                    quarantined=True, reason="Sello dañado"
+                ),
             )
             self.assertIsInstance(quar, Ok)
             self.assertEqual(batch.status, "quarantined")
@@ -319,19 +360,25 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(blocked_restock, Err)
-            self.assertEqual(blocked_restock.error, AccountRuleError("BATCH_UNAVAILABLE", 2))
+            self.assertEqual(
+                blocked_restock.error, AccountRuleError("BATCH_UNAVAILABLE", 2)
+            )
 
             waste = await movement_cases.apply_waste_operation(
                 None,
                 mgr_ctx,
                 item.id,
-                RecordInventoryWastePayload(kind="waste_damaged", qty=2, batchId=batch.id),
+                RecordInventoryWastePayload(
+                    kind="waste_damaged", qty=2, batchId=batch.id
+                ),
             )
             self.assertIsInstance(waste, Ok)
             self.assertEqual(item.current_qty, 3)
             self.assertEqual(batch.qty_remaining, 3)
 
-    async def test_waste_expired_without_batch_id_only_consumes_expired_batches(self) -> None:
+    async def test_waste_expired_without_batch_id_only_consumes_expired_batches(
+        self,
+    ) -> None:
         account_id = uuid7()
         item = _make_item(account_id, "expirable_consumable", qty=5)
         b_valid = _make_batch(account_id, item.id, "VALID", date(2027, 6, 1), 5)
@@ -344,7 +391,11 @@ class InventoryMovementsCasesTests(unittest.IsolatedAsyncioTestCase):
             patch.object(movement_cases, "dao_inventory_items", items),
             patch.object(movement_cases, "dao_inventory_batches", batches),
             patch.object(movement_cases, "dao_inventory_movements", moves),
-            patch.object(movement_cases, "datetime_now", return_value=datetime(2026, 12, 16, 14, 0, tzinfo=UTC)),
+            patch.object(
+                movement_cases,
+                "datetime_now",
+                return_value=datetime(2026, 12, 16, 14, 0, tzinfo=UTC),
+            ),
         ):
             res = await movement_cases.apply_waste_operation(
                 None,

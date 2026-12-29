@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from pydantic import ValidationError
@@ -46,13 +46,33 @@ class PlanTests(unittest.TestCase):
 
     def test_plan_version_rejects_invalid_values(self):
         with self.assertRaises(ValidationError):
-            PlanVersion(version=1, seat_limit=0, price_30d_usd=Decimal("18.00"), price_year_usd=Decimal("100.00"))
+            PlanVersion(
+                version=1,
+                seat_limit=0,
+                price_30d_usd=Decimal("18.00"),
+                price_year_usd=Decimal("100.00"),
+            )
         with self.assertRaises(ValidationError):
-            PlanVersion(version=1, seat_limit=2, price_30d_usd=Decimal("-1"), price_year_usd=Decimal("100.00"))
+            PlanVersion(
+                version=1,
+                seat_limit=2,
+                price_30d_usd=Decimal(-1),
+                price_year_usd=Decimal("100.00"),
+            )
         with self.assertRaises(ValidationError):
-            PlanVersion(version=1, seat_limit=2, price_30d_usd=Decimal("18.001"), price_year_usd=Decimal("100.00"))
+            PlanVersion(
+                version=1,
+                seat_limit=2,
+                price_30d_usd=Decimal("18.001"),
+                price_year_usd=Decimal("100.00"),
+            )
         with self.assertRaises(ValidationError):
-            PlanVersion(version=0, seat_limit=2, price_30d_usd=Decimal("18.00"), price_year_usd=Decimal("100.00"))
+            PlanVersion(
+                version=0,
+                seat_limit=2,
+                price_30d_usd=Decimal("18.00"),
+                price_year_usd=Decimal("100.00"),
+            )
 
     def test_plan_rejects_codes_outside_the_closed_set(self):
         with self.assertRaises(ValidationError):
@@ -85,31 +105,49 @@ class SeatTests(unittest.TestCase):
 
 class AvailabilityTests(unittest.TestCase):
     def setUp(self):
-        self.ends = datetime(2027, 6, 15, 12, 0, tzinfo=timezone.utc)
+        self.ends = datetime(2027, 6, 15, 12, 0, tzinfo=UTC)
 
     def test_active_until_the_exclusive_end(self):
-        self.assertEqual(commercial_availability("active", self.ends, self.ends - timedelta(seconds=1)), "active")
+        self.assertEqual(
+            commercial_availability(
+                "active", self.ends, self.ends - timedelta(seconds=1)
+            ),
+            "active",
+        )
         # [starts, ends): at ends_at the period is already over.
-        self.assertEqual(commercial_availability("active", self.ends, self.ends), "grace")
+        self.assertEqual(
+            commercial_availability("active", self.ends, self.ends), "grace"
+        )
 
     def test_grace_lasts_seven_days_then_suspends(self):
         last_grace = self.ends + timedelta(days=GRACE_DAYS) - timedelta(seconds=1)
-        self.assertEqual(commercial_availability("active", self.ends, last_grace), "grace")
         self.assertEqual(
-            commercial_availability("active", self.ends, self.ends + timedelta(days=GRACE_DAYS)),
+            commercial_availability("active", self.ends, last_grace), "grace"
+        )
+        self.assertEqual(
+            commercial_availability(
+                "active", self.ends, self.ends + timedelta(days=GRACE_DAYS)
+            ),
             "suspended",
         )
 
     def test_pending_and_cancelled_do_not_depend_on_dates(self):
-        now = datetime(2027, 1, 1, tzinfo=timezone.utc)
-        self.assertEqual(commercial_availability("pending_activation", None, now), "pending_activation")
+        now = datetime(2027, 1, 1, tzinfo=UTC)
+        self.assertEqual(
+            commercial_availability("pending_activation", None, now),
+            "pending_activation",
+        )
         self.assertEqual(commercial_availability("cancelled", None, now), "cancelled")
 
     def test_cancellation_keeps_the_paid_time_until_the_period_ends(self):
-        before = datetime(2027, 6, 1, tzinfo=timezone.utc)
-        self.assertEqual(commercial_availability("cancelled", self.ends, before), "active")
+        before = datetime(2027, 6, 1, tzinfo=UTC)
+        self.assertEqual(
+            commercial_availability("cancelled", self.ends, before), "active"
+        )
         after = self.ends + timedelta(days=GRACE_DAYS)
-        self.assertEqual(commercial_availability("cancelled", self.ends, after), "cancelled")
+        self.assertEqual(
+            commercial_availability("cancelled", self.ends, after), "cancelled"
+        )
 
     def test_naive_now_is_rejected(self):
         with self.assertRaises(ValueError):

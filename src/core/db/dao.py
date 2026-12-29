@@ -198,7 +198,9 @@ class DAO[ModelType: Base, CreateSchema: BaseModel, UpdateSchema: BaseModel]:
             statement = statement.where(*conditions)
 
         if after_version is not None:
-            statement = statement.where(getattr(self.model, after_version_field) > after_version)
+            statement = statement.where(
+                getattr(self.model, after_version_field) > after_version
+            )
 
         if ordering is None:
             ordering = [("date_added", True)]

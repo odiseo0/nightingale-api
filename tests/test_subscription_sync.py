@@ -2,16 +2,14 @@ import asyncio
 import runpy
 import unittest
 from pathlib import Path
-from uuid import UUID, uuid7
+from uuid import UUID
 
 import asyncpg
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.api.accounts.domain.policies import projection_allowed
 from src.api.subscriptions.application.projection_cases import subscription_projections
 from src.api.subscriptions.application.report_cases import store_report
-from src.core.db import transaction
 from tests.test_subscription_reports import F_ACCOUNT, F_SEED, F_USER, submission
 
 DEVICE_ID = "019c4000-0000-7000-8000-000000000060"
@@ -49,8 +47,12 @@ class SubscriptionSyncTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=SUPPORT["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=SUPPORT["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=SUPPORT["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=SUPPORT["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.change_log, nightingale.devices, nightingale.subscription_periods,
@@ -82,17 +84,23 @@ class SubscriptionSyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_first_submission_publishes_a_minimal_group(self):
         async with self.sessions() as db:
             result = await store_report(
-                db, UUID(F_ACCOUNT), UUID(F_USER), submission(), device_id=UUID(DEVICE_ID)
+                db,
+                UUID(F_ACCOUNT),
+                UUID(F_USER),
+                submission(),
+                device_id=UUID(DEVICE_ID),
             )
             self.assertEqual(result.value.status, "pending")
 
         rows = await self.change_rows()
-        self.assertEqual([row["entity_type"] for row in rows],
-                         ["subscription", "subscription_admin"])
+        self.assertEqual(
+            [row["entity_type"] for row in rows], ["subscription", "subscription_admin"]
+        )
         self.assertEqual([row["audience"] for row in rows], ["members", "owner"])
         self.assertEqual(rows[0]["group_size"], 2)
 
         import json
+
         members = json.loads(rows[0]["projection_json"])
         self.assertEqual(members["status"], "pending_activation")
         self.assertEqual(members["planCode"], "independent")
@@ -118,10 +126,14 @@ class SubscriptionSyncTests(unittest.IsolatedAsyncioTestCase):
         # the snapshot projection, which always reflects current state (§18.3).
         async with self.sessions() as db:
             await store_report(
-                db, UUID(F_ACCOUNT), UUID(F_USER), submission(), device_id=UUID(DEVICE_ID)
+                db,
+                UUID(F_ACCOUNT),
+                UUID(F_USER),
+                submission(),
+                device_id=UUID(DEVICE_ID),
             )
 
-        await self.admin.execute(f"""
+        await self.admin.execute("""
             INSERT INTO nightingale.platform_operators
                 (id,oidc_issuer,oidc_subject,display_name,actions)
             VALUES ('019c4000-0000-7000-8000-000000000070','fixture','op','op',ARRAY['review']);

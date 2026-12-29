@@ -1,9 +1,9 @@
+import os
+import unittest
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
-import os
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -16,7 +16,10 @@ from pydantic import ValidationError
 
 from src.api.accounts.domain.accounts import BillingPermissions, ClinicalPermissions
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
-from src.api.analytics.application.growth_cases import read_growth, read_pediatric_vitals
+from src.api.analytics.application.growth_cases import (
+    read_growth,
+    read_pediatric_vitals,
+)
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.billing.application.correction_cases import (
     PaymentAnnulmentRequest,
@@ -206,10 +209,10 @@ class AuditFixesTests(unittest.TestCase):
             self.assertEqual(change.entity_type, entity_type)
 
     def test_screening_score_valid_checks_instrument_limits(self):
-        self.assertTrue(screening_score_valid("mchat_rf", Decimal("20")))
-        self.assertFalse(screening_score_valid("mchat_rf", Decimal("25")))
-        self.assertFalse(screening_score_valid("phq9a", Decimal("28")))
-        self.assertTrue(screening_score_valid("asq3", Decimal("60")))
+        self.assertTrue(screening_score_valid("mchat_rf", Decimal(20)))
+        self.assertFalse(screening_score_valid("mchat_rf", Decimal(25)))
+        self.assertFalse(screening_score_valid("phq9a", Decimal(28)))
+        self.assertTrue(screening_score_valid("asq3", Decimal(60)))
 
     def test_base_model_rejects_null_bytes(self):
         with self.assertRaises(ValidationError):
@@ -348,14 +351,18 @@ class GrowthProfilePermissionTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(),
             ),
         ):
-            res = await read_growth(None, "tok", account_id, patient_id, "weight_for_age")
+            res = await read_growth(
+                None, "tok", account_id, patient_id, "weight_for_age"
+            )
 
         self.assertIsInstance(res, Ok)
         profile_mock.assert_not_called()
         self.assertFalse(res.value.uses_corrected_age)
         self.assertIsNone(res.value.points[0].z_score)
 
-    async def test_read_pediatric_vitals_hides_profile_when_profile_permission_is_none(self):
+    async def test_read_pediatric_vitals_hides_profile_when_profile_permission_is_none(
+        self,
+    ):
         account_id = uuid7()
         patient_id = uuid7()
         patient = SimpleNamespace(id=patient_id, birth_date=date(2020, 6, 1))
@@ -446,7 +453,9 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
                 content_base64="aG9sYQ==",
             )
 
-    async def test_read_attachment_distinguishes_missing_bytes_from_storage_outage(self):
+    async def test_read_attachment_distinguishes_missing_bytes_from_storage_outage(
+        self,
+    ):
         account_id = uuid7()
         patient_id = uuid7()
         attachment_id = uuid7()
@@ -472,7 +481,10 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("src.api.diagnostic_results.application.report_cases.transaction", _fake_tx),
+            patch(
+                "src.api.diagnostic_results.application.report_cases.transaction",
+                _fake_tx,
+            ),
             patch(
                 "src.api.diagnostic_results.application.report_cases.clinical_read_scope",
                 AsyncMock(return_value=Ok(scope)),
@@ -501,7 +513,10 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(missing_res.error, AccountObjectNotFound)
 
         with (
-            patch("src.api.diagnostic_results.application.report_cases.transaction", _fake_tx),
+            patch(
+                "src.api.diagnostic_results.application.report_cases.transaction",
+                _fake_tx,
+            ),
             patch(
                 "src.api.diagnostic_results.application.report_cases.clinical_read_scope",
                 AsyncMock(return_value=Ok(scope)),
@@ -529,7 +544,9 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(outage_res, Err)
         self.assertIsInstance(outage_res.error, AttachmentStorageUnavailableError)
 
-    async def test_register_direct_payment_replay_uses_persisted_rate_and_detects_conflicts(self):
+    async def test_register_direct_payment_replay_uses_persisted_rate_and_detects_conflicts(
+        self,
+    ):
         account_id = uuid7()
         charge_id = uuid7()
         op_id = uuid7()
@@ -575,12 +592,26 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             reference_last4="1234",
             evidence_note="Recibo en caja",
         )
-        live_rate_mock = AsyncMock(side_effect=AssertionError("should not query live BCV rate"))
+        live_rate_mock = AsyncMock(
+            side_effect=AssertionError("should not query live BCV rate")
+        )
         with (
-            patch("src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.direct_payment_cases.dao_payments.get", AsyncMock(return_value=existing)),
-            patch("src.api.billing.application.direct_payment_cases.resolve_applicable_rate", live_rate_mock),
-            patch("src.api.billing.application.direct_payment_cases.dao_payments.active_amounts_of", AsyncMock(return_value=[Decimal("10.00")])),
+            patch(
+                "src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
+            patch(
+                "src.api.billing.application.direct_payment_cases.dao_payments.get",
+                AsyncMock(return_value=existing),
+            ),
+            patch(
+                "src.api.billing.application.direct_payment_cases.resolve_applicable_rate",
+                live_rate_mock,
+            ),
+            patch(
+                "src.api.billing.application.direct_payment_cases.dao_payments.active_amounts_of",
+                AsyncMock(return_value=[Decimal("10.00")]),
+            ),
         ):
             replay = await register_direct_payment(None, ctx, charge_id, req)
         self.assertIsInstance(replay, Ok)
@@ -589,17 +620,31 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
 
         mismatched = req.model_copy(update={"amount": Decimal("600.00")})
         with (
-            patch("src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.direct_payment_cases.dao_payments.get", AsyncMock(return_value=existing)),
+            patch(
+                "src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
+            patch(
+                "src.api.billing.application.direct_payment_cases.dao_payments.get",
+                AsyncMock(return_value=existing),
+            ),
         ):
             conflict = await register_direct_payment(None, ctx, charge_id, mismatched)
         self.assertIsInstance(conflict, Err)
         self.assertIsInstance(conflict.error, IdempotencyConflictError)
 
-        fresh_req = req.model_copy(update={"operation_id": uuid7(), "expected_version": 99})
+        fresh_req = req.model_copy(
+            update={"operation_id": uuid7(), "expected_version": 99}
+        )
         with (
-            patch("src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.direct_payment_cases.dao_payments.get", AsyncMock(return_value=Empty)),
+            patch(
+                "src.api.billing.application.direct_payment_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
+            patch(
+                "src.api.billing.application.direct_payment_cases.dao_payments.get",
+                AsyncMock(return_value=Empty),
+            ),
         ):
             stale = await register_direct_payment(None, ctx, charge_id, fresh_req)
         self.assertIsInstance(stale, Err)
@@ -665,22 +710,51 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             internal_note="ok",
         )
         with (
-            patch("src.api.billing.application.review_cases.dao_reports.by_id_for_update", AsyncMock(return_value=report)),
-            patch("src.api.billing.application.review_cases.dao_reviews.get", AsyncMock(return_value=review)),
-            patch("src.api.billing.application.review_cases.dao_payments.by_id_in_account", AsyncMock(return_value=payment)),
-            patch("src.api.billing.application.review_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.review_cases.dao_payments.active_amounts_of", AsyncMock(return_value=[Decimal("50.00")])),
+            patch(
+                "src.api.billing.application.review_cases.dao_reports.by_id_for_update",
+                AsyncMock(return_value=report),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_reviews.get",
+                AsyncMock(return_value=review),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_payments.by_id_in_account",
+                AsyncMock(return_value=payment),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_payments.active_amounts_of",
+                AsyncMock(return_value=[Decimal("50.00")]),
+            ),
         ):
             dup = await approve_report(None, ctx, report_id, approval_req)
         self.assertIsInstance(dup, Ok)
         self.assertTrue(dup.value.duplicate)
 
-        bad_replay = approval_req.model_copy(update={"verified_amount": Decimal("40.00")})
+        bad_replay = approval_req.model_copy(
+            update={"verified_amount": Decimal("40.00")}
+        )
         with (
-            patch("src.api.billing.application.review_cases.dao_reports.by_id_for_update", AsyncMock(return_value=report)),
-            patch("src.api.billing.application.review_cases.dao_reviews.get", AsyncMock(return_value=review)),
-            patch("src.api.billing.application.review_cases.dao_payments.by_id_in_account", AsyncMock(return_value=payment)),
-            patch("src.api.billing.application.review_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
+            patch(
+                "src.api.billing.application.review_cases.dao_reports.by_id_for_update",
+                AsyncMock(return_value=report),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_reviews.get",
+                AsyncMock(return_value=review),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_payments.by_id_in_account",
+                AsyncMock(return_value=payment),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
         ):
             conflict = await approve_report(None, ctx, report_id, bad_replay)
         self.assertIsInstance(conflict, Err)
@@ -697,16 +771,45 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         insert_payment_mock = AsyncMock()
         with (
             patch("src.api.billing.application.review_cases.savepoint", _fake_tx),
-            patch("src.api.billing.application.review_cases.dao_reports.by_id_for_update", AsyncMock(return_value=pending_report)),
-            patch("src.api.billing.application.review_cases.dao_reviews.get", AsyncMock(return_value=Empty)),
-            patch("src.api.billing.application.review_cases.dao_payments.get", AsyncMock(return_value=Empty)),
-            patch("src.api.billing.application.review_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.review_cases.dao_payments.active_amounts_of", AsyncMock(return_value=[])),
-            patch("src.api.billing.application.review_cases.dao_reports.apply_status", AsyncMock(return_value=False)),
-            patch("src.api.billing.application.review_cases.dao_reviews.insert_review", insert_review_mock),
-            patch("src.api.billing.application.review_cases.dao_payments.insert_payment", insert_payment_mock),
+            patch(
+                "src.api.billing.application.review_cases.dao_reports.by_id_for_update",
+                AsyncMock(return_value=pending_report),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_reviews.get",
+                AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_payments.get",
+                AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_payments.active_amounts_of",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_reports.apply_status",
+                AsyncMock(return_value=False),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_reviews.insert_review",
+                insert_review_mock,
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_payments.insert_payment",
+                insert_payment_mock,
+            ),
         ):
-            raced = await approve_report(None, ctx, report_id, approval_req.model_copy(update={"operation_id": uuid7()}))
+            raced = await approve_report(
+                None,
+                ctx,
+                report_id,
+                approval_req.model_copy(update={"operation_id": uuid7()}),
+            )
         self.assertIsInstance(raced, Err)
         self.assertIsInstance(raced.error, ReportNotPendingError)
         insert_review_mock.assert_not_called()
@@ -720,10 +823,22 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         )
         with (
             patch("src.api.billing.application.review_cases.savepoint", _fake_tx),
-            patch("src.api.billing.application.review_cases.dao_reports.by_id_for_update", AsyncMock(return_value=pending_report)),
-            patch("src.api.billing.application.review_cases.dao_reviews.get", AsyncMock(return_value=Empty)),
-            patch("src.api.billing.application.review_cases.dao_reports.apply_status", AsyncMock(return_value=False)),
-            patch("src.api.billing.application.review_cases.dao_reviews.insert_review", insert_review_mock),
+            patch(
+                "src.api.billing.application.review_cases.dao_reports.by_id_for_update",
+                AsyncMock(return_value=pending_report),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_reviews.get",
+                AsyncMock(return_value=Empty),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_reports.apply_status",
+                AsyncMock(return_value=False),
+            ),
+            patch(
+                "src.api.billing.application.review_cases.dao_reviews.insert_review",
+                insert_review_mock,
+            ),
         ):
             raced_reject = await reject_report(None, ctx, report_id, reject_req)
         self.assertIsInstance(raced_reject, Err)
@@ -765,19 +880,40 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             operation_id=op_id, expected_version=1, reason="duplicado"
         )
         with (
-            patch("src.api.billing.application.correction_cases.dao_payments.by_id_in_account", AsyncMock(return_value=annulled_payment)),
-            patch("src.api.billing.application.correction_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.correction_cases.find_control_event", AsyncMock(return_value=prior)),
-            patch("src.api.billing.application.correction_cases.dao_payments.active_amounts_of", AsyncMock(return_value=[])),
+            patch(
+                "src.api.billing.application.correction_cases.dao_payments.by_id_in_account",
+                AsyncMock(return_value=annulled_payment),
+            ),
+            patch(
+                "src.api.billing.application.correction_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
+            patch(
+                "src.api.billing.application.correction_cases.find_control_event",
+                AsyncMock(return_value=prior),
+            ),
+            patch(
+                "src.api.billing.application.correction_cases.dao_payments.active_amounts_of",
+                AsyncMock(return_value=[]),
+            ),
         ):
             replay = await annul_payment(None, ctx, payment_id, req)
         self.assertIsInstance(replay, Ok)
         self.assertEqual(replay.value.status, "annulled")
 
         with (
-            patch("src.api.billing.application.correction_cases.dao_payments.by_id_in_account", AsyncMock(return_value=annulled_payment)),
-            patch("src.api.billing.application.correction_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.correction_cases.find_control_event", AsyncMock(return_value=prior)),
+            patch(
+                "src.api.billing.application.correction_cases.dao_payments.by_id_in_account",
+                AsyncMock(return_value=annulled_payment),
+            ),
+            patch(
+                "src.api.billing.application.correction_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
+            patch(
+                "src.api.billing.application.correction_cases.find_control_event",
+                AsyncMock(return_value=prior),
+            ),
         ):
             conflict = await annul_payment(
                 None, ctx, payment_id, req.model_copy(update={"reason": "otro motivo"})
@@ -792,15 +928,26 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             version=3,
         )
         with (
-            patch("src.api.billing.application.correction_cases.dao_payments.by_id_in_account", AsyncMock(return_value=active_payment)),
-            patch("src.api.billing.application.correction_cases.dao_charges.by_id_for_update", AsyncMock(return_value=charge)),
-            patch("src.api.billing.application.correction_cases.find_control_event", AsyncMock(return_value=Empty)),
+            patch(
+                "src.api.billing.application.correction_cases.dao_payments.by_id_in_account",
+                AsyncMock(return_value=active_payment),
+            ),
+            patch(
+                "src.api.billing.application.correction_cases.dao_charges.by_id_for_update",
+                AsyncMock(return_value=charge),
+            ),
+            patch(
+                "src.api.billing.application.correction_cases.find_control_event",
+                AsyncMock(return_value=Empty),
+            ),
         ):
             stale = await annul_payment(None, ctx, payment_id, req)
         self.assertIsInstance(stale, Err)
         self.assertIsInstance(stale.error, VersionConflictError)
 
-    async def test_submit_batch_maps_conflicts_per_op_denials_and_owner_only_get_operation(self):
+    async def test_submit_batch_maps_conflicts_per_op_denials_and_owner_only_get_operation(
+        self,
+    ):
         account_id = uuid7()
         corr_id = uuid7()
         op1 = OperationEnvelope(
@@ -860,7 +1007,9 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(op_res, Err)
         self.assertIsInstance(op_res.error, AccessDenied)
 
-    async def test_path_aware_body_limit_middleware_routes_evidence_uploads_to_upload_limit(self):
+    async def test_path_aware_body_limit_middleware_routes_evidence_uploads_to_upload_limit(
+        self,
+    ):
         captured: list[str] = []
 
         async def noop_app(scope, receive, send):
@@ -869,8 +1018,12 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         middleware = PathAwareBodyLimitMiddleware(
             noop_app, default_max_bytes=1024, upload_max_bytes=6144
         )
-        middleware._default = AsyncMock(side_effect=lambda s, r, se: captured.append("default"))
-        middleware._upload = AsyncMock(side_effect=lambda s, r, se: captured.append("upload"))
+        middleware._default = AsyncMock(
+            side_effect=lambda s, r, se: captured.append("default")
+        )
+        middleware._upload = AsyncMock(
+            side_effect=lambda s, r, se: captured.append("upload")
+        )
 
         account_id = uuid7()
         report_id = uuid7()
@@ -889,13 +1042,19 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             AsyncMock(),
         )
         await middleware(
-            {"type": "http", "method": "POST", "path": f"/v1/accounts/{account_id}/sync/operations"},
+            {
+                "type": "http",
+                "method": "POST",
+                "path": f"/v1/accounts/{account_id}/sync/operations",
+            },
             AsyncMock(),
             AsyncMock(),
         )
         self.assertEqual(captured, ["upload", "upload", "default"])
 
-    async def test_snapshot_billing_paginates_over_500_charges_and_loads_all_payments(self):
+    async def test_snapshot_billing_paginates_over_500_charges_and_loads_all_payments(
+        self,
+    ):
         account_id = uuid7()
         now = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
         ctx = _billing_context(account_id)
@@ -937,27 +1096,46 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         all_payments_mock = AsyncMock(return_value=[payment_row])
 
         with (
-            patch("src.api.billing.application.projection_cases.dao_charges.page_list", page_list_mock),
-            patch("src.api.billing.application.projection_cases.dao_payments.all_for_account", all_payments_mock),
+            patch(
+                "src.api.billing.application.projection_cases.dao_charges.page_list",
+                page_list_mock,
+            ),
+            patch(
+                "src.api.billing.application.projection_cases.dao_payments.all_for_account",
+                all_payments_mock,
+            ),
         ):
             items = await snapshot_billing(None, ctx)
 
         self.assertEqual(page_list_mock.await_count, 2)
         all_payments_mock.assert_awaited_once_with(None, account_id)
         self.assertEqual(len(items), 502)
-        last_charge = next(i for i in items if i.entity_type == "billing_charge" and i.entity_key == page2[0].id)
+        last_charge = next(
+            i
+            for i in items
+            if i.entity_type == "billing_charge" and i.entity_key == page2[0].id
+        )
         self.assertEqual(last_charge.state.balance.state, "paid")
 
     async def test_read_availability_and_second_audit_api_fixes(self):
-        from datetime import UTC, datetime, timedelta
         from contextlib import asynccontextmanager
+        from datetime import UTC, datetime, timedelta
+
         from src.api.accounts.domain.accounts import ClinicalPermissions
-        from src.api.appointments.application.appointments_cases import read_availability
+        from src.api.appointments.application.appointments_cases import (
+            read_availability,
+        )
         from src.api.billing.repository.dao import dao_payments
-        from src.api.diagnostic_results.application.report_cases import apply_diagnostic_operation
-        from src.api.diagnostic_results.domain.reports import UpdateDiagnosticReportPayload
+        from src.api.diagnostic_results.application.report_cases import (
+            apply_diagnostic_operation,
+        )
+        from src.api.diagnostic_results.domain.reports import (
+            UpdateDiagnosticReportPayload,
+        )
         from src.api.schedule.domain.schedule import AvailabilityQuery
-        from src.api.specialties.domain.systemic_crosscheck import parse_clinical_date_end
+        from src.api.specialties.domain.systemic_crosscheck import (
+            parse_clinical_date_end,
+        )
         from src.core import Err, Ok
 
         self.assertIsNone(parse_clinical_date_end("2026-13"))
@@ -970,10 +1148,11 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         class _FakeSession:
             async def scalar(self, stmt):
                 captured_stmt["stmt"] = stmt
-                return None
 
         await dao_payments.by_id_in_account(_FakeSession(), uuid7(), uuid7())
-        self.assertTrue(captured_stmt["stmt"].get_execution_options().get("populate_existing"))
+        self.assertTrue(
+            captured_stmt["stmt"].get_execution_options().get("populate_existing")
+        )
 
         # UpdateDiagnosticReport rejects missing dentistry module before get_by lookup
         get_by_mock = AsyncMock()
@@ -982,14 +1161,19 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             actor=SimpleNamespace(user_id=uuid7()),
             clinical_permissions=ClinicalPermissions(diagnostic_reports="read_write"),
         )
-        with patch("src.api.diagnostic_results.application.report_cases.dao_reports.get_by", get_by_mock):
+        with patch(
+            "src.api.diagnostic_results.application.report_cases.dao_reports.get_by",
+            get_by_mock,
+        ):
             denied = await apply_diagnostic_operation(
                 SimpleNamespace(),
                 ctx_no_dent,
                 "UpdateDiagnosticReport",
                 uuid7(),
                 1,
-                UpdateDiagnosticReportPayload(imaging_modality="periapical", teeth_fdi=[16]),
+                UpdateDiagnosticReportPayload(
+                    imaging_modality="periapical", teeth_fdi=[16]
+                ),
                 uuid7(),
             )
         self.assertIsInstance(denied, Err)
@@ -1001,31 +1185,63 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             yield
 
         now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
-        avail_ctx = SimpleNamespace(account=SimpleNamespace(id=uuid7(), status="active", time_zone="UTC"))
+        avail_ctx = SimpleNamespace(
+            account=SimpleNamespace(id=uuid7(), status="active", time_zone="UTC")
+        )
         account_id = avail_ctx.account.id
         prof_id = uuid7()
         svc_id = uuid7()
         with (
-            patch("src.api.appointments.application.appointments_cases.transaction", _noop_tx),
-            patch("src.api.appointments.application.appointments_cases.authenticate", AsyncMock(return_value=Ok(SimpleNamespace(user_id=uuid7())))),
-            patch("src.api.appointments.application.appointments_cases.account_context", AsyncMock(return_value=Ok(avail_ctx))),
-            patch("src.api.appointments.application.appointments_cases.booking_service", AsyncMock(return_value=Ok(SimpleNamespace(effective_duration_minutes=30)))),
-            patch("src.api.appointments.application.appointments_cases.occupancy", AsyncMock(return_value=[])),
+            patch(
+                "src.api.appointments.application.appointments_cases.transaction",
+                _noop_tx,
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.authenticate",
+                AsyncMock(return_value=Ok(SimpleNamespace(user_id=uuid7()))),
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.account_context",
+                AsyncMock(return_value=Ok(avail_ctx)),
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.booking_service",
+                AsyncMock(
+                    return_value=Ok(SimpleNamespace(effective_duration_minutes=30))
+                ),
+            ),
+            patch(
+                "src.api.appointments.application.appointments_cases.occupancy",
+                AsyncMock(return_value=[]),
+            ),
             patch(
                 "src.api.appointments.application.appointments_cases.available_schedule",
-                AsyncMock(return_value=Ok([SimpleNamespace(model_dump=lambda: {"startsAt": now.isoformat(), "endsAt": (now + timedelta(minutes=30)).isoformat()})])),
+                AsyncMock(
+                    return_value=Ok(
+                        [
+                            SimpleNamespace(
+                                model_dump=lambda: {
+                                    "startsAt": now.isoformat(),
+                                    "endsAt": (now + timedelta(minutes=30)).isoformat(),
+                                }
+                            )
+                        ]
+                    )
+                ),
             ),
         ):
             res = await read_availability(
                 SimpleNamespace(),
                 "tok",
                 account_id,
-                AvailabilityQuery.model_validate({
-                    "professionalId": str(prof_id),
-                    "serviceId": str(svc_id),
-                    "from": now.isoformat(),
-                    "until": (now + timedelta(hours=4)).isoformat(),
-                }),
+                AvailabilityQuery.model_validate(
+                    {
+                        "professionalId": str(prof_id),
+                        "serviceId": str(svc_id),
+                        "from": now.isoformat(),
+                        "until": (now + timedelta(hours=4)).isoformat(),
+                    }
+                ),
             )
         self.assertIsInstance(res, Ok)
         self.assertEqual(res.value["requested_duration_minutes"], 30)
@@ -1036,16 +1252,24 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(
             has_pediatrics_module(
-                SimpleNamespace(account=SimpleNamespace(enabled_specialty_modules=["pediatric_dentistry"]))
+                SimpleNamespace(
+                    account=SimpleNamespace(
+                        enabled_specialty_modules=["pediatric_dentistry"]
+                    )
+                )
             )
         )
         self.assertTrue(
             has_pediatrics_module(
-                SimpleNamespace(account=SimpleNamespace(enabled_specialty_modules=["pediatrics"]))
+                SimpleNamespace(
+                    account=SimpleNamespace(enabled_specialty_modules=["pediatrics"])
+                )
             )
         )
         self.assertFalse(
             has_pediatrics_module(
-                SimpleNamespace(account=SimpleNamespace(enabled_specialty_modules=["dentistry"]))
+                SimpleNamespace(
+                    account=SimpleNamespace(enabled_specialty_modules=["dentistry"])
+                )
             )
         )

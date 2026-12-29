@@ -55,9 +55,15 @@ def upgrade():
                     isfinite(verified_at) AND verified_at>=created_at AND verified_at<=updated_at))
         )
     """)
-    op.execute("CREATE INDEX ix_contact_people_state ON nightingale.contact_people(account_id,status)")
-    op.execute("CREATE INDEX ix_patient_contacts_contact ON nightingale.patient_contact_relationships(account_id,contact_person_id,patient_id)")
-    op.execute("CREATE INDEX ix_patient_contacts_verifier ON nightingale.patient_contact_relationships(account_id,verified_by_user_id)")
+    op.execute(
+        "CREATE INDEX ix_contact_people_state ON nightingale.contact_people(account_id,status)"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_contacts_contact ON nightingale.patient_contact_relationships(account_id,contact_person_id,patient_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_contacts_verifier ON nightingale.patient_contact_relationships(account_id,verified_by_user_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_patient_contact() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -83,8 +89,12 @@ def upgrade():
         END; $$
     """)
     for table in ("contact_people", "patient_contact_relationships"):
-        op.execute(f"CREATE TRIGGER guard_patient_contact BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_patient_contact()")
-        op.execute(f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime")
+        op.execute(
+            f"CREATE TRIGGER guard_patient_contact BEFORE UPDATE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_patient_contact()"
+        )
+        op.execute(
+            f"GRANT SELECT,INSERT,UPDATE ON nightingale.{table} TO nightingale_runtime"
+        )
     op.execute("REVOKE ALL ON FUNCTION nightingale.guard_patient_contact() FROM PUBLIC")
 
 

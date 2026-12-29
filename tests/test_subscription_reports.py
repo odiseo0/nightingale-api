@@ -1,15 +1,26 @@
+import asyncio
+import runpy
 import unittest
 from datetime import date
 from decimal import Decimal
-from uuid import uuid4
+from pathlib import Path
+from uuid import UUID, uuid4, uuid7
 
+import asyncpg
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from src.api.subscriptions.application.report_cases import (
+    IdempotencyConflict,
+    PlanUnavailable,
+    store_report,
+)
 from src.api.subscriptions.domain.money import BcvRate, Money
 from src.api.subscriptions.domain.reports import (
     DeclaredPayment,
     EvidenceMetadata,
     PaymentReport,
+    PaymentReportCreateRequest,
     ReportNotPendingError,
     decide,
     resubmission,
@@ -21,6 +32,7 @@ from src.api.subscriptions.domain.reviews import (
     apply_review,
     ensure_full_payment,
 )
+from src.core import Ok
 
 
 def declared(**overrides) -> DeclaredPayment:
@@ -46,7 +58,11 @@ def report(**overrides) -> PaymentReport:
 
 
 def rate(value: str = "400.25") -> BcvRate:
-    return BcvRate(rate_ves_per_usd=Decimal(value), rate_date=date(2026, 11, 20), source="bcv-ficticio")
+    return BcvRate(
+        rate_ves_per_usd=Decimal(value),
+        rate_date=date(2026, 11, 20),
+        source="bcv-ficticio",
+    )
 
 
 class ReportTests(unittest.TestCase):
@@ -66,10 +82,16 @@ class ReportTests(unittest.TestCase):
                 declared(reference_last4=invalid)
 
     def test_evidence_limits_follow_d24(self):
-        EvidenceMetadata(content_type="image/png", size_bytes=5 * 1024 * 1024, sha256="a" * 64)
+        EvidenceMetadata(
+            content_type="image/png", size_bytes=5 * 1024 * 1024, sha256="a" * 64
+        )
         for invalid in (
             {"content_type": "image/gif", "size_bytes": 100, "sha256": "a" * 64},
-            {"content_type": "image/png", "size_bytes": 5 * 1024 * 1024 + 1, "sha256": "a" * 64},
+            {
+                "content_type": "image/png",
+                "size_bytes": 5 * 1024 * 1024 + 1,
+                "sha256": "a" * 64,
+            },
             {"content_type": "image/png", "size_bytes": 0, "sha256": "a" * 64},
             {"content_type": "image/png", "size_bytes": 100, "sha256": "xyz"},
         ):
@@ -97,28 +119,41 @@ class ReportTests(unittest.TestCase):
 class ReviewTests(unittest.TestCase):
     def test_approval_requires_verified_data_and_rate_for_ves(self):
         with self.assertRaises(ValidationError):
-            SubscriptionReview(report_id=uuid4(), operator_id=uuid4(), decision="approved")
+            SubscriptionReview(
+                report_id=uuid4(), operator_id=uuid4(), decision="approved"
+            )
         with self.assertRaises(ValidationError):
             SubscriptionReview(
                 report_id=uuid4(),
                 operator_id=uuid4(),
                 decision="approved",
-                verified=VerifiedPayment(paid_on=date(2026, 11, 20), amount=Decimal("7204.50"), currency="VES"),
+                verified=VerifiedPayment(
+                    paid_on=date(2026, 11, 20),
+                    amount=Decimal("7204.50"),
+                    currency="VES",
+                ),
             )
         review = SubscriptionReview(
             report_id=uuid4(),
             operator_id=uuid4(),
             decision="approved",
-            verified=VerifiedPayment(paid_on=date(2026, 11, 20), amount=Decimal("7204.50"), currency="VES"),
+            verified=VerifiedPayment(
+                paid_on=date(2026, 11, 20), amount=Decimal("7204.50"), currency="VES"
+            ),
             bcv_rate=rate(),
         )
         self.assertEqual(review.decision, "approved")
 
     def test_rejection_requires_a_reason(self):
         with self.assertRaises(ValidationError):
-            SubscriptionReview(report_id=uuid4(), operator_id=uuid4(), decision="rejected")
+            SubscriptionReview(
+                report_id=uuid4(), operator_id=uuid4(), decision="rejected"
+            )
         review = SubscriptionReview(
-            report_id=uuid4(), operator_id=uuid4(), decision="rejected", reason="referencia no verificable"
+            report_id=uuid4(),
+            operator_id=uuid4(),
+            decision="rejected",
+            reason="referencia no verificable",
         )
         self.assertEqual(review.reason, "referencia no verificable")
 
@@ -128,7 +163,9 @@ class ReviewTests(unittest.TestCase):
             report_id=target.report_id,
             operator_id=uuid4(),
             decision="approved",
-            verified=VerifiedPayment(paid_on=date(2026, 11, 20), amount=Decimal("18.00"), currency="USD"),
+            verified=VerifiedPayment(
+                paid_on=date(2026, 11, 20), amount=Decimal("18.00"), currency="USD"
+            ),
         )
         decided = apply_review(target, review)
         self.assertEqual(decided.status, "approved")
@@ -145,7 +182,9 @@ class ReviewTests(unittest.TestCase):
             report_id=target.report_id,
             operator_id=uuid4(),
             decision="approved",
-            verified=VerifiedPayment(paid_on=date(2026, 11, 20), amount=Decimal("18.00"), currency="USD"),
+            verified=VerifiedPayment(
+                paid_on=date(2026, 11, 20), amount=Decimal("18.00"), currency="USD"
+            ),
         )
         ensure_full_payment(exact, due)
 
@@ -154,7 +193,9 @@ class ReviewTests(unittest.TestCase):
             report_id=target.report_id,
             operator_id=uuid4(),
             decision="approved",
-            verified=VerifiedPayment(paid_on=date(2026, 11, 20), amount=Decimal("7204.50"), currency="VES"),
+            verified=VerifiedPayment(
+                paid_on=date(2026, 11, 20), amount=Decimal("7204.50"), currency="VES"
+            ),
             bcv_rate=rate(),
         )
         ensure_full_payment(ves_exact, due)
@@ -163,7 +204,9 @@ class ReviewTests(unittest.TestCase):
             report_id=target.report_id,
             operator_id=uuid4(),
             decision="approved",
-            verified=VerifiedPayment(paid_on=date(2026, 11, 20), amount=Decimal("17.99"), currency="USD"),
+            verified=VerifiedPayment(
+                paid_on=date(2026, 11, 20), amount=Decimal("17.99"), currency="USD"
+            ),
         )
         with self.assertRaises(PaymentMismatchError):
             ensure_full_payment(insufficient, due)
@@ -173,33 +216,14 @@ class ReviewTests(unittest.TestCase):
             report_id=target.report_id,
             operator_id=uuid4(),
             decision="approved",
-            verified=VerifiedPayment(paid_on=date(2026, 11, 20), amount=Decimal("7205.00"), currency="VES"),
+            verified=VerifiedPayment(
+                paid_on=date(2026, 11, 20), amount=Decimal("7205.00"), currency="VES"
+            ),
             bcv_rate=rate(),
         )
         with self.assertRaises(PaymentMismatchError):
             ensure_full_payment(excess, due)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-import asyncio
-import runpy
-from pathlib import Path
-from uuid import UUID, uuid7
-
-import asyncpg
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-from src.api.subscriptions.application.report_cases import (
-    IdempotencyConflict,
-    PlanUnavailable,
-    report_detail,
-    store_report,
-)
-from src.api.subscriptions.domain.reports import PaymentReportCreateRequest
-from src.core import Err, Ok
 
 SUPPORT = runpy.run_path(
     str(Path(__file__).resolve().parents[1] / "test-support/persistence/check.py")
@@ -273,8 +297,12 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=SUPPORT["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=SUPPORT["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=SUPPORT["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=SUPPORT["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.subscription_periods, nightingale.subscription_reviews,
@@ -311,9 +339,13 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
     async def test_lost_response_recovers_the_same_report(self):
         operation_id = uuid7()
         async with self.sessions() as db:
-            first = await store_report(db, UUID(F_ACCOUNT), F_USER, submission(operation_id))
+            first = await store_report(
+                db, UUID(F_ACCOUNT), F_USER, submission(operation_id)
+            )
         async with self.sessions() as db:
-            again = await store_report(db, UUID(F_ACCOUNT), F_USER, submission(operation_id))
+            again = await store_report(
+                db, UUID(F_ACCOUNT), F_USER, submission(operation_id)
+            )
 
         self.assertEqual(first.value.report_id, again.value.report_id)
         count = await self.admin.fetchval(
@@ -323,7 +355,9 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
 
         async with self.sessions() as db:
             conflict = await store_report(
-                db, F_ACCOUNT, F_USER,
+                db,
+                F_ACCOUNT,
+                F_USER,
                 submission(operation_id, declared_method="otro método ficticio"),
             )
             self.assertIsInstance(conflict.error, IdempotencyConflict)
@@ -339,7 +373,7 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
     async def test_resubmission_links_the_rejected_original(self):
         operation_id = uuid7()
         async with self.sessions() as db:
-            first = await store_report(db, UUID(F_ACCOUNT), F_USER, submission(operation_id))
+            await store_report(db, UUID(F_ACCOUNT), F_USER, submission(operation_id))
 
         await self.admin.execute(f"""
             INSERT INTO nightingale.platform_operators
@@ -363,3 +397,7 @@ class ReportSubmissionTests(unittest.IsolatedAsyncioTestCase):
                 f"SELECT status FROM nightingale.payment_reports WHERE id='{operation_id}'"
             )
             self.assertEqual(original["status"], "rejected")
+
+
+if __name__ == "__main__":
+    unittest.main()

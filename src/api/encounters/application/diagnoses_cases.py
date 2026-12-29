@@ -62,7 +62,9 @@ def diagnosis_response(row: EncounterDiagnosis) -> EncounterDiagnosisResponse:
         icd10_display=row.icd10_display,
         label=row.label,
         diagnosis_role=row.diagnosis_role,
-        is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
+        is_adolescent_confidential=bool(
+            getattr(row, "is_adolescent_confidential", False)
+        ),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         created_at=row.date_added,
@@ -83,7 +85,9 @@ def diagnosis_history_response(
         icd10_display=row.icd10_display,
         label=row.label,
         diagnosis_role=row.diagnosis_role,
-        is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
+        is_adolescent_confidential=bool(
+            getattr(row, "is_adolescent_confidential", False)
+        ),
         record_status=row.record_status,
         correction_reason=row.correction_reason,
         action=row.action,
@@ -113,7 +117,9 @@ async def record_diagnosis_history(
             icd10_display=row.icd10_display,
             label=row.label,
             diagnosis_role=row.diagnosis_role,
-            is_adolescent_confidential=bool(getattr(row, "is_adolescent_confidential", False)),
+            is_adolescent_confidential=bool(
+                getattr(row, "is_adolescent_confidential", False)
+            ),
             record_status=row.record_status,
             correction_reason=row.correction_reason,
             version=row.version,
@@ -150,11 +156,19 @@ async def apply_encounter_diagnosis_operation(
             execution_options={"populate_existing": True},
         )
         if existing is not Empty:
-            if bool(getattr(existing, "is_adolescent_confidential", False)) and not context.owner:
+            if (
+                bool(getattr(existing, "is_adolescent_confidential", False))
+                and not context.owner
+            ):
                 return Err(AccessDenied())
-            return Err(AccountRuleError("VERSION_CONFLICT", getattr(existing, "version", 1)))
+            return Err(
+                AccountRuleError("VERSION_CONFLICT", getattr(existing, "version", 1))
+            )
 
-        if await lock_clinical_patient(db, context.account.id, payload.patient_id) is Empty:
+        if (
+            await lock_clinical_patient(db, context.account.id, payload.patient_id)
+            is Empty
+        ):
             return Err(AccountObjectNotFound())
 
         encounter = await dao_encounters.get_by(
@@ -212,7 +226,10 @@ async def apply_encounter_diagnosis_operation(
         if row is Empty:
             return Err(AccountObjectNotFound())
 
-        if bool(getattr(row, "is_adolescent_confidential", False)) and not context.owner:
+        if (
+            bool(getattr(row, "is_adolescent_confidential", False))
+            and not context.owner
+        ):
             return Err(AccessDenied())
 
         if row.version != expected_version:
@@ -286,7 +303,9 @@ async def apply_encounter_diagnosis_operation(
 
     await record_diagnosis_history(db, context, row, event, operation_id)
     state = diagnosis_response(row)
-    await project_encounter_diagnosis(db, context.account.id, state, occurred_at=occurred_at)
+    await project_encounter_diagnosis(
+        db, context.account.id, state, occurred_at=occurred_at
+    )
     change = AccountChange(
         "encounter_diagnosis",
         str(row.id),
@@ -345,7 +364,10 @@ async def read_encounter_diagnoses(
             )
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
-            if getattr(row, "is_adolescent_confidential", False) and not scope.value.owner:
+            if (
+                getattr(row, "is_adolescent_confidential", False)
+                and not scope.value.owner
+            ):
                 return Err(AccessDenied())
 
             response = diagnosis_response(row)
@@ -385,7 +407,10 @@ async def read_encounter_diagnosis_history(
         if getattr(row, "is_adolescent_confidential", False) and not scope.value.owner:
             return Err(AccessDenied())
 
-        history_where: dict[str, object] = {"account_id": account_id, "id": diagnosis_id}
+        history_where: dict[str, object] = {
+            "account_id": account_id,
+            "id": diagnosis_id,
+        }
         if not scope.value.owner:
             history_where["is_adolescent_confidential"] = False
 

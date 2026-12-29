@@ -2,7 +2,14 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal, Self
 
-from pydantic import UUID7, AwareDatetime, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    UUID7,
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from src.core.schema import AdministrativeResponse, BaseModel, PageQuery
 
@@ -62,9 +69,7 @@ def classify_expiry_band(expires_at: date, today_local: date) -> ExpiryBand:
     return "valid"
 
 
-def validate_cost_pair(
-    amount: Decimal | None, currency: CostCurrency | None
-) -> None:
+def validate_cost_pair(amount: Decimal | None, currency: CostCurrency | None) -> None:
     """Ensure optional unit purchase cost and ISO currency are provided together."""
     if (amount is None) != (currency is None):
         raise ValueError("El costo unitario y su moneda deben indicarse juntos")
@@ -334,7 +339,10 @@ class UpdateInventoryItemPayload(BaseModel):
             and self.par_level < self.min_stock
         ):
             raise ValueError("El stock objetivo (parLevel) debe ser >= minStock")
-        if "last_unit_cost" in self.model_fields_set or "cost_currency" in self.model_fields_set:
+        if (
+            "last_unit_cost" in self.model_fields_set
+            or "cost_currency" in self.model_fields_set
+        ):
             validate_cost_pair(self.last_unit_cost, self.cost_currency)
         return self
 

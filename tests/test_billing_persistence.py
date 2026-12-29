@@ -53,12 +53,20 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         self.app = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_app",
-            password=support["APP_PASSWORD"], database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_app",
+            password=support["APP_PASSWORD"],
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute("""
             TRUNCATE nightingale.payment_receipts, nightingale.patient_payments,
@@ -130,16 +138,22 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
         await self.app.close()
         await self.admin.close()
 
-    async def insert_charge(self, charge_id=CHARGE_ID, account_id=ACCOUNT_ID,
-                            patient_id=PATIENT_ID, appointment="NULL", status="draft",
-                            extra=""):
+    async def insert_charge(
+        self,
+        charge_id=CHARGE_ID,
+        account_id=ACCOUNT_ID,
+        patient_id=PATIENT_ID,
+        appointment="NULL",
+        status="draft",
+        extra="",
+    ):
         await self.app.execute(f"""
             INSERT INTO nightingale.patient_charges
                 (id,account_id,patient_id,appointment_id,description,amount,currency,
-                 price_source,status,created_by{extra and ',' + extra[0]})
+                 price_source,status,created_by{extra and "," + extra[0]})
             VALUES ('{charge_id}','{account_id}','{patient_id}',{appointment},
                     'Consulta ficticia',18.00,'USD','base','{status}','{USER_ID}'
-                    {extra and ',' + extra[1]})
+                    {extra and "," + extra[1]})
         """)
 
     async def test_runtime_role_writes_through_grants_but_never_deletes_history(self):
@@ -174,13 +188,21 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
             await self.app.execute(insert, PROFESSIONAL_ID, SERVICE_ID, -1, "USD")
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.app.execute(
-                insert, PROFESSIONAL_ID, "019c0000-0000-7000-8000-0000000000d2", 1, "EUR"
+                insert,
+                PROFESSIONAL_ID,
+                "019c0000-0000-7000-8000-0000000000d2",
+                1,
+                "EUR",
             )
         with self.assertRaises(asyncpg.UniqueViolationError):
             await self.app.execute(insert, PROFESSIONAL_ID, SERVICE_ID, 20, "USD")
         with self.assertRaises(asyncpg.ForeignKeyViolationError):
             await self.app.execute(
-                insert, PROFESSIONAL_ID, "019c0000-0000-7000-8000-0000000000d3", 1, "USD"
+                insert,
+                PROFESSIONAL_ID,
+                "019c0000-0000-7000-8000-0000000000d3",
+                1,
+                "USD",
             )
 
     async def test_offer_price_requires_the_offer_row(self):
@@ -201,19 +223,26 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncpg.ForeignKeyViolationError):
             await self.insert_charge(
                 "019c0000-0000-7000-8000-0000000000f3",
-                patient_id=OTHER_PATIENT_ID, appointment=f"'{APPOINTMENT_ID}'",
+                patient_id=OTHER_PATIENT_ID,
+                appointment=f"'{APPOINTMENT_ID}'",
             )
         await self.insert_charge(appointment=f"'{APPOINTMENT_ID}'")
 
     async def test_charge_status_coherence_is_enforced(self):
         with self.assertRaises(asyncpg.CheckViolationError):
             # Issued without issued_at.
-            await self.insert_charge("019c0000-0000-7000-8000-0000000000f4", status="issued")
+            await self.insert_charge(
+                "019c0000-0000-7000-8000-0000000000f4", status="issued"
+            )
         with self.assertRaises(asyncpg.CheckViolationError):
             # Cancelled without reason.
             await self.insert_charge(
-                "019c0000-0000-7000-8000-0000000000f5", status="cancelled",
-                extra=("issued_at,cancelled_at", "'2026-11-27T15:00:00Z','2026-11-27T16:00:00Z'"),
+                "019c0000-0000-7000-8000-0000000000f5",
+                status="cancelled",
+                extra=(
+                    "issued_at,cancelled_at",
+                    "'2026-11-27T15:00:00Z','2026-11-27T16:00:00Z'",
+                ),
             )
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.insert_charge(
@@ -247,18 +276,33 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
             VALUES ($1,$2,$3,$4,$5,$6)
         """
         await self.app.execute(
-            insert, "019c0000-0000-7000-8000-0000000000f7", CHARGE_ID,
-            ACCOUNT_ID, "created", 1, USER_ID,
+            insert,
+            "019c0000-0000-7000-8000-0000000000f7",
+            CHARGE_ID,
+            ACCOUNT_ID,
+            "created",
+            1,
+            USER_ID,
         )
         with self.assertRaises(asyncpg.ForeignKeyViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000f8", CHARGE_ID,
-                OTHER_ACCOUNT_ID, "created", 1, USER_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000f8",
+                CHARGE_ID,
+                OTHER_ACCOUNT_ID,
+                "created",
+                1,
+                USER_ID,
             )
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000f9", CHARGE_ID,
-                ACCOUNT_ID, "deleted", 2, USER_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000f9",
+                CHARGE_ID,
+                ACCOUNT_ID,
+                "deleted",
+                2,
+                USER_ID,
             )
 
     async def issued_charge(self, charge_id=CHARGE_ID, amount="100.00"):
@@ -270,9 +314,13 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
                     {amount},'USD','base','issued','2026-11-27T15:00:00Z','{USER_ID}')
         """)
 
-    async def insert_grant(self, grant_id=GRANT_ID, charge_id=CHARGE_ID,
-                           actions="ARRAY['read_charge','submit_report','read_result']",
-                           token="a"):
+    async def insert_grant(
+        self,
+        grant_id=GRANT_ID,
+        charge_id=CHARGE_ID,
+        actions="ARRAY['read_charge','submit_report','read_result']",
+        token="a",
+    ):
         await self.app.execute(f"""
             INSERT INTO nightingale.patient_billing_grants
                 (id,account_id,patient_id,charge_id,token_hash,actions,expires_at,created_by)
@@ -280,9 +328,15 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
                     '{token * 64}',{actions},'2026-12-27T15:00:00Z','{USER_ID}')
         """)
 
-    async def insert_report(self, report_id=REPORT_ID, charge_id=CHARGE_ID,
-                            account_id=ACCOUNT_ID, grant_id=GRANT_ID,
-                            previous="NULL", last4="'0071'"):
+    async def insert_report(
+        self,
+        report_id=REPORT_ID,
+        charge_id=CHARGE_ID,
+        account_id=ACCOUNT_ID,
+        grant_id=GRANT_ID,
+        previous="NULL",
+        last4="'0071'",
+    ):
         await self.app.execute(f"""
             INSERT INTO nightingale.patient_payment_reports
                 (id,account_id,charge_id,patient_id,grant_id,declared_paid_on,
@@ -292,9 +346,14 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
                     '2026-11-26',40.00,'USD','transferencia ficticia',{last4},{previous})
         """)
 
-    async def insert_review(self, review_id=REVIEW_ID, report_id=REPORT_ID,
-                            decision="approved", verified="'2026-11-26',40.00,'USD'",
-                            reason="NULL"):
+    async def insert_review(
+        self,
+        review_id=REVIEW_ID,
+        report_id=REPORT_ID,
+        decision="approved",
+        verified="'2026-11-26',40.00,'USD'",
+        reason="NULL",
+    ):
         await self.app.execute(f"""
             INSERT INTO nightingale.billing_reviews
                 (id,report_id,account_id,reviewer_id,decision,verified_paid_on,
@@ -303,9 +362,16 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
                     {verified},{reason})
         """)
 
-    async def insert_payment(self, payment_id=PAYMENT_ID, charge_id=CHARGE_ID,
-                             origin="patient_report", origin_report=f"'{REPORT_ID}'",
-                             amount="40.00", extra="", extra_values=""):
+    async def insert_payment(
+        self,
+        payment_id=PAYMENT_ID,
+        charge_id=CHARGE_ID,
+        origin="patient_report",
+        origin_report=f"'{REPORT_ID}'",
+        amount="40.00",
+        extra="",
+        extra_values="",
+    ):
         await self.app.execute(f"""
             INSERT INTO nightingale.patient_payments
                 (id,account_id,charge_id,patient_id,origin,origin_report_id,amount,
@@ -327,27 +393,40 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 (id,account_id,rate_date,rate_ves_per_usd,source,registered_by)
             VALUES ($1,$2,$3,$4,'bcv-ficticio',$5)
         """
-        await self.app.execute(insert, RATE_ID, ACCOUNT_ID, date(2026, 11, 20), 400.25, USER_ID)
+        await self.app.execute(
+            insert, RATE_ID, ACCOUNT_ID, date(2026, 11, 20), 400.25, USER_ID
+        )
         with self.assertRaises(asyncpg.UniqueViolationError):
             await self.app.execute(
-                insert, "019c0000-0000-7000-8000-0000000000f6", ACCOUNT_ID,
-                date(2026, 11, 20), 401.00, USER_ID,
+                insert,
+                "019c0000-0000-7000-8000-0000000000f6",
+                ACCOUNT_ID,
+                date(2026, 11, 20),
+                401.00,
+                USER_ID,
             )
         # Another account keeps its own configuration and history (D25).
         await self.app.execute(
-            insert, "019c0000-0000-7000-8000-0000000000f7", OTHER_ACCOUNT_ID,
-            date(2026, 11, 20), 399.00, USER_ID,
+            insert,
+            "019c0000-0000-7000-8000-0000000000f7",
+            OTHER_ACCOUNT_ID,
+            date(2026, 11, 20),
+            399.00,
+            USER_ID,
         )
 
     async def test_grants_need_hash_object_and_closed_actions(self):
         await self.issued_charge()
         await self.insert_grant()
         with self.assertRaises(asyncpg.CheckViolationError):
-            await self.insert_grant("019c0000-0000-7000-8000-0000000000f8", token="not-hex-")
+            await self.insert_grant(
+                "019c0000-0000-7000-8000-0000000000f8", token="not-hex-"
+            )
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.insert_grant(
                 "019c0000-0000-7000-8000-0000000000f9",
-                actions="ARRAY['approve_payment']", token="b",
+                actions="ARRAY['approve_payment']",
+                token="b",
             )
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.app.execute(f"""
@@ -368,19 +447,26 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
         await self.insert_report()
         with self.assertRaises(asyncpg.ForeignKeyViolationError):
             # The charge belongs to ACCOUNT_ID; the report cannot claim another account.
-            await self.insert_report("019c0000-0000-7000-8000-0000000000fb",
-                                     account_id=OTHER_ACCOUNT_ID)
+            await self.insert_report(
+                "019c0000-0000-7000-8000-0000000000fb", account_id=OTHER_ACCOUNT_ID
+            )
         with self.assertRaises(asyncpg.CheckViolationError):
-            await self.insert_report("019c0000-0000-7000-8000-0000000000fc", last4="'071'")
+            await self.insert_report(
+                "019c0000-0000-7000-8000-0000000000fc", last4="'071'"
+            )
         # Rejection keeps the original; the new presentation links to it (§10.4).
-        await self.insert_review(decision="rejected", verified="NULL,NULL,NULL",
-                                 reason="'captura ilegible ficticia'")
+        await self.insert_review(
+            decision="rejected",
+            verified="NULL,NULL,NULL",
+            reason="'captura ilegible ficticia'",
+        )
         await self.app.execute(
             f"UPDATE nightingale.patient_payment_reports SET status='rejected', version=2 "
             f"WHERE id='{REPORT_ID}'"
         )
-        await self.insert_report("019c0000-0000-7000-8000-0000000000fd",
-                                 previous=f"'{REPORT_ID}'")
+        await self.insert_report(
+            "019c0000-0000-7000-8000-0000000000fd", previous=f"'{REPORT_ID}'"
+        )
 
     async def test_evidence_is_single_and_validated_per_report(self):
         await self.issued_charge()
@@ -391,15 +477,35 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 (id,report_id,storage_key,content_type,size_bytes,sha256)
             VALUES ($1,$2,$3,$4,$5,$6)
         """
-        await self.app.execute(insert, "019c0000-0000-7000-8000-0000000000fe", REPORT_ID,
-                               "billing-evidence/fixture-1", "image/png", 1024, "a" * 64)
+        await self.app.execute(
+            insert,
+            "019c0000-0000-7000-8000-0000000000fe",
+            REPORT_ID,
+            "billing-evidence/fixture-1",
+            "image/png",
+            1024,
+            "a" * 64,
+        )
         with self.assertRaises(asyncpg.UniqueViolationError):
-            await self.app.execute(insert, "019c0000-0000-7000-8000-0000000000ff", REPORT_ID,
-                                   "billing-evidence/fixture-2", "image/png", 1024, "b" * 64)
+            await self.app.execute(
+                insert,
+                "019c0000-0000-7000-8000-0000000000ff",
+                REPORT_ID,
+                "billing-evidence/fixture-2",
+                "image/png",
+                1024,
+                "b" * 64,
+            )
         with self.assertRaises(asyncpg.CheckViolationError):
-            await self.app.execute(insert, "019c0000-0000-7000-8000-000000000100",
-                                   "019c0000-0000-7000-8000-0000000000fd", "k", "image/gif",
-                                   1024, "c" * 64)
+            await self.app.execute(
+                insert,
+                "019c0000-0000-7000-8000-000000000100",
+                "019c0000-0000-7000-8000-0000000000fd",
+                "k",
+                "image/gif",
+                1024,
+                "c" * 64,
+            )
 
     async def test_one_decision_and_one_payment_per_report(self):
         await self.approved_report_chain()
@@ -408,9 +514,11 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
             await self.insert_review("019c0000-0000-7000-8000-000000000101")
         with self.assertRaises(asyncpg.CheckViolationError):
             # Approved without verified data.
-            await self.insert_review("019c0000-0000-7000-8000-000000000102",
-                                     report_id="019c0000-0000-7000-8000-0000000000fd",
-                                     verified="NULL,NULL,NULL")
+            await self.insert_review(
+                "019c0000-0000-7000-8000-000000000102",
+                report_id="019c0000-0000-7000-8000-0000000000fd",
+                verified="NULL,NULL,NULL",
+            )
         await self.insert_payment()
         with self.assertRaises(asyncpg.UniqueViolationError):
             # One approval produces at most one ordinary payment (§13.1).
@@ -420,17 +528,25 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
         await self.approved_report_chain()
         with self.assertRaises(asyncpg.CheckViolationError):
             # staff_entry never carries an origin report (D26).
-            await self.insert_payment("019c0000-0000-7000-8000-000000000104",
-                                      origin="staff_entry")
+            await self.insert_payment(
+                "019c0000-0000-7000-8000-000000000104", origin="staff_entry"
+            )
         with self.assertRaises(asyncpg.CheckViolationError):
             # A partial conversion snapshot is rejected; it is all or nothing (D25).
-            await self.insert_payment("019c0000-0000-7000-8000-000000000105",
-                                      extra=",exchange_rate", extra_values=",400.25")
+            await self.insert_payment(
+                "019c0000-0000-7000-8000-000000000105",
+                extra=",exchange_rate",
+                extra_values=",400.25",
+            )
         with self.assertRaises(asyncpg.CheckViolationError):
             # Annulled without actor/reason.
-            await self.insert_payment("019c0000-0000-7000-8000-000000000106",
-                                      origin="staff_entry", origin_report="NULL",
-                                      extra=",status", extra_values=",'annulled'")
+            await self.insert_payment(
+                "019c0000-0000-7000-8000-000000000106",
+                origin="staff_entry",
+                origin_report="NULL",
+                extra=",status",
+                extra_values=",'annulled'",
+            )
         await self.insert_payment()
         await self.app.execute(f"""
             UPDATE nightingale.patient_payments
@@ -447,12 +563,20 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_two_reviewers_on_the_last_balance_serialize_on_the_charge(self):
         await self.approved_report_chain()
         first = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_app",
-            password=support["APP_PASSWORD"], database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_app",
+            password=support["APP_PASSWORD"],
+            database=support["DATABASE"],
+            timeout=10,
         )
         second = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_app",
-            password=support["APP_PASSWORD"], database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_app",
+            password=support["APP_PASSWORD"],
+            database=support["DATABASE"],
+            timeout=10,
         )
         try:
             tx_first = first.transaction()
@@ -508,25 +632,45 @@ class BillingPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 (id,account_id,payment_id,storage_key,size_bytes,sha256)
             VALUES ($1,$2,$3,$4,$5,$6)
         """
-        await self.app.execute(insert, "019c0000-0000-7000-8000-000000000108", ACCOUNT_ID,
-                               PAYMENT_ID, "billing-receipts/fixture-1", 2048, "d" * 64)
+        await self.app.execute(
+            insert,
+            "019c0000-0000-7000-8000-000000000108",
+            ACCOUNT_ID,
+            PAYMENT_ID,
+            "billing-receipts/fixture-1",
+            2048,
+            "d" * 64,
+        )
         with self.assertRaises(asyncpg.UniqueViolationError):
-            await self.app.execute(insert, "019c0000-0000-7000-8000-000000000109", ACCOUNT_ID,
-                                   PAYMENT_ID, "billing-receipts/fixture-2", 2048, "e" * 64)
+            await self.app.execute(
+                insert,
+                "019c0000-0000-7000-8000-000000000109",
+                ACCOUNT_ID,
+                PAYMENT_ID,
+                "billing-receipts/fixture-2",
+                2048,
+                "e" * 64,
+            )
         with self.assertRaises(asyncpg.CheckViolationError):
             await self.app.execute(f"""
                 INSERT INTO nightingale.payment_receipts
                     (id,account_id,payment_id,storage_key,content_type,size_bytes,sha256)
                 VALUES ('019c0000-0000-7000-8000-00000000010a','{ACCOUNT_ID}','{PAYMENT_ID}',
-                        'billing-receipts/fixture-3','image/png',2048,'{'f' * 64}')
+                        'billing-receipts/fixture-3','image/png',2048,'{"f" * 64}')
             """)
 
     async def test_downgrade_and_reapply(self):
         result = support["migrate"]("downgrade", "20261127_02")
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
-        for table in ("patient_payments", "billing_reviews", "patient_payment_reports",
-                      "patient_billing_grants", "billing_exchange_rates", "payment_receipts",
-                      "patient_payment_evidence"):
+        for table in (
+            "patient_payments",
+            "billing_reviews",
+            "patient_payment_reports",
+            "patient_billing_grants",
+            "billing_exchange_rates",
+            "payment_receipts",
+            "patient_payment_evidence",
+        ):
             exists = await self.admin.fetchval(
                 f"SELECT to_regclass('nightingale.{table}') IS NOT NULL"
             )

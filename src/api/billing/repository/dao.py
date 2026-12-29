@@ -329,9 +329,7 @@ class BillingExchangeRateDAO(DAO[BillingExchangeRate, BaseModel, BaseModel]):
             filters.append(BillingExchangeRate.rate_date >= date_from)
         if date_until is not None:
             filters.append(BillingExchangeRate.rate_date <= date_until)
-        rows = await db.scalars(
-            select(BillingExchangeRate.rate_date).where(*filters)
-        )
+        rows = await db.scalars(select(BillingExchangeRate.rate_date).where(*filters))
         return list(rows)
 
 
@@ -533,7 +531,9 @@ class PatientPaymentReportDAO(DAO[PatientPaymentReport, BaseModel, BaseModel]):
                 PatientPaymentReport.declared_reference_last4 == reference_last4,
                 PatientPaymentReport.id != exclude_report_id,
             )
-            .order_by(PatientPaymentReport.created_at.desc(), PatientPaymentReport.id.desc())
+            .order_by(
+                PatientPaymentReport.created_at.desc(), PatientPaymentReport.id.desc()
+            )
             .limit(limit)
         )
 

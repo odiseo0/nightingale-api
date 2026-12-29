@@ -9,10 +9,10 @@ Sources:
   Repository: WorldHealthOrganization/anthroplus (commit 7cfcdb39026e9a55de55732bc3cf14c82261bcf7, GPL-3)
 """
 
-from decimal import Decimal
-from functools import lru_cache
 import hashlib
 import json
+from decimal import Decimal
+from functools import lru_cache
 from math import floor
 from pathlib import Path
 from typing import Literal
@@ -133,7 +133,7 @@ def _to_lms_params(raw: RawLms | None) -> LmsParams | None:
         return None
     lam, mu, sig = raw
     return LmsParams(
-        lambda_=Decimal("0") if lam == 0.0 else Decimal(str(lam)),
+        lambda_=Decimal(0) if lam == 0.0 else Decimal(str(lam)),
         mu=Decimal(str(mu)),
         sigma=Decimal(str(sig)),
     )
@@ -161,11 +161,7 @@ class _WhoDataset:
 
 
 def _parse_tsv_rows(raw_bytes: bytes) -> list[list[str]]:
-    lines = [
-        line
-        for line in raw_bytes.decode("utf-8").splitlines()
-        if line.strip()
-    ]
+    lines = [line for line in raw_bytes.decode("utf-8").splitlines() if line.strip()]
     if len(lines) < 2:
         raise RuntimeError("Archivo LMS OMS vacío o sin encabezado")
     return [line.split("\t") for line in lines[1:]]
@@ -200,7 +196,7 @@ def _load_who_dataset_uncached(data_dir: Path) -> _WhoDataset:
             )
         file_hashes[name] = digest
         raw_by_name[name] = raw_bytes
-        combined.update(f"{name}\0{digest}\n".encode("utf-8"))
+        combined.update(f"{name}\0{digest}\n".encode())
 
     computed_dataset_sha = combined.hexdigest()
     manifest_sha = manifest_raw.get("datasetSha256")
@@ -431,7 +427,7 @@ def _load_intergrowth21_preterm_uncached(data_dir: Path) -> _PretermDataset:
             )
         file_hashes[name] = digest
         raw_by_name[name] = raw_bytes
-        combined.update(f"{name}\0{digest}\n".encode("utf-8"))
+        combined.update(f"{name}\0{digest}\n".encode())
 
     computed_dataset_sha = combined.hexdigest()
     manifest_sha = manifest_raw.get("datasetSha256")
@@ -502,7 +498,9 @@ def lookup_intergrowth21_preterm_pma_lms_raw(
         <= INTERGROWTH21_PRETERM_MAX_PMA_DAYS
     ):
         return None
-    return _load_intergrowth21_preterm_dataset().pma_days.get((indicator, sex, pma_days))
+    return _load_intergrowth21_preterm_dataset().pma_days.get(
+        (indicator, sex, pma_days)
+    )
 
 
 def lookup_intergrowth21_preterm_pma_lms(

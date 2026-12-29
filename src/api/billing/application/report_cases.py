@@ -60,7 +60,9 @@ class PatientReportSubmit(ReportModel):
     currency: Literal["USD", "VES"]
     method: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
-    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    note: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+    ) = None
     previous_report_id: UUID | None = None
 
 
@@ -189,9 +191,7 @@ async def submit_report(
         if not await account_is_active(db, scope.account_id):
             return Err(GrantNotUsable())
 
-        if isinstance(
-            await ensure_commercially_available(db, scope.account_id), Err
-        ):
+        if isinstance(await ensure_commercially_available(db, scope.account_id), Err):
             return Err(GrantNotUsable())
 
         existing = await dao_reports.get(db, data.operation_id)
@@ -235,9 +235,7 @@ async def submit_report(
         if not await account_is_active(db, scope.account_id):
             return Err(GrantNotUsable())
 
-        if isinstance(
-            await ensure_commercially_available(db, scope.account_id), Err
-        ):
+        if isinstance(await ensure_commercially_available(db, scope.account_id), Err):
             return Err(GrantNotUsable())
 
         existing = await dao_reports.get(db, data.operation_id)

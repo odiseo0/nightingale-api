@@ -18,7 +18,6 @@ from src.api.billing.application.review_cases import (
     review_detail,
     review_inbox,
 )
-from src.core import Err
 from src.settings.storage_settings import storage_settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,8 +60,12 @@ class BillingReviewTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.patient_payment_evidence, nightingale.billing_reviews,
@@ -160,7 +163,9 @@ class BillingReviewTests(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             detail = await review_detail(db, ACCOUNT_ID, REPORT_ID)
             self.assertEqual(detail.value.review.decision, "rejected")
-            self.assertEqual(detail.value.review.internal_note, "nota interna del revisor")
+            self.assertEqual(
+                detail.value.review.internal_note, "nota interna del revisor"
+            )
             self.assertEqual(len(detail.value.resubmissions), 1)
             pending = await review_inbox(db, ACCOUNT_ID, 1, 100)
             self.assertEqual(pending.total, 2)

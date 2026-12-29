@@ -51,10 +51,18 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("ALTER TABLE nightingale.patient_notes ADD CONSTRAINT patient_note_current_version FOREIGN KEY (account_id,id,version) REFERENCES nightingale.patient_note_histories(account_id,id,version) DEFERRABLE INITIALLY DEFERRED")
-    op.execute("CREATE INDEX ix_patient_notes_list ON nightingale.patient_notes(account_id,patient_id,record_status,id)")
-    op.execute("CREATE INDEX ix_patient_notes_encounter ON nightingale.patient_notes(account_id,encounter_id,patient_id)")
-    op.execute("CREATE INDEX ix_patient_note_history_receipt ON nightingale.patient_note_histories(account_id,actor_user_id,operation_id)")
+    op.execute(
+        "ALTER TABLE nightingale.patient_notes ADD CONSTRAINT patient_note_current_version FOREIGN KEY (account_id,id,version) REFERENCES nightingale.patient_note_histories(account_id,id,version) DEFERRABLE INITIALLY DEFERRED"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_notes_list ON nightingale.patient_notes(account_id,patient_id,record_status,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_notes_encounter ON nightingale.patient_notes(account_id,encounter_id,patient_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_note_history_receipt ON nightingale.patient_note_histories(account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.check_patient_note() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE current_version integer; entries integer;
@@ -67,13 +75,25 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE CONSTRAINT TRIGGER check_patient_note_current AFTER INSERT OR UPDATE ON nightingale.patient_notes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_note()")
-    op.execute("CREATE CONSTRAINT TRIGGER check_patient_note_history AFTER INSERT ON nightingale.patient_note_histories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_note()")
-    op.execute("CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.patient_note_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-    op.execute("CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.patient_notes FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()")
+    op.execute(
+        "CREATE CONSTRAINT TRIGGER check_patient_note_current AFTER INSERT OR UPDATE ON nightingale.patient_notes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_note()"
+    )
+    op.execute(
+        "CREATE CONSTRAINT TRIGGER check_patient_note_history AFTER INSERT ON nightingale.patient_note_histories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_note()"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.patient_note_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.patient_notes FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.check_patient_note() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.patient_notes TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.patient_note_histories TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.patient_notes TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.patient_note_histories TO nightingale_runtime"
+    )
 
 
 def downgrade():

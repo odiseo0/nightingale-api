@@ -5,9 +5,9 @@ from .model import Base, Date
 from .transaction import parallel_snapshot_reads, savepoint, transaction
 
 __all__ = [
+    "DAO",
     "AsyncSession",
     "Base",
-    "DAO",
     "DAOError",
     "DAOIntegrityError",
     "Date",

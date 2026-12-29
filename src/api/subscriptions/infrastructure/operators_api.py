@@ -129,7 +129,10 @@ async def list_platform_operators(
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> OperatorPage:
     result = await list_operators(
-        db, authorization.credentials if authorization else None, query.page, query.shows
+        db,
+        authorization.credentials if authorization else None,
+        query.page,
+        query.shows,
     )
 
     match result:
@@ -164,7 +167,9 @@ async def create_platform_operator(
             assert_never(unexpected)
 
 
-@router.post("/operators/{operator_id}/revocation", operation_id="revokePlatformOperator")
+@router.post(
+    "/operators/{operator_id}/revocation", operation_id="revokePlatformOperator"
+)
 async def revoke_platform_operator(
     operator_id: UUID7,
     db: Annotated[AsyncSession, Depends(get_db)],

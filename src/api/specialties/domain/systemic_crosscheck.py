@@ -32,7 +32,11 @@ class DentalSystemicAlert(BaseModel):
     code: SystemicAlertCode
     severity: Literal["info", "warning"] = "warning"
     source_section: Literal[
-        "allergies", "declared_medications", "conditions", "antecedents", "prescription_plan"
+        "allergies",
+        "declared_medications",
+        "conditions",
+        "antecedents",
+        "prescription_plan",
     ]
     matched_terms: list[str] = Field(default_factory=list)
     message: str
@@ -134,8 +138,21 @@ _ANESTHETIC_TERMS = (
     "anaesthetic",
     "anestesia",
 )
-_PREGNANCY_TERMS = ("embarazo", "gestacion", "gestante", "prenatal", "pregnancy", "pregnant")
-_HTN_TERMS = ("hipertension", "hypertension", "hta", "presion arterial alta", "high blood pressure")
+_PREGNANCY_TERMS = (
+    "embarazo",
+    "gestacion",
+    "gestante",
+    "prenatal",
+    "pregnancy",
+    "pregnant",
+)
+_HTN_TERMS = (
+    "hipertension",
+    "hypertension",
+    "hta",
+    "presion arterial alta",
+    "high blood pressure",
+)
 _DIABETES_TERMS = ("diabetes", "dm1", "dm2", "hiperglucemia")
 _INVASIVE_PROCEDURE_TERMS = (
     "exodoncia",
@@ -214,7 +231,9 @@ def evaluate_dental_systemic_crosscheck(
     clinical_context = [*condition_texts, *antecedent_texts]
     proc_norm = _normalize(planned_procedure)
     invasive_note = ""
-    if planned_procedure and any(_term_matches(proc_norm, kw) for kw in _INVASIVE_PROCEDURE_TERMS):
+    if planned_procedure and any(
+        _term_matches(proc_norm, kw) for kw in _INVASIVE_PROCEDURE_TERMS
+    ):
         invasive_note = f" (procedimiento previsto: {planned_procedure.strip()})"
 
     if matched := _matching_terms(medication_texts, _ANTICOAGULANT_TERMS):
@@ -254,7 +273,9 @@ def evaluate_dental_systemic_crosscheck(
             )
         )
 
-    if matched := _matching_terms(allergy_texts, _LATEX_TERMS, exclude_phrases=_LATEX_NEGATIONS):
+    if matched := _matching_terms(
+        allergy_texts, _LATEX_TERMS, exclude_phrases=_LATEX_NEGATIONS
+    ):
         alerts.append(
             DentalSystemicAlert(
                 code="latex_allergy",
@@ -323,16 +344,17 @@ def evaluate_dental_systemic_crosscheck(
         )
 
     analgesic_norm = _normalize(planned_analgesic)
-    if "ketorolaco" in analgesic_norm or "ketorolac" in analgesic_norm:
-        if planned_duration_days is None or planned_duration_days > 5:
-            alerts.append(
-                DentalSystemicAlert(
-                    code="ketorolac_duration_ceiling",
-                    source_section="prescription_plan",
-                    matched_terms=[planned_analgesic or "ketorolaco"],
-                    message="Ketorolaco: respetar tope máximo de 3–5 días por riesgo gastrointestinal y renal.",
-                )
+    if ("ketorolaco" in analgesic_norm or "ketorolac" in analgesic_norm) and (
+        planned_duration_days is None or planned_duration_days > 5
+    ):
+        alerts.append(
+            DentalSystemicAlert(
+                code="ketorolac_duration_ceiling",
+                source_section="prescription_plan",
+                matched_terms=[planned_analgesic or "ketorolaco"],
+                message="Ketorolaco: respetar tope máximo de 3–5 días por riesgo gastrointestinal y renal.",
             )
+        )
 
     return DentalSystemicCrosscheckResponse(
         patient_id=patient_id,

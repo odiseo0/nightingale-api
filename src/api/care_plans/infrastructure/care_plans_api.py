@@ -42,7 +42,6 @@ router = APIRouter(
 bearer = HTTPBearer(auto_error=False)
 
 
-
 @router.get("/care-plans", operation_id="listPatientCarePlans")
 async def list_care_plans(
     account_id: UUID7,
@@ -51,13 +50,13 @@ async def list_care_plans(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanResponse]:
-    result = (await read_care_plans(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            query,
-        ))
+    result = await read_care_plans(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -83,14 +82,14 @@ async def get_care_plan(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> CarePlanResponse:
-    result = (await read_care_plans(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            PageQuery(),
-            plan_id,
-        ))
+    result = await read_care_plans(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        PageQuery(),
+        plan_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -113,14 +112,14 @@ async def list_care_plan_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanHistoryResponse]:
-    result = (await read_care_plan_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            query,
-        ))
+    result = await read_care_plan_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -143,15 +142,15 @@ async def list_care_plan_goals(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanGoalResponse]:
-    result = (await read_care_plan_children(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "goals",
-            query,
-        ))
+    result = await read_care_plan_children(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "goals",
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -178,16 +177,16 @@ async def get_care_plan_goal(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> CarePlanGoalResponse:
-    result = (await read_care_plan_children(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "goals",
-            PageQuery(),
-            goal_id,
-        ))
+    result = await read_care_plan_children(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "goals",
+        PageQuery(),
+        goal_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -214,16 +213,16 @@ async def list_care_plan_goal_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanGoalHistoryResponse]:
-    result = (await read_care_plan_child_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "goals",
-            goal_id,
-            query,
-        ))
+    result = await read_care_plan_child_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "goals",
+        goal_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -246,15 +245,15 @@ async def list_care_plan_actions(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanActionResponse]:
-    result = (await read_care_plan_children(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "actions",
-            query,
-        ))
+    result = await read_care_plan_children(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "actions",
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -281,16 +280,16 @@ async def get_care_plan_action(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> CarePlanActionResponse:
-    result = (await read_care_plan_children(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "actions",
-            PageQuery(),
-            action_id,
-        ))
+    result = await read_care_plan_children(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "actions",
+        PageQuery(),
+        action_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -317,16 +316,16 @@ async def list_care_plan_action_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanActionHistoryResponse]:
-    result = (await read_care_plan_child_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "actions",
-            action_id,
-            query,
-        ))
+    result = await read_care_plan_child_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "actions",
+        action_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -349,15 +348,15 @@ async def list_care_plan_reviews(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanReviewResponse]:
-    result = (await read_care_plan_children(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "reviews",
-            query,
-        ))
+    result = await read_care_plan_children(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "reviews",
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -384,16 +383,16 @@ async def get_care_plan_review(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> CarePlanReviewResponse:
-    result = (await read_care_plan_children(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "reviews",
-            PageQuery(),
-            review_id,
-        ))
+    result = await read_care_plan_children(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "reviews",
+        PageQuery(),
+        review_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -420,16 +419,16 @@ async def list_care_plan_review_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[CarePlanReviewHistoryResponse]:
-    result = (await read_care_plan_child_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            plan_id,
-            "reviews",
-            review_id,
-            query,
-        ))
+    result = await read_care_plan_child_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        plan_id,
+        "reviews",
+        review_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value

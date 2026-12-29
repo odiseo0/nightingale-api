@@ -51,7 +51,9 @@ async def list_billing_reports(
     query: Annotated[PageQuery, Query()],
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    status: Annotated[Literal["pending", "approved", "rejected", "all"] | None, Query()] = "pending",
+    status: Annotated[
+        Literal["pending", "approved", "rejected", "all"] | None, Query()
+    ] = "pending",
     charge_id: Annotated[UUID7 | None, Query(alias="chargeId")] = None,
     patient_id: Annotated[UUID7 | None, Query(alias="patientId")] = None,
     from_: Annotated[AwareDatetime | None, Query(alias="from")] = None,
@@ -59,8 +61,10 @@ async def list_billing_reports(
 ) -> PaginatedResponse[ReviewItem]:
     async with transaction(db):
         scope = await billing_scope(
-            db, authorization.credentials if authorization else None,
-            account_id, ("billing_read", "billing_review"),
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            ("billing_read", "billing_review"),
         )
 
         if isinstance(scope, Err):
@@ -106,8 +110,10 @@ async def get_billing_report(
 ) -> ReviewDetail:
     async with transaction(db):
         scope = await billing_scope(
-            db, authorization.credentials if authorization else None,
-            account_id, ("billing_read", "billing_review"),
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            ("billing_read", "billing_review"),
         )
 
         if isinstance(scope, Err):
@@ -181,8 +187,10 @@ async def approve_billing_report(
 ) -> ApprovalResult:
     async with transaction(db):
         scope = await billing_scope(
-            db, authorization.credentials if authorization else None,
-            account_id, "billing_review",
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            "billing_review",
         )
 
         if isinstance(scope, Err):
@@ -235,8 +243,10 @@ async def reject_billing_report(
 ) -> ReviewItem:
     async with transaction(db):
         scope = await billing_scope(
-            db, authorization.credentials if authorization else None,
-            account_id, "billing_review",
+            db,
+            authorization.credentials if authorization else None,
+            account_id,
+            "billing_review",
         )
 
         if isinstance(scope, Err):

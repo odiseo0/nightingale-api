@@ -97,7 +97,8 @@ def build_medical_leave_layout(
         copy_label="Original del paciente",
         document_number=document_number_label(document),
         issued_date_label=issued_date_label(document),
-        template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        template_version=document.template_version
+        or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
         account_lines=account_header_lines(header),
         metadata_lines=document_metadata_lines(professional, patient),
@@ -171,7 +172,8 @@ def build_medical_certificate_layout(
         copy_label="Original del paciente",
         document_number=document_number_label(document),
         issued_date_label=issued_date_label(document),
-        template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        template_version=document.template_version
+        or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
         account_lines=account_header_lines(header),
         metadata_lines=document_metadata_lines(professional, patient),
@@ -221,9 +223,7 @@ def build_specialist_referral_layout(
     )
     detail = document.specialist_referral
     if detail is None:
-        raise ValueError(
-            "El documento de referencia requiere detalle de interconsulta"
-        )
+        raise ValueError("El documento de referencia requiere detalle de interconsulta")
 
     priority_label = _REFERRAL_PRIORITY_LABELS.get(detail.priority, detail.priority)
     header_lines: list[str] = [
@@ -266,7 +266,8 @@ def build_specialist_referral_layout(
         copy_label="Original del paciente",
         document_number=document_number_label(document),
         issued_date_label=issued_date_label(document),
-        template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        template_version=document.template_version
+        or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
         account_lines=account_header_lines(header),
         metadata_lines=document_metadata_lines(professional, patient),

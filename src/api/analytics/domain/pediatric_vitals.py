@@ -1,11 +1,11 @@
-from decimal import Decimal, ROUND_HALF_UP
-from functools import lru_cache
 import hashlib
 import json
+from decimal import ROUND_HALF_UP, Decimal
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict
 
 from src.api.analytics.domain.references import Sex
 from src.core.schema import BaseModel
@@ -69,14 +69,20 @@ def _load_aap2017_bp_uncached(data_dir: Path) -> _Aap2017BpDataset:
             )
         raw_by_name[name] = content
 
-    canonical_lines = "\n".join(
-        f"{name}:{expected_hashes[name]}" for name in sorted(expected_hashes)
-    ) + "\n"
+    canonical_lines = (
+        "\n".join(f"{name}:{expected_hashes[name]}" for name in sorted(expected_hashes))
+        + "\n"
+    )
     computed_dataset_sha = hashlib.sha256(canonical_lines.encode("utf-8")).hexdigest()
     if computed_dataset_sha != manifest_raw["datasetSha256"]:
         raise RuntimeError("Huella global SHA-256 del paquete AAP 2017 no coincide")
-    if data_dir == AAP2017_BP_DATA_DIR and computed_dataset_sha != AAP2017_BP_DATASET_SHA256:
-        raise RuntimeError("Huella global SHA-256 del paquete AAP 2017 difiere de la versión fijada")
+    if (
+        data_dir == AAP2017_BP_DATA_DIR
+        and computed_dataset_sha != AAP2017_BP_DATASET_SHA256
+    ):
+        raise RuntimeError(
+            "Huella global SHA-256 del paquete AAP 2017 difiere de la versión fijada"
+        )
 
     payload = json.loads(raw_by_name["bp_tables.json"].decode("utf-8"))
     manifest = Aap2017BpManifest(
@@ -407,13 +413,19 @@ def evaluate_pediatric_bp(
                 msg += f" Nota: PAD {dia_str} mmHg en rango de estadio 2 AAP 2017 (>=90 mmHg)."
             elif dbp_val is not None and dbp_val >= 80:
                 msg += f" Nota: PAD {dia_str} mmHg en rango de estadio 1 AAP 2017 (>=80 mmHg)."
-        elif (sbp_val is not None and sbp_val >= 140) or (dbp_val is not None and dbp_val >= 90):
+        elif (sbp_val is not None and sbp_val >= 140) or (
+            dbp_val is not None and dbp_val >= 90
+        ):
             category = "stage_2_range"
             msg = "PA en rango orientativo de estadio 2 AAP 2017 (>=140/90 mmHg en >=13 años)."
-        elif (sbp_val is not None and sbp_val >= 130) or (dbp_val is not None and dbp_val >= 80):
+        elif (sbp_val is not None and sbp_val >= 130) or (
+            dbp_val is not None and dbp_val >= 80
+        ):
             category = "stage_1_range"
             msg = "PA en rango orientativo de estadio 1 AAP 2017 (130–139/80–89 mmHg en >=13 años)."
-        elif sbp_val is not None and sbp_val >= 120 and (dbp_val is None or dbp_val < 80):
+        elif (
+            sbp_val is not None and sbp_val >= 120 and (dbp_val is None or dbp_val < 80)
+        ):
             category = "elevated"
             msg = "PA en rango orientativo elevado AAP 2017 (120–129/<80 mmHg en >=13 años)."
         else:
@@ -493,10 +505,18 @@ def evaluate_pediatric_bp(
     age_table = ds.tables[sex][str(age_years)]
     pcts = ds.height_percentiles
     # Parity rule #3 (AUD-41): round half-away-from-zero to 1 decimal place.
-    p90_sbp = _round_half_up_1(_interp_bp(pcts, age_table["p90"]["sbp"], height_percentile))
-    p90_dbp = _round_half_up_1(_interp_bp(pcts, age_table["p90"]["dbp"], height_percentile))
-    p95_sbp = _round_half_up_1(_interp_bp(pcts, age_table["p95"]["sbp"], height_percentile))
-    p95_dbp = _round_half_up_1(_interp_bp(pcts, age_table["p95"]["dbp"], height_percentile))
+    p90_sbp = _round_half_up_1(
+        _interp_bp(pcts, age_table["p90"]["sbp"], height_percentile)
+    )
+    p90_dbp = _round_half_up_1(
+        _interp_bp(pcts, age_table["p90"]["dbp"], height_percentile)
+    )
+    p95_sbp = _round_half_up_1(
+        _interp_bp(pcts, age_table["p95"]["sbp"], height_percentile)
+    )
+    p95_dbp = _round_half_up_1(
+        _interp_bp(pcts, age_table["p95"]["dbp"], height_percentile)
+    )
 
     s2_sbp = min(p95_sbp + 12.0, 140.0)
     s2_dbp = min(p95_dbp + 12.0, 90.0)

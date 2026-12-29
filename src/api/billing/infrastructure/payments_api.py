@@ -116,7 +116,9 @@ async def register_direct_patient_payment(
             if isinstance(available, Err):
                 result = available
             else:
-                result = await register_direct_payment(db, scope.value, charge_id, payload)
+                result = await register_direct_payment(
+                    db, scope.value, charge_id, payload
+                )
 
     match result:
         case Ok(response):

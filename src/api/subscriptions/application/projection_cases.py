@@ -133,4 +133,6 @@ async def publish_subscription_change(
         }
         for ordinal, (entity_type, state) in enumerate(group, 1)
     ]
-    await publish_external_changes(db, account_id, now, entries, permission_changed=False)
+    await publish_external_changes(
+        db, account_id, now, entries, permission_changed=False
+    )

@@ -5,23 +5,25 @@ Revises: 20261213_07
 Create Date: 2026-12-14
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects.postgresql import ARRAY
 
 revision: str = "20261213_08"
-down_revision: Union[str, Sequence[str], None] = "20261213_07"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261213_07"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _IMAGING_MODALITIES = (
     "'periapical','bitewing','panoramic','cbct','intraoral_photo','extraoral_photo'"
 )
 
 
-def _replace_check(table: str, column: str, constraint_name: str, check_sql: str) -> None:
+def _replace_check(
+    table: str, column: str, constraint_name: str, check_sql: str
+) -> None:
     op.execute(f"""
         DO $$
         DECLARE r record;
@@ -49,8 +51,16 @@ def _replace_check(table: str, column: str, constraint_name: str, check_sql: str
 
 def upgrade() -> None:
     for table in ("diagnostic_reports", "diagnostic_report_histories"):
-        op.add_column(table, sa.Column("imaging_modality", sa.Text(), nullable=True), schema="nightingale")
-        op.add_column(table, sa.Column("teeth_fdi", ARRAY(sa.SmallInteger()), nullable=True), schema="nightingale")
+        op.add_column(
+            table,
+            sa.Column("imaging_modality", sa.Text(), nullable=True),
+            schema="nightingale",
+        )
+        op.add_column(
+            table,
+            sa.Column("teeth_fdi", ARRAY(sa.SmallInteger()), nullable=True),
+            schema="nightingale",
+        )
         op.create_check_constraint(
             f"{table}_imaging_modality_check",
             table,
@@ -64,10 +74,26 @@ def upgrade() -> None:
             schema="nightingale",
         )
 
-    op.add_column("clinical_documents", sa.Column("procedure_name", sa.Text(), nullable=True), schema="nightingale")
-    op.add_column("clinical_documents", sa.Column("teeth_fdi", ARRAY(sa.SmallInteger()), nullable=True), schema="nightingale")
-    op.add_column("clinical_documents", sa.Column("specific_risks", sa.Text(), nullable=True), schema="nightingale")
-    op.add_column("clinical_documents", sa.Column("alternatives_discussed", sa.Text(), nullable=True), schema="nightingale")
+    op.add_column(
+        "clinical_documents",
+        sa.Column("procedure_name", sa.Text(), nullable=True),
+        schema="nightingale",
+    )
+    op.add_column(
+        "clinical_documents",
+        sa.Column("teeth_fdi", ARRAY(sa.SmallInteger()), nullable=True),
+        schema="nightingale",
+    )
+    op.add_column(
+        "clinical_documents",
+        sa.Column("specific_risks", sa.Text(), nullable=True),
+        schema="nightingale",
+    )
+    op.add_column(
+        "clinical_documents",
+        sa.Column("alternatives_discussed", sa.Text(), nullable=True),
+        schema="nightingale",
+    )
 
     _replace_check(
         "clinical_documents",
@@ -108,11 +134,26 @@ def downgrade() -> None:
         "clinical_documents_document_type_check",
         "document_type IN ('prescription', 'diagnostic_order', 'parent_guidance')",
     )
-    for col in ("alternatives_discussed", "specific_risks", "teeth_fdi", "procedure_name"):
+    for col in (
+        "alternatives_discussed",
+        "specific_risks",
+        "teeth_fdi",
+        "procedure_name",
+    ):
         op.drop_column("clinical_documents", col, schema="nightingale")
 
     for table in ("diagnostic_report_histories", "diagnostic_reports"):
-        op.drop_constraint(f"{table}_teeth_fdi_nonempty_check", table, schema="nightingale", type_="check")
-        op.drop_constraint(f"{table}_imaging_modality_check", table, schema="nightingale", type_="check")
+        op.drop_constraint(
+            f"{table}_teeth_fdi_nonempty_check",
+            table,
+            schema="nightingale",
+            type_="check",
+        )
+        op.drop_constraint(
+            f"{table}_imaging_modality_check",
+            table,
+            schema="nightingale",
+            type_="check",
+        )
         op.drop_column(table, "teeth_fdi", schema="nightingale")
         op.drop_column(table, "imaging_modality", schema="nightingale")

@@ -34,7 +34,10 @@ class SubscriptionPlan(Base):
         CheckConstraint("btrim(description)<>''", name="description"),
         CheckConstraint("status IN ('available','retired')", name="status"),
         CheckConstraint("isfinite(created_at)", name="created_at_finite"),
-        CheckConstraint("isfinite(updated_at) AND updated_at >= created_at", name="updated_at_finite"),
+        CheckConstraint(
+            "isfinite(updated_at) AND updated_at >= created_at",
+            name="updated_at_finite",
+        ),
         CheckConstraint("version > 0", name="version"),
         {"schema": "nightingale"},
     )
@@ -107,7 +110,10 @@ class AccountSubscription(Base):
             name="status",
         ),
         CheckConstraint("isfinite(created_at)", name="created_at_finite"),
-        CheckConstraint("isfinite(updated_at) AND updated_at >= created_at", name="updated_at_finite"),
+        CheckConstraint(
+            "isfinite(updated_at) AND updated_at >= created_at",
+            name="updated_at_finite",
+        ),
         CheckConstraint("version > 0", name="version"),
         {"schema": "nightingale"},
     )
@@ -145,7 +151,9 @@ class SubscriptionPeriod(Base):
         ),
         CheckConstraint("periodicity IN ('days_30','year_1')", name="periodicity"),
         CheckConstraint("isfinite(starts_at)", name="starts_at_finite"),
-        CheckConstraint("isfinite(ends_at) AND ends_at > starts_at", name="ends_at_finite"),
+        CheckConstraint(
+            "isfinite(ends_at) AND ends_at > starts_at", name="ends_at_finite"
+        ),
         CheckConstraint("sequence > 0", name="sequence"),
         ForeignKeyConstraint(
             ["origin_review_id"],
@@ -197,7 +205,10 @@ class PlatformOperator(Base):
         ),
         CheckConstraint("status IN ('active','revoked')", name="status"),
         CheckConstraint("isfinite(created_at)", name="created_at_finite"),
-        CheckConstraint("isfinite(updated_at) AND updated_at >= created_at", name="updated_at_finite"),
+        CheckConstraint(
+            "isfinite(updated_at) AND updated_at >= created_at",
+            name="updated_at_finite",
+        ),
         CheckConstraint("version > 0", name="version"),
         Index("uq_platform_operators_oidc", "oidc_issuer", "oidc_subject", unique=True),
         {"schema": "nightingale"},
@@ -231,7 +242,9 @@ class PlatformOperatorCredential(Base):
         ),
         CheckConstraint("token_hash ~ '^[0-9a-f]{64}$'", name="token_hash"),
         CheckConstraint("isfinite(created_at)", name="created_at_finite"),
-        CheckConstraint("revoked_at IS NULL OR isfinite(revoked_at)", name="revoked_at_finite"),
+        CheckConstraint(
+            "revoked_at IS NULL OR isfinite(revoked_at)", name="revoked_at_finite"
+        ),
         Index("ix_platform_operator_credentials_operator", "operator_id"),
         {"schema": "nightingale"},
     )
@@ -249,7 +262,9 @@ class BcvExchangeRate(Base):
     __tablename__: str = "bcv_exchange_rates"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["registered_by"], ["nightingale.platform_operators.id"], ondelete="RESTRICT"
+            ["registered_by"],
+            ["nightingale.platform_operators.id"],
+            ondelete="RESTRICT",
         ),
         CheckConstraint(
             "substring(id::text from 15 for 1)='7' AND "
@@ -293,7 +308,9 @@ class PaymentReport(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["previous_report_id"], ["nightingale.payment_reports.id"], ondelete="RESTRICT"
+            ["previous_report_id"],
+            ["nightingale.payment_reports.id"],
+            ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["submitted_by"], ["nightingale.app_users.id"], ondelete="RESTRICT"
@@ -313,9 +330,14 @@ class PaymentReport(Base):
             "declared_reference_last4 IS NULL OR declared_reference_last4 ~ '^[0-9]{4}$'",
             name="reference_last4",
         ),
-        CheckConstraint("declared_note IS NULL OR btrim(declared_note)<>''", name="note"),
+        CheckConstraint(
+            "declared_note IS NULL OR btrim(declared_note)<>''", name="note"
+        ),
         CheckConstraint("isfinite(created_at)", name="created_at_finite"),
-        CheckConstraint("isfinite(updated_at) AND updated_at >= created_at", name="updated_at_finite"),
+        CheckConstraint(
+            "isfinite(updated_at) AND updated_at >= created_at",
+            name="updated_at_finite",
+        ),
         CheckConstraint("version > 0", name="version"),
         Index("ix_payment_reports_account", "account_id", "created_at"),
         Index("ix_payment_reports_status", "status", "created_at"),
@@ -401,9 +423,12 @@ class SubscriptionReview(Base):
         ),
         CheckConstraint("decision IN ('approved','rejected')", name="decision"),
         CheckConstraint(
-            "verified_paid_on IS NULL OR isfinite(verified_paid_on)", name="paid_on_finite"
+            "verified_paid_on IS NULL OR isfinite(verified_paid_on)",
+            name="paid_on_finite",
         ),
-        CheckConstraint("verified_amount IS NULL OR verified_amount > 0", name="amount"),
+        CheckConstraint(
+            "verified_amount IS NULL OR verified_amount > 0", name="amount"
+        ),
         CheckConstraint(
             "verified_currency IS NULL OR verified_currency IN ('VES','USD')",
             name="currency",

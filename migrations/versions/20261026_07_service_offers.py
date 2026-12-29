@@ -24,7 +24,9 @@ def upgrade():
             FOREIGN KEY (professional_id,service_id) REFERENCES nightingale.services(professional_id,id) ON DELETE RESTRICT
         )
     """)
-    op.execute("CREATE INDEX ix_professional_services_catalog ON nightingale.professional_services(professional_id,service_id,account_id)")
+    op.execute(
+        "CREATE INDEX ix_professional_services_catalog ON nightingale.professional_services(professional_id,service_id,account_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.guard_service_offer() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -36,9 +38,13 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE TRIGGER guard_service_offer BEFORE UPDATE ON nightingale.professional_services FOR EACH ROW EXECUTE FUNCTION nightingale.guard_service_offer()")
+    op.execute(
+        "CREATE TRIGGER guard_service_offer BEFORE UPDATE ON nightingale.professional_services FOR EACH ROW EXECUTE FUNCTION nightingale.guard_service_offer()"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.guard_service_offer() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.professional_services TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.professional_services TO nightingale_runtime"
+    )
 
 
 def downgrade():

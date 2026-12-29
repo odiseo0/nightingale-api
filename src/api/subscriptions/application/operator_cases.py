@@ -26,9 +26,6 @@ from src.api.subscriptions.repository.dao import (
     dao_operator_credentials,
     dao_platform_operators,
 )
-from src.api.subscriptions.repository.models import (
-    PlatformOperator as PlatformOperatorRow,
-)
 from src.core import Err, Ok, Result
 from src.core.db import transaction
 from src.core.services import authentik, oidc

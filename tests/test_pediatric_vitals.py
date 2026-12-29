@@ -1,10 +1,10 @@
+import shutil
+import unittest
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
-import shutil
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
@@ -191,10 +191,18 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         patient = SimpleNamespace(id=patient_id, birth_date=date(2019, 6, 1))
         profile = SimpleNamespace(sex_at_birth="female")
         hr_row = SimpleNamespace(
-            id=uuid7(), kind="heart_rate", value=96, measured_at=measured_at, record_status="valid"
+            id=uuid7(),
+            kind="heart_rate",
+            value=96,
+            measured_at=measured_at,
+            record_status="valid",
         )
         rr_row = SimpleNamespace(
-            id=uuid7(), kind="respiratory_rate", value=22, measured_at=measured_at, record_status="valid"
+            id=uuid7(),
+            kind="respiratory_rate",
+            value=22,
+            measured_at=measured_at,
+            record_status="valid",
         )
         bp_row = SimpleNamespace(
             id=uuid7(),
@@ -205,7 +213,11 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
             record_status="valid",
         )
         ht_row = SimpleNamespace(
-            id=uuid7(), kind="height", value=115, measured_at=measured_at, record_status="valid"
+            id=uuid7(),
+            kind="height",
+            value=115,
+            measured_at=measured_at,
+            record_status="valid",
         )
 
         @asynccontextmanager
@@ -402,7 +414,12 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         ) in oracle_cells:
             with self.subTest(sex=sex, age_y=age_y, ht_pct=ht_pct, sbp=sbp, dbp=dbp):
                 ev = evaluate_pediatric_bp(
-                    sex, age_y, ht_pct, sbp, dbp, "2025-06-15",
+                    sex,
+                    age_y,
+                    ht_pct,
+                    sbp,
+                    dbp,
+                    "2025-06-15",
                     height_percentile_reference="who2007" if age_y >= 5 else "who2006",
                 )
                 self.assertEqual(ev.reference_source, "aap_2017")
@@ -515,30 +532,22 @@ class ReadPediatricVitalsUseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("PA en rango orientativo", under3_high.message)
 
         # 13-17y AAP 2017 does not require sex
-        teen_no_sex = evaluate_pediatric_bp(
-            None, 15, None, 145, 95, "2026-06-10"
-        )
+        teen_no_sex = evaluate_pediatric_bp(None, 15, None, 145, 95, "2026-06-10")
         self.assertEqual(teen_no_sex.category, "stage_2_range")
         self.assertEqual(teen_no_sex.reference_source, "aap_2017")
 
         # 3-12y missing sex / height must still surface hypotension signal
-        child_no_sex_hypo = evaluate_pediatric_bp(
-            None, 10, None, 75, 50, "2026-06-10"
-        )
+        child_no_sex_hypo = evaluate_pediatric_bp(None, 10, None, 75, 50, "2026-06-10")
         self.assertEqual(child_no_sex_hypo.category, "below_hypotension_threshold")
         self.assertTrue(child_no_sex_hypo.hypotension_signal)
         self.assertEqual(child_no_sex_hypo.hypotension_threshold_sbp, "90")
 
-        child_no_ht_hypo = evaluate_pediatric_bp(
-            "male", 5, None, 70, 45, "2026-06-10"
-        )
+        child_no_ht_hypo = evaluate_pediatric_bp("male", 5, None, 70, 45, "2026-06-10")
         self.assertEqual(child_no_ht_hypo.category, "below_hypotension_threshold")
         self.assertTrue(child_no_ht_hypo.hypotension_signal)
 
         # Concurrent low SBP + Stage 2 DBP surfaces DBP warning
-        teen_mixed = evaluate_pediatric_bp(
-            "female", 14, None, 85, 100, "2026-06-10"
-        )
+        teen_mixed = evaluate_pediatric_bp("female", 14, None, 85, 100, "2026-06-10")
         self.assertEqual(teen_mixed.category, "below_hypotension_threshold")
         self.assertIn("PAD 100", teen_mixed.message)
         self.assertIn("estadio 2", teen_mixed.message)

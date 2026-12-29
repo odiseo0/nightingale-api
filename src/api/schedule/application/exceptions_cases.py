@@ -32,7 +32,7 @@ from src.api.schedule.domain.schedule import (
     ScheduleExceptionResponse,
     ScheduleRuleStatusPayload,
 )
-from src.api.schedule.repository.dao import dao_exceptions, dao_rules
+from src.api.schedule.repository.dao import dao_exceptions
 from src.core import Err, Ok, Result
 from src.core.db import transaction
 from src.core.schema import BaseModel

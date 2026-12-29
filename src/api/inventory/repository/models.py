@@ -4,15 +4,14 @@ from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
-    Date as SqlDate,
     DateTime,
     ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
     Text,
-    func,
 )
+from sqlalchemy import Date as SqlDate
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.db.model import Base, CreatedDate, Date
@@ -127,7 +126,9 @@ class InventoryItem(Date, Base):
         CheckConstraint("status IN ('active','inactive')", name="ck_inv_item_status"),
         CheckConstraint("version > 0", name="ck_inv_item_ver"),
         Index("uq_inv_items_account_id", "account_id", "id", unique=True),
-        Index("ix_inv_items_alerts", "account_id", "status", "current_qty", "min_stock"),
+        Index(
+            "ix_inv_items_alerts", "account_id", "status", "current_qty", "min_stock"
+        ),
         Index("ix_inv_items_location", "account_id", "location_id", "status"),
         {"schema": "nightingale"},
     )

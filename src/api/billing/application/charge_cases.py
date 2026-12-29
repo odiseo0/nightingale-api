@@ -266,9 +266,7 @@ async def apply_charge_operation(
                 "price_source": updated.price_source,
             }
             history_action = (
-                "amount_adjusted"
-                if data.amount is not None
-                else "draft_updated"
+                "amount_adjusted" if data.amount is not None else "draft_updated"
             )
             reason = data.adjust_reason
         elif action == "IssuePatientCharge":

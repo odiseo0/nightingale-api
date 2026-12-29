@@ -1,7 +1,7 @@
 import asyncio
 import runpy
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid7
@@ -9,6 +9,7 @@ from uuid import UUID, uuid7
 import asyncpg
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from src.api.subscriptions.application.report_cases import store_report
 from src.api.subscriptions.application.review_cases import approve_report
 from src.api.subscriptions.application.subscription_cases import (
     PlanUnavailable,
@@ -17,12 +18,13 @@ from src.api.subscriptions.application.subscription_cases import (
     change_plan,
     subscription_response,
 )
-from src.api.subscriptions.application.report_cases import store_report
 from src.api.subscriptions.domain.reviews import ApprovalRequest
-from src.api.subscriptions.domain.subscriptions import CancellationRequest, PlanChangeRequest
+from src.api.subscriptions.domain.subscriptions import (
+    CancellationRequest,
+    PlanChangeRequest,
+)
 from src.api.subscriptions.repository.dao import dao_account_subscriptions
-from src.core import Err, Ok
-from src.core.db import transaction
+from src.core import Ok
 from src.core.services.device_tokens import issue_token
 from tests.test_subscription_reports import F_ACCOUNT, F_SEED, F_USER, submission
 
@@ -63,8 +65,12 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=SUPPORT["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=SUPPORT["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=SUPPORT["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=SUPPORT["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.change_log, nightingale.devices, nightingale.audit_events,
@@ -87,7 +93,7 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
             VALUES ('019c5000-0000-7000-8000-000000000021',
                     '019c5000-0000-7000-8000-000000000020',1,5,24.00,240.00);
         """)
-        token_id, secret, digest = issue_token()
+        _token_id, secret, digest = issue_token()
         await self.admin.execute(f"""
             INSERT INTO nightingale.platform_operators
                 (id,oidc_issuer,oidc_subject,display_name,actions)
@@ -105,10 +111,13 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
     async def approve(self, report_id, amount="18.00"):
         async with self.sessions() as db:
             return await approve_report(
-                db, self.operator_token, report_id,
+                db,
+                self.operator_token,
+                report_id,
                 ApprovalRequest(
-                    operation_id=uuid7(), expected_version=1,
-                    verified_paid_on=datetime.now(timezone.utc).date(),
+                    operation_id=uuid7(),
+                    expected_version=1,
+                    verified_paid_on=datetime.now(UTC).date(),
                     verified_amount=Decimal(amount),
                     verified_currency="USD",
                 ),
@@ -116,14 +125,17 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
 
     async def current(self):
         async with self.sessions() as db:
-            subscription = await dao_account_subscriptions.by_account_for_update(db, ACCOUNT)
+            subscription = await dao_account_subscriptions.by_account_for_update(
+                db, ACCOUNT
+            )
             return await subscription_response(db, subscription)
 
     async def test_early_renewal_keeps_paid_days_and_late_renewal_starts_now(self):
         first_report = uuid7()
         async with self.sessions() as db:
-            await store_report(db, ACCOUNT, USER, submission(first_report),
-                               device_id=UUID(DEVICE_ID))
+            await store_report(
+                db, ACCOUNT, USER, submission(first_report), device_id=UUID(DEVICE_ID)
+            )
         approved = await self.approve(first_report)
         self.assertIsInstance(approved, Ok)
         first_end = approved.value.granted_period.ends_at
@@ -132,18 +144,20 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
         # Early renewal: a second approved report starts exactly at the previous end.
         second_report = uuid7()
         async with self.sessions() as db:
-            await store_report(db, ACCOUNT, USER, submission(second_report),
-                               device_id=UUID(DEVICE_ID))
+            await store_report(
+                db, ACCOUNT, USER, submission(second_report), device_id=UUID(DEVICE_ID)
+            )
         renewed = await self.approve(second_report)
         self.assertEqual(renewed.value.granted_period.sequence, 2)
         self.assertEqual(renewed.value.granted_period.starts_at, first_end)
         self.assertEqual(
-            renewed.value.granted_period.ends_at - renewed.value.granted_period.starts_at,
+            renewed.value.granted_period.ends_at
+            - renewed.value.granted_period.starts_at,
             timedelta(days=30),
         )
 
         # Late renewal: with everything expired, the new period starts at approval.
-        past = datetime.now(timezone.utc) - timedelta(days=40)
+        past = datetime.now(UTC) - timedelta(days=40)
         await self.admin.execute(f"""
             UPDATE nightingale.subscription_periods
             SET starts_at='{past - timedelta(days=60)}', ends_at='{past - timedelta(days=30)}'
@@ -156,42 +170,67 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
         """)
         third_report = uuid7()
         async with self.sessions() as db:
-            await store_report(db, ACCOUNT, USER, submission(third_report),
-                               device_id=UUID(DEVICE_ID))
-        before = datetime.now(timezone.utc)
+            await store_report(
+                db, ACCOUNT, USER, submission(third_report), device_id=UUID(DEVICE_ID)
+            )
+        before = datetime.now(UTC)
         late = await self.approve(third_report)
         self.assertEqual(late.value.granted_period.sequence, 3)
         self.assertGreaterEqual(late.value.granted_period.starts_at, before)
         self.assertGreater(late.value.granted_period.starts_at, past)
 
-    async def test_plan_change_applies_to_the_next_period_without_touching_history(self):
+    async def test_plan_change_applies_to_the_next_period_without_touching_history(
+        self,
+    ):
         report = uuid7()
         async with self.sessions() as db:
-            await store_report(db, ACCOUNT, USER, submission(report),
-                               device_id=UUID(DEVICE_ID))
+            await store_report(
+                db, ACCOUNT, USER, submission(report), device_id=UUID(DEVICE_ID)
+            )
         await self.approve(report)
         state = await self.current()
         self.assertEqual(state.plan.code, "independent")
 
         async with self.sessions() as db:
-            stale = await change_plan(db, ACCOUNT, USER, UUID(DEVICE_ID),
-                                      PlanChangeRequest(operation_id=uuid7(),
-                                                        expected_version=99,
-                                                        plan_code="small_practice"))
+            stale = await change_plan(
+                db,
+                ACCOUNT,
+                USER,
+                UUID(DEVICE_ID),
+                PlanChangeRequest(
+                    operation_id=uuid7(),
+                    expected_version=99,
+                    plan_code="small_practice",
+                ),
+            )
         self.assertIsInstance(stale.error, VersionConflict)
 
         async with self.sessions() as db:
-            unknown = await change_plan(db, ACCOUNT, USER, UUID(DEVICE_ID),
-                                        PlanChangeRequest(operation_id=uuid7(),
-                                                          expected_version=state.subscription_version,
-                                                          plan_code="unknown"))
+            unknown = await change_plan(
+                db,
+                ACCOUNT,
+                USER,
+                UUID(DEVICE_ID),
+                PlanChangeRequest(
+                    operation_id=uuid7(),
+                    expected_version=state.subscription_version,
+                    plan_code="unknown",
+                ),
+            )
         self.assertIsInstance(unknown.error, PlanUnavailable)
 
         async with self.sessions() as db:
-            changed = await change_plan(db, ACCOUNT, USER, UUID(DEVICE_ID),
-                                        PlanChangeRequest(operation_id=uuid7(),
-                                                          expected_version=state.subscription_version,
-                                                          plan_code="small_practice"))
+            changed = await change_plan(
+                db,
+                ACCOUNT,
+                USER,
+                UUID(DEVICE_ID),
+                PlanChangeRequest(
+                    operation_id=uuid7(),
+                    expected_version=state.subscription_version,
+                    plan_code="small_practice",
+                ),
+            )
         self.assertIsInstance(changed, Ok)
         self.assertEqual(changed.value.plan.code, "small_practice")
         self.assertEqual(changed.value.seats.limit, 5)
@@ -207,16 +246,21 @@ class SubscriptionRenewalTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancellation_keeps_paid_time_and_blocks_nothing_retroactively(self):
         report = uuid7()
         async with self.sessions() as db:
-            await store_report(db, ACCOUNT, USER, submission(report),
-                               device_id=UUID(DEVICE_ID))
+            await store_report(
+                db, ACCOUNT, USER, submission(report), device_id=UUID(DEVICE_ID)
+            )
         await self.approve(report)
         state = await self.current()
 
         async with self.sessions() as db:
             cancelled = await cancel_subscription(
-                db, ACCOUNT, USER, UUID(DEVICE_ID),
-                CancellationRequest(operation_id=uuid7(),
-                                    expected_version=state.subscription_version),
+                db,
+                ACCOUNT,
+                USER,
+                UUID(DEVICE_ID),
+                CancellationRequest(
+                    operation_id=uuid7(), expected_version=state.subscription_version
+                ),
             )
         self.assertIsInstance(cancelled, Ok)
         # Paid time continues: the effective status stays active until the end (§16.3).

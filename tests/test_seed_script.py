@@ -29,7 +29,9 @@ class SeedScriptTests(unittest.TestCase):
         env = {
             k: v
             for k, v in os.environ.items()
-            if not k.upper().startswith(("SEED_", "BOOTSTRAP_", "OIDC_", "DB_", "POOL_"))
+            if not k.upper().startswith(
+                ("SEED_", "BOOTSTRAP_", "OIDC_", "DB_", "POOL_")
+            )
             and k.upper() != "SQLALCHEMY_DATABASE_URI"
         }
         env["PYTHONPATH"] = str(ROOT)
@@ -42,6 +44,7 @@ class SeedScriptTests(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=20,
+            check=False,
         )
 
     def test_help_needs_no_database_or_oidc_configuration(self):
@@ -134,12 +137,10 @@ class SeedScriptTests(unittest.TestCase):
                                     datetime.fromisoformat(op.payload["endsAt"]),
                                 )
                             )
-                        elif op.action == "CreateAppointment":
-                            active_appts[str(op.entity_key)] = (
-                                datetime.fromisoformat(op.payload["startsAt"]),
-                                datetime.fromisoformat(op.payload["endsAt"]),
-                            )
-                        elif op.action == "RescheduleAppointment":
+                        elif (
+                            op.action == "CreateAppointment"
+                            or op.action == "RescheduleAppointment"
+                        ):
                             active_appts[str(op.entity_key)] = (
                                 datetime.fromisoformat(op.payload["startsAt"]),
                                 datetime.fromisoformat(op.payload["endsAt"]),
@@ -152,7 +153,7 @@ class SeedScriptTests(unittest.TestCase):
                         self.assertLessEqual(
                             intervals[i][1],
                             intervals[i + 1][0],
-                            f"Overlapping appointments on {base}: {intervals[i]} vs {intervals[i+1]}",
+                            f"Overlapping appointments on {base}: {intervals[i]} vs {intervals[i + 1]}",
                         )
 
                     for apt_start, apt_end in intervals:
@@ -172,7 +173,9 @@ class SeedScriptTests(unittest.TestCase):
             ):
                 for level in (0, 1, 2, 3):
                     with self.subTest(profile=expected_profile, level=level):
-                        manifest_path = Path(tmp_dir) / f"{expected_profile}-{level}.json"
+                        manifest_path = (
+                            Path(tmp_dir) / f"{expected_profile}-{level}.json"
+                        )
                         result = self.run_cli(
                             args=[
                                 "--config",

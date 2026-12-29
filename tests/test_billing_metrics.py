@@ -1,7 +1,7 @@
 import asyncio
 import runpy
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid7
@@ -15,17 +15,30 @@ from src.api.billing.application.direct_payment_cases import (
     register_direct_payment,
 )
 from src.api.billing.application.metrics_cases import billing_metrics
-from tests.test_billing_corrections import ACCOUNT_ID, CHARGE_ID, PATIENT_ID, USER_ID, context
+from tests.test_billing_corrections import (
+    ACCOUNT_ID,
+    CHARGE_ID,
+    PATIENT_ID,
+    USER_ID,
+    context,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 support = runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
 
+
 def direct(amount: str, currency: str = "USD", *, paid_on: str) -> DirectPaymentRequest:
-    return DirectPaymentRequest.model_validate({
-        "operationId": str(uuid7()), "expectedVersion": 1,
-        "paidOn": paid_on, "amount": amount, "currency": currency,
-        "method": "efectivo ficticio", "evidenceNote": "recibo ficticio",
-    })
+    return DirectPaymentRequest.model_validate(
+        {
+            "operationId": str(uuid7()),
+            "expectedVersion": 1,
+            "paidOn": paid_on,
+            "amount": amount,
+            "currency": currency,
+            "method": "efectivo ficticio",
+            "evidenceNote": "recibo ficticio",
+        }
+    )
 
 
 class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
@@ -53,12 +66,16 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
         asyncio.run(drop())
 
     async def asyncSetUp(self):
-        self.now = datetime.now(timezone.utc).replace(microsecond=0)
+        self.now = datetime.now(UTC).replace(microsecond=0)
         self.window_from = self.now - timedelta(days=5)
         self.window_until = self.now + timedelta(days=5)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.billing_reviews, nightingale.patient_payments,
@@ -166,32 +183,49 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
                 db, context(), prior_charge, direct("50.00", paid_on=paid_on)
             )
             await register_direct_payment(
-                db, context(), "019ca000-0000-7000-8000-000000000032",
+                db,
+                context(),
+                "019ca000-0000-7000-8000-000000000032",
                 direct("7204.50", "VES", paid_on=paid_on),
             )
             annulled = await register_direct_payment(
                 db, context(), CHARGE_ID, direct("10.00", paid_on=paid_on)
             )
-            from src.api.billing.application.correction_cases import PaymentAnnulmentRequest
-
-            await annul_payment(
-                db, context(), annulled.value.payment_id,
-                PaymentAnnulmentRequest.model_validate({
-                    "operationId": str(uuid7()), "expectedVersion": 1,
-                    "reason": "duplicado ficticio",
-                }),
+            from src.api.billing.application.correction_cases import (
+                PaymentAnnulmentRequest,
             )
 
-            panel = await billing_metrics(db, ACCOUNT_ID, self.window_from, self.window_until)
+            await annul_payment(
+                db,
+                context(),
+                annulled.value.payment_id,
+                PaymentAnnulmentRequest.model_validate(
+                    {
+                        "operationId": str(uuid7()),
+                        "expectedVersion": 1,
+                        "reason": "duplicado ficticio",
+                    }
+                ),
+            )
+
+            panel = await billing_metrics(
+                db, ACCOUNT_ID, self.window_from, self.window_until
+            )
             charged = {a.currency: a.amount for a in panel.charged}
             # Cancelled (77.00) and draft (50.00) excluded; issued window charges: 100 + 0 + 30 = 130 USD, 7204.50 VES.
-            self.assertEqual(charged, {"USD": Decimal("130.00"), "VES": Decimal("7204.50")})
+            self.assertEqual(
+                charged, {"USD": Decimal("130.00"), "VES": Decimal("7204.50")}
+            )
             collected = {a.currency: a.amount for a in panel.collected}
             # Annulled (10) excluded; prior_charge payment (50) IS collected in window!
-            self.assertEqual(collected, {"USD": Decimal("90.00"), "VES": Decimal("7204.50")})
+            self.assertEqual(
+                collected, {"USD": Decimal("90.00"), "VES": Decimal("7204.50")}
+            )
             outstanding = {a.currency: a.amount for a in panel.outstanding}
             # Outstanding is strictly per-charge from window-issued charges: (100-40) + 0 + 30 = 90 USD, 0 VES.
-            self.assertEqual(outstanding, {"USD": Decimal("90.00"), "VES": Decimal("0.00")})
+            self.assertEqual(
+                outstanding, {"USD": Decimal("90.00"), "VES": Decimal("0.00")}
+            )
             annulments = {a.currency: a.amount for a in panel.annulments}
             self.assertEqual(annulments, {"USD": Decimal("10.00")})
             self.assertEqual(panel.partially_paid, 1)
@@ -213,7 +247,11 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
 
             # Filter by serviceId / professionalId.
             only_service_b = await billing_metrics(
-                db, ACCOUNT_ID, self.window_from, self.window_until, service_id=service_b
+                db,
+                ACCOUNT_ID,
+                self.window_from,
+                self.window_until,
+                service_id=service_b,
             )
             self.assertEqual(
                 {a.currency: a.amount for a in only_service_b.charged},
@@ -222,7 +260,11 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(only_service_b.paid_charges, 1)
 
             by_prof = await billing_metrics(
-                db, ACCOUNT_ID, self.window_from, self.window_until, professional_id=prof_a
+                db,
+                ACCOUNT_ID,
+                self.window_from,
+                self.window_until,
+                professional_id=prof_a,
             )
             self.assertEqual(
                 {a.currency: a.amount for a in by_prof.charged},
@@ -230,7 +272,10 @@ class BillingMetricsTests(unittest.IsolatedAsyncioTestCase):
             )
 
             empty = await billing_metrics(
-                db, ACCOUNT_ID, self.window_until, self.window_until + timedelta(days=30)
+                db,
+                ACCOUNT_ID,
+                self.window_until,
+                self.window_until + timedelta(days=30),
             )
             self.assertEqual(empty.charged, [])
             self.assertEqual(empty.paid_charges, 0)

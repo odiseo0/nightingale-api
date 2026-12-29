@@ -380,9 +380,7 @@ async def _assert_receipt_confidentiality_access(
     if etype == "clinical_encounter":
         return not await is_encounter_confidential(db, context.account.id, eid)
     if etype == "clinical_encounter_addendum":
-        return not await is_encounter_addendum_confidential(
-            db, context.account.id, eid
-        )
+        return not await is_encounter_addendum_confidential(db, context.account.id, eid)
     if etype == "encounter_diagnosis":
         return not await is_encounter_diagnosis_confidential(
             db, context.account.id, eid

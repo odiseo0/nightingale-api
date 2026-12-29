@@ -1,6 +1,14 @@
 from typing import Annotated, assert_never
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    status,
+)
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import UUID7
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +45,11 @@ from src.api.authorization.domain.errors import (
     RegistrationInputInvalid,
     RegistrationRateLimited,
 )
-from src.api.errors import no_query_parameters, request_client_key, request_correlation_id
+from src.api.errors import (
+    no_query_parameters,
+    request_client_key,
+    request_correlation_id,
+)
 from src.core import Err, Ok
 from src.core.db import get_db
 from src.core.schema import ApiError, PageQuery, PaginatedResponse
@@ -184,9 +196,7 @@ async def register(
         case Ok(authenticated):
             return authenticated
         case Err(IdentityAlreadyExists()):
-            raise HTTPException(
-                status.HTTP_409_CONFLICT, detail="ALREADY_EXISTS"
-            )
+            raise HTTPException(status.HTTP_409_CONFLICT, detail="ALREADY_EXISTS")
         case Err(RegistrationInputInvalid()):
             raise HTTPException(422)
         case Err(RegistrationRateLimited(retry_after_seconds=retry_after)):
@@ -222,7 +232,9 @@ async def issue_device_token(
     correlation_id: Annotated[UUID7, Depends(request_correlation_id)],
 ) -> DeviceTokenIssued:
     credential = authorization.credentials if authorization else None
-    result = await register_device(db, credential=credential, obj_in=obj_in, correlation_id=correlation_id)
+    result = await register_device(
+        db, credential=credential, obj_in=obj_in, correlation_id=correlation_id
+    )
 
     match result:
         case Ok(issued):
@@ -258,7 +270,9 @@ async def rotate_device_token(
     correlation_id: Annotated[UUID7, Depends(request_correlation_id)],
 ) -> DeviceTokenIssued:
     credential = authorization.credentials if authorization else None
-    result = await rotate_token(db, credential=credential, device_id=device_id, correlation_id=correlation_id)
+    result = await rotate_token(
+        db, credential=credential, device_id=device_id, correlation_id=correlation_id
+    )
 
     match result:
         case Ok(issued):
@@ -291,7 +305,9 @@ async def revoke_installation(
     correlation_id: Annotated[UUID7, Depends(request_correlation_id)],
 ) -> Response:
     credential = authorization.credentials if authorization else None
-    result = await revoke_device(db, credential=credential, device_id=device_id, correlation_id=correlation_id)
+    result = await revoke_device(
+        db, credential=credential, device_id=device_id, correlation_id=correlation_id
+    )
 
     match result:
         case Ok():
@@ -305,7 +321,8 @@ async def revoke_installation(
 
 
 @router.get(
-    "/me/devices", operation_id="listOwnDevices",
+    "/me/devices",
+    operation_id="listOwnDevices",
     responses={401: {"model": ApiError}, 503: {"model": ApiError}},
 )
 async def read_devices(
@@ -314,8 +331,10 @@ async def read_devices(
     query: Annotated[PageQuery, Query()],
 ) -> PaginatedResponse[DeviceResponse]:
     result = await get_devices(
-        db, authorization.credentials if authorization else None,
-        page=query.page, shows=query.shows,
+        db,
+        authorization.credentials if authorization else None,
+        page=query.page,
+        shows=query.shows,
     )
 
     match result:

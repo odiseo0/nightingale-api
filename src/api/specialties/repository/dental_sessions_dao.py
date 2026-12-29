@@ -62,7 +62,9 @@ class DentalLabOrderDAO(DAO[DentalLabOrder, BaseModel, BaseModel]):
             statement = statement.where(self.model.order_status == query.order_status)
 
         if query.clinical_stage is not None:
-            statement = statement.where(self.model.clinical_stage == query.clinical_stage)
+            statement = statement.where(
+                self.model.clinical_stage == query.clinical_stage
+            )
 
         if query.record_status is not None:
             statement = statement.where(self.model.record_status == query.record_status)

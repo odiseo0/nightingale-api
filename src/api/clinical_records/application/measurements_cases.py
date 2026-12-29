@@ -162,7 +162,11 @@ async def apply_measurement_operation(
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
         if (
-            await dao_measurements.get_by(db, where={"account_id": context.account.id, "id": entity_key}, execution_options={"populate_existing": True})
+            await dao_measurements.get_by(
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
+            )
             is not Empty
         ):
             return Err(AccountRuleError("VERSION_CONFLICT", 1))
@@ -211,8 +215,10 @@ async def apply_measurement_operation(
         event = "created"
     else:
         row = await dao_measurements.get_by(
-            db, where={"account_id": context.account.id, "id": entity_key},
-            for_update=True, execution_options={"populate_existing": True}
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
         )
 
         if row is Empty:
@@ -354,7 +360,11 @@ async def read_measurements(
             )
             action = "ReadPatientMeasurements"
         else:
-            row = await dao_measurements.get_by(db, where={"account_id": account_id, "id": measurement_id}, execution_options={"populate_existing": True})
+            row = await dao_measurements.get_by(
+                db,
+                where={"account_id": account_id, "id": measurement_id},
+                execution_options={"populate_existing": True},
+            )
 
             if row is Empty or row.patient_id != patient_id:
                 return Err(AccountObjectNotFound())
@@ -387,7 +397,11 @@ async def read_measurement_history(
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_measurements.get_by(db, where={"account_id": account_id, "id": measurement_id}, execution_options={"populate_existing": True})
+        row = await dao_measurements.get_by(
+            db,
+            where={"account_id": account_id, "id": measurement_id},
+            execution_options={"populate_existing": True},
+        )
 
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())

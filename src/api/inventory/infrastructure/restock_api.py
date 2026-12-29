@@ -14,8 +14,8 @@ from src.api.inventory.application.restock_cases import (
     list_restock_suggestions,
 )
 from src.api.inventory.domain.movements import (
-    ExpiringBatchResponse,
     ExpiringBatchesQuery,
+    ExpiringBatchResponse,
 )
 from src.api.inventory.domain.restock import (
     RestockOrderQuery,

@@ -80,10 +80,18 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("ALTER TABLE nightingale.patient_measurements ADD CONSTRAINT patient_measurement_current_version FOREIGN KEY (account_id,id,version) REFERENCES nightingale.patient_measurement_histories(account_id,id,version) DEFERRABLE INITIALLY DEFERRED")
-    op.execute("CREATE INDEX ix_patient_measurements_series ON nightingale.patient_measurements(account_id,patient_id,kind,record_status,measured_at,id)")
-    op.execute("CREATE INDEX ix_patient_measurements_encounter ON nightingale.patient_measurements(account_id,encounter_id,patient_id)")
-    op.execute("CREATE INDEX ix_patient_measurement_history_receipt ON nightingale.patient_measurement_histories(account_id,actor_user_id,operation_id)")
+    op.execute(
+        "ALTER TABLE nightingale.patient_measurements ADD CONSTRAINT patient_measurement_current_version FOREIGN KEY (account_id,id,version) REFERENCES nightingale.patient_measurement_histories(account_id,id,version) DEFERRABLE INITIALLY DEFERRED"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_measurements_series ON nightingale.patient_measurements(account_id,patient_id,kind,record_status,measured_at,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_measurements_encounter ON nightingale.patient_measurements(account_id,encounter_id,patient_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_patient_measurement_history_receipt ON nightingale.patient_measurement_histories(account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         CREATE FUNCTION nightingale.check_patient_measurement() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE current_version integer; entries integer;
@@ -96,13 +104,27 @@ def upgrade():
             RETURN NEW;
         END; $$
     """)
-    op.execute("CREATE CONSTRAINT TRIGGER check_patient_measurement_current AFTER INSERT OR UPDATE ON nightingale.patient_measurements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_measurement()")
-    op.execute("CREATE CONSTRAINT TRIGGER check_patient_measurement_history AFTER INSERT ON nightingale.patient_measurement_histories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_measurement()")
-    op.execute("CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.patient_measurement_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-    op.execute("CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.patient_measurements FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_patient_measurement() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.patient_measurements TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.patient_measurement_histories TO nightingale_runtime")
+    op.execute(
+        "CREATE CONSTRAINT TRIGGER check_patient_measurement_current AFTER INSERT OR UPDATE ON nightingale.patient_measurements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_measurement()"
+    )
+    op.execute(
+        "CREATE CONSTRAINT TRIGGER check_patient_measurement_history AFTER INSERT ON nightingale.patient_measurement_histories DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_measurement()"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.patient_measurement_histories FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+    )
+    op.execute(
+        "CREATE TRIGGER guard_clinical_identity BEFORE UPDATE ON nightingale.patient_measurements FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_identity()"
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_patient_measurement() FROM PUBLIC"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.patient_measurements TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.patient_measurement_histories TO nightingale_runtime"
+    )
 
 
 def downgrade():

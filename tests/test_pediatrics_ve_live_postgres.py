@@ -29,7 +29,9 @@ PG_PORT = int(runpy.run_path(str(ROOT / "test-support/persistence/check.py"))["P
 PG_SUPERUSER = os.environ.get("NIGHTINGALE_PG_SUPERUSER", "nightingale_fixture")
 PG_SUPERPASS = os.environ.get("NIGHTINGALE_PG_SUPERPASS", "Fixture-postgres-only-2026!")
 PG_MIGRATOR = os.environ.get("NIGHTINGALE_PG_MIGRATOR", "nightingale_migrator")
-PG_MIGRATOR_PASS = os.environ.get("NIGHTINGALE_PG_MIGRATOR_PASS", "Fixture-migrator-2026!")
+PG_MIGRATOR_PASS = os.environ.get(
+    "NIGHTINGALE_PG_MIGRATOR_PASS", "Fixture-migrator-2026!"
+)
 
 
 def _pg_reachable(host: str, port: int) -> bool:
@@ -83,7 +85,9 @@ class PediatricsVeLivePostgresTests(unittest.TestCase):
                 database="postgres",
             )
             try:
-                await conn.execute(f'CREATE DATABASE "{cls.db_name}" OWNER "{PG_MIGRATOR}"')
+                await conn.execute(
+                    f'CREATE DATABASE "{cls.db_name}" OWNER "{PG_MIGRATOR}"'
+                )
             finally:
                 await conn.close()
 

@@ -123,8 +123,9 @@ async def apply_declared_medication_operation(
 
         if (
             await dao_declared_medications.get_by(
-                db, where={"account_id": context.account.id, "id": entity_key},
-                execution_options={"populate_existing": True}
+                db,
+                where={"account_id": context.account.id, "id": entity_key},
+                execution_options={"populate_existing": True},
             )
             is not Empty
         ):
@@ -163,8 +164,10 @@ async def apply_declared_medication_operation(
         event = "created"
     else:
         row = await dao_declared_medications.get_by(
-            db, where={"account_id": context.account.id, "id": entity_key},
-            for_update=True, execution_options={"populate_existing": True}
+            db,
+            where={"account_id": context.account.id, "id": entity_key},
+            for_update=True,
+            execution_options={"populate_existing": True},
         )
 
         if row is Empty:
@@ -316,8 +319,9 @@ async def read_declared_medications(
             action = "ReadPatientDeclaredMedications"
         else:
             row = await dao_declared_medications.get_by(
-                db, where={"account_id": account_id, "id": medication_id},
-                execution_options={"populate_existing": True}
+                db,
+                where={"account_id": account_id, "id": medication_id},
+                execution_options={"populate_existing": True},
             )
 
             if row is Empty or row.patient_id != patient_id:
@@ -353,7 +357,11 @@ async def read_declared_medication_history(
         if isinstance(scope, Err):
             return scope
 
-        row = await dao_declared_medications.get_by(db, where={"account_id": account_id, "id": medication_id}, execution_options={"populate_existing": True})
+        row = await dao_declared_medications.get_by(
+            db,
+            where={"account_id": account_id, "id": medication_id},
+            execution_options={"populate_existing": True},
+        )
 
         if row is Empty or row.patient_id != patient_id:
             return Err(AccountObjectNotFound())

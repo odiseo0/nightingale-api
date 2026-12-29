@@ -32,9 +32,15 @@ def upgrade():
             FOREIGN KEY (account_id,updated_by_user_id) REFERENCES nightingale.account_memberships(account_id,user_id) ON DELETE RESTRICT
         )
     """)
-    op.execute("CREATE INDEX ix_conditions_patient ON nightingale.patient_conditions(account_id,patient_id,id)")
-    op.execute("CREATE INDEX ix_conditions_created_by ON nightingale.patient_conditions(account_id,created_by_user_id)")
-    op.execute("CREATE INDEX ix_conditions_updated_by ON nightingale.patient_conditions(account_id,updated_by_user_id)")
+    op.execute(
+        "CREATE INDEX ix_conditions_patient ON nightingale.patient_conditions(account_id,patient_id,id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_conditions_created_by ON nightingale.patient_conditions(account_id,created_by_user_id)"
+    )
+    op.execute(
+        "CREATE INDEX ix_conditions_updated_by ON nightingale.patient_conditions(account_id,updated_by_user_id)"
+    )
     op.execute("""
         CREATE TABLE nightingale.patient_condition_histories (
             account_id uuid NOT NULL,
@@ -57,7 +63,9 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("CREATE INDEX ix_condition_history_receipt ON nightingale.patient_condition_histories(account_id,actor_user_id,operation_id)")
+    op.execute(
+        "CREATE INDEX ix_condition_history_receipt ON nightingale.patient_condition_histories(account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         ALTER TABLE nightingale.patient_conditions ADD CONSTRAINT condition_current_version
         FOREIGN KEY (account_id,id,version) REFERENCES nightingale.patient_condition_histories(account_id,id,version)
@@ -97,7 +105,9 @@ def upgrade():
             FOREIGN KEY (account_id,actor_user_id,operation_id) REFERENCES nightingale.operation_receipts(account_id,actor_user_id,operation_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED
         )
     """)
-    op.execute("CREATE INDEX ix_section_review_history_receipt ON nightingale.patient_clinical_section_review_histories(account_id,actor_user_id,operation_id)")
+    op.execute(
+        "CREATE INDEX ix_section_review_history_receipt ON nightingale.patient_clinical_section_review_histories(account_id,actor_user_id,operation_id)"
+    )
     op.execute("""
         ALTER TABLE nightingale.patient_clinical_section_reviews ADD CONSTRAINT section_review_current_version
         FOREIGN KEY (account_id,patient_id,section,version)
@@ -136,18 +146,42 @@ def upgrade():
         END; $$
     """)
     for table in ("patient_conditions", "patient_condition_histories"):
-        op.execute(f"CREATE CONSTRAINT TRIGGER check_condition AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_condition()")
-        op.execute(f"CREATE CONSTRAINT TRIGGER check_review AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_section_review()")
-    for table in ("patient_clinical_section_reviews", "patient_clinical_section_review_histories"):
-        op.execute(f"CREATE CONSTRAINT TRIGGER check_review AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_section_review()")
-    for table in ("patient_condition_histories", "patient_clinical_section_review_histories"):
-        op.execute(f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()")
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_patient_condition() FROM PUBLIC")
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER check_condition AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_patient_condition()"
+        )
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER check_review AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_section_review()"
+        )
+    for table in (
+        "patient_clinical_section_reviews",
+        "patient_clinical_section_review_histories",
+    ):
+        op.execute(
+            f"CREATE CONSTRAINT TRIGGER check_review AFTER INSERT OR UPDATE ON nightingale.{table} DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION nightingale.check_section_review()"
+        )
+    for table in (
+        "patient_condition_histories",
+        "patient_clinical_section_review_histories",
+    ):
+        op.execute(
+            f"CREATE TRIGGER guard_history BEFORE UPDATE OR DELETE ON nightingale.{table} FOR EACH ROW EXECUTE FUNCTION nightingale.guard_clinical_history()"
+        )
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_patient_condition() FROM PUBLIC"
+    )
     op.execute("REVOKE ALL ON FUNCTION nightingale.check_section_review() FROM PUBLIC")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.patient_conditions TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.patient_condition_histories TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT,UPDATE ON nightingale.patient_clinical_section_reviews TO nightingale_runtime")
-    op.execute("GRANT SELECT,INSERT ON nightingale.patient_clinical_section_review_histories TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.patient_conditions TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.patient_condition_histories TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT,UPDATE ON nightingale.patient_clinical_section_reviews TO nightingale_runtime"
+    )
+    op.execute(
+        "GRANT SELECT,INSERT ON nightingale.patient_clinical_section_review_histories TO nightingale_runtime"
+    )
 
 
 def downgrade():

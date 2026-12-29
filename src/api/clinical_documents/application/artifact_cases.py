@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 import hashlib
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
@@ -10,6 +10,9 @@ from src.api.accounts.domain.errors import AccountNotFound
 from src.api.audit.application.audit_cases import record_control
 from src.api.audit.domain.audit import ControlAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
+from src.api.clinical_documents.application.consent_templates import (
+    render_informed_consent_pdf,
+)
 from src.api.clinical_documents.application.document_cases import (
     _can_read,
     _to_response,
@@ -21,9 +24,6 @@ from src.api.clinical_documents.application.document_cases import (
     dao_order_items,
     dao_rx_items,
     dao_specialist_referral_details,
-)
-from src.api.clinical_documents.application.consent_templates import (
-    render_informed_consent_pdf,
 )
 from src.api.clinical_documents.application.general_templates import (
     render_medical_certificate_pdf,
@@ -37,11 +37,11 @@ from src.api.clinical_documents.application.prescription_templates import (
     render_parent_guidance_pdf,
     render_prescription_copy_pdf,
 )
-from src.api.clinical_documents.application.vaccination_certificate_templates import (
-    render_vaccination_certificate_pdf,
-)
 from src.api.clinical_documents.application.snapshot_cases import (
     derive_document_qr_token,
+)
+from src.api.clinical_documents.application.vaccination_certificate_templates import (
+    render_vaccination_certificate_pdf,
 )
 from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentArtifactResponse,
@@ -154,7 +154,9 @@ async def render_and_store_artifact(
     if artifact is None:
         return Err(ClinicalDocumentNotFound())
 
-    is_stale = doc.status in ("voided", "superseded") and artifact.updated_at < doc.updated_at
+    is_stale = (
+        doc.status in ("voided", "superseded") and artifact.updated_at < doc.updated_at
+    )
     if artifact.status == "ready" and artifact.storage_key is not None and not is_stale:
         return Ok(ClinicalDocumentArtifactResponse.model_validate(artifact))
 
@@ -168,11 +170,14 @@ async def render_and_store_artifact(
             derived = derive_document_qr_token(account_id, doc.id, doc.issued_at)
             if derived is None and doc.status != "draft":
                 return Err(
-                    ClinicalDocumentRuleError("QR_SIGNING_KEY_NOT_CONFIGURED", doc.version)
+                    ClinicalDocumentRuleError(
+                        "QR_SIGNING_KEY_NOT_CONFIGURED", doc.version
+                    )
                 )
             if (
                 derived is not None
-                and hashlib.sha256(derived.encode("ascii")).hexdigest() == doc.qr_token_hash
+                and hashlib.sha256(derived.encode("ascii")).hexdigest()
+                == doc.qr_token_hash
             ):
                 effective_qr_url = f"/v1/public/clinical-documents/verify/{derived}"
 
@@ -219,7 +224,7 @@ async def render_and_store_artifact(
                 state,
                 verification_url=effective_qr_url,
             )
-    except Exception:
+    except Exception:  # noqa: BLE001 - map renderer failures to RENDER_ERROR artifact state
         artifact.attempt_count += 1
         artifact.status = "failed"
         artifact.last_error_code = "RENDER_ERROR"
@@ -239,7 +244,7 @@ async def render_and_store_artifact(
     content_type, sha256 = validated.value
     try:
         storage_key = await storage_save(account_id, artifact.id, pdf_bytes)
-    except Exception:
+    except report_storage.StorageError, OSError:
         artifact.attempt_count += 1
         artifact.status = "failed"
         artifact.last_error_code = "STORAGE_ERROR"
@@ -313,7 +318,9 @@ async def download_document_artifact(
     if artifact is None:
         return Err(ClinicalDocumentNotFound())
 
-    is_stale = doc.status in ("voided", "superseded") and artifact.updated_at < doc.updated_at
+    is_stale = (
+        doc.status in ("voided", "superseded") and artifact.updated_at < doc.updated_at
+    )
     if artifact.status != "ready" or artifact.storage_key is None or is_stale:
         rendered = await render_and_store_artifact(
             db,
@@ -354,7 +361,9 @@ async def _render_pdf_bytes_for_doc(
             derived = derive_document_qr_token(account_id, state.id, state.issued_at)
             if derived is None and state.status != "draft":
                 return Err(
-                    ClinicalDocumentRuleError("QR_SIGNING_KEY_NOT_CONFIGURED", state.version)
+                    ClinicalDocumentRuleError(
+                        "QR_SIGNING_KEY_NOT_CONFIGURED", state.version
+                    )
                 )
             if (
                 derived is not None
@@ -372,22 +381,36 @@ async def _render_pdf_bytes_for_doc(
         elif state.document_type == "informed_consent":
             pdf_bytes = render_informed_consent_pdf(state, verification_url=None)
         elif state.document_type == "parent_guidance":
-            pdf_bytes = render_parent_guidance_pdf(state, verification_url=effective_qr_url)
+            pdf_bytes = render_parent_guidance_pdf(
+                state, verification_url=effective_qr_url
+            )
         elif state.document_type == "vaccination_certificate":
-            pdf_bytes = render_vaccination_certificate_pdf(state, verification_url=effective_qr_url)
+            pdf_bytes = render_vaccination_certificate_pdf(
+                state, verification_url=effective_qr_url
+            )
         elif state.document_type == "medical_leave":
-            pdf_bytes = render_medical_leave_pdf(state, verification_url=effective_qr_url)
+            pdf_bytes = render_medical_leave_pdf(
+                state, verification_url=effective_qr_url
+            )
         elif state.document_type == "medical_certificate":
-            pdf_bytes = render_medical_certificate_pdf(state, verification_url=effective_qr_url)
+            pdf_bytes = render_medical_certificate_pdf(
+                state, verification_url=effective_qr_url
+            )
         elif state.document_type == "specialist_referral":
-            pdf_bytes = render_specialist_referral_pdf(state, verification_url=effective_qr_url)
+            pdf_bytes = render_specialist_referral_pdf(
+                state, verification_url=effective_qr_url
+            )
         else:
-            pdf_bytes = render_diagnostic_order_pdf(state, verification_url=effective_qr_url)
-    except Exception:
+            pdf_bytes = render_diagnostic_order_pdf(
+                state, verification_url=effective_qr_url
+            )
+    except Exception:  # noqa: BLE001 - map renderer failures to RENDER_ERROR artifact state
         return Err(ClinicalDocumentRuleError("RENDER_ERROR", state.version))
     validated = private_evidence.validate_capture(pdf_bytes, MAX_DOCUMENT_PDF_BYTES)
     if isinstance(validated, Err):
-        return Err(ClinicalDocumentRuleError(validated.error.reason.upper(), state.version))
+        return Err(
+            ClinicalDocumentRuleError(validated.error.reason.upper(), state.version)
+        )
     content_type, sha256 = validated.value
     return Ok((content_type, sha256, pdf_bytes))
 
@@ -425,8 +448,15 @@ async def retry_document_artifact_http(
         )
         if artifact is None:
             return Err(ClinicalDocumentNotFound())
-        is_stale = doc.status in ("voided", "superseded") and artifact.updated_at < doc.updated_at
-        if artifact.status == "ready" and artifact.storage_key is not None and not is_stale:
+        is_stale = (
+            doc.status in ("voided", "superseded")
+            and artifact.updated_at < doc.updated_at
+        )
+        if (
+            artifact.status == "ready"
+            and artifact.storage_key is not None
+            and not is_stale
+        ):
             return Ok(ClinicalDocumentArtifactResponse.model_validate(artifact))
         state = await _load_document_state(db, account_id, doc, [artifact])
         artifact_id = artifact.id
@@ -450,7 +480,7 @@ async def retry_document_artifact_http(
         content_type, sha256, pdf_bytes = rendered.value
         try:
             storage_key = await report_storage.save(account_id, artifact_id, pdf_bytes)
-        except Exception:
+        except report_storage.StorageError, OSError:
             error_code = "STORAGE_ERROR"
 
     # Phase 3: short commit transaction updating artifact metadata only.
@@ -516,8 +546,13 @@ async def download_document_artifact_http(
         )
         if artifact is None:
             return Err(ClinicalDocumentNotFound())
-        is_stale = doc.status in ("voided", "superseded") and artifact.updated_at < doc.updated_at
-        needs_render = artifact.status != "ready" or artifact.storage_key is None or is_stale
+        is_stale = (
+            doc.status in ("voided", "superseded")
+            and artifact.updated_at < doc.updated_at
+        )
+        needs_render = (
+            artifact.status != "ready" or artifact.storage_key is None or is_stale
+        )
         storage_key = artifact.storage_key
         content_type = artifact.content_type or "application/pdf"
         doc_version = doc.version
@@ -549,7 +584,7 @@ async def download_document_artifact_http(
                 rendered_bytes = pdf_bytes
                 content_type = ct
                 storage_key = new_key
-            except Exception:
+            except report_storage.StorageError, OSError:
                 render_error_code = "STORAGE_ERROR"
 
     if render_error_code is not None and state is not None:
@@ -574,7 +609,9 @@ async def download_document_artifact_http(
         try:
             content = await report_storage.fetch(storage_key)
         except report_storage.StorageError:
-            return Err(ClinicalDocumentRuleError("ARTIFACT_STORAGE_MISSING", doc_version))
+            return Err(
+                ClinicalDocumentRuleError("ARTIFACT_STORAGE_MISSING", doc_version)
+            )
 
     # Phase 3: short transaction to persist updated artifact metadata (if rendered) + audit.
     async with transaction(db):
@@ -584,7 +621,9 @@ async def download_document_artifact_http(
             if doc_now is None:
                 return Err(ClinicalDocumentNotFound())
             if doc_now.version != doc_version:
-                return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc_now.version))
+                return Err(
+                    ClinicalDocumentRuleError("VERSION_CONFLICT", doc_now.version)
+                )
             artifact_row = await dao_artifacts.get_for_document_copy_update(
                 db, account_id, document_id, copy_kind, state.template_version
             )

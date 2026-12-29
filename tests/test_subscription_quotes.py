@@ -1,7 +1,7 @@
 import asyncio
 import runpy
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid7
@@ -18,7 +18,7 @@ from src.api.subscriptions.application.quote_cases import (
     register_rate,
 )
 from src.api.subscriptions.domain.quotes import BcvRateCreateRequest
-from src.core import Err, Ok
+from src.core import Ok
 from src.core.services.device_tokens import issue_token
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,8 +75,12 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.subscription_periods, nightingale.subscription_reviews,
@@ -87,7 +91,7 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
                      CASCADE;
             {SEED}
         """)
-        token_id, secret, digest = issue_token()
+        _token_id, secret, digest = issue_token()
         await self.admin.execute(f"""
             INSERT INTO nightingale.platform_operators
                 (id,oidc_issuer,oidc_subject,display_name,actions)
@@ -104,11 +108,15 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_register_and_list_rates(self):
         async with self.sessions() as db:
-            created = await register_rate(db, self.rates_token, rate_payload(date(2026, 11, 25)))
+            created = await register_rate(
+                db, self.rates_token, rate_payload(date(2026, 11, 25))
+            )
             self.assertIsInstance(created, Ok)
             self.assertEqual(created.value.rate_ves_per_usd, Decimal("400.25"))
 
-            duplicate = await register_rate(db, self.rates_token, rate_payload(date(2026, 11, 25), "401"))
+            duplicate = await register_rate(
+                db, self.rates_token, rate_payload(date(2026, 11, 25), "401")
+            )
             self.assertIsInstance(duplicate.error, RateDateExists)
 
             denied = await register_rate(db, None, rate_payload(date(2026, 11, 26)))
@@ -119,11 +127,15 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_quote_uses_latest_rate_on_or_before_today(self):
         async with self.sessions() as db:
-            await register_rate(db, self.rates_token, rate_payload(date(2026, 11, 20), "390.00"))
-            await register_rate(db, self.rates_token, rate_payload(date(2026, 11, 24), "400.25"))
+            await register_rate(
+                db, self.rates_token, rate_payload(date(2026, 11, 20), "390.00")
+            )
+            await register_rate(
+                db, self.rates_token, rate_payload(date(2026, 11, 24), "400.25")
+            )
 
             # 2026-11-25 has no publication: the most recent previous rate applies (D22).
-            now = datetime(2026, 11, 25, 15, 0, tzinfo=timezone.utc)
+            now = datetime(2026, 11, 25, 15, 0, tzinfo=UTC)
             quote = await build_quote(db, "independent", "days_30", now)
             self.assertIsInstance(quote, Ok)
             self.assertEqual(quote.value.amount_usd, Decimal("18.00"))
@@ -137,8 +149,9 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(annual.value.amount_ves, Decimal("200125.00"))
 
             # A quote before any publication is unavailable, not zero.
-            early = await build_quote(db, "independent", "days_30",
-                                      datetime(2026, 11, 1, tzinfo=timezone.utc))
+            early = await build_quote(
+                db, "independent", "days_30", datetime(2026, 11, 1, tzinfo=UTC)
+            )
             self.assertIsInstance(early.error, RateUnavailable)
 
             missing = await build_quote(db, "unknown", "days_30", now)
@@ -147,14 +160,18 @@ class SubscriptionQuoteTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_new_rate_never_alters_an_earlier_quote(self):
         # Each case runs on its own session, like one request per get_db session.
         async with self.sessions() as db:
-            await register_rate(db, self.rates_token, rate_payload(date(2026, 11, 24), "400.25"))
+            await register_rate(
+                db, self.rates_token, rate_payload(date(2026, 11, 24), "400.25")
+            )
 
-        now = datetime(2026, 11, 25, 15, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 11, 25, 15, 0, tzinfo=UTC)
         async with self.sessions() as db:
             first = await build_quote(db, "independent", "days_30", now)
 
         async with self.sessions() as db:
-            await register_rate(db, self.rates_token, rate_payload(date(2026, 11, 25), "410.00"))
+            await register_rate(
+                db, self.rates_token, rate_payload(date(2026, 11, 25), "410.00")
+            )
 
         async with self.sessions() as db:
             second = await build_quote(db, "independent", "days_30", now)

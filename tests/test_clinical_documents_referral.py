@@ -45,7 +45,7 @@ from src.core.utils.utils import Empty
 
 def _decode_pdf_text(pdf: bytes) -> str:
     tokens: list[str] = []
-    for stream_match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.S):
+    for stream_match in re.finditer(rb"stream\n(.*?)\nendstream", pdf, flags=re.DOTALL):
         stream = stream_match.group(1).decode("ascii")
         for match in re.finditer(r"\(([^()]*(?:\\.[^()]*)*)\)\s*Tj", stream):
             raw = match.group(1)
@@ -59,7 +59,9 @@ def _decode_pdf_text(pdf: bytes) -> str:
                         out.append(ord(nxt))
                         i += 2
                         continue
-                    if i + 3 < len(raw) and all(c in "01234567" for c in raw[i + 1 : i + 4]):
+                    if i + 3 < len(raw) and all(
+                        c in "01234567" for c in raw[i + 1 : i + 4]
+                    ):
                         out.append(int(raw[i + 1 : i + 4], 8))
                         i += 4
                         continue
@@ -100,8 +102,16 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
         )
 
         for invalid in (
-            {"patientId": uuid7(), "targetSpecialty": "   ", "referralReason": "Evaluación"},
-            {"patientId": uuid7(), "targetSpecialty": "Cardiología", "referralReason": " "},
+            {
+                "patientId": uuid7(),
+                "targetSpecialty": "   ",
+                "referralReason": "Evaluación",
+            },
+            {
+                "patientId": uuid7(),
+                "targetSpecialty": "Cardiología",
+                "referralReason": " ",
+            },
             {
                 "patientId": uuid7(),
                 "targetSpecialty": "Cardiología",
@@ -113,11 +123,16 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                 CreateSpecialistReferralDraftPayload.model_validate(invalid)
 
         caps = get_capabilities().value
-        for action in ("CreateSpecialistReferralDraft", "UpdateSpecialistReferralDraft"):
+        for action in (
+            "CreateSpecialistReferralDraft",
+            "UpdateSpecialistReferralDraft",
+        ):
             self.assertIn(action, caps.operation_catalog)
             self.assertNotIn(action, caps.online_only_actions)
 
-    def test_urgent_referral_pdf_renders_specialty_priority_summary_and_credentials(self):
+    def test_urgent_referral_pdf_renders_specialty_priority_summary_and_credentials(
+        self,
+    ):
         now = datetime(2026, 12, 27, 18, 0, tzinfo=UTC)
         prof = ProfessionalSnapshot(
             professional_id=uuid7(),
@@ -217,22 +232,70 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
         fake_db = object()
 
         with (
-            patch("src.api.clinical_documents.application.document_cases._validate_links", new=AsyncMock(return_value=Ok(None))),
-            patch("src.api.clinical_documents.application.document_cases.clinical_server_time", new=AsyncMock(return_value=now)),
-            patch("src.api.clinical_documents.application.document_cases.clinical_date", new=AsyncMock(return_value=date(2026, 12, 27))),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.add", side_effect=fake_add_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.get_for_account", side_effect=fake_get_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.get_for_account_update", side_effect=fake_get_doc),
-            patch("src.api.clinical_documents.application.document_cases.dao_documents.flush", new=AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.dao_specialist_referral_details.upsert_for_document", side_effect=fake_upsert_ref),
-            patch("src.api.clinical_documents.application.document_cases.dao_specialist_referral_details.get_for_document", side_effect=lambda db, aid, did: stored_refs.get(did)),
-            patch("src.api.clinical_documents.application.document_cases.dao_histories.add", new=AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.dao_artifacts.add_many", new=AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.dao_sequences.next_value", new=AsyncMock(return_value=1)),
-            patch("src.api.clinical_documents.application.document_cases.project_stage3_entry", new=AsyncMock()),
-            patch("src.api.clinical_documents.application.document_cases.own_professional", new=AsyncMock(return_value=Ok(prof_res))),
-            patch("src.api.clinical_documents.application.document_cases.account_professional", new=AsyncMock(return_value=Ok(prof_res))),
-            patch("src.api.clinical_documents.application.document_cases.build_patient_snapshot", new=AsyncMock(return_value=Ok(patient_snap))),
+            patch(
+                "src.api.clinical_documents.application.document_cases._validate_links",
+                new=AsyncMock(return_value=Ok(None)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_server_time",
+                new=AsyncMock(return_value=now),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.clinical_date",
+                new=AsyncMock(return_value=date(2026, 12, 27)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.add",
+                side_effect=fake_add_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account",
+                side_effect=fake_get_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.get_for_account_update",
+                side_effect=fake_get_doc,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_documents.flush",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_specialist_referral_details.upsert_for_document",
+                side_effect=fake_upsert_ref,
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_specialist_referral_details.get_for_document",
+                side_effect=lambda db, aid, did: stored_refs.get(did),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_histories.add",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_artifacts.add_many",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.dao_sequences.next_value",
+                new=AsyncMock(return_value=1),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.project_stage3_entry",
+                new=AsyncMock(),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.own_professional",
+                new=AsyncMock(return_value=Ok(prof_res)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.account_professional",
+                new=AsyncMock(return_value=Ok(prof_res)),
+            ),
+            patch(
+                "src.api.clinical_documents.application.document_cases.build_patient_snapshot",
+                new=AsyncMock(return_value=Ok(patient_snap)),
+            ),
         ):
             draft = await create_specialist_referral_draft(
                 fake_db,
@@ -245,7 +308,9 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.assertIsInstance(draft, Ok)
-            self.assertEqual(draft.value.specialist_referral.target_specialty, "Neurología")
+            self.assertEqual(
+                draft.value.specialist_referral.target_specialty, "Neurología"
+            )
 
             updated = await update_specialist_referral_draft(
                 fake_db,
@@ -270,8 +335,14 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(emitted.value.document_number, "REF-2026-000001")
 
             with (
-                patch("src.api.clinical_documents.application.patient_cases.dao_grants.get", new=AsyncMock(return_value=Empty)),
-                patch("src.api.clinical_documents.application.patient_cases.dao_documents.get_for_account", side_effect=fake_get_doc),
+                patch(
+                    "src.api.clinical_documents.application.patient_cases.dao_grants.get",
+                    new=AsyncMock(return_value=Empty),
+                ),
+                patch(
+                    "src.api.clinical_documents.application.patient_cases.dao_documents.get_for_account",
+                    side_effect=fake_get_doc,
+                ),
             ):
                 grant = await issue_document_grant(
                     fake_db,
@@ -289,7 +360,9 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                 "src.api.clinical_documents.application.verification_cases.dao_documents.by_qr_token_hash",
                 new=AsyncMock(return_value=stored_docs[draft.value.id]),
             ):
-                qr_res = await verify_clinical_document_qr(fake_db, "test-qr-token-ref-123456")
+                qr_res = await verify_clinical_document_qr(
+                    fake_db, "test-qr-token-ref-123456"
+                )
                 self.assertIsInstance(qr_res, Ok)
                 self.assertEqual(qr_res.value.document_type, "specialist_referral")
 
@@ -320,15 +393,21 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsInstance(blocked.error, ClinicalDocumentRuleError)
                 self.assertEqual(blocked.error.code, "INVALID_ENCOUNTER_LINK")
 
-            from contextlib import ExitStack
             import hashlib
-            from src.api.clinical_documents.application.artifact_cases import download_document_artifact_http
-            from src.api.clinical_documents.application.patient_cases import _accessible_documents
+            from contextlib import ExitStack
+
+            from src.api.clinical_documents.application.artifact_cases import (
+                download_document_artifact_http,
+            )
+            from src.api.clinical_documents.application.patient_cases import (
+                _accessible_documents,
+            )
 
             async def _verify_ref_http():
                 class _NoopTx:
                     async def __aenter__(self):
                         return None
+
                     async def __aexit__(self, *args):
                         return False
 
@@ -349,32 +428,89 @@ class ClinicalDocumentsReferralTests(unittest.IsolatedAsyncioTestCase):
                     created_at=now,
                     updated_at=now,
                 )
-                stored_docs[doc_id].qr_token_hash = hashlib.sha256(b"derived-ref-qr").hexdigest()
+                stored_docs[doc_id].qr_token_hash = hashlib.sha256(
+                    b"derived-ref-qr"
+                ).hexdigest()
                 with ExitStack() as stack:
                     for target, obj in (
-                        ("src.api.clinical_documents.application.artifact_cases.transaction", lambda *_a: _NoopTx()),
-                        ("src.api.clinical_documents.application.artifact_cases.clinical_document_scope", AsyncMock(return_value=Ok(ctx))),
-                        ("src.api.clinical_documents.application.artifact_cases.dao_documents.get_for_account", AsyncMock(side_effect=fake_get_doc)),
-                        ("src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy", AsyncMock(return_value=ref_art)),
-                        ("src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy_update", AsyncMock(return_value=ref_art)),
-                        ("src.api.clinical_documents.application.artifact_cases.dao_artifacts.flush", AsyncMock()),
-                        ("src.api.clinical_documents.application.artifact_cases.dao_medical_leave_details.get_for_document", AsyncMock(return_value=None)),
-                        ("src.api.clinical_documents.application.artifact_cases.dao_medical_certificate_details.get_for_document", AsyncMock(return_value=None)),
-                        ("src.api.clinical_documents.application.artifact_cases.dao_specialist_referral_details.get_for_document", AsyncMock(side_effect=lambda _db, _acc, did: stored_refs.get(did))),
-                        ("src.api.clinical_documents.application.artifact_cases.clinical_server_time", AsyncMock(return_value=now)),
-                        ("src.api.clinical_documents.application.artifact_cases.derive_document_qr_token", lambda *_a: "derived-ref-qr"),
-                        ("src.api.clinical_documents.application.artifact_cases.report_storage.save", AsyncMock(return_value="s3://ref-key")),
-                        ("src.api.clinical_documents.application.artifact_cases.report_storage.fetch", AsyncMock(return_value=b"%PDF-1.4\n")),
-                        ("src.api.clinical_documents.application.artifact_cases.record_control", AsyncMock()),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.transaction",
+                            lambda *_a: _NoopTx(),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.clinical_document_scope",
+                            AsyncMock(return_value=Ok(ctx)),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.dao_documents.get_for_account",
+                            AsyncMock(side_effect=fake_get_doc),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy",
+                            AsyncMock(return_value=ref_art),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.dao_artifacts.get_for_document_copy_update",
+                            AsyncMock(return_value=ref_art),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.dao_artifacts.flush",
+                            AsyncMock(),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.dao_medical_leave_details.get_for_document",
+                            AsyncMock(return_value=None),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.dao_medical_certificate_details.get_for_document",
+                            AsyncMock(return_value=None),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.dao_specialist_referral_details.get_for_document",
+                            AsyncMock(
+                                side_effect=lambda _db, _acc, did: stored_refs.get(did)
+                            ),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.clinical_server_time",
+                            AsyncMock(return_value=now),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.derive_document_qr_token",
+                            lambda *_a: "derived-ref-qr",
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.report_storage.save",
+                            AsyncMock(return_value="s3://ref-key"),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.report_storage.fetch",
+                            AsyncMock(return_value=b"%PDF-1.4\n"),
+                        ),
+                        (
+                            "src.api.clinical_documents.application.artifact_cases.record_control",
+                            AsyncMock(),
+                        ),
                     ):
                         stack.enter_context(patch(target, obj))
-                    dl = await download_document_artifact_http(fake_db, "tok", ctx.account.id, doc_id, "specialist_referral")
+                    dl = await download_document_artifact_http(
+                        fake_db, "tok", ctx.account.id, doc_id, "specialist_referral"
+                    )
                     self.assertIsInstance(dl, Ok)
                     self.assertTrue(dl.value[1].startswith(b"%PDF-1.4"))
 
-                with patch("src.api.clinical_documents.application.patient_cases.dao_documents.get_for_account", side_effect=fake_get_doc):
-                    grant_stub = SimpleNamespace(account_id=ctx.account.id, patient_id=patient_id, document_id=doc_id)
-                    self.assertEqual(await _accessible_documents(fake_db, grant_stub), [])
+                with patch(
+                    "src.api.clinical_documents.application.patient_cases.dao_documents.get_for_account",
+                    side_effect=fake_get_doc,
+                ):
+                    grant_stub = SimpleNamespace(
+                        account_id=ctx.account.id,
+                        patient_id=patient_id,
+                        document_id=doc_id,
+                    )
+                    self.assertEqual(
+                        await _accessible_documents(fake_db, grant_stub), []
+                    )
 
             await _verify_ref_http()
 

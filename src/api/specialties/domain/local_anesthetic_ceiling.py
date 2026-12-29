@@ -40,9 +40,9 @@ _AAPD_CATALOG: tuple[_AnestheticSpec, ...] = (
         agent_code="lidocaine_2",
         display_name="Lidocaína 2%",
         concentration_percent=Decimal("2.0"),
-        mg_per_ml=Decimal("20"),
+        mg_per_ml=Decimal(20),
         max_mg_per_kg=Decimal("4.4"),
-        absolute_max_mg=Decimal("300"),
+        absolute_max_mg=Decimal(300),
         min_age_precaution_years=None,
         age_precaution_message=None,
     ),
@@ -50,9 +50,9 @@ _AAPD_CATALOG: tuple[_AnestheticSpec, ...] = (
         agent_code="articaine_4",
         display_name="Articaína 4%",
         concentration_percent=Decimal("4.0"),
-        mg_per_ml=Decimal("40"),
+        mg_per_ml=Decimal(40),
         max_mg_per_kg=Decimal("7.0"),
-        absolute_max_mg=Decimal("500"),
+        absolute_max_mg=Decimal(500),
         min_age_precaution_years=4,
         age_precaution_message=(
             "Precaución AAPD: uso de articaína no recomendado de rutina en menores de 4 años."
@@ -62,9 +62,9 @@ _AAPD_CATALOG: tuple[_AnestheticSpec, ...] = (
         agent_code="mepivacaine_2",
         display_name="Mepivacaína 2%",
         concentration_percent=Decimal("2.0"),
-        mg_per_ml=Decimal("20"),
+        mg_per_ml=Decimal(20),
         max_mg_per_kg=Decimal("4.4"),
-        absolute_max_mg=Decimal("300"),
+        absolute_max_mg=Decimal(300),
         min_age_precaution_years=None,
         age_precaution_message=None,
     ),
@@ -72,9 +72,9 @@ _AAPD_CATALOG: tuple[_AnestheticSpec, ...] = (
         agent_code="mepivacaine_3",
         display_name="Mepivacaína 3%",
         concentration_percent=Decimal("3.0"),
-        mg_per_ml=Decimal("30"),
+        mg_per_ml=Decimal(30),
         max_mg_per_kg=Decimal("4.4"),
-        absolute_max_mg=Decimal("300"),
+        absolute_max_mg=Decimal(300),
         min_age_precaution_years=None,
         age_precaution_message=None,
     ),
@@ -82,9 +82,9 @@ _AAPD_CATALOG: tuple[_AnestheticSpec, ...] = (
         agent_code="prilocaine_4",
         display_name="Prilocaína 4%",
         concentration_percent=Decimal("4.0"),
-        mg_per_ml=Decimal("40"),
+        mg_per_ml=Decimal(40),
         max_mg_per_kg=Decimal("6.0"),
-        absolute_max_mg=Decimal("400"),
+        absolute_max_mg=Decimal(400),
         min_age_precaution_years=None,
         age_precaution_message=None,
     ),
@@ -92,9 +92,9 @@ _AAPD_CATALOG: tuple[_AnestheticSpec, ...] = (
         agent_code="bupivacaine_0_5",
         display_name="Bupivacaína 0.5%",
         concentration_percent=Decimal("0.5"),
-        mg_per_ml=Decimal("5"),
+        mg_per_ml=Decimal(5),
         max_mg_per_kg=Decimal("1.3"),
-        absolute_max_mg=Decimal("90"),
+        absolute_max_mg=Decimal(90),
         min_age_precaution_years=12,
         age_precaution_message=(
             "Precaución AAPD: bupivacaína no recomendada de rutina en menores de 12 años "
@@ -158,8 +158,8 @@ def _q2_down(value: Decimal) -> Decimal:
 
 
 def _floor_quarter(value: Decimal) -> Decimal:
-    quarters = (value * Decimal("4")).to_integral_value(rounding=ROUND_DOWN)
-    return (quarters / Decimal("4")).quantize(Decimal("0.01"))
+    quarters = (value * Decimal(4)).to_integral_value(rounding=ROUND_DOWN)
+    return (quarters / Decimal(4)).quantize(Decimal("0.01"))
 
 
 def evaluate_dental_anesthetic_ceiling(
@@ -189,10 +189,9 @@ def evaluate_dental_anesthetic_ceiling(
         weight_source = "measured"
         weight_kg_used = latest_weight_kg
         weight_measured_at = latest_weight_measured_at
-        if (
-            latest_weight_measured_at is not None
-            and (evaluated_at - latest_weight_measured_at) > timedelta(days=STALE_WEIGHT_DAYS)
-        ):
+        if latest_weight_measured_at is not None and (
+            evaluated_at - latest_weight_measured_at
+        ) > timedelta(days=STALE_WEIGHT_DAYS):
             warnings.append(
                 "El último peso registrado tiene más de 180 días; confirme el peso actual del paciente."
             )

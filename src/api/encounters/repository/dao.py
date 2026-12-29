@@ -33,7 +33,9 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         )
 
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
 
         if query.record_status is not None:
             statement = statement.where(self.model.record_status == query.record_status)
@@ -66,7 +68,9 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
             self.model.account_id == account_id, self.model.record_status == "valid"
         )
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
         rows = await db.scalars(statement)
 
         return list(rows)
@@ -85,17 +89,19 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
             self.model.record_status == "valid",
         )
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
         row = await db.scalar(
-            statement.order_by(self.model.occurred_at.desc(), self.model.id.desc())
-            .limit(1)
+            statement.order_by(
+                self.model.occurred_at.desc(), self.model.id.desc()
+            ).limit(1)
         )
 
         if row is None:
             return Empty
 
         return row
-
 
     async def linked_non_confidential_child_types(
         self,
@@ -192,7 +198,10 @@ class ClinicalEncounterDAO(DAO[ClinicalEncounter, BaseModel, BaseModel]):
         )
         found: list[str] = []
         for label, sql in checks:
-            if await db.scalar(text(sql), {"aid": account_id, "eid": encounter_id}) is not None:
+            if (
+                await db.scalar(text(sql), {"aid": account_id, "eid": encounter_id})
+                is not None
+            ):
                 found.append(label)
         return found
 
@@ -211,7 +220,9 @@ class EncounterDiagnosisDAO(DAO[EncounterDiagnosis, BaseModel, BaseModel]):
             self.model.account_id == account_id, self.model.patient_id == patient_id
         )
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
         if query.encounter_id is not None:
             statement = statement.where(self.model.encounter_id == query.encounter_id)
         if query.record_status is not None:
@@ -238,7 +249,9 @@ class EncounterDiagnosisDAO(DAO[EncounterDiagnosis, BaseModel, BaseModel]):
             self.model.account_id == account_id, self.model.record_status == "valid"
         )
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
         rows = await db.scalars(statement)
         return list(rows)
 
@@ -286,7 +299,9 @@ class ClinicalEncounterAddendumDAO(
             )
         )
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
         if query.encounter_id is not None:
             statement = statement.where(self.model.encounter_id == query.encounter_id)
 
@@ -318,7 +333,9 @@ class ClinicalEncounterAddendumDAO(
             )
         )
         if not include_confidential:
-            statement = statement.where(self.model.is_adolescent_confidential.is_(False))
+            statement = statement.where(
+                self.model.is_adolescent_confidential.is_(False)
+            )
         rows = await db.scalars(
             statement.order_by(self.model.date_added, self.model.id)
         )

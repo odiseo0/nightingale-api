@@ -50,21 +50,17 @@ class SpecialtyTemplateDAO(DAO[SpecialtyTemplate, BaseModel, BaseModel]):
         historical = await db.scalars(
             select(SpecialtyTemplateHistory).where(
                 SpecialtyTemplateHistory.account_id == account_id,
-                tuple_(SpecialtyTemplateHistory.id, SpecialtyTemplateHistory.version).in_(
-                    required
-                ),
+                tuple_(
+                    SpecialtyTemplateHistory.id, SpecialtyTemplateHistory.version
+                ).in_(required),
             )
         )
-        rows = {
-            (row.id, row.version): row for row in [*current, *historical]
-        }
+        rows = {(row.id, row.version): row for row in [*current, *historical]}
 
         return [rows[key] for key in sorted(rows)]
 
 
-class SpecialtyTemplateFieldDAO(
-    DAO[SpecialtyTemplateFieldRow, BaseModel, BaseModel]
-):
+class SpecialtyTemplateFieldDAO(DAO[SpecialtyTemplateFieldRow, BaseModel, BaseModel]):
     async def for_version(
         self, db, account_id: UUID, template_id: UUID, template_version: int
     ) -> list[SpecialtyTemplateFieldRow]:

@@ -80,7 +80,8 @@ def build_diagnostic_order_layout(
         signature_heading="Firma y sello manuscritos del profesional",
         no_qr_title="Sin código QR",
         no_qr_subtitle="(Borrador no emitido)",
-        template_version=document.template_version or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        template_version=document.template_version
+        or CLINICAL_DOCUMENT_TEMPLATE_VERSION,
         watermark_text=status_watermark(document),
     )
 

@@ -49,7 +49,9 @@ async def list_operator_plans(
             assert_never(unexpected)
 
 
-@router.post("/{code}/versions", operation_id="createOperatorPlanVersion", status_code=201)
+@router.post(
+    "/{code}/versions", operation_id="createOperatorPlanVersion", status_code=201
+)
 async def create_operator_plan_version(
     code: str,
     payload: PlanVersionCreateRequest,

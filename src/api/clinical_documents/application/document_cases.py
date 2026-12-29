@@ -444,7 +444,9 @@ async def create_prescription_draft(
     if isinstance(links, Err):
         return links
     if document_id is not None:
-        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        existing = await dao_documents.get_for_account(
+            db, context.account.id, document_id
+        )
         if existing is not None:
             return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
@@ -497,7 +499,9 @@ async def update_prescription_draft(
 ]:
     if not _can_draft(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None or doc.document_type != "prescription":
         return Err(ClinicalDocumentNotFound())
     if not can_edit_draft(_document_status(doc.status)):
@@ -526,7 +530,9 @@ async def update_prescription_draft(
         if "anticipatory_guidance_notes" in fields
         else getattr(doc, "anticipatory_guidance_notes", None)
     )
-    existing_items = await dao_rx_items.list_for_document(db, context.account.id, doc.id)
+    existing_items = await dao_rx_items.list_for_document(
+        db, context.account.id, doc.id
+    )
     items_unchanged = payload.items is None or [
         (
             item.medication_name,
@@ -635,7 +641,9 @@ async def create_diagnostic_order_draft(
     if isinstance(links, Err):
         return links
     if document_id is not None:
-        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        existing = await dao_documents.get_for_account(
+            db, context.account.id, document_id
+        )
         if existing is not None:
             return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
@@ -687,7 +695,9 @@ async def update_diagnostic_order_draft(
 ]:
     if not _can_draft(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None or doc.document_type != "diagnostic_order":
         return Err(ClinicalDocumentNotFound())
     if not can_edit_draft(_document_status(doc.status)):
@@ -786,7 +796,9 @@ async def create_informed_consent_draft(
     if isinstance(links, Err):
         return links
     if document_id is not None:
-        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        existing = await dao_documents.get_for_account(
+            db, context.account.id, document_id
+        )
         if existing is not None:
             return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
@@ -839,7 +851,9 @@ async def update_informed_consent_draft(
 ]:
     if not _can_draft(context) or not has_dentistry_module(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None or doc.document_type != "informed_consent":
         return Err(ClinicalDocumentNotFound())
     if not can_edit_draft(_document_status(doc.status)):
@@ -859,9 +873,7 @@ async def update_informed_consent_draft(
         else getattr(doc, "procedure_name", None)
     )
     new_teeth = (
-        payload.teeth_fdi
-        if "teeth_fdi" in fields
-        else getattr(doc, "teeth_fdi", None)
+        payload.teeth_fdi if "teeth_fdi" in fields else getattr(doc, "teeth_fdi", None)
     )
     new_risks = (
         payload.specific_risks
@@ -944,7 +956,9 @@ async def create_parent_guidance_draft(
     if isinstance(links, Err):
         return links
     if document_id is not None:
-        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        existing = await dao_documents.get_for_account(
+            db, context.account.id, document_id
+        )
         if existing is not None:
             return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
@@ -995,7 +1009,9 @@ async def update_parent_guidance_draft(
 ]:
     if not _can_draft(context) or not has_pediatrics_module(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None or doc.document_type != "parent_guidance":
         return Err(ClinicalDocumentNotFound())
     if not can_edit_draft(_document_status(doc.status)):
@@ -1034,7 +1050,9 @@ async def update_parent_guidance_draft(
         return Err(ClinicalDocumentRuleError("NO_CHANGES", doc.version))
 
     if not (new_safety_netting or "").strip() and not (new_anticipatory or "").strip():
-        return Err(ClinicalDocumentRuleError("PARENT_GUIDANCE_FIELDS_REQUIRED", doc.version))
+        return Err(
+            ClinicalDocumentRuleError("PARENT_GUIDANCE_FIELDS_REQUIRED", doc.version)
+        )
 
     links = await _validate_links(
         db, context.account.id, doc.patient_id, new_appointment_id, new_encounter_id
@@ -1089,7 +1107,9 @@ async def create_vaccination_certificate_draft(
     if isinstance(links, Err):
         return links
     if document_id is not None:
-        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        existing = await dao_documents.get_for_account(
+            db, context.account.id, document_id
+        )
         if existing is not None:
             return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
@@ -1140,7 +1160,9 @@ async def update_vaccination_certificate_draft(
 ]:
     if not _can_draft(context) or not has_pediatrics_module(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None or doc.document_type != "vaccination_certificate":
         return Err(ClinicalDocumentNotFound())
     if not can_edit_draft(_document_status(doc.status)):
@@ -1224,7 +1246,9 @@ async def create_medical_leave_draft(
     if isinstance(links, Err):
         return links
     if document_id is not None:
-        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        existing = await dao_documents.get_for_account(
+            db, context.account.id, document_id
+        )
         if existing is not None:
             return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
@@ -1285,7 +1309,9 @@ async def update_medical_leave_draft(
 ]:
     if not _can_draft(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None or doc.document_type != "medical_leave":
         return Err(ClinicalDocumentNotFound())
     if not can_edit_draft(_document_status(doc.status)):
@@ -1296,7 +1322,9 @@ async def update_medical_leave_draft(
         db, context.account.id, doc.id
     )
     if detail is None:
-        return Err(ClinicalDocumentRuleError("MEDICAL_LEAVE_FIELDS_REQUIRED", doc.version))
+        return Err(
+            ClinicalDocumentRuleError("MEDICAL_LEAVE_FIELDS_REQUIRED", doc.version)
+        )
 
     fields = payload.model_fields_set
     new_appointment_id = (
@@ -1328,17 +1356,27 @@ async def update_medical_leave_draft(
         if "include_diagnosis" in fields and payload.include_diagnosis is not None
         else detail.include_diagnosis
     )
-    if not new_include and "diagnosis_text" in fields and payload.diagnosis_text is not None:
+    if (
+        not new_include
+        and "diagnosis_text" in fields
+        and payload.diagnosis_text is not None
+    ):
         return Err(ClinicalDocumentRuleError("VALIDATION_ERROR", doc.version))
     new_diag = (
-        (payload.diagnosis_text if "diagnosis_text" in fields else detail.diagnosis_text)
+        (
+            payload.diagnosis_text
+            if "diagnosis_text" in fields
+            else detail.diagnosis_text
+        )
         if new_include
         else None
     )
     if new_include and not (new_diag or "").strip():
         return Err(ClinicalDocumentRuleError("VALIDATION_ERROR", doc.version))
     new_rec = (
-        payload.recommendations if "recommendations" in fields else detail.recommendations
+        payload.recommendations
+        if "recommendations" in fields
+        else detail.recommendations
     )
 
     if (
@@ -1412,7 +1450,9 @@ async def create_medical_certificate_draft(
     if isinstance(links, Err):
         return links
     if document_id is not None:
-        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        existing = await dao_documents.get_for_account(
+            db, context.account.id, document_id
+        )
         if existing is not None:
             return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
@@ -1469,7 +1509,9 @@ async def update_medical_certificate_draft(
 ]:
     if not _can_draft(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None or doc.document_type != "medical_certificate":
         return Err(ClinicalDocumentNotFound())
     if not can_edit_draft(_document_status(doc.status)):
@@ -1481,7 +1523,9 @@ async def update_medical_certificate_draft(
     )
     if detail is None:
         return Err(
-            ClinicalDocumentRuleError("MEDICAL_CERTIFICATE_FIELDS_REQUIRED", doc.version)
+            ClinicalDocumentRuleError(
+                "MEDICAL_CERTIFICATE_FIELDS_REQUIRED", doc.version
+            )
         )
 
     fields = payload.model_fields_set
@@ -1501,9 +1545,7 @@ async def update_medical_certificate_draft(
         if "certificate_body" in fields and payload.certificate_body is not None
         else detail.certificate_body
     )
-    new_recipient = (
-        payload.recipient if "recipient" in fields else detail.recipient
-    )
+    new_recipient = payload.recipient if "recipient" in fields else detail.recipient
 
     if (
         new_appointment_id == doc.appointment_id
@@ -1569,7 +1611,9 @@ async def create_specialist_referral_draft(
     if isinstance(links, Err):
         return links
     if document_id is not None:
-        existing = await dao_documents.get_for_account(db, context.account.id, document_id)
+        existing = await dao_documents.get_for_account(
+            db, context.account.id, document_id
+        )
         if existing is not None:
             return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
 
@@ -1629,7 +1673,9 @@ async def update_specialist_referral_draft(
 ]:
     if not _can_draft(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None or doc.document_type != "specialist_referral":
         return Err(ClinicalDocumentNotFound())
     if not can_edit_draft(_document_status(doc.status)):
@@ -1641,7 +1687,9 @@ async def update_specialist_referral_draft(
     )
     if detail is None:
         return Err(
-            ClinicalDocumentRuleError("SPECIALIST_REFERRAL_FIELDS_REQUIRED", doc.version)
+            ClinicalDocumentRuleError(
+                "SPECIALIST_REFERRAL_FIELDS_REQUIRED", doc.version
+            )
         )
 
     fields = payload.model_fields_set
@@ -1743,7 +1791,9 @@ async def emit_clinical_document(
 ]:
     if not _can_emit(context):
         return Err(AccessDenied())
-    doc = await dao_documents.get_for_account_update(db, context.account.id, document_id)
+    doc = await dao_documents.get_for_account_update(
+        db, context.account.id, document_id
+    )
     if doc is None:
         return Err(ClinicalDocumentNotFound())
     if not can_emit(_document_status(doc.status)):
@@ -1752,7 +1802,11 @@ async def emit_clinical_document(
         return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", doc.version))
     # AUD-05 / D58: re-verify linked encounter has not escalated to confidential since draft creation.
     if doc.encounter_id is not None and not await encounter_for_record(
-        db, context.account.id, doc.patient_id, doc.encounter_id, include_confidential=False
+        db,
+        context.account.id,
+        doc.patient_id,
+        doc.encounter_id,
+        include_confidential=False,
     ):
         return Err(ClinicalDocumentRuleError("INVALID_ENCOUNTER_LINK", doc.version))
 
@@ -1784,20 +1838,26 @@ async def emit_clinical_document(
     elif doc.document_type == "informed_consent":
         if not has_dentistry_module(context):
             return Err(AccessDenied())
-        if not (getattr(doc, "procedure_name", None) or "").strip() or not (
-            getattr(doc, "specific_risks", None) or ""
-        ).strip():
+        if (
+            not (getattr(doc, "procedure_name", None) or "").strip()
+            or not (getattr(doc, "specific_risks", None) or "").strip()
+        ):
             return Err(
-                ClinicalDocumentRuleError("INFORMED_CONSENT_FIELDS_REQUIRED", doc.version)
+                ClinicalDocumentRuleError(
+                    "INFORMED_CONSENT_FIELDS_REQUIRED", doc.version
+                )
             )
     elif doc.document_type == "parent_guidance":
         if not has_pediatrics_module(context):
             return Err(AccessDenied())
-        if not (getattr(doc, "safety_netting_notes", None) or "").strip() and not (
-            getattr(doc, "anticipatory_guidance_notes", None) or ""
-        ).strip():
+        if (
+            not (getattr(doc, "safety_netting_notes", None) or "").strip()
+            and not (getattr(doc, "anticipatory_guidance_notes", None) or "").strip()
+        ):
             return Err(
-                ClinicalDocumentRuleError("PARENT_GUIDANCE_FIELDS_REQUIRED", doc.version)
+                ClinicalDocumentRuleError(
+                    "PARENT_GUIDANCE_FIELDS_REQUIRED", doc.version
+                )
             )
     elif doc.document_type == "vaccination_certificate":
         if not has_pediatrics_module(context):
@@ -1848,7 +1908,9 @@ async def emit_clinical_document(
         )
         if not order_items:
             return Err(
-                ClinicalDocumentRuleError("DIAGNOSTIC_ORDER_ITEMS_REQUIRED", doc.version)
+                ClinicalDocumentRuleError(
+                    "DIAGNOSTIC_ORDER_ITEMS_REQUIRED", doc.version
+                )
             )
 
     patient_snapshot_result = await build_patient_snapshot(
@@ -1910,15 +1972,16 @@ async def emit_clinical_document(
                 - patient_snapshot.birth_date.year
                 - (
                     (issued_date.month, issued_date.day)
-                    < (patient_snapshot.birth_date.month, patient_snapshot.birth_date.day)
+                    < (
+                        patient_snapshot.birth_date.month,
+                        patient_snapshot.birth_date.day,
+                    )
                 )
             )
             < 18
         )
         guardian_snapshot = (
-            await build_guardian_snapshot(
-                db, context.account.id, doc.patient_id, now
-            )
+            await build_guardian_snapshot(db, context.account.id, doc.patient_id, now)
             if is_minor
             else None
         )
@@ -2088,7 +2151,9 @@ async def list_documents(
     )
     doc_ids = [row.id for row in rows]
     rx_map = await dao_rx_items.list_for_documents(db, context.account.id, doc_ids)
-    order_map = await dao_order_items.list_for_documents(db, context.account.id, doc_ids)
+    order_map = await dao_order_items.list_for_documents(
+        db, context.account.id, doc_ids
+    )
     leave_ids = [row.id for row in rows if row.document_type == "medical_leave"]
     cert_ids = [row.id for row in rows if row.document_type == "medical_certificate"]
     ref_ids = [row.id for row in rows if row.document_type == "specialist_referral"]
@@ -2113,7 +2178,9 @@ async def list_documents(
         if ref_ids
         else {}
     )
-    artifact_map = await dao_artifacts.list_for_documents(db, context.account.id, doc_ids)
+    artifact_map = await dao_artifacts.list_for_documents(
+        db, context.account.id, doc_ids
+    )
     items = [
         _to_response(
             row,
@@ -2142,9 +2209,7 @@ async def get_document_history(
     if doc is None:
         return Err(ClinicalDocumentNotFound())
     rows = await dao_histories.list_for_document(db, context.account.id, doc.id)
-    return Ok(
-        [ClinicalDocumentHistoryResponse.model_validate(item) for item in rows]
-    )
+    return Ok([ClinicalDocumentHistoryResponse.model_validate(item) for item in rows])
 
 
 async def clinical_document_scope(
@@ -2266,7 +2331,8 @@ async def read_document_history_http(
         return Ok(
             PaginatedResponse[ClinicalDocumentHistoryResponse](
                 items=[
-                    ClinicalDocumentHistoryResponse.model_validate(item) for item in rows
+                    ClinicalDocumentHistoryResponse.model_validate(item)
+                    for item in rows
                 ],
                 total=total,
             )

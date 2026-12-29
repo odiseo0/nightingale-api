@@ -55,7 +55,9 @@ class DirectPaymentRequest(BaseModel):
     currency: Literal["USD", "VES"]
     method: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     reference_last4: Annotated[str, Field(pattern=r"^[0-9]{4}$")] | None = None
-    evidence_note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    evidence_note: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1)
+    ]
 
 
 class PaymentResponse(BaseModel):
@@ -243,7 +245,9 @@ async def register_direct_payment(
                     "source_amount": None
                     if conversion is None
                     else conversion.source_amount,
-                    "exchange_rate": None if conversion is None else conversion.exchange_rate,
+                    "exchange_rate": None
+                    if conversion is None
+                    else conversion.exchange_rate,
                     "exchange_rate_date": None
                     if conversion is None
                     else conversion.exchange_rate_date,

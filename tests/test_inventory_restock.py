@@ -65,12 +65,18 @@ class _MemRepo:
     def __init__(self, rows: list[SimpleNamespace] | None = None) -> None:
         self.rows = {r.id: r for r in (rows or [])}
 
-    async def by_id(self, db, account_id: UUID, obj_id: UUID, *, for_update: bool = False):
+    async def by_id(
+        self, db, account_id: UUID, obj_id: UUID, *, for_update: bool = False
+    ):
         row = self.rows.get(obj_id)
         return Empty if row is None or row.account_id != account_id else row
 
     async def by_ids_for_update(self, db, account_id: UUID, ids: list[UUID]):
-        return [self.rows[i] for i in sorted(ids) if i in self.rows and self.rows[i].account_id == account_id]
+        return [
+            self.rows[i]
+            for i in sorted(ids)
+            if i in self.rows and self.rows[i].account_id == account_id
+        ]
 
     async def create(self, db, *, commit: bool = False, obj_in: dict):
         row = SimpleNamespace(
@@ -95,14 +101,20 @@ class _MemOrderLinesRepo:
     def __init__(self) -> None:
         self.rows: list[SimpleNamespace] = []
 
-    async def replace_lines(self, db, account_id: UUID, order_id: UUID, lines: list[dict]):
+    async def replace_lines(
+        self, db, account_id: UUID, order_id: UUID, lines: list[dict]
+    ):
         self.rows = [r for r in self.rows if r.order_id != order_id]
         created = [SimpleNamespace(**line) for line in lines]
         self.rows.extend(created)
         return created
 
     async def list_for_order(self, db, account_id: UUID, order_id: UUID):
-        return [r for r in self.rows if r.account_id == account_id and r.order_id == order_id]
+        return [
+            r
+            for r in self.rows
+            if r.account_id == account_id and r.order_id == order_id
+        ]
 
     async def list_for_orders(self, db, account_id: UUID, order_ids):
         order_set = set(order_ids)
@@ -112,7 +124,9 @@ class _MemOrderLinesRepo:
                 grouped.setdefault(r.order_id, []).append(r)
         return grouped
 
-    async def update_received_line(self, db, account_id: UUID, line_id: UUID, received_qty: int, values: dict):
+    async def update_received_line(
+        self, db, account_id: UUID, line_id: UUID, received_qty: int, values: dict
+    ):
         for r in self.rows:
             if r.id == line_id:
                 r.received_qty = received_qty
@@ -121,12 +135,32 @@ class _MemOrderLinesRepo:
 
 
 class _MemBatchRepo(_MemRepo):
-    async def list_for_item(self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False):
-        return [r for r in self.rows.values() if r.account_id == account_id and r.item_id == item_id]
+    async def list_for_item(
+        self, db, account_id: UUID, item_id: UUID, *, for_update: bool = False
+    ):
+        return [
+            r
+            for r in self.rows.values()
+            if r.account_id == account_id and r.item_id == item_id
+        ]
 
-    async def by_code_and_expiry(self, db, account_id: UUID, item_id: UUID, batch_code: str, expires_at: date, *, for_update: bool = False):
+    async def by_code_and_expiry(
+        self,
+        db,
+        account_id: UUID,
+        item_id: UUID,
+        batch_code: str,
+        expires_at: date,
+        *,
+        for_update: bool = False,
+    ):
         for r in self.rows.values():
-            if r.account_id == account_id and r.item_id == item_id and r.batch_code == batch_code and r.expires_at == expires_at:
+            if (
+                r.account_id == account_id
+                and r.item_id == item_id
+                and r.batch_code == batch_code
+                and r.expires_at == expires_at
+            ):
                 return r
         return Empty
 
@@ -179,13 +213,18 @@ def _item(account_id: UUID, kind: str, qty: int) -> SimpleNamespace:
 
 
 class InventoryRestockCasesTests(unittest.IsolatedAsyncioTestCase):
-    async def test_order_lifecycle_draft_sent_received_creates_batch_and_blocks_rereceive(self) -> None:
+    async def test_order_lifecycle_draft_sent_received_creates_batch_and_blocks_rereceive(
+        self,
+    ) -> None:
         account_id = uuid7()
         ctx = _ctx(account_id)
         sup_id = uuid7()
-        now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
         sup = SimpleNamespace(
-            id=sup_id, account_id=account_id, name="Dist Med", status="active", version=1
+            id=sup_id,
+            account_id=account_id,
+            name="Dist Med",
+            status="active",
+            version=1,
         )
         cons = _item(account_id, "consumable", qty=1)
         exp = _item(account_id, "expirable_consumable", qty=0)
@@ -202,7 +241,9 @@ class InventoryRestockCasesTests(unittest.IsolatedAsyncioTestCase):
             patch.object(restock_cases, "dao_inventory_items", items),
             patch.object(restock_cases, "dao_inventory_suppliers", sups),
             patch.object(restock_cases, "dao_inventory_restock_orders", orders),
-            patch.object(restock_cases, "dao_inventory_restock_order_items", order_lines),
+            patch.object(
+                restock_cases, "dao_inventory_restock_order_items", order_lines
+            ),
             patch.object(restock_cases, "dao_inventory_batches", batches),
             patch.object(movement_cases, "dao_inventory_batches", batches),
             patch.object(movement_cases, "dao_inventory_movements", moves),
@@ -293,7 +334,9 @@ class InventoryRestockCasesTests(unittest.IsolatedAsyncioTestCase):
                 CancelInventoryRestockOrderPayload(reason="Duplicado"),
             )
             self.assertIsInstance(rerecv, Err)
-            self.assertEqual(rerecv.error, AccountRuleError("INVALID_STATE_TRANSITION", 3))
+            self.assertEqual(
+                rerecv.error, AccountRuleError("INVALID_STATE_TRANSITION", 3)
+            )
 
 
 if __name__ == "__main__":

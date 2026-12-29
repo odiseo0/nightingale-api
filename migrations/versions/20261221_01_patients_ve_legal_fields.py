@@ -66,8 +66,12 @@ def upgrade() -> None:
 
     # Temporarily disable update/completeness triggers during deterministic backfill
     # so existing rows receive HC-000001.. without bumping versions or failing legacy states.
-    op.execute("ALTER TABLE nightingale.account_patients DISABLE TRIGGER guard_patient_record")
-    op.execute("ALTER TABLE nightingale.account_patients DISABLE TRIGGER patient_completeness")
+    op.execute(
+        "ALTER TABLE nightingale.account_patients DISABLE TRIGGER guard_patient_record"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.account_patients DISABLE TRIGGER patient_completeness"
+    )
     op.execute("""
         WITH ranked AS (
             SELECT
@@ -102,8 +106,12 @@ def upgrade() -> None:
             ),
             updated_at = EXCLUDED.updated_at
     """)
-    op.execute("ALTER TABLE nightingale.account_patients ENABLE TRIGGER patient_completeness")
-    op.execute("ALTER TABLE nightingale.account_patients ENABLE TRIGGER guard_patient_record")
+    op.execute(
+        "ALTER TABLE nightingale.account_patients ENABLE TRIGGER patient_completeness"
+    )
+    op.execute(
+        "ALTER TABLE nightingale.account_patients ENABLE TRIGGER guard_patient_record"
+    )
 
     op.execute("""
         CREATE OR REPLACE FUNCTION nightingale.guard_patient_record() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -208,7 +216,9 @@ def upgrade() -> None:
             RETURN NULL;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_patient_completeness() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_patient_completeness() FROM PUBLIC"
+    )
 
 
 def downgrade() -> None:
@@ -273,7 +283,9 @@ def downgrade() -> None:
             RETURN NULL;
         END; $$
     """)
-    op.execute("REVOKE ALL ON FUNCTION nightingale.check_patient_completeness() FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION nightingale.check_patient_completeness() FROM PUBLIC"
+    )
 
     op.execute("""
         CREATE OR REPLACE FUNCTION nightingale.guard_patient_record() RETURNS trigger LANGUAGE plpgsql AS $$

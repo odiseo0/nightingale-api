@@ -39,7 +39,6 @@ router = APIRouter(
 bearer = HTTPBearer(auto_error=False)
 
 
-
 @router.get("/diagnostic-reports", operation_id="listPatientDiagnosticReports")
 async def list_reports(
     account_id: UUID7,
@@ -48,13 +47,13 @@ async def list_reports(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DiagnosticReportResponse]:
-    result = (await read_reports(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            query,
-        ))
+    result = await read_reports(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -80,14 +79,14 @@ async def get_report(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> DiagnosticReportResponse:
-    result = (await read_reports(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            PageQuery(),
-            report_id,
-        ))
+    result = await read_reports(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        PageQuery(),
+        report_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -113,14 +112,14 @@ async def list_report_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DiagnosticReportHistoryResponse]:
-    result = (await read_report_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            report_id,
-            query,
-        ))
+    result = await read_report_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        report_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -146,14 +145,14 @@ async def list_report_results(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[DiagnosticReportResultResponse]:
-    result = (await read_report_results(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            report_id,
-            query,
-        ))
+    result = await read_report_results(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        report_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -179,13 +178,13 @@ async def get_attachment(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> ReportAttachmentResponse:
-    result = (await read_attachment(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            attachment_id,
-        ))
+    result = await read_attachment(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        attachment_id,
+    )
     match result:
         case Ok(value):
             state, _ = value
@@ -214,14 +213,14 @@ async def download_attachment(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> Response:
-    result = (await read_attachment(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            attachment_id,
-            load_content=True,
-        ))
+    result = await read_attachment(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        attachment_id,
+        load_content=True,
+    )
     match result:
         case Ok(value):
             state, content = value
@@ -238,5 +237,7 @@ async def download_attachment(
     return Response(
         content=content,
         media_type=state.content_type,
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(state.file_name)}"},
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(state.file_name)}"
+        },
     )

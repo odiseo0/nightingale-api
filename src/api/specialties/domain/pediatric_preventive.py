@@ -65,7 +65,10 @@ class PediatricDentalPreventiveFields(BaseModel):
 
     @model_validator(mode="after")
     def check_fluoride_coherence(self) -> Self:
-        if self.fluoride_varnish_product is not None and not self.fluoride_varnish_applied:
+        if (
+            self.fluoride_varnish_product is not None
+            and not self.fluoride_varnish_applied
+        ):
             raise ValueError(
                 "fluorideVarnishProduct requiere fluorideVarnishApplied en true"
             )
@@ -118,7 +121,10 @@ class UpdatePediatricDentalPreventivePayload(BaseModel):
             "hygiene_guidance_given",
             "diet_counseling_given",
         ):
-            if non_null_field in self.model_fields_set and getattr(self, non_null_field) is None:
+            if (
+                non_null_field in self.model_fields_set
+                and getattr(self, non_null_field) is None
+            ):
                 raise ValueError("Un campo obligatorio presente no puede ser nulo")
         if (
             self.fluoride_varnish_applied is False

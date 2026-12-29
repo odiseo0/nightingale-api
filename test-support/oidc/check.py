@@ -57,7 +57,9 @@ def resolve_certificate() -> Path:
             check=False,
         )
         assert exported.returncode == 0, (
-            exported.stderr or exported.stdout or "Failed to export Authentik CA certificate"
+            exported.stderr
+            or exported.stdout
+            or "Failed to export Authentik CA certificate"
         )
 
     assert certificate.is_file(), f"Authentik CA certificate not found: {certificate}"
@@ -68,7 +70,10 @@ def _same_origin(target: str) -> str | None:
     resolved = urljoin(f"{BASE_URL}/", target)
     base_parts = urlparse(BASE_URL)
     target_parts = urlparse(resolved)
-    if (target_parts.scheme, target_parts.netloc) != (base_parts.scheme, base_parts.netloc):
+    if (target_parts.scheme, target_parts.netloc) != (
+        base_parts.scheme,
+        base_parts.netloc,
+    ):
         return None
     return resolved
 
@@ -89,11 +94,15 @@ def _step_flow(
         location = response.headers.get("location")
         assert location, "Redirect without Location header"
         next_url = _same_origin(location)
-        assert next_url is not None, f"Unexpected cross-origin flow redirect: {location}"
+        assert next_url is not None, (
+            f"Unexpected cross-origin flow redirect: {location}"
+        )
         response = client.get(
             next_url, headers={"Accept": "application/json", "Referer": f"{BASE_URL}/"}
         )
-    assert response.status_code in (200, 400), f"Flow Executor HTTP {response.status_code}"
+    assert response.status_code in (200, 400), (
+        f"Flow Executor HTTP {response.status_code}"
+    )
     return response.json()
 
 
@@ -120,15 +129,27 @@ def flow_login(client: httpx.Client, user: dict[str, str]) -> dict[str, object]:
         )
         assert not stage.get("response_errors"), stage
 
-    assert stage.get("component") == "xak-flow-redirect" and stage.get("final_redirect") is True, stage
-    me = client.get(f"{BASE_URL}/api/v3/core/users/me/", headers={"Accept": "application/json"})
+    assert (
+        stage.get("component") == "xak-flow-redirect"
+        and stage.get("final_redirect") is True
+    ), stage
+    me = client.get(
+        f"{BASE_URL}/api/v3/core/users/me/", headers={"Accept": "application/json"}
+    )
     assert me.status_code == 200, f"/users/me returned {me.status_code}"
     return me.json()["user"]
 
 
-def authorize(client: httpx.Client, endpoint: str, user: dict[str, str]) -> tuple[str, str]:
-    me = client.get(f"{BASE_URL}/api/v3/core/users/me/", headers={"Accept": "application/json"})
-    if me.status_code != 200 or me.json().get("user", {}).get("username") != user["username"]:
+def authorize(
+    client: httpx.Client, endpoint: str, user: dict[str, str]
+) -> tuple[str, str]:
+    me = client.get(
+        f"{BASE_URL}/api/v3/core/users/me/", headers={"Accept": "application/json"}
+    )
+    if (
+        me.status_code != 200
+        or me.json().get("user", {}).get("username") != user["username"]
+    ):
         flow_login(client, user)
 
     verifier = secrets.token_urlsafe(48)
@@ -167,13 +188,19 @@ def authorize(client: httpx.Client, endpoint: str, user: dict[str, str]) -> tupl
             assert "code" in query, f"Authorization error redirect: {query}"
             return query["code"][0], verifier
         next_url = _same_origin(response.headers["location"])
-        assert next_url is not None, f"Unexpected authorize redirect: {response.headers['location']}"
+        assert next_url is not None, (
+            f"Unexpected authorize redirect: {response.headers['location']}"
+        )
         response = client.get(next_url, follow_redirects=False)
 
-    raise AssertionError(f"PKCE authorize did not redirect to callback (HTTP {response.status_code})")
+    raise AssertionError(
+        f"PKCE authorize did not redirect to callback (HTTP {response.status_code})"
+    )
 
 
-def exchange(client: httpx.Client, endpoint: str, code: str, verifier: str) -> httpx.Response:
+def exchange(
+    client: httpx.Client, endpoint: str, code: str, verifier: str
+) -> httpx.Response:
     return client.post(
         endpoint,
         data={
@@ -194,7 +221,9 @@ def main() -> None:
     token_endpoint = ""
 
     for user in [*FIXTURE_USERS, OPERATOR_USER]:
-        with httpx.Client(timeout=15, trust_env=False, verify=tls, follow_redirects=False) as client:
+        with httpx.Client(
+            timeout=15, trust_env=False, verify=tls, follow_redirects=False
+        ) as client:
             response = client.get(f"{ISSUER}.well-known/openid-configuration")
             assert response.status_code == 200, "Authentik discovery failed"
 
@@ -204,7 +233,9 @@ def main() -> None:
 
             jwks = client.get(JWKS_URI).json()
             rsa_keys = [
-                k for k in jwks.get("keys", []) if k.get("kty") == "RSA" and k.get("alg", "RS256") == "RS256"
+                k
+                for k in jwks.get("keys", [])
+                if k.get("kty") == "RSA" and k.get("alg", "RS256") == "RS256"
             ]
             assert rsa_keys, "Authentik JWKS missing RS256 RSA key"
 
@@ -217,19 +248,29 @@ def main() -> None:
 
             code, verifier = authorize(client, authorization, user)
             response = exchange(client, token_endpoint, code, verifier)
-            assert response.status_code == 200, f"PKCE code exchange failed: {response.text}"
+            assert response.status_code == 200, (
+                f"PKCE code exchange failed: {response.text}"
+            )
 
             token = response.json()["access_token"]
             raw_header, payload, _ = token.split(".")
-            header = json.loads(base64.urlsafe_b64decode(raw_header + "=" * (-len(raw_header) % 4)))
-            claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+            header = json.loads(
+                base64.urlsafe_b64decode(raw_header + "=" * (-len(raw_header) % 4))
+            )
+            claims = json.loads(
+                base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+            )
 
             assert header.get("alg") == "RS256", header
             assert claims["iss"] == ISSUER
             audience = claims["aud"]
-            assert "nightingale-api" in (audience if isinstance(audience, list) else [audience])
+            assert "nightingale-api" in (
+                audience if isinstance(audience, list) else [audience]
+            )
             assert claims.get("azp") == CLIENT_ID
-            assert claims["sub"] == uid, f"JWT sub {claims['sub']!r} != users/me uid {uid!r}"
+            assert claims["sub"] == uid, (
+                f"JWT sub {claims['sub']!r} != users/me uid {uid!r}"
+            )
 
             subjects.add(claims["sub"])
 
@@ -237,13 +278,19 @@ def main() -> None:
             assert reused.status_code == 400, "Provider accepted a reused code"
 
             code, _ = authorize(client, authorization, user)
-            bad_verifier = exchange(client, token_endpoint, code, secrets.token_urlsafe(48))
-            assert bad_verifier.status_code == 400, "Provider accepted the wrong verifier"
+            bad_verifier = exchange(
+                client, token_endpoint, code, secrets.token_urlsafe(48)
+            )
+            assert bad_verifier.status_code == 400, (
+                "Provider accepted the wrong verifier"
+            )
 
     assert len(subjects) == len(FIXTURE_USERS) + 1, "Fixture users share a subject"
 
     # Verify wrong password triggers response_errors in Flow Executor and password grant is rejected.
-    with httpx.Client(timeout=15, trust_env=False, verify=tls, follow_redirects=False) as client:
+    with httpx.Client(
+        timeout=15, trust_env=False, verify=tls, follow_redirects=False
+    ) as client:
         flow_path = f"{BASE_URL}/api/v3/flows/executor/{FLOW_SLUG}/?query="
         stage = _step_flow(client, "GET", flow_path)
         if stage.get("password_fields") is True:
@@ -273,7 +320,9 @@ def main() -> None:
                 flow_path,
                 {"component": "ak-stage-password", "password": "Wrong-password!"},
             )
-        assert bad.get("response_errors") and bad.get("component") != "xak-flow-redirect"
+        assert (
+            bad.get("response_errors") and bad.get("component") != "xak-flow-redirect"
+        )
 
         grant = client.post(
             token_endpoint,

@@ -41,7 +41,9 @@ class InventoryDomainTests(unittest.TestCase):
     def test_classify_expiry_band_boundaries(self) -> None:
         today = date(2026, 12, 16)
         self.assertEqual(classify_expiry_band(date(2026, 12, 15), today), "expired")
-        self.assertEqual(classify_expiry_band(date(2026, 12, 16), today), "expiring_30d")
+        self.assertEqual(
+            classify_expiry_band(date(2026, 12, 16), today), "expiring_30d"
+        )
         self.assertEqual(classify_expiry_band(date(2027, 1, 15), today), "expiring_30d")
         self.assertEqual(classify_expiry_band(date(2027, 1, 16), today), "expiring_60d")
         self.assertEqual(classify_expiry_band(date(2027, 2, 14), today), "expiring_60d")
@@ -49,7 +51,9 @@ class InventoryDomainTests(unittest.TestCase):
         self.assertEqual(classify_expiry_band(date(2027, 3, 16), today), "expiring_90d")
         self.assertEqual(classify_expiry_band(date(2027, 3, 17), today), "valid")
 
-    def test_plan_fefo_deduction_orders_earliest_expiry_and_excludes_expired_or_quarantined(self) -> None:
+    def test_plan_fefo_deduction_orders_earliest_expiry_and_excludes_expired_or_quarantined(
+        self,
+    ) -> None:
         today = date(2026, 12, 16)
         b_expired = uuid7()
         b_quarantined = uuid7()

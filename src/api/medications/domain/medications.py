@@ -14,9 +14,7 @@ from src.api.clinical_records.domain.conditions import ClinicalDate
 from src.core.schema import BaseModel, PageQuery
 from src.core.schema.http import SerializedInstant
 
-MedicationSourceType = Literal[
-    "patient", "caregiver", "other_professional", "document"
-]
+MedicationSourceType = Literal["patient", "caregiver", "other_professional", "document"]
 MedicationCategory = Literal["prescription", "otc", "herbal_supplement", "unknown"]
 MedicationReviewStatus = Literal["declared", "reviewed"]
 
@@ -43,9 +41,7 @@ class DeclaredMedicationFields(BaseModel):
             return self
 
         def bounds(value: str) -> tuple[date_type, date_type]:
-            year_text, month_text, day_text = (
-                value.split("-") + [None, None]
-            )[:3]
+            year_text, month_text, day_text = (value.split("-") + [None, None])[:3]
             year = int(year_text)
             month = int(month_text) if month_text else None
             day = int(day_text) if day_text else None
@@ -53,9 +49,10 @@ class DeclaredMedicationFields(BaseModel):
             if month is None:
                 end = date_type(year, 12, 31)
             elif day is None:
-                end = date_type(
-                    year + (month == 12), month % 12 + 1, 1
-                ) - date_type.resolution
+                end = (
+                    date_type(year + (month == 12), month % 12 + 1, 1)
+                    - date_type.resolution
+                )
             else:
                 end = start
             return start, end
@@ -144,11 +141,11 @@ class DeclaredMedicationQuery(PageQuery):
 
 
 __all__ = [
+    "DeclarePatientMedicationPayload",
     "DeclaredMedicationFields",
     "DeclaredMedicationHistoryResponse",
     "DeclaredMedicationQuery",
     "DeclaredMedicationResponse",
-    "DeclarePatientMedicationPayload",
     "InvalidatePatientDeclaredMedicationPayload",
     "MedicationCategory",
     "MedicationReviewStatus",

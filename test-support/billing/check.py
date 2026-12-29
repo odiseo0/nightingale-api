@@ -11,7 +11,9 @@ import httpx
 from sqlalchemy import text
 
 ROOT = Path(__file__).resolve().parents[2]
-postgres = SimpleNamespace(**runpy.run_path(str(ROOT / "test-support/persistence/check.py")))
+postgres = SimpleNamespace(
+    **runpy.run_path(str(ROOT / "test-support/persistence/check.py"))
+)
 access = SimpleNamespace(**runpy.run_path(str(ROOT / "test-support/access/check.py")))
 oidc = access.oidc
 CERTIFICATE = access.CERTIFICATE
@@ -33,11 +35,17 @@ async def check_patient_billing(client, administrative, tokens):
         users = await identified_users(db, [UUID(owner_device["userId"])])
     identity = users[UUID(owner_device["userId"])]
     data = BootstrapPracticeInput(
-        owner_issuer=identity.oidc_issuer, owner_subject=identity.oidc_subject,
-        owner_name="Fixture Owner", professional_name="Fixture Professional",
-        display_name="Fixture Practice", time_zone="America/Caracas",
-        location_name="Fixture Office", location_address="Fictional address",
-        location_country="VE", location_state="Fixture State", location_city="Fixture City",
+        owner_issuer=identity.oidc_issuer,
+        owner_subject=identity.oidc_subject,
+        owner_name="Fixture Owner",
+        professional_name="Fixture Professional",
+        display_name="Fixture Practice",
+        time_zone="America/Caracas",
+        location_name="Fixture Office",
+        location_address="Fictional address",
+        location_country="VE",
+        location_state="Fixture State",
+        location_city="Fixture City",
     )
     async with administrative() as db:
         result = await bootstrap_practice(db, data)
@@ -47,11 +55,18 @@ async def check_patient_billing(client, administrative, tokens):
     response = await client.post(
         f"/v1/accounts/{account_id}/sync/operations",
         headers=owner_headers,
-        json={"operations": [{
-            "operationId": str(uuid7()), "contractVersion": 1,
-            "action": "RegisterAccountDevice", "entityKey": owner_device["deviceId"],
-            "expectedVersion": 0, "payload": {},
-        }]},
+        json={
+            "operations": [
+                {
+                    "operationId": str(uuid7()),
+                    "contractVersion": 1,
+                    "action": "RegisterAccountDevice",
+                    "entityKey": owner_device["deviceId"],
+                    "expectedVersion": 0,
+                    "payload": {},
+                }
+            ]
+        },
     )
     access.expect(response, 200)
     assert response.json()["results"][0]["status"] == "accepted"
@@ -61,37 +76,59 @@ async def check_patient_billing(client, administrative, tokens):
     async def batch(operations):
         sent = await client.post(
             f"/v1/accounts/{account_id}/sync/operations",
-            headers=owner_headers, json={"operations": operations},
+            headers=owner_headers,
+            json={"operations": operations},
         )
         access.expect(sent, 200)
         return sent.json()["results"]
 
     def op(action, key, expected, payload):
-        return {"operationId": str(uuid7()), "contractVersion": 1, "action": action,
-                "entityKey": str(key) if isinstance(key, UUID) else
-                {name: str(value) for name, value in key.items()},
-                "expectedVersion": expected, "payload": payload}
+        return {
+            "operationId": str(uuid7()),
+            "contractVersion": 1,
+            "action": action,
+            "entityKey": str(key)
+            if isinstance(key, UUID)
+            else {name: str(value) for name, value in key.items()},
+            "expectedVersion": expected,
+            "payload": payload,
+        }
 
     # Fictitious patient with one issued and one draft charge (SQL fixtures only).
     patient_id, charge_id, draft_id = uuid7(), uuid7(), uuid7()
     async with administrative() as db, db.begin():
-        await db.execute(text("""
+        await db.execute(
+            text("""
             INSERT INTO nightingale.patients (id) VALUES (:patient)
-        """), {"patient": patient_id})
-        await db.execute(text("""
+        """),
+            {"patient": patient_id},
+        )
+        await db.execute(
+            text("""
             INSERT INTO nightingale.account_patients (account_id,patient_id,full_name)
             VALUES (:account,:patient,'Paciente ficticio')
-        """), {"account": account_id, "patient": patient_id})
-        for key, status, issued in ((charge_id, "issued", "'2026-11-27T15:00:00Z'"),
-                                    (draft_id, "draft", "NULL")):
-            await db.execute(text(f"""
+        """),
+            {"account": account_id, "patient": patient_id},
+        )
+        for key, status, issued in (
+            (charge_id, "issued", "'2026-11-27T15:00:00Z'"),
+            (draft_id, "draft", "NULL"),
+        ):
+            await db.execute(
+                text(f"""
                 INSERT INTO nightingale.patient_charges
                     (id,account_id,patient_id,description,amount,currency,price_source,
                      status,issued_at,created_by)
                 VALUES (:id,:account,:patient,'Consulta ficticia',100.00,'USD','base',
                         '{status}',{issued},:actor)
-            """), {"id": key, "account": account_id, "patient": patient_id,
-                   "actor": UUID(owner_device["userId"])})
+            """),
+                {
+                    "id": key,
+                    "account": account_id,
+                    "patient": patient_id,
+                    "actor": UUID(owner_device["userId"]),
+                },
+            )
 
     grants = f"/v1/accounts/{account_id}/billing/grants"
     reports = "/v1/patient/billing/reports"
@@ -99,22 +136,42 @@ async def check_patient_billing(client, administrative, tokens):
     # Offline drafts (D28): charge operations travel in the batch, are
     # revalidated at acceptance (current price) and are idempotent by receipt.
     service_id = uuid7()
-    catalog = await batch([
-        op("CreateService", service_id, 0, {
-            "professionalId": str(professional_id), "name": "Consulta ficticia",
-            "defaultDurationMinutes": 30}),
-        op("OfferService", {"professionalId": professional_id,
-                            "serviceId": service_id}, 0, {}),
-        op("SetServicePrice", service_id, 0, {"amount": "18.00", "currency": "USD"}),
-    ])
+    catalog = await batch(
+        [
+            op(
+                "CreateService",
+                service_id,
+                0,
+                {
+                    "professionalId": str(professional_id),
+                    "name": "Consulta ficticia",
+                    "defaultDurationMinutes": 30,
+                },
+            ),
+            op(
+                "OfferService",
+                {"professionalId": professional_id, "serviceId": service_id},
+                0,
+                {},
+            ),
+            op(
+                "SetServicePrice", service_id, 0, {"amount": "18.00", "currency": "USD"}
+            ),
+        ]
+    )
     assert all(item["status"] == "accepted" for item in catalog), catalog
 
     # Prepared while offline; the catalog price changes before it is sent.
     offline_charge = uuid7()
-    draft_op = op("CreatePatientCharge", offline_charge, 0, {
-        "patientId": str(patient_id), "serviceId": str(service_id)})
-    reprice = await batch([op("SetServicePrice", service_id, 1,
-                              {"amount": "20.00", "currency": "USD"})])
+    draft_op = op(
+        "CreatePatientCharge",
+        offline_charge,
+        0,
+        {"patientId": str(patient_id), "serviceId": str(service_id)},
+    )
+    reprice = await batch(
+        [op("SetServicePrice", service_id, 1, {"amount": "20.00", "currency": "USD"})]
+    )
     assert reprice[0]["status"] == "accepted", reprice
 
     sent = await batch([draft_op])
@@ -135,24 +192,36 @@ async def check_patient_billing(client, administrative, tokens):
         f"/v1/accounts/{account_id}/billing/charges?patientId={patient_id}&status=draft",
         headers=owner_headers,
     )
-    assert charges_count.json()["total"] == 2, charges_count.json()  # SQL draft + batch one
+    assert charges_count.json()["total"] == 2, (
+        charges_count.json()
+    )  # SQL draft + batch one
 
     # Grant issuance needs the review grant; the owner always passes.
     grant_operation = uuid7()
-    issued_grant = await client.post(grants, headers=owner_headers, json={
-        "operationId": str(grant_operation), "patientId": str(patient_id),
-        "chargeId": str(charge_id),
-        "actions": ["read_charge", "submit_report", "read_result"],
-    })
+    issued_grant = await client.post(
+        grants,
+        headers=owner_headers,
+        json={
+            "operationId": str(grant_operation),
+            "patientId": str(patient_id),
+            "chargeId": str(charge_id),
+            "actions": ["read_charge", "submit_report", "read_result"],
+        },
+    )
     access.expect(issued_grant, 201)
     secret = issued_grant.json()["secret"]
     assert secret and issued_grant.json()["duplicate"] is False
 
-    retry = await client.post(grants, headers=owner_headers, json={
-        "operationId": str(grant_operation), "patientId": str(patient_id),
-        "chargeId": str(charge_id),
-        "actions": ["read_charge", "submit_report", "read_result"],
-    })
+    retry = await client.post(
+        grants,
+        headers=owner_headers,
+        json={
+            "operationId": str(grant_operation),
+            "patientId": str(patient_id),
+            "chargeId": str(charge_id),
+            "actions": ["read_charge", "submit_report", "read_result"],
+        },
+    )
     access.expect(retry, 201)
     assert retry.json()["duplicate"] is True and retry.json()["secret"] is None
 
@@ -172,16 +241,22 @@ async def check_patient_billing(client, administrative, tokens):
 
     def report_form(operation_id, **overrides):
         form = {
-            "operationId": str(operation_id), "chargeId": str(charge_id),
-            "paidOn": "2026-11-26", "amount": "40.00", "currency": "USD",
-            "method": "transferencia ficticia", "referenceLast4": "0071",
+            "operationId": str(operation_id),
+            "chargeId": str(charge_id),
+            "paidOn": "2026-11-26",
+            "amount": "40.00",
+            "currency": "USD",
+            "method": "transferencia ficticia",
+            "referenceLast4": "0071",
         }
         form.update(overrides)
         return form
 
     # The capture is mandatory and validated by its real signature.
     rejected = await client.post(
-        reports, headers=patient_headers, data=report_form(uuid7()),
+        reports,
+        headers=patient_headers,
+        data=report_form(uuid7()),
         files={"capture": ("capture.gif", b"GIF89a-no", "image/gif")},
     )
     access.expect(rejected, 422)
@@ -189,7 +264,9 @@ async def check_patient_billing(client, administrative, tokens):
     # Submission stays pending, stores one capture and never changes the balance.
     operation_id = uuid7()
     created = await client.post(
-        reports, headers=patient_headers, data=report_form(operation_id),
+        reports,
+        headers=patient_headers,
+        data=report_form(operation_id),
         files={"capture": ("capture.png", PNG, "image/png")},
     )
     assert created.status_code == 201, created.text
@@ -201,7 +278,9 @@ async def check_patient_billing(client, administrative, tokens):
 
     # A lost response recovers the same report without duplicating capture.
     again = await client.post(
-        reports, headers=patient_headers, data=report_form(operation_id),
+        reports,
+        headers=patient_headers,
+        data=report_form(operation_id),
         files={"capture": ("capture.png", PNG, "image/png")},
     )
     access.expect(again, 201)
@@ -219,7 +298,9 @@ async def check_patient_billing(client, administrative, tokens):
 
     # A charge outside the grant scope is a uniform absence.
     foreign = await client.post(
-        reports, headers=patient_headers, data=report_form(uuid7(), chargeId=str(draft_id)),
+        reports,
+        headers=patient_headers,
+        data=report_form(uuid7(), chargeId=str(draft_id)),
         files={"capture": ("capture.png", PNG, "image/png")},
     )
     access.expect(foreign, 404)
@@ -238,7 +319,9 @@ async def check_patient_billing(client, administrative, tokens):
     assert detail.json()["evidence"]["contentType"] == "image/png"
     assert "storageKey" not in detail.text
 
-    download = await client.get(f"{tray}/{operation_id}/evidence", headers=owner_headers)
+    download = await client.get(
+        f"{tray}/{operation_id}/evidence", headers=owner_headers
+    )
     access.expect(download, 200)
     assert download.content == PNG
     assert "storage" not in download.headers.get("content-disposition", "")
@@ -248,11 +331,18 @@ async def check_patient_billing(client, administrative, tokens):
     invited = await client.post(
         f"/v1/accounts/{account_id}/sync/operations",
         headers=owner_headers,
-        json={"operations": [{
-            "operationId": str(uuid7()), "contractVersion": 1, "action": "CreateInvitation",
-            "entityKey": str(key), "expectedVersion": 0,
-            "payload": {"inviteeUserId": assistant_device["userId"]},
-        }]},
+        json={
+            "operations": [
+                {
+                    "operationId": str(uuid7()),
+                    "contractVersion": 1,
+                    "action": "CreateInvitation",
+                    "entityKey": str(key),
+                    "expectedVersion": 0,
+                    "payload": {"inviteeUserId": assistant_device["userId"]},
+                }
+            ]
+        },
     )
     access.expect(invited, 200)
     accepted = await client.post(
@@ -264,25 +354,38 @@ async def check_patient_billing(client, administrative, tokens):
     registered = await client.post(
         f"/v1/accounts/{account_id}/sync/operations",
         headers=access.authorization(assistant_device),
-        json={"operations": [{
-            "operationId": str(uuid7()), "contractVersion": 1,
-            "action": "RegisterAccountDevice", "entityKey": assistant_device["deviceId"],
-            "expectedVersion": 0, "payload": {},
-        }]},
+        json={
+            "operations": [
+                {
+                    "operationId": str(uuid7()),
+                    "contractVersion": 1,
+                    "action": "RegisterAccountDevice",
+                    "entityKey": assistant_device["deviceId"],
+                    "expectedVersion": 0,
+                    "payload": {},
+                }
+            ]
+        },
     )
     access.expect(registered, 200)
     assistant_headers = access.authorization(assistant_device)
     access.expect(await client.get(tray, headers=assistant_headers), 403)
-    access.expect(await client.get(f"{tray}/{operation_id}", headers=assistant_headers), 403)
     access.expect(
-        await client.get(f"{tray}/{operation_id}/evidence", headers=assistant_headers), 403
+        await client.get(f"{tray}/{operation_id}", headers=assistant_headers), 403
+    )
+    access.expect(
+        await client.get(f"{tray}/{operation_id}/evidence", headers=assistant_headers),
+        403,
     )
 
     # Atomic approval: one payment, balance updated once, retry loses with 409.
     approval_body = {
-        "operationId": str(uuid7()), "expectedVersion": 1,
-        "verifiedPaidOn": "2026-11-26", "verifiedAmount": "40.00",
-        "verifiedCurrency": "USD", "method": "transferencia ficticia",
+        "operationId": str(uuid7()),
+        "expectedVersion": 1,
+        "verifiedPaidOn": "2026-11-26",
+        "verifiedAmount": "40.00",
+        "verifiedCurrency": "USD",
+        "method": "transferencia ficticia",
     }
     approved = await client.post(
         f"{tray}/{operation_id}/approval", headers=owner_headers, json=approval_body
@@ -305,12 +408,15 @@ async def check_patient_billing(client, administrative, tokens):
     # An excess over the remaining balance is rejected with 422 (D26).
     excess_id = uuid7()
     excess = await client.post(
-        reports, headers=patient_headers, data=report_form(excess_id, amount="70.00"),
+        reports,
+        headers=patient_headers,
+        data=report_form(excess_id, amount="70.00"),
         files={"capture": ("capture.png", PNG, "image/png")},
     )
     access.expect(excess, 201)
     exceeded = await client.post(
-        f"{tray}/{excess_id}/approval", headers=owner_headers,
+        f"{tray}/{excess_id}/approval",
+        headers=owner_headers,
         json={**approval_body, "operationId": str(uuid7()), "verifiedAmount": "70.00"},
     )
     access.expect(exceeded, 422)
@@ -319,18 +425,27 @@ async def check_patient_billing(client, administrative, tokens):
 
     # Rejection keeps balance and evidence, and allows a chained resubmission.
     rejected = await client.post(
-        f"{tray}/{excess_id}/rejection", headers=owner_headers,
-        json={"operationId": str(uuid7()), "expectedVersion": 1,
-              "reason": "importe excedente ficticio"},
+        f"{tray}/{excess_id}/rejection",
+        headers=owner_headers,
+        json={
+            "operationId": str(uuid7()),
+            "expectedVersion": 1,
+            "reason": "importe excedente ficticio",
+        },
     )
     access.expect(rejected, 200)
     assert rejected.json()["status"] == "rejected"
-    access.expect(await client.post(
-        f"{tray}/{excess_id}/rejection", headers=owner_headers,
-        json={"operationId": str(uuid7()), "expectedVersion": 2, "reason": "otra"},
-    ), 409)
+    access.expect(
+        await client.post(
+            f"{tray}/{excess_id}/rejection",
+            headers=owner_headers,
+            json={"operationId": str(uuid7()), "expectedVersion": 2, "reason": "otra"},
+        ),
+        409,
+    )
     corrected = await client.post(
-        reports, headers=patient_headers,
+        reports,
+        headers=patient_headers,
         data=report_form(uuid7(), amount="60.00", previousReportId=str(excess_id)),
         files={"capture": ("capture.png", PNG, "image/png")},
     )
@@ -341,38 +456,58 @@ async def check_patient_billing(client, administrative, tokens):
     direct = await client.post(
         f"/v1/accounts/{account_id}/billing/charges/{charge_id}/payments",
         headers=owner_headers,
-        json={"operationId": str(uuid7()), "expectedVersion": 1,
-              "paidOn": "2026-11-27", "amount": "60.00", "currency": "USD",
-              "method": "efectivo ficticio",
-              "evidenceNote": "recibo interno ficticio 7"},
+        json={
+            "operationId": str(uuid7()),
+            "expectedVersion": 1,
+            "paidOn": "2026-11-27",
+            "amount": "60.00",
+            "currency": "USD",
+            "method": "efectivo ficticio",
+            "evidenceNote": "recibo interno ficticio 7",
+        },
     )
     access.expect(direct, 201)
     assert direct.json()["origin"] == "staff_entry"
     assert direct.json()["balance"]["state"] == "paid"
-    access.expect(await client.post(
-        f"/v1/accounts/{account_id}/billing/charges/{charge_id}/payments",
-        headers=owner_headers,
-        json={"operationId": str(uuid7()), "expectedVersion": 1,
-              "paidOn": "2026-11-27", "amount": "1.00", "currency": "USD",
-              "method": "efectivo ficticio", "evidenceNote": "excedente ficticio"},
-    ), 422)
+    access.expect(
+        await client.post(
+            f"/v1/accounts/{account_id}/billing/charges/{charge_id}/payments",
+            headers=owner_headers,
+            json={
+                "operationId": str(uuid7()),
+                "expectedVersion": 1,
+                "paidOn": "2026-11-27",
+                "amount": "1.00",
+                "currency": "USD",
+                "method": "efectivo ficticio",
+                "evidenceNote": "excedente ficticio",
+            },
+        ),
+        422,
+    )
 
     # Annulment excludes the payment from the active balance without deleting
     # history and never affirms a refund (D27).
     annulled = await client.post(
         f"/v1/accounts/{account_id}/billing/payments/{direct.json()['paymentId']}/annulment",
         headers=owner_headers,
-        json={"operationId": str(uuid7()), "expectedVersion": 1,
-              "reason": "registro duplicado ficticio"},
+        json={
+            "operationId": str(uuid7()),
+            "expectedVersion": 1,
+            "reason": "registro duplicado ficticio",
+        },
     )
     access.expect(annulled, 200)
     assert annulled.json()["status"] == "annulled"
     assert annulled.json()["balance"]["outstanding"] == "60.00"
-    access.expect(await client.post(
-        f"/v1/accounts/{account_id}/billing/payments/{direct.json()['paymentId']}/annulment",
-        headers=owner_headers,
-        json={"operationId": str(uuid7()), "expectedVersion": 2, "reason": "otra"},
-    ), 409)
+    access.expect(
+        await client.post(
+            f"/v1/accounts/{account_id}/billing/payments/{direct.json()['paymentId']}/annulment",
+            headers=owner_headers,
+            json={"operationId": str(uuid7()), "expectedVersion": 2, "reason": "otra"},
+        ),
+        409,
+    )
 
     # Non-fiscal receipt: private PDF for authorized staff; the patient link
     # lacks read_receipt, so it is a uniform 404 (D28).
@@ -384,10 +519,13 @@ async def check_patient_billing(client, administrative, tokens):
     assert receipt.headers["content-type"].startswith("application/pdf")
     assert receipt.content.startswith(b"%PDF-1.4")
     assert "storage" not in receipt.headers.get("content-disposition", "")
-    access.expect(await client.get(
-        f"/v1/patient/billing/payments/{direct.json()['paymentId']}/receipt",
-        headers=patient_headers,
-    ), 404)
+    access.expect(
+        await client.get(
+            f"/v1/patient/billing/payments/{direct.json()['paymentId']}/receipt",
+            headers=patient_headers,
+        ),
+        404,
+    )
 
     # Revocation cuts access immediately; the report keeps its history.
     revoked = await client.post(
@@ -398,10 +536,13 @@ async def check_patient_billing(client, administrative, tokens):
     access.expect(await client.get(reports, headers=patient_headers), 404)
 
     async with administrative() as db:
-        kept = await db.scalar(text(
-            "SELECT count(*) FROM nightingale.patient_payment_reports "
-            "WHERE account_id=:account"
-        ), {"account": account_id})
+        kept = await db.scalar(
+            text(
+                "SELECT count(*) FROM nightingale.patient_payment_reports "
+                "WHERE account_id=:account"
+            ),
+            {"account": account_id},
+        )
     assert kept == 3
 
 
@@ -415,14 +556,21 @@ async def main():
             directory = Path(temporary).resolve()
             assert directory.is_relative_to(ROOT / ".tmp")
             for name in list(os.environ):
-                if name.upper().startswith(("API_", "OIDC_", "DB_", "POOL_")) or name.upper() == "SQLALCHEMY_DATABASE_URI":
+                if (
+                    name.upper().startswith(("API_", "OIDC_", "DB_", "POOL_"))
+                    or name.upper() == "SQLALCHEMY_DATABASE_URI"
+                ):
                     del os.environ[name]
-            os.environ.update({
-                "API_ENVIRONMENT": "test",
-                "SQLALCHEMY_DATABASE_URI": postgres.database_url("nightingale_app", postgres.APP_PASSWORD),
-                **access.oidc_env(),
-                "STORAGE_ROOT": str(directory / "storage"),
-            })
+            os.environ.update(
+                {
+                    "API_ENVIRONMENT": "test",
+                    "SQLALCHEMY_DATABASE_URI": postgres.database_url(
+                        "nightingale_app", postgres.APP_PASSWORD
+                    ),
+                    **access.oidc_env(),
+                    "STORAGE_ROOT": str(directory / "storage"),
+                }
+            )
             sys.path.insert(0, str(ROOT))
             previous_directory = Path.cwd()
             os.chdir(directory)
@@ -430,15 +578,24 @@ async def main():
             from src.core.db.session import engine
 
             try:
-                from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+                from sqlalchemy.ext.asyncio import (
+                    async_sessionmaker,
+                    create_async_engine,
+                )
 
                 admin_engine = create_async_engine(
-                    postgres.database_url("nightingale_migrator", postgres.MIGRATOR_PASSWORD)
+                    postgres.database_url(
+                        "nightingale_migrator", postgres.MIGRATOR_PASSWORD
+                    )
                 )
-                administrative = async_sessionmaker(admin_engine, expire_on_commit=False)
+                administrative = async_sessionmaker(
+                    admin_engine, expire_on_commit=False
+                )
 
                 try:
-                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://fixture") as client:
+                    async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app), base_url="http://fixture"
+                    ) as client:
                         await check_patient_billing(client, administrative, tokens)
                 finally:
                     await admin_engine.dispose()
@@ -450,19 +607,22 @@ async def main():
         try:
             assert postgres.DATABASE.startswith("nightingale_test_")
             exists = await admin.fetchval(
-                "SELECT EXISTS(SELECT FROM pg_database WHERE datname=$1)", postgres.DATABASE
+                "SELECT EXISTS(SELECT FROM pg_database WHERE datname=$1)",
+                postgres.DATABASE,
             )
             if exists:
                 await admin.execute(f'DROP DATABASE "{postgres.DATABASE}" WITH (FORCE)')
         finally:
             await admin.close()
 
-    print("Billing checks passed: grant secret delivered once with idempotent retry, valid link "
-          "reads only its issued charge, invalid links are a uniform 404, capture validated by "
-          "real signature, submission stays pending without balance effect, lost response "
-          "recovers one report, approval creates a single payment under the balance lock with 409 on "
-          "retry and 422 on excess, the review tray and evidence need the explicit review grant "
-          "with no storage keys exposed, and revocation cuts access while keeping history.")
+    print(
+        "Billing checks passed: grant secret delivered once with idempotent retry, valid link "
+        "reads only its issued charge, invalid links are a uniform 404, capture validated by "
+        "real signature, submission stays pending without balance effect, lost response "
+        "recovers one report, approval creates a single payment under the balance lock with 409 on "
+        "retry and 422 on excess, the review tray and evidence need the explicit review grant "
+        "with no storage keys exposed, and revocation cuts access while keeping history."
+    )
 
 
 if __name__ == "__main__":

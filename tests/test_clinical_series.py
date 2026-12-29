@@ -1,24 +1,30 @@
+import unittest
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
-import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
 from src.api.analytics.application.clinical_cases import read_series
 from src.api.analytics.domain.dependencies import DerivedInputs
 from src.api.analytics.domain.queries import SeriesQuery
-from src.core import Ok
 from src.api.analytics.domain.series import (
     SeriesEntry,
     SeriesSelection,
     age_on,
     select_valid_series,
 )
+from src.core import Ok
 
 
-def entry(value: str, measured: date, version: int = 1, status: str = "valid", kind: str = "weight"):
+def entry(
+    value: str,
+    measured: date,
+    version: int = 1,
+    status: str = "valid",
+    kind: str = "weight",
+):
     return SeriesEntry(
         measurement_id=str(uuid7()),
         source_version=version,
@@ -49,13 +55,21 @@ class ClinicalSeriesTests(unittest.TestCase):
     def test_correction_replaces_point_without_duplicate(self):
         measurement_id = str(uuid7())
         corrected = SeriesEntry(
-            measurement_id=measurement_id, source_version=2, kind="weight",
-            measured_at=date(2026, 11, 1), value=Decimal("70"), unit="kg",
+            measurement_id=measurement_id,
+            source_version=2,
+            kind="weight",
+            measured_at=date(2026, 11, 1),
+            value=Decimal(70),
+            unit="kg",
             record_status="valid",
         )
         old = SeriesEntry(
-            measurement_id=measurement_id, source_version=1, kind="weight",
-            measured_at=date(2026, 11, 1), value=Decimal("700"), unit="kg",
+            measurement_id=measurement_id,
+            source_version=1,
+            kind="weight",
+            measured_at=date(2026, 11, 1),
+            value=Decimal(700),
+            unit="kg",
             record_status="entered-in-error",
         )
 
@@ -63,7 +77,7 @@ class ClinicalSeriesTests(unittest.TestCase):
 
         self.assertEqual(len(selection.points), 1)
         self.assertEqual(selection.points[0].source_version, 2)
-        self.assertEqual(selection.points[0].value, Decimal("70"))
+        self.assertEqual(selection.points[0].value, Decimal(70))
 
     def test_age_on_measurement_and_future_date_rejected(self):
         birth = date(2020, 2, 29)
@@ -84,7 +98,10 @@ class ClinicalSeriesTests(unittest.TestCase):
 
     def test_pediatric_measurement_kinds_validate_units_ranges_and_series(self):
         from pydantic import ValidationError
-        from src.api.clinical_records.domain.measurements import RecordPatientMeasurementPayload
+
+        from src.api.clinical_records.domain.measurements import (
+            RecordPatientMeasurementPayload,
+        )
 
         for kind, unit, valid_value, invalid_value in (
             ("length", "cm", "64.5", "19"),

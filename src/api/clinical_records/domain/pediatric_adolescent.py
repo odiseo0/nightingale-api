@@ -52,7 +52,9 @@ class PediatricAdolescentAssessmentFields(BaseModel):
     is_confidential: bool = Field(default=True, strict=True)
     tanner_breast_genital: int | None = Field(default=None, ge=1, le=5, strict=True)
     tanner_pubic_hair: int | None = Field(default=None, ge=1, le=5, strict=True)
-    tanner_testicular_volume_ml: int | None = Field(default=None, ge=1, le=30, strict=True)
+    tanner_testicular_volume_ml: int | None = Field(
+        default=None, ge=1, le=30, strict=True
+    )
     thelarche_age_years: Decimal | None = Field(
         default=None,
         ge=Decimal("1.0"),
@@ -75,17 +77,23 @@ class PediatricAdolescentAssessmentFields(BaseModel):
         decimal_places=2,
     )
     last_menstrual_period_date: ClinicalDate | None = None
-    menstrual_cycle_notes: str | None = Field(default=None, min_length=1, max_length=2000)
+    menstrual_cycle_notes: str | None = Field(
+        default=None, min_length=1, max_length=2000
+    )
     headsss_home: str | None = Field(default=None, min_length=1, max_length=2000)
     headsss_education: str | None = Field(default=None, min_length=1, max_length=2000)
     headsss_activities: str | None = Field(default=None, min_length=1, max_length=2000)
     headsss_drugs: str | None = Field(default=None, min_length=1, max_length=2000)
     headsss_sexuality: str | None = Field(default=None, min_length=1, max_length=2000)
-    headsss_suicide_mood: str | None = Field(default=None, min_length=1, max_length=2000)
+    headsss_suicide_mood: str | None = Field(
+        default=None, min_length=1, max_length=2000
+    )
     headsss_safety: str | None = Field(default=None, min_length=1, max_length=2000)
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
 
-    model_config = ConfigDict(extra="forbid", validate_default=True, allow_inf_nan=False)
+    model_config = ConfigDict(
+        extra="forbid", validate_default=True, allow_inf_nan=False
+    )
 
     @field_serializer(
         "thelarche_age_years",
@@ -120,7 +128,9 @@ class UpdatePediatricAdolescentAssessmentPayload(BaseModel):
     is_confidential: bool | None = Field(default=None, strict=True)
     tanner_breast_genital: int | None = Field(default=None, ge=1, le=5, strict=True)
     tanner_pubic_hair: int | None = Field(default=None, ge=1, le=5, strict=True)
-    tanner_testicular_volume_ml: int | None = Field(default=None, ge=1, le=30, strict=True)
+    tanner_testicular_volume_ml: int | None = Field(
+        default=None, ge=1, le=30, strict=True
+    )
     thelarche_age_years: Decimal | None = Field(
         default=None,
         ge=Decimal("1.0"),
@@ -143,13 +153,17 @@ class UpdatePediatricAdolescentAssessmentPayload(BaseModel):
         decimal_places=2,
     )
     last_menstrual_period_date: ClinicalDate | None = None
-    menstrual_cycle_notes: str | None = Field(default=None, min_length=1, max_length=2000)
+    menstrual_cycle_notes: str | None = Field(
+        default=None, min_length=1, max_length=2000
+    )
     headsss_home: str | None = Field(default=None, min_length=1, max_length=2000)
     headsss_education: str | None = Field(default=None, min_length=1, max_length=2000)
     headsss_activities: str | None = Field(default=None, min_length=1, max_length=2000)
     headsss_drugs: str | None = Field(default=None, min_length=1, max_length=2000)
     headsss_sexuality: str | None = Field(default=None, min_length=1, max_length=2000)
-    headsss_suicide_mood: str | None = Field(default=None, min_length=1, max_length=2000)
+    headsss_suicide_mood: str | None = Field(
+        default=None, min_length=1, max_length=2000
+    )
     headsss_safety: str | None = Field(default=None, min_length=1, max_length=2000)
     summary_notes: str | None = Field(default=None, min_length=1, max_length=2000)
     correction_reason: str | None = Field(default=None, min_length=1, max_length=500)

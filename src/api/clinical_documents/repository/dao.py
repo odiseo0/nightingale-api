@@ -104,7 +104,9 @@ class ClinicalDocumentDAO(DAO[ClinicalDocument, BaseModel, BaseModel]):
             await db.scalars(
                 select(ClinicalDocument)
                 .where(*filters)
-                .order_by(ClinicalDocument.created_at.desc(), ClinicalDocument.id.desc())
+                .order_by(
+                    ClinicalDocument.created_at.desc(), ClinicalDocument.id.desc()
+                )
                 .limit(shows)
                 .offset(offset)
             )
@@ -144,7 +146,9 @@ class PrescriptionItemDAO(DAO[PrescriptionItem, BaseModel, BaseModel]):
                 PrescriptionItem.account_id == account_id,
                 PrescriptionItem.document_id.in_(document_ids),
             )
-            .order_by(PrescriptionItem.document_id.asc(), PrescriptionItem.position.asc())
+            .order_by(
+                PrescriptionItem.document_id.asc(), PrescriptionItem.position.asc()
+            )
         )
         for row in await db.scalars(statement):
             grouped[row.document_id].append(row)
@@ -201,7 +205,10 @@ class DiagnosticOrderItemDAO(DAO[DiagnosticOrderItem, BaseModel, BaseModel]):
                 DiagnosticOrderItem.account_id == account_id,
                 DiagnosticOrderItem.document_id.in_(document_ids),
             )
-            .order_by(DiagnosticOrderItem.document_id.asc(), DiagnosticOrderItem.position.asc())
+            .order_by(
+                DiagnosticOrderItem.document_id.asc(),
+                DiagnosticOrderItem.position.asc(),
+            )
         )
         for row in await db.scalars(statement):
             grouped[row.document_id].append(row)
@@ -261,7 +268,9 @@ class ClinicalDocumentHistoryDAO(DAO[ClinicalDocumentHistory, BaseModel, BaseMod
         )
         total = int(
             await db.scalar(
-                select(func.count()).select_from(ClinicalDocumentHistory).where(*filters)
+                select(func.count())
+                .select_from(ClinicalDocumentHistory)
+                .where(*filters)
             )
             or 0
         )
@@ -567,9 +576,7 @@ class MedicalLeaveDetailDAO(DAO[MedicalLeaveDetail, BaseModel, BaseModel]):
         return existing
 
 
-class MedicalCertificateDetailDAO(
-    DAO[MedicalCertificateDetail, BaseModel, BaseModel]
-):
+class MedicalCertificateDetailDAO(DAO[MedicalCertificateDetail, BaseModel, BaseModel]):
     async def get_for_document(
         self,
         db: AsyncSession,
@@ -625,9 +632,7 @@ class MedicalCertificateDetailDAO(
         return existing
 
 
-class SpecialistReferralDetailDAO(
-    DAO[SpecialistReferralDetail, BaseModel, BaseModel]
-):
+class SpecialistReferralDetailDAO(DAO[SpecialistReferralDetail, BaseModel, BaseModel]):
     async def get_for_document(
         self,
         db: AsyncSession,

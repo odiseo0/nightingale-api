@@ -110,10 +110,14 @@ async def snapshot_specialty_templates(
         items.append(
             SyncItem(
                 entity_type="specialty_template",
-                entity_key={"templateId": template.id, "version": str(template.version)},
+                entity_key={
+                    "templateId": template.id,
+                    "version": str(template.version),
+                },
                 entity_version=template.version,
                 state=build_template_response(
-                    template, fields_by_template.get((template.id, template.version), [])
+                    template,
+                    fields_by_template.get((template.id, template.version), []),
                 ),
             )
         )
@@ -184,7 +188,9 @@ async def snapshot_specialty_templates(
             )
         )
 
-    for preventive in await dao_pediatric_dental_preventive.valid_snapshot(db, account_id):
+    for preventive in await dao_pediatric_dental_preventive.valid_snapshot(
+        db, account_id
+    ):
         items.append(
             SyncItem(
                 entity_type="pediatric_dental_preventive_record",
@@ -266,9 +272,7 @@ async def export_patient_specialties(
             for tpl in templates
         ],
         specialty_records=[
-            build_record_response(
-                rec, values_by_record.get((rec.id, rec.version), [])
-            )
+            build_record_response(rec, values_by_record.get((rec.id, rec.version), []))
             for rec in records
         ],
         dental_findings=[finding_response(row) for row in findings],

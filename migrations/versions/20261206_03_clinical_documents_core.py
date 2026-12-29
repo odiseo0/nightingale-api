@@ -98,7 +98,9 @@ PAIRS = """((entry_type='encounter' AND source_section='encounters')
 
 
 def _replace_timeline_constraint(name: str, check_sql: str) -> None:
-    op.execute(f"ALTER TABLE nightingale.patient_clinical_timeline DROP CONSTRAINT {name}")
+    op.execute(
+        f"ALTER TABLE nightingale.patient_clinical_timeline DROP CONSTRAINT {name}"
+    )
     op.execute(
         f"ALTER TABLE nightingale.patient_clinical_timeline ADD CONSTRAINT {name} CHECK ({check_sql})"
     )
@@ -417,7 +419,9 @@ def upgrade():
         if statement.strip():
             op.execute(statement)
 
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     audiences = ",".join(f"'{item}'" for item in AUDIENCES)
     op.execute(
         f"ALTER TABLE nightingale.change_log ADD CONSTRAINT change_log_audience_check CHECK (audience IN ({audiences}))"
@@ -439,7 +443,9 @@ def upgrade():
 
 def downgrade():
     for table, privileges in GRANTS:
-        op.execute(f"REVOKE {privileges} ON nightingale.{table} FROM nightingale_runtime")
+        op.execute(
+            f"REVOKE {privileges} ON nightingale.{table} FROM nightingale_runtime"
+        )
 
     _replace_timeline_constraint("patient_clinical_timeline_check1", PREVIOUS_PAIRS)
     _replace_timeline_constraint(
@@ -451,7 +457,9 @@ def downgrade():
         f"source_section IN ({','.join(repr(item) for item in PREVIOUS_SECTIONS)})",
     )
 
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     previous_audiences = ",".join(f"'{item}'" for item in PREVIOUS_AUDIENCES)
     op.execute(
         f"ALTER TABLE nightingale.change_log ADD CONSTRAINT change_log_audience_check CHECK (audience IN ({previous_audiences}))"

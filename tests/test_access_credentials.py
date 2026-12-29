@@ -18,7 +18,9 @@ from src.core.services.device_tokens import issue_token, parse_token
 
 
 class OpaqueTokenTests(unittest.TestCase):
-    def test_token_contains_a_uuid7_and_a_256_bit_secret_but_returns_only_its_hash(self):
+    def test_token_contains_a_uuid7_and_a_256_bit_secret_but_returns_only_its_hash(
+        self,
+    ):
         token_id, value, fingerprint = issue_token()
         secret = base64.urlsafe_b64decode(value.split(".")[1] + "=")
 
@@ -29,13 +31,17 @@ class OpaqueTokenTests(unittest.TestCase):
         self.assertNotEqual(issue_token()[1], value)
 
     def test_malformed_and_noncanonical_credentials_are_rejected(self):
-        token_id, value, fingerprint = issue_token()
+        token_id, value, _fingerprint = issue_token()
         alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
         noncanonical = value[:-1] + alphabet[alphabet.index(value[-1]) + 1]
 
         for invalid in (
-            "", value + "=", value.upper(), value.replace("ngt_", "Bearer "),
-            value.replace(str(token_id), str(uuid4())), noncanonical,
+            "",
+            value + "=",
+            value.upper(),
+            value.replace("ngt_", "Bearer "),
+            value.replace(str(token_id), str(uuid4())),
+            noncanonical,
         ):
             with self.subTest(kind=invalid[:4]):
                 self.assertIsNone(parse_token(invalid))
@@ -48,7 +54,8 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         cls.previous_directory = Path.cwd()
         os.chdir(cls.directory.name)
         environment = {
-            key: value for key, value in os.environ.items()
+            key: value
+            for key, value in os.environ.items()
             if not key.upper().startswith(("API_", "OIDC_"))
         }
         cls.environment = patch.dict(os.environ, environment, clear=True)
@@ -73,7 +80,8 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.settings = self.Settings(
-            _env_file=None, issuer="https://issuer.example.invalid/realm",
+            _env_file=None,
+            issuer="https://issuer.example.invalid/realm",
             jwks_uri="https://issuer.example.invalid/keys",
         )
         self.configuration = patch.object(self.oidc, "oidc_settings", self.settings)
@@ -94,7 +102,8 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
 
         client_type = httpx.AsyncClient
         self.clients = patch.object(
-            self.oidc.httpx, "AsyncClient",
+            self.oidc.httpx,
+            "AsyncClient",
             side_effect=lambda **kwargs: client_type(
                 transport=httpx.MockTransport(respond), **kwargs
             ),
@@ -104,8 +113,10 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
 
     def token(self, *, headers: dict[str, str] | None = None, **changes):
         claims = {
-            "iss": self.settings.issuer, "sub": "fixture-subject",
-            "aud": self.settings.audience, "azp": self.settings.public_client_id,
+            "iss": self.settings.issuer,
+            "sub": "fixture-subject",
+            "aud": self.settings.audience,
+            "azp": self.settings.public_client_id,
             "scope": "nightingale-api openid profile",
             "nonce": "fixture-nonce",
             "exp": int(time.time()) + 300,
@@ -120,7 +131,9 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
             claims, self.private_key, algorithm="RS256", headers=jwt_headers
         )
 
-    async def test_verified_identity_uses_a_cached_key_from_the_configured_endpoint(self):
+    async def test_verified_identity_uses_a_cached_key_from_the_configured_endpoint(
+        self,
+    ):
         token = self.token()
         result = await self.oidc.verify_identity(token)
 
@@ -132,12 +145,20 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_wrong_claims_and_id_tokens_are_rejected(self):
         for changes in (
-            {"iss": "https://other.example.invalid"}, {"aud": "other-api"},
-            {"azp": "other-client"}, {"scope": ""}, {"scope": "   "},
-            {"typ": "ID"}, {"at_hash": "abc"}, {"c_hash": "def"},
-            {"sub": ""}, {"sub": "   "},
-            {"exp": int(time.time()) - 30}, {"exp": None},
-            {"nbf": int(time.time()) + 300}, {"exp": str(int(time.time()) + 300)},
+            {"iss": "https://other.example.invalid"},
+            {"aud": "other-api"},
+            {"azp": "other-client"},
+            {"scope": ""},
+            {"scope": "   "},
+            {"typ": "ID"},
+            {"at_hash": "abc"},
+            {"c_hash": "def"},
+            {"sub": ""},
+            {"sub": "   "},
+            {"exp": int(time.time()) - 30},
+            {"exp": None},
+            {"nbf": int(time.time()) + 300},
+            {"exp": str(int(time.time()) + 300)},
         ):
             with self.subTest(fields=list(changes)):
                 result = await self.oidc.verify_identity(self.token(**changes))
@@ -145,15 +166,21 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
 
         # Authentik ID tokens lack azp and scope.
         id_claims = {
-            "iss": self.settings.issuer, "sub": "fixture-subject",
-            "aud": self.settings.audience, "nonce": "n1",
+            "iss": self.settings.issuer,
+            "sub": "fixture-subject",
+            "aud": self.settings.audience,
+            "nonce": "n1",
             "exp": int(time.time()) + 300,
         }
         id_token = jwt.encode(
-            id_claims, self.private_key, algorithm="RS256", headers={"kid": "fixture-key"}
+            id_claims,
+            self.private_key,
+            algorithm="RS256",
+            headers={"kid": "fixture-key"},
         )
         self.assertEqual(
-            await self.oidc.verify_identity(id_token), Err(self.oidc.OIDCError.INVALID_TOKEN)
+            await self.oidc.verify_identity(id_token),
+            Err(self.oidc.OIDCError.INVALID_TOKEN),
         )
         self.assertEqual(
             await self.oidc.verify_identity(self.token(headers={"typ": "id+jwt"})),
@@ -173,23 +200,32 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
             claims, other_key, algorithm="RS256", headers={"kid": "fixture-key"}
         )
         wrong_algorithm = jwt.encode(
-            claims, "fictional-test-key-that-is-at-least-32-bytes",
-            algorithm="HS256", headers={"kid": "fixture-key"},
+            claims,
+            "fictional-test-key-that-is-at-least-32-bytes",
+            algorithm="HS256",
+            headers={"kid": "fixture-key"},
         )
 
         self.assertEqual(
-            await self.oidc.verify_identity(wrong_signature), Err(self.oidc.OIDCError.INVALID_TOKEN)
+            await self.oidc.verify_identity(wrong_signature),
+            Err(self.oidc.OIDCError.INVALID_TOKEN),
         )
         self.assertEqual(
-            await self.oidc.verify_identity(wrong_algorithm), Err(self.oidc.OIDCError.INVALID_TOKEN)
+            await self.oidc.verify_identity(wrong_algorithm),
+            Err(self.oidc.OIDCError.INVALID_TOKEN),
         )
 
     async def test_unknown_kid_reloads_once_and_ignores_header_urls(self):
         self.assertIsInstance(await self.oidc.verify_identity(self.token()), Ok)
         claims = jwt.decode(self.token(), options={"verify_signature": False})
         token = jwt.encode(
-            claims, self.private_key, algorithm="RS256",
-            headers={"kid": "new-fixture-key", "jku": "https://untrusted.example.invalid/keys"},
+            claims,
+            self.private_key,
+            algorithm="RS256",
+            headers={
+                "kid": "new-fixture-key",
+                "jku": "https://untrusted.example.invalid/keys",
+            },
         )
         rotated = dict(self.public_jwk, kid="new-fixture-key")
         self.document = {"keys": [rotated]}
@@ -203,7 +239,8 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         self.network_failure = True
 
         self.assertEqual(
-            await self.oidc.verify_identity(self.token()), Err(self.oidc.OIDCError.UNAVAILABLE)
+            await self.oidc.verify_identity(self.token()),
+            Err(self.oidc.OIDCError.UNAVAILABLE),
         )
 
     async def test_missing_configuration_and_invalid_key_sets_fail_closed(self):
@@ -219,6 +256,7 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
 
     def test_plain_http_is_limited_to_local_nonproduction_endpoints(self):
         from pydantic import ValidationError
+
         from src.settings.oidc_settings import api_settings
 
         self.Settings(_env_file=None, issuer="http://127.0.0.1:18080/realm")
@@ -232,18 +270,26 @@ class OIDCVerificationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             self.Settings(_env_file=None, issuer="http://issuer.example.invalid/realm")
         with self.assertRaises(ValidationError):
-            self.Settings(_env_file=None, authentik_base_url="http://auth.example.invalid")
+            self.Settings(
+                _env_file=None, authentik_base_url="http://auth.example.invalid"
+            )
         with self.assertRaises(ValidationError):
             self.Settings(_env_file=None, authentik_flow_slug="../bad-slug")
         with patch.object(api_settings, "environment", "production"):
             with self.assertRaises(ValidationError):
                 self.Settings(_env_file=None, issuer="http://127.0.0.1:18080/realm")
             with self.assertRaises(ValidationError):
-                self.Settings(_env_file=None, authentik_base_url="http://127.0.0.1:19000")
+                self.Settings(
+                    _env_file=None, authentik_base_url="http://127.0.0.1:19000"
+                )
 
-    def test_native_login_schemas_forbid_extra_redact_password_and_serialize_camel_case(self):
+    def test_native_login_schemas_forbid_extra_redact_password_and_serialize_camel_case(
+        self,
+    ):
         from datetime import UTC, datetime
+
         from pydantic import ValidationError
+
         from src.api.authorization.domain.authorization import (
             AuthConfigResponse,
             NativeLoginMfaRequired,

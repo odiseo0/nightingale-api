@@ -19,7 +19,6 @@ from src.api.vademecum.domain.products import (
     VademecumSourceProduct,
 )
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "vademecum/vademecum_venezuela_2026-11-03.json"
 PUBLIC_FIELDS = {
@@ -62,7 +61,9 @@ class VademecumContractTests(unittest.TestCase):
             with self.subTest(registration=source.registration_number):
                 public = source.public().model_dump(mode="json", by_alias=True)
                 self.assertEqual(set(public), PUBLIC_FIELDS)
-                self.assertEqual(public["registrationNumber"], source.registration_number)
+                self.assertEqual(
+                    public["registrationNumber"], source.registration_number
+                )
                 self.assertEqual(public["name"], source.name)
                 self.assertTrue(public["approvedAt"].endswith("Z"))
                 self.assertTrue(public["validUntil"].endswith("Z"))
@@ -75,7 +76,9 @@ class VademecumContractTests(unittest.TestCase):
             if not product.monograph_ids and not product.active_ingredient_text
         ).public()
         reference = next(
-            product for product in self.dataset.products if product.product_monograph_reference
+            product
+            for product in self.dataset.products
+            if product.product_monograph_reference
         ).public()
 
         self.assertEqual(linked.monograph_ids, ["carbocisteina"])
@@ -90,22 +93,36 @@ class VademecumContractTests(unittest.TestCase):
 
     def test_reference_sources_and_link_states_remain_explicit(self):
         reference = next(
-            product for product in self.dataset.products if product.product_monograph_reference
+            product
+            for product in self.dataset.products
+            if product.product_monograph_reference
         ).public()
-        self.assertTrue(reference.product_reference.sources[0].url.startswith("https://"))
+        self.assertTrue(
+            reference.product_reference.sources[0].url.startswith("https://")
+        )
         self.assertEqual(
             {product.ingredient_link_status for product in self.dataset.products},
             {
-                "complete", "unlinked", "missing_ingredient", "historical_complete",
-                "product_reference", "inferred_complete", "combination_only",
-                "historical_partial", "inferred_partial", "partial",
+                "complete",
+                "unlinked",
+                "missing_ingredient",
+                "historical_complete",
+                "product_reference",
+                "inferred_complete",
+                "combination_only",
+                "historical_partial",
+                "inferred_partial",
+                "partial",
             },
         )
         self.assertEqual(
             {product.ingredient_resolution for product in self.dataset.products},
             {
-                "source_text", "historical_product_match", "unresolved",
-                "product_name_inference", "product_reference",
+                "source_text",
+                "historical_product_match",
+                "unresolved",
+                "product_name_inference",
+                "product_reference",
             },
         )
 
@@ -125,13 +142,13 @@ class VademecumContractTests(unittest.TestCase):
 
     def test_product_responses_include_catalog_and_pagination(self):
         product = self.dataset.products[0].public()
-        page = VademecumProductPage(
-            catalog=self.context, items=[product], total=1
-        )
+        page = VademecumProductPage(catalog=self.context, items=[product], total=1)
         detail = VademecumProductResponse(catalog=self.context, product=product)
 
         self.assertEqual(page.model_dump(by_alias=True)["total"], 1)
-        self.assertEqual(detail.product.registration_number, product.registration_number)
+        self.assertEqual(
+            detail.product.registration_number, product.registration_number
+        )
         self.assertEqual(detail.catalog.source_sha256, "a" * 64)
 
     def test_monograph_response_preserves_the_complete_document(self):

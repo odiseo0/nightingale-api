@@ -17,7 +17,7 @@ from src.api.billing.application.evidence_cases import (
     read_report_evidence_location,
     store_report_evidence,
 )
-from src.core import Err, Ok
+from src.core import Ok
 from src.core.services.private_evidence import EvidenceRejected
 from src.settings.storage_settings import storage_settings
 
@@ -65,8 +65,12 @@ class BillingEvidenceTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_async_engine(url)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.admin = await asyncpg.connect(
-            host="127.0.0.1", port=support["PORT"], user="nightingale_fixture",
-            password="Fixture-postgres-only-2026!", database=support["DATABASE"], timeout=10,
+            host="127.0.0.1",
+            port=support["PORT"],
+            user="nightingale_fixture",
+            password="Fixture-postgres-only-2026!",
+            database=support["DATABASE"],
+            timeout=10,
         )
         await self.admin.execute(f"""
             TRUNCATE nightingale.patient_payment_evidence, nightingale.billing_reviews,

@@ -37,4 +37,6 @@ def upgrade():
 
 
 def downgrade():
-    op.execute("DELETE FROM nightingale.patient_clinical_timeline WHERE entry_type IN ('condition','allergy_intolerance')")
+    op.execute(
+        "DELETE FROM nightingale.patient_clinical_timeline WHERE entry_type IN ('condition','allergy_intolerance')"
+    )

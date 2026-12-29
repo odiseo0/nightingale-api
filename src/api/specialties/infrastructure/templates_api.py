@@ -37,7 +37,6 @@ router = APIRouter(
 bearer = HTTPBearer(auto_error=False)
 
 
-
 @router.get("/specialty-templates", operation_id="listSpecialtyTemplates")
 async def list_templates(
     account_id: UUID7,
@@ -45,12 +44,12 @@ async def list_templates(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[SpecialtyTemplateResponse]:
-    result = (await read_templates(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            query,
-        ))
+    result = await read_templates(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -75,13 +74,13 @@ async def get_template(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> SpecialtyTemplateResponse:
-    result = (await read_templates(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            PageQuery(),
-            template_id,
-        ))
+    result = await read_templates(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        PageQuery(),
+        template_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -106,13 +105,13 @@ async def list_template_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[SpecialtyTemplateHistoryResponse]:
-    result = (await read_template_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            template_id,
-            query,
-        ))
+    result = await read_template_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        template_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -137,13 +136,13 @@ async def list_records(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[SpecialtyRecordResponse]:
-    result = (await read_specialty_records(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            query,
-        ))
+    result = await read_specialty_records(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value
@@ -169,14 +168,14 @@ async def get_record(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> SpecialtyRecordResponse:
-    result = (await read_specialty_records(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            PageQuery(),
-            record_id,
-        ))
+    result = await read_specialty_records(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        PageQuery(),
+        record_id,
+    )
     match result:
         case Ok(value):
             return value
@@ -202,14 +201,14 @@ async def list_record_history(
     db: Annotated[AsyncSession, Depends(get_db)],
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> PaginatedResponse[SpecialtyRecordHistoryResponse]:
-    result = (await read_specialty_record_history(
-            db,
-            authorization.credentials if authorization else None,
-            account_id,
-            patient_id,
-            record_id,
-            query,
-        ))
+    result = await read_specialty_record_history(
+        db,
+        authorization.credentials if authorization else None,
+        account_id,
+        patient_id,
+        record_id,
+        query,
+    )
     match result:
         case Ok(value):
             return value

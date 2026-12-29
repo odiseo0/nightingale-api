@@ -21,7 +21,6 @@ from src.api.vademecum.repository.models import (
 )
 from src.core import Err, Ok
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DATA = json.loads(
     (ROOT / "vademecum/vademecum_venezuela_2026-11-03.json").read_text(encoding="utf-8")
@@ -35,8 +34,11 @@ async def fake_transaction(db):
 
 def active_dataset():
     return VademecumDataset(
-        id=uuid7(), source_sha256="a" * 64, schema_version="1.0.0",
-        registry_cutoff_date=date(2026, 11, 3), medical_notice="Fixture notice",
+        id=uuid7(),
+        source_sha256="a" * 64,
+        schema_version="1.0.0",
+        registry_cutoff_date=date(2026, 11, 3),
+        medical_notice="Fixture notice",
         active=True,
     )
 
@@ -44,13 +46,18 @@ def active_dataset():
 def product_row():
     source = DATA["products"][0]
     return VademecumProduct(
-        dataset_id=uuid7(), registration_number=source["ef"], name=source["nombre"],
+        dataset_id=uuid7(),
+        registration_number=source["ef"],
+        name=source["nombre"],
         active_ingredient_text=source["principioActivo"],
-        approved_at=source["fechaAprobado"], valid_until=source["fechaVigencia"],
-        representative=source["representante"], manufacturer=source["fabricante"],
+        approved_at=source["fechaAprobado"],
+        valid_until=source["fechaVigencia"],
+        representative=source["representante"],
+        manufacturer=source["fabricante"],
         ingredient_link_status=source["ingredientLinkStatus"],
         ingredient_resolution=source["ingredientResolution"],
-        product_reference=None, search_text="fixture",
+        product_reference=None,
+        search_text="fixture",
     )
 
 
@@ -62,24 +69,44 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
             )
             with (
                 patch.object(read_cases, "transaction", fake_transaction),
-                patch.object(read_cases, "get_account_context", new=AsyncMock(return_value=Ok(context))),
-                patch.object(dao_vademecum, "active_dataset", new=AsyncMock(return_value=active_dataset())),
-                patch.object(dao_vademecum, "product_page", new=AsyncMock(return_value=([], [], [], 0))),
+                patch.object(
+                    read_cases,
+                    "get_account_context",
+                    new=AsyncMock(return_value=Ok(context)),
+                ),
+                patch.object(
+                    dao_vademecum,
+                    "active_dataset",
+                    new=AsyncMock(return_value=active_dataset()),
+                ),
+                patch.object(
+                    dao_vademecum,
+                    "product_page",
+                    new=AsyncMock(return_value=([], [], [], 0)),
+                ),
             ):
                 result = await read_cases.read_products(
                     Mock(), "fixture", uuid7(), VademecumProductQuery()
                 )
             self.assertEqual(result.value.total, 0)
-            self.assertEqual(result.value.catalog.registry_cutoff_date, date(2026, 11, 3))
+            self.assertEqual(
+                result.value.catalog.registry_cutoff_date, date(2026, 11, 3)
+            )
 
     async def test_invalid_outside_and_inactive_access_do_not_read_catalog(self):
         errors = (InvalidCredential(), AccountNotFound(uuid7()), AccessDenied())
         for error in errors:
             context = SimpleNamespace(account=SimpleNamespace(status="inactive"))
-            returned = Err(error) if not isinstance(error, AccessDenied) else Ok(context)
+            returned = (
+                Err(error) if not isinstance(error, AccessDenied) else Ok(context)
+            )
             with (
                 patch.object(read_cases, "transaction", fake_transaction),
-                patch.object(read_cases, "get_account_context", new=AsyncMock(return_value=returned)),
+                patch.object(
+                    read_cases,
+                    "get_account_context",
+                    new=AsyncMock(return_value=returned),
+                ),
                 patch.object(dao_vademecum, "active_dataset", new=AsyncMock()) as read,
             ):
                 result = await read_cases.read_products(
@@ -95,8 +122,16 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
         context = SimpleNamespace(account=SimpleNamespace(status="active"))
         with (
             patch.object(read_cases, "transaction", fake_transaction),
-            patch.object(read_cases, "get_account_context", new=AsyncMock(return_value=Ok(context))),
-            patch.object(dao_vademecum, "active_dataset", new=AsyncMock(return_value=read_cases.Empty)),
+            patch.object(
+                read_cases,
+                "get_account_context",
+                new=AsyncMock(return_value=Ok(context)),
+            ),
+            patch.object(
+                dao_vademecum,
+                "active_dataset",
+                new=AsyncMock(return_value=read_cases.Empty),
+            ),
         ):
             result = await read_cases.read_products(
                 Mock(), "fixture", uuid7(), VademecumProductQuery()
@@ -106,19 +141,36 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
     async def test_product_projection_keeps_links_ingredients_and_context(self):
         row = product_row()
         link = VademecumProductMonograph(
-            dataset_id=row.dataset_id, registration_number=row.registration_number,
-            monograph_id="carbocisteina", combination=False,
+            dataset_id=row.dataset_id,
+            registration_number=row.registration_number,
+            monograph_id="carbocisteina",
+            combination=False,
         )
         ingredient = VademecumProductIngredient(
-            dataset_id=row.dataset_id, registration_number=row.registration_number,
+            dataset_id=row.dataset_id,
+            registration_number=row.registration_number,
             ingredient_id="carbocisteina",
         )
         dataset = active_dataset()
         with (
             patch.object(read_cases, "transaction", fake_transaction),
-            patch.object(read_cases, "get_account_context", new=AsyncMock(return_value=Ok(SimpleNamespace(account=SimpleNamespace(status="active"))))),
-            patch.object(dao_vademecum, "active_dataset", new=AsyncMock(return_value=dataset)),
-            patch.object(dao_vademecum, "product_detail", new=AsyncMock(return_value=(row, [link], [ingredient]))),
+            patch.object(
+                read_cases,
+                "get_account_context",
+                new=AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(account=SimpleNamespace(status="active"))
+                    )
+                ),
+            ),
+            patch.object(
+                dao_vademecum, "active_dataset", new=AsyncMock(return_value=dataset)
+            ),
+            patch.object(
+                dao_vademecum,
+                "product_detail",
+                new=AsyncMock(return_value=(row, [link], [ingredient])),
+            ),
         ):
             result = await read_cases.read_product(
                 Mock(), "fixture", uuid7(), row.registration_number
@@ -132,11 +184,29 @@ class VademecumAccessTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_product_is_not_found_after_authorization(self):
         with (
             patch.object(read_cases, "transaction", fake_transaction),
-            patch.object(read_cases, "get_account_context", new=AsyncMock(return_value=Ok(SimpleNamespace(account=SimpleNamespace(status="active"))))),
-            patch.object(dao_vademecum, "active_dataset", new=AsyncMock(return_value=active_dataset())),
-            patch.object(dao_vademecum, "product_detail", new=AsyncMock(return_value=read_cases.Empty)),
+            patch.object(
+                read_cases,
+                "get_account_context",
+                new=AsyncMock(
+                    return_value=Ok(
+                        SimpleNamespace(account=SimpleNamespace(status="active"))
+                    )
+                ),
+            ),
+            patch.object(
+                dao_vademecum,
+                "active_dataset",
+                new=AsyncMock(return_value=active_dataset()),
+            ),
+            patch.object(
+                dao_vademecum,
+                "product_detail",
+                new=AsyncMock(return_value=read_cases.Empty),
+            ),
         ):
-            result = await read_cases.read_product(Mock(), "fixture", uuid7(), "missing")
+            result = await read_cases.read_product(
+                Mock(), "fixture", uuid7(), "missing"
+            )
         self.assertIsInstance(result.error, VademecumNotFound)
 
 

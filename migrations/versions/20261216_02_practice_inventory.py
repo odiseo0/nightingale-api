@@ -5,14 +5,14 @@ Revises: 20261216_01
 Create Date: 2026-12-16
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "20261216_02"
-down_revision: Union[str, Sequence[str], None] = "20261216_01"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "20261216_01"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _UUIDV7_ID = (
     "substring(id::text from 15 for 1)='7' AND "
@@ -302,14 +302,20 @@ def upgrade() -> None:
         "inventory_batches",
         "inventory_restock_orders",
     ):
-        op.execute(f"GRANT SELECT, INSERT, UPDATE ON nightingale.{table} TO nightingale_runtime")
+        op.execute(
+            f"GRANT SELECT, INSERT, UPDATE ON nightingale.{table} TO nightingale_runtime"
+        )
 
     op.execute(
         "GRANT SELECT, INSERT, UPDATE, DELETE ON nightingale.inventory_restock_order_items TO nightingale_runtime"
     )
-    op.execute("GRANT SELECT, INSERT ON nightingale.inventory_movements TO nightingale_runtime")
+    op.execute(
+        "GRANT SELECT, INSERT ON nightingale.inventory_movements TO nightingale_runtime"
+    )
 
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     audiences = ",".join(f"'{item}'" for item in AUDIENCES)
     op.execute(
         f"ALTER TABLE nightingale.change_log ADD CONSTRAINT change_log_audience_check CHECK (audience IN ({audiences}))"
@@ -317,12 +323,16 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check")
+    op.execute(
+        "ALTER TABLE nightingale.change_log DROP CONSTRAINT change_log_audience_check"
+    )
     previous_audiences = ",".join(f"'{item}'" for item in PREVIOUS_AUDIENCES)
     op.execute(
         f"ALTER TABLE nightingale.change_log ADD CONSTRAINT change_log_audience_check CHECK (audience IN ({previous_audiences}))"
     )
-    op.execute("DROP TRIGGER IF EXISTS guard_inventory_movement ON nightingale.inventory_movements")
+    op.execute(
+        "DROP TRIGGER IF EXISTS guard_inventory_movement ON nightingale.inventory_movements"
+    )
     op.execute("DROP FUNCTION IF EXISTS nightingale.guard_inventory_movement()")
     for table in (
         "inventory_movements",

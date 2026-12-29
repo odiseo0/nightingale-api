@@ -1,5 +1,5 @@
-from decimal import Decimal, ROUND_HALF_UP
 import math
+from decimal import ROUND_HALF_UP, Decimal
 from statistics import NormalDist
 from typing import Literal
 
@@ -12,6 +12,11 @@ from src.api.analytics.domain.references import (
     INTERGROWTH21_PRETERM_MAX_PMA_DAYS,
     INTERGROWTH21_PRETERM_MIN_PMA_DAYS,
     INTERGROWTH21_PRETERM_VERSION,
+    WHO2006_MAX_AGE_DAYS,
+    WHO2006_RECUMBENT_MAX_DAYS,
+    WHO_DAYS_PER_MONTH,
+    WHO_LMS_DATASET_SHA256,
+    WHO_LMS_VERSION,
     Indicator,
     LenHeiMode,
     LmsParams,
@@ -19,11 +24,6 @@ from src.api.analytics.domain.references import (
     RawLms,
     ReferenceCode,
     Sex,
-    WHO2006_MAX_AGE_DAYS,
-    WHO2006_RECUMBENT_MAX_DAYS,
-    WHO_DAYS_PER_MONTH,
-    WHO_LMS_DATASET_SHA256,
-    WHO_LMS_VERSION,
     lookup_intergrowth21_preterm_pma_lms,
     lookup_intergrowth21_preterm_pma_lms_raw,
     lookup_who2006_day_lms,
@@ -48,9 +48,9 @@ class GrowthInput(BaseModel):
     age_days: int = Field(ge=0)
     value: Decimal = Field(gt=0)
     length_cm: Decimal | None = Field(default=None, gt=0)
-    measurement_kind: Literal[
-        "weight", "length", "height", "head_circumference", "bmi"
-    ] | None = None
+    measurement_kind: (
+        Literal["weight", "length", "height", "head_circumference", "bmi"] | None
+    ) = None
     gestational_age_weeks: int | None = Field(default=None, ge=22, le=44)
     gestational_age_days: int | None = Field(default=None, ge=0, le=6)
 
@@ -194,7 +194,10 @@ def adjust_length_height_cm(
     effective_age_days: int,
 ) -> tuple[Decimal, Decimal | None]:
     """Apply WHO 0.7 cm conversion when posture disagrees with the 731-day cutoff."""
-    if effective_age_days <= WHO2006_RECUMBENT_MAX_DAYS and measurement_kind == "height":
+    if (
+        effective_age_days <= WHO2006_RECUMBENT_MAX_DAYS
+        and measurement_kind == "height"
+    ):
         return measured_cm + _LENHEI_ADJUSTMENT_CM, _LENHEI_ADJUSTMENT_CM
     if effective_age_days > WHO2006_RECUMBENT_MAX_DAYS and measurement_kind == "length":
         return measured_cm - _LENHEI_ADJUSTMENT_CM, -_LENHEI_ADJUSTMENT_CM
@@ -223,11 +226,11 @@ def _calc_sd_value(row: LmsParams | LmsRow, sd: int) -> float:
 def adjusted_z_score_from_lms(value: Decimal, row: LmsParams | LmsRow) -> Decimal:
     """Compute WHO-adjusted Z-score applying SD23 linear tail extrapolation for |Z| > 3."""
     z = z_score_from_lms(value, row)
-    if z > Decimal("3"):
+    if z > Decimal(3):
         sd3_pos = _calc_sd_value(row, 3)
         sd23_pos = sd3_pos - _calc_sd_value(row, 2)
         return Decimal(str(3.0 + ((float(value) - sd3_pos) / sd23_pos)))
-    if z < Decimal("-3"):
+    if z < Decimal(-3):
         sd3_neg = _calc_sd_value(row, -3)
         sd23_neg = _calc_sd_value(row, -2) - sd3_neg
         return Decimal(str(-3.0 + ((float(value) - sd3_neg) / sd23_neg)))
@@ -440,7 +443,9 @@ def compute_growth(input: GrowthInput) -> GrowthResult | GrowthLimit:
                 ),
                 adjustment_cm,
             )
-        x_value = f"{measured_lenhei.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP):.1f}"
+        x_value = (
+            f"{measured_lenhei.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP):.1f}"
+        )
         x_unit: Literal["days", "cm"] = "cm"
     else:
         if input.indicator == "length_height_for_age" and input.measurement_kind in (
@@ -479,9 +484,7 @@ def compute_growth(input: GrowthInput) -> GrowthResult | GrowthLimit:
                     ),
                     adjustment_cm,
                 )
-            row = lookup_who2006_day_lms(
-                input.indicator, input.sex, effective_age_days
-            )
+            row = lookup_who2006_day_lms(input.indicator, input.sex, effective_age_days)
         else:
             age_months = Decimal(effective_age_days) / WHO_DAYS_PER_MONTH
             low_m, high_m = bounds
@@ -598,10 +601,7 @@ def _sample_int_grid(
         return list(range(lo, hi + 1))
 
     grid = sorted(
-        {
-            lo + _round_half_away_int((hi - lo) * i / (n - 1))
-            for i in range(n)
-        }
+        {lo + _round_half_away_int((hi - lo) * i / (n - 1)) for i in range(n)}
     )
     return grid
 
@@ -643,7 +643,11 @@ def sample_growth_reference_bands(
             min_target=min_target,
         )
         rows = [
-            (str(d), "days", lookup_intergrowth21_preterm_pma_lms_raw(indicator, sex, d))
+            (
+                str(d),
+                "days",
+                lookup_intergrowth21_preterm_pma_lms_raw(indicator, sex, d),
+            )
             for d in grid
         ]
     elif reference_code == "who2006" and indicator == "weight_for_length":
@@ -651,7 +655,9 @@ def sample_growth_reference_bands(
         grid = _sample_int_grid(
             min_cm,
             max_cm,
-            math.floor(float(window_min_x) * 10.0) if window_min_x is not None else None,
+            math.floor(float(window_min_x) * 10.0)
+            if window_min_x is not None
+            else None,
             math.ceil(float(window_max_x) * 10.0) if window_max_x is not None else None,
             pad=100,
             target_points=target_points,
@@ -769,13 +775,13 @@ def sample_mixed_who_reference_bands(
 
 
 _MAJOR_PERCENTILE_LANES: tuple[Decimal, ...] = (
-    Decimal("3"),
-    Decimal("10"),
-    Decimal("25"),
-    Decimal("50"),
-    Decimal("75"),
-    Decimal("90"),
-    Decimal("97"),
+    Decimal(3),
+    Decimal(10),
+    Decimal(25),
+    Decimal(50),
+    Decimal(75),
+    Decimal(90),
+    Decimal(97),
 )
 
 
@@ -806,7 +812,7 @@ def evaluate_growth_signals(
         )
         if prev is not None:
             delta_days = last.age_days - prev.age_days
-            delta_g = (Decimal(last.value) - Decimal(prev.value)) * Decimal("1000")
+            delta_g = (Decimal(last.value) - Decimal(prev.value)) * Decimal(1000)
             # Parity rule #1 (AUD-41): ROUND_HALF_UP to 0.1 g/day before comparing < 20.0.
             vel = (delta_g / Decimal(delta_days)).quantize(
                 Decimal("0.1"), rounding=ROUND_HALF_UP
@@ -821,13 +827,17 @@ def evaluate_growth_signals(
                     )
                 )
 
-    if indicator == "weight_for_age" and birth_weight_g is not None and birth_weight_g > 0:
-        bw_kg = Decimal(birth_weight_g) / Decimal("1000")
+    if (
+        indicator == "weight_for_age"
+        and birth_weight_g is not None
+        and birth_weight_g > 0
+    ):
+        bw_kg = Decimal(birth_weight_g) / Decimal(1000)
         for pt in points:
             w_kg = Decimal(pt.value)
             if 1 <= pt.age_days <= 13:
-                loss_pct = ((bw_kg - w_kg) / bw_kg) * Decimal("100")
-                if loss_pct > Decimal("10"):
+                loss_pct = ((bw_kg - w_kg) / bw_kg) * Decimal(100)
+                if loss_pct > Decimal(10):
                     signals.append(
                         GrowthSignal(
                             code="neonatal_excessive_weight_loss",

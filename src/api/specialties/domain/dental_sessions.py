@@ -78,17 +78,13 @@ def lab_order_dates_valid(
     if promised_bounds is not None and promised_bounds[1] < sent_start:
         return False
     received_bounds = _clinical_date_bounds(received_date)
-    if received_bounds is not None and received_bounds[1] < sent_start:
-        return False
-    return True
+    return received_bounds is None or received_bounds[1] >= sent_start
 
 
 def is_valid_lab_order_transition(current_status: str, next_status: str) -> bool:
     if current_status == next_status:
         return True
-    if current_status in ("cemented", "cancelled"):
-        return False
-    return True
+    return current_status not in ("cemented", "cancelled")
 
 
 class DentalSessionNoteFields(BaseModel):
