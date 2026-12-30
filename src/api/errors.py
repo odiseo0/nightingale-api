@@ -77,11 +77,14 @@ class CorrelationMiddleware:
             msg_type = message["type"]
 
             if msg_type == "http.response.start":
-                if message["status"] == 413:
+                headers = MutableHeaders(scope=message)
+                content_type = headers.get("content-type", "").lower()
+                if message["status"] == 413 and not content_type.startswith(
+                    "application/json"
+                ):
                     suppress_413_body = True
                     return
 
-                headers = MutableHeaders(scope=message)
                 headers["X-Correlation-ID"] = str(correlation_id)
 
                 if path.startswith("/v1/"):
@@ -192,6 +195,7 @@ async def http_error(request: Request, error: HTTPException):
 
     codes = {
         401: "AUTHENTICATION_REQUIRED",
+        402: "INSUFFICIENT_AI_CREDITS",
         403: "PERMISSION_DENIED",
         404: "NOT_FOUND",
         409: "CONFLICT",
@@ -199,6 +203,7 @@ async def http_error(request: Request, error: HTTPException):
         413: "REQUEST_TOO_LARGE",
         422: "VALIDATION_ERROR",
         429: "CONNECTION_LIMIT",
+        502: "AI_PROVIDER_ERROR",
         503: "DEPENDENCY_UNAVAILABLE",
     }
 
@@ -206,7 +211,7 @@ async def http_error(request: Request, error: HTTPException):
         request,
         error.status_code,
         error.detail
-        if error.status_code in (403, 404, 409, 410, 422)
+        if error.status_code in (402, 403, 404, 409, 410, 413, 422, 429, 502, 503)
         and error.detail
         in {
             "NO_CHANGES",
@@ -232,12 +237,24 @@ async def http_error(request: Request, error: HTTPException):
             "PAYMENT_MISMATCH",
             "REPORT_NOT_PENDING",
             "EVIDENCE_ALREADY_PRESENT",
+            "EVIDENCE_TOO_LARGE",
             "RATE_DATE_EXISTS",
+            "RATE_UNAVAILABLE",
             "PAYMENT_ALREADY_ANNULLED",
             "GRANT_ANCHOR_EXPIRED",
             "SUBSCRIPTION_SUSPENDED",
             "ALREADY_EXISTS",
             "IDEMPOTENCY_CONFLICT",
+            "REQUEST_IN_FLIGHT",
+            "INSUFFICIENT_AI_CREDITS",
+            "AI_PROVIDER_NOT_CONFIGURED",
+            "AI_PROVIDER_RATE_LIMITED",
+            "AI_PROVIDER_ZDR_UNAVAILABLE",
+            "AI_PROVIDER_TIMEOUT",
+            "AI_PROVIDER_ERROR",
+            "STORAGE_UNAVAILABLE",
+            "invalid_size",
+            "invalid_type",
             "SHA256_MISMATCH",
             "INVALID_ATTACHMENT_CONTENT",
             "VERSION_CONFLICT",

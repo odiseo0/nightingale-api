@@ -76,6 +76,12 @@ KNOWN_DAO_NAMES: dict[str, set[str]] = {
         "InventoryRestockOrderDAO",
         "InventoryRestockOrderItemDAO",
     },
+    "ai_credits": {
+        "AiCreditBalanceDAO",
+        "AiCreditTopupReportDAO",
+        "AiCreditTopupEvidenceDAO",
+        "AiCreditLedgerDAO",
+    },
 }
 
 

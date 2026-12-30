@@ -2,6 +2,12 @@ from fastapi import APIRouter
 
 from src.api.accounts.infrastructure.accounts_api import router as accounts_router
 from src.api.accounts.infrastructure.invitations_api import router as invitations_router
+from src.api.ai_credits.infrastructure.ai_credits_api import (
+    router as ai_credits_router,
+)
+from src.api.ai_credits.infrastructure.operator_api import (
+    router as operator_ai_credits_router,
+)
 from src.api.analytics.infrastructure.clinical_api import router as analytics_router
 from src.api.appointments.infrastructure.appointments_api import (
     router as appointments_router,
@@ -135,6 +141,8 @@ router.include_router(capabilities_router)
 router.include_router(authorization_router)
 router.include_router(accounts_router)
 router.include_router(invitations_router)
+router.include_router(ai_credits_router)
+router.include_router(operator_ai_credits_router)
 router.include_router(audit_router)
 router.include_router(operations_router)
 router.include_router(downloads_router)

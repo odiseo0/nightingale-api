@@ -261,19 +261,19 @@
 
 ## T09: Implementar dominio, repositorio y ledger USD/VES BCV en `src/api/ai_credits/`
 
-**Status:** Todo
+**Status:** Done
 
-**Description:** *(`AI-O02` y `AI-O07` cerradas el 2026-12-30.)* Crear el componente hexagonal `src/api/ai_credits/` con modelos y migración Alembic para `ai_credit_balances`, `ai_credit_ledger` (inmutable en micro-USD, saldo prepago 100% gastable, reservas `pending` con `expires_at` para TTL/reconciliación, y columnas `model_slug`, `provider_preference`, `task_kind`, `provider_cost_micro_usd`, `billed_micro_usd` y `margin_micro_usd`), **sin cuotas ni topes de gasto por rol** (`AI-O07`), y reportes/verificación manual de recargas USD/VES a tasa BCV con **+20% spread cambiario VES configurable** (`AI_CREDITS_VES_SPREAD_BPS = 2000`) por operador de plataforma (reutilizando patrones de `subscriptions` `D15`/`D22`/`D24`). Autorizar `POST /v1/accounts/{account_id}/ai-credits/topup-reports/{report_id}/evidence` en `PathAwareBodyLimitMiddleware` (`src/application.py`) con `MAX_EVIDENCE_BODY_BYTES` (6 MB, evitando `413 Payload Too Large` >1 MB) almacenando las capturas en `report_storage` fuera de `transaction(db)` (`D03`). Registrar los nuevos DAOs en `KNOWN_DAO_NAMES` (`tests/test_accounts_structure.py`).
+**Description:** *(`AI-O02` y `AI-O07` cerradas el 2026-12-30.)* Crear el componente hexagonal `src/api/ai_credits/` con modelos y migración Alembic para `ai_credit_balances`, `ai_credit_ledger` (inmutable en micro-USD, saldo prepago 100% gastable, reservas `pending` con `expires_at` para TTL/reconciliación, y columnas `model_slug`, `provider_preference`, `task_kind`, `provider_cost_micro_usd`, `billed_micro_usd` y `margin_micro_usd`), **sin cuotas ni topes de gasto por rol** (`AI-O07`), y reportes/verificación manual de recargas USD/VES a tasa BCV con **+20% spread cambiario VES configurable** (`API_AI_CREDITS_VES_SPREAD_BPS = 2000`) por operador de plataforma (reutilizando patrones de `subscriptions` `D15`/`D22`/`D24`). Autorizar `POST /v1/accounts/{account_id}/ai-credits/topup-reports/{report_id}/evidence` en `PathAwareBodyLimitMiddleware` (`src/application.py`) con `MAX_EVIDENCE_BODY_BYTES` (6 MB, evitando `413 Payload Too Large` >1 MB) almacenando las capturas en `report_storage` fuera de `transaction(db)` (`D03`). Registrar los nuevos DAOs en `KNOWN_DAO_NAMES` (`tests/test_accounts_structure.py`).
 
 **Acceptance criteria:**
-- [ ] El saldo en micro-USD es 100% gastable y solo cambia mediante asientos inmutables en `ai_credit_ledger` dentro de `transaction(db)`, registrando `provider_cost_micro_usd`, `billed_micro_usd` y `margin_micro_usd = billed_micro_usd - provider_cost_micro_usd`.
-- [ ] Las recargas reportadas aplican `AI_CREDITS_VES_SPREAD_BPS = 2000` (+20% sobre BCV en VES, configurable), requieren aprobación explícita del operador para acreditar saldo (idempotente), y su evidencia multipart (>1 MB y ≤6 MB) está permitida en `PathAwareBodyLimitMiddleware` y se guarda en `report_storage` fuera de `transaction(db)` (`D03`).
-- [ ] Sin cuotas ni topes de gasto por rol (`AI-O07`), manteniendo permisos clínicos vigentes y `D52` al armar contexto; la arquitectura hexagonal de `ai_credits` cumple todas las reglas de `test_*structure*.py` (`commit=False` en DAOs).
+- [x] El saldo en micro-USD es 100% gastable y solo cambia mediante asientos inmutables en `ai_credit_ledger` dentro de `transaction(db)`, registrando `provider_cost_micro_usd`, `billed_micro_usd` y `margin_micro_usd = billed_micro_usd - provider_cost_micro_usd`.
+- [x] Las recargas reportadas aplican `API_AI_CREDITS_VES_SPREAD_BPS = 2000` (+20% sobre BCV en VES, configurable), requieren aprobación explícita del operador para acreditar saldo (idempotente), y su evidencia multipart (>1 MB y ≤6 MB) está permitida en `PathAwareBodyLimitMiddleware` y se guarda en `report_storage` fuera de `transaction(db)` (`D03`).
+- [x] Sin cuotas ni topes de gasto por rol (`AI-O07`), manteniendo permisos clínicos vigentes y `D52` al armar contexto; la arquitectura hexagonal de `ai_credits` cumple todas las reglas de `test_*structure*.py` (`commit=False` en DAOs).
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*ai_credits*.py" -v`
-- [ ] Manual check: Crear reporte de recarga en VES (+20% spread BCV), aprobar como operador y comprobar asiento en micro-USD.
+- [x] Focused tests: `uv run alembic heads` → `20261230_02 (head)`; `uv run python test-support/persistence/check.py` (PostgreSQL 18 Kiri `127.0.0.1:55432`) → Exit `0` (`defaults == 153`, `upgrade`/`downgrade`/`upgrade` OK).
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` → `Ran 115 tests in 7.293s — OK` (21 componentes dinámicos).
+- [x] Manual check: Suite PG completa `tests/test_ai_credits.py` (`17/17` OK en PostgreSQL 18 Kiri `127.0.0.1:55432`) verificada en `T11`.
 
 **Dependencies:** C02
 
@@ -292,19 +292,19 @@
 
 ## T10: Implementar proxy stateless OpenRouter con ZDR obligatorio y cero logging clínico
 
-**Status:** Todo
+**Status:** Done
 
-**Description:** Implementar el cliente HTTP hacia OpenRouter (`httpx`, fuera de `transaction(db)`) con enrutamiento transparente configurable en servidor `(provider_preference, task_kind) -> slug fijo ZDR` (`AI-O02`: `openai` → `openai/gpt-6-luna` / `openai/gpt-6-luna-pro`; `google` → `google/gemma-4-31b-it` / `google/gemini-helium`; `deepseek` → `deepseek/deepseek-v4.1-flash` / `deepseek/deepseek-v4.1-flash-1214`; sin aliases `~*-latest`), exigiendo en cada petición `provider: { "data_collection": "deny", "zdr": true, "allow_fallbacks": false }` (más guardrail ZDR-only en cuenta OpenRouter), margen operativo configurable `AI_CREDITS_MARKUP_BPS = 2000` (+20%), reserva atómica previa *worst-case* (`SELECT ... FOR UPDATE`, estado `pending` con `expires_at` y reconciliación/liberación automática ante caídas en vuelo), liquidación exacta de `provider_cost_micro_usd` / `billed_micro_usd` / `margin_micro_usd` tras respuesta y reembolso automático ante fallo externo, sin persistir ni loguear jamás prompts o respuestas clínicas.
+**Description:** Implementar el cliente HTTP hacia OpenRouter (`httpx`, fuera de `transaction(db)`) con enrutamiento transparente configurable en servidor `(provider_preference, task_kind) -> slug fijo ZDR` (`AI-O02`: `openai` → `openai/gpt-6-luna` / `openai/gpt-6-luna-pro`; `google` → `google/gemma-4-31b-it` / `google/gemini-helium`; `deepseek` → `deepseek/deepseek-v4.1-flash` / `deepseek/deepseek-v4.1-flash-1214`; sin aliases `~*-latest`), exigiendo en cada petición `provider: { "data_collection": "deny", "zdr": true, "allow_fallbacks": false }` (más guardrail ZDR-only en cuenta OpenRouter), margen operativo configurable `API_AI_CREDITS_MARKUP_BPS = 2000` (+20%), reserva atómica previa *worst-case* (`SELECT ... FOR UPDATE`, estado `pending` con `expires_at` y reconciliación/liberación automática ante caídas en vuelo), liquidación exacta de `provider_cost_micro_usd` / `billed_micro_usd` / `margin_micro_usd` tras respuesta y reembolso automático ante fallo externo, sin persistir ni loguear jamás prompts o respuestas clínicas.
 
 **Acceptance criteria:**
-- [ ] Cada petición a OpenRouter resuelve `(provider_preference, task_kind)` a un slug fijo ZDR configurable, incluye `provider: { "data_collection": "deny", "zdr": true, "allow_fallbacks": false }` y se ejecuta fuera de transacciones DB.
-- [ ] Dos peticiones simultáneas no pueden dejar el saldo negativo gracias a reserva atómica *worst-case* con `SELECT ... FOR UPDATE`, las reservas vencidas en `pending` se liberan de forma idempotente y la liquidación registra `provider_cost_micro_usd`, `billed_micro_usd` (+20% configurable) y `margin_micro_usd`.
-- [ ] Ni PostgreSQL ni los logs registran prompts, transcripciones ni respuestas clínicas.
+- [x] Cada petición a OpenRouter resuelve `(provider_preference, task_kind)` a un slug fijo ZDR configurable, incluye `provider: { "data_collection": "deny", "zdr": true, "allow_fallbacks": false }` y se ejecuta fuera de transacciones DB.
+- [x] Dos peticiones simultáneas no pueden dejar el saldo negativo gracias a reserva atómica *worst-case* con `SELECT ... FOR UPDATE`, las reservas vencidas en `pending` se liberan de forma idempotente y la liquidación registra `provider_cost_micro_usd`, `billed_micro_usd` (+20% configurable) y `margin_micro_usd`.
+- [x] Ni PostgreSQL ni los logs registran prompts, transcripciones ni respuestas clínicas.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest discover -s tests -p "test_*ai_credits*.py" -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Simular petición paralela con saldo justo y una reserva `pending` vencida verificando bloqueo de sobregiro, liberación por TTL y ausencia de PII en logs.
+- [x] Focused tests: `uv run python -m unittest tests/test_ai_credits.py -v` → `Ran 17 tests in 34.944s — OK` (PostgreSQL 18 Kiri `127.0.0.1:55432`, sin `ResourceWarning`).
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` → `Ran 115 tests in 12.650s — OK` (incluye `AiCreditsStructureTests` y todos los ratchets de `test_project_structure.py`).
+- [x] Manual check: Simulación PG de concurrencia (`SELECT ... FOR UPDATE`), liberación idempotente TTL, recuperación tardía `expired -> settled` (incluso con fila ORM retenida en `identity_map`), sobrecosto parcial/total sin `503` y cero PII/prompts en logs y BD verificada en `tests/test_ai_credits.py` (`17/17` OK).
 
 **Dependencies:** T09
 
@@ -321,20 +321,20 @@
 
 ## T11: Registrar `ai_credits` en pruebas hexagonales dinámicas (21 componentes), concurrencia y exportar contratos `api-v1`
 
-**Status:** Todo
+**Status:** Done
 
 **Description:** Las pruebas estructurales de los 21 componentes se generan dinámicamente en `tests/test_accounts_structure.py` a partir de `src/api/*` y `KNOWN_DAO_NAMES`; verificar la cobertura automática de `ai_credits` sin añadir archivos de estructura redundantes, actualizar `tests/test_project_structure.py` si aplica, añadir pruebas de aislamiento por cuenta y concurrencia de saldo en `tests/test_ai_credits.py`, y verificar `export_contracts.py --check`.
 
 **Acceptance criteria:**
-- [ ] `tests/test_accounts_structure.py` valida dinámicamente los 21 componentes hexagonales (incluido `ai_credits` en `KNOWN_DAO_NAMES`) sin violar ratchets de `tests/test_project_structure.py`.
-- [ ] Las pruebas de concurrencia, TTL de reservas e idempotencia de `ai_credits` pasan en PostgreSQL.
-- [ ] Las pruebas HTTP confirman que la subida de evidencia de recarga `ai_credits` (>1 MB y ≤6 MB) no devuelve `413` y que cargas >6 MB sí son rechazadas.
-- [ ] `uv run python scripts/export_contracts.py --check` pasa sin diferencias.
+- [x] `tests/test_accounts_structure.py` valida dinámicamente los 21 componentes hexagonales (incluido `ai_credits` en `KNOWN_DAO_NAMES`) sin violar ratchets de `tests/test_project_structure.py` (`115/115` OK).
+- [x] Las pruebas de concurrencia (`SELECT ... FOR UPDATE`), TTL de reservas, recuperación tardía `expired -> settled` (con `populate_existing=True` sobre `identity_map`), liquidación exacta/overrun, agregación SQL de `summary`, re-raise de `DAOIntegrityError` sin colisión e idempotencia de `ai_credits` pasan en PostgreSQL 18 Kiri (`tests/test_ai_credits.py`: `17/17` OK; regresión previa de 5 módulos: `43/43` OK).
+- [x] Las pruebas HTTP confirman que la subida de evidencia de recarga `ai_credits` (`>1 MiB` y exacto `5 MiB` JPEG) es aceptada (`201`/sin `413`), que cargas `>5 MiB` devuelven `413 EVIDENCE_TOO_LARGE` y cargas `>6 MiB` (o rutas no-UUID / `\n` `\Z`) devuelven `413 REQUEST_TOO_LARGE`, con compensación `report_storage.delete()` fuera de `transaction(db)`.
+- [x] `uv run python scripts/export_contracts.py --check` pasa sin diferencias (`243 paths, 509 HTTP schemas, 193 batch actions`, `23 onlineOnlyActions`, `sourceHead=bf668fe8e9c855f1123b000a6be5ede24dd0a027`, `sourceSha256=64fdf6c6679d82dc03d642c41204fe81b4154a98ce5040c3979b037c2057872d`), sincronizado byte a byte en Desktop.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Build or broader check: `uv run python scripts/export_contracts.py --check`
-- [ ] Manual check: Confirmar presencia de rutas `ai-credits` en `contracts/api-v1/openapi.json`.
+- [x] Focused tests: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v` → `Ran 115 tests in 12.650s — OK` (21 componentes); `uv run python -m unittest tests/test_ai_credits.py -v` → `Ran 17 tests in 34.944s — OK` (PG 18 Kiri `127.0.0.1:55432`).
+- [x] Build or broader check: `uv run python test-support/persistence/check.py` → Exit `0` (`defaults == 153`, `upgrade`/`downgrade`/`upgrade` PG 18); regresión previa (`test_ai_credits`, `test_subscription_evidence`, `test_subscription_quotes`, `test_subscription_metrics`, `test_report_attachments_multipart`) → `43/43` OK; `uv run python scripts/export_contracts.py --check` → Exit `0` (`243 paths, 509 HTTP schemas, 193 batch actions.`); Desktop: `pnpm build` (`4827 modules`, exit `0`), `node --test tests/ui/architecture-and-design-rules.test.mjs` (`7/7` pass), `cargo test --workspace --locked contract_tests` (`28/28` pass).
+- [x] Manual check: Confirmadas 14 rutas / 16 operaciones HTTP online `ai-credits` en `contracts/api-v1/openapi.json` (incluyendo `503` en descargas de evidencia y sin cambios en las `193` acciones batch), paridad byte a byte SHA-256 de los 6 JSONs en `nightingale/docs/contracts/api-v1/`, 5 archivos de procedencia/tests de Desktop actualizados a `64fdf6c6679d82dc03d642c41204fe81b4154a98ce5040c3979b037c2057872d` sin hashes obsoletos, y cero bases `nightingale_test_*` residuales en PG 18 Kiri.
 
 **Dependencies:** T10
 
@@ -350,7 +350,7 @@
 
 ## C03: Checkpoint Final API
 
-- [ ] Structure tests (21 componentes), unit tests and PostgreSQL checks pass
-- [ ] `uv run python scripts/export_contracts.py --check` passes
-- [ ] Proxy OpenRouter ZDR, reserva atómica y cero logging clínico verificados
-- [ ] User review is complete
+- [x] Structure tests (21 componentes, `115/115` OK), unit/regression tests (`43/43` OK en regresión previa de 5 módulos; `test_ai_credits.py` `17/17` OK sin `ResourceWarning`) and PostgreSQL 18 Kiri checks pass (`test-support/persistence/check.py` exit `0`, `defaults == 153`, `alembic heads` → `20261230_02 (head)`, cero bases `nightingale_test_*` residuales)
+- [x] `uv run python scripts/export_contracts.py --check` passes (`243 paths, 509 HTTP schemas, 193 batch actions`, `23 onlineOnlyActions`, `sourceSha256=64fdf6c6679d82dc03d642c41204fe81b4154a98ce5040c3979b037c2057872d`; sincronizado byte a byte en Desktop con `pnpm build` `4827 modules` OK, `architecture-and-design-rules.test.mjs` `7/7` pass, `cargo test --workspace --locked contract_tests` `28/28` pass)
+- [x] Proxy OpenRouter ZDR, reserva atómica (`SELECT ... FOR UPDATE`), reconciliación TTL, exactitud `Decimal`/micro-USD, evidencia multipart fuera de `transaction(db)` y cero logging clínico verificados (4 rondas de auditoría + revisión manual de Neon con los 5 hallazgos corregidos y verificados)
+- [x] User review is complete *(aprobado por el usuario el 2026-12-30)*

@@ -1,6 +1,6 @@
 # Contrato de diseño HTTP v1 para escritorio
 
-**Versión de diseño:** 1.3. **Fecha:** 2026-12-29. **Estado:** Implementados los 20 componentes hexagonales en `src/api/` (`228` rutas HTTP, `486` esquemas, `192` acciones por lote, migración `20261229_02 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
+**Versión de diseño:** 1.3. **Fecha:** 2026-12-30. **Estado:** Implementados los 21 componentes hexagonales en `src/api/` (`243` rutas HTTP, `509` esquemas, `193` acciones por lote, migración `20261230_02 (head)`), con origen, `sourceHead` y huellas reproducibles. `contractVersion=1` y `modelRevision=api-v1.3`. Pendientes fuera de alcance actual: Patient Hub (`D11`), `communications`/workers/WhatsApp/`n8n`, `waitlist` y producción.
 
 Este documento conserva explicación de transporte, permisos y recuperación. [contracts.md](contracts.md) fija propiedad y principios; [database-schema.md](database-schema.md) posee columnas, tipos y restricciones físicas. Los esquemas Pydantic de domain, derivados del BaseModel del proyecto, son la fuente de OpenAPI/JSON Schema exportados por scripts/export_contracts.py. Los generados identifican origen/versión/huella y no se editan a mano. La [guía Rust](rust-api-guide.md) explica su uso y enlaza ejemplos comprobados. Los casos de uso no dependen de FastAPI ni acceden directamente a SQLAlchemy.
 
@@ -218,6 +218,22 @@ GET /openapi.json, GET /docs y GET /redoc se habilitan solo en desarrollo/prueba
 | GET | `A/inventory/restock-suggestions` | inventory_read | PaginatedResponse<RestockSuggestionResponse> | artículos activos con currentQty <= minStock filtrables por supplierId |
 | GET | `A/inventory/restock-orders` | inventory_read | PaginatedResponse<RestockOrderResponse> | filtros status, supplierId |
 | GET | `A/inventory/restock-orders/{order_id}` | inventory_read | RestockOrderResponse | detalle de orden y líneas |
+| GET | `A/ai-credits/balance` | miembro | AiCreditsBalanceResponse | saldo prepago micro-USD (`balanceMicroUsd`, `reservedMicroUsd`, `availableMicroUsd`, totales); reconcilia reservas vencidas |
+| GET | `A/ai-credits/ledger` | miembro | PaginatedResponse<AiCreditLedgerEntryView> | filtros `entryKind`, `status`; transparencia USD/VES y consumos sin exponer slugs, costos internos ni margen |
+| GET | `A/ai-credits/quote` | propietario | AiCreditsQuoteResponse | cotización USD (1:1) o VES (`bcvRateVes`, `fxSpreadBps` +20%, `effectiveRateVes`, `amountVes`) |
+| POST | `A/ai-credits/topup-reports` | propietario | AiCreditTopupReportResponse | congela snapshot de tasa BCV/spread; idempotente por `operationId` (`201`, también `201` en reintento idempotente) |
+| GET | `A/ai-credits/topup-reports` | propietario | PaginatedResponse<AiCreditTopupReportResponse> | listado paginado de reportes de recarga (`status`) |
+| GET | `A/ai-credits/topup-reports/{report_id}` | propietario | AiCreditTopupReportResponse | detalle de reporte de recarga de la cuenta |
+| POST | `A/ai-credits/topup-reports/{report_id}/evidence` | propietario | AiCreditTopupEvidenceView | evidencia multipart JPG/PNG/PDF (`≤5 MiB` archivo / `6 MiB` cuerpo HTTP, `Cache-Control: no-store`, `nosniff`, fuera de `transaction(db)`) |
+| GET | `A/ai-credits/topup-reports/{report_id}/evidence` | propietario | bytes | descarga privada reautorizada (`no-store`, `nosniff`) |
+| POST | `A/ai-credits/completions` | miembro | AiCompletionResponse | proxy stateless OpenRouter ZDR (`providerPreference` + `taskKind`, sin slugs del cliente ni cuotas por rol `AI-O07`, `no-store`, cero PII en logs/BD) |
+| GET | `/v1/operator/ai-credits/topup-reports` | operador `review` | PaginatedResponse<OperatorAiCreditTopupReportView> | cola de recargas de créditos IA (`status`, `accountId`) |
+| GET | `/v1/operator/ai-credits/topup-reports/{report_id}` | operador `review` | OperatorAiCreditTopupReportView | detalle operativo del reporte de recarga IA |
+| GET | `/v1/operator/ai-credits/topup-reports/{report_id}/evidence` | operador `review` | bytes | descarga privada de captura para revisión (`no-store`, `nosniff`) |
+| POST | `/v1/operator/ai-credits/topup-reports/{report_id}/approval` | operador `review` | AiCreditTopupApprovalResult | aprueba y acredita micro-USD de forma atómica e idempotente (`operationId`) |
+| POST | `/v1/operator/ai-credits/topup-reports/{report_id}/rejection` | operador `review` | AiCreditTopupRejectionResult | rechaza reporte pendiente de forma idempotente |
+| GET | `/v1/operator/ai-credits/summary` | operador `metrics` | OperatorAiCreditsSummaryResponse | conciliación financiera (`totalCollectedUsd/Ves`, spread BCV, costo OpenRouter, margen neto, `uncollected`, pasivo y desglose por `model_slug`) |
+| GET | `/v1/operator/ai-credits/accounts/{account_id}/ledger` | operador `metrics` | PaginatedResponse<OperatorAiCreditLedgerEntryView> | auditoría de asientos por cuenta (`model_slug`, `openrouterGenerationId`, costo proveedor, margen y `uncollected`) |
 
 ## 4. Modelos públicos
 
@@ -255,7 +271,18 @@ AppointmentResponse y AppointmentHistoryResponse conservan los snapshots y el ac
 
 Los modelos de [agenda](../src/api/schedule/domain/schedule.py) y [citas](../src/api/appointments/domain/appointments.py) generan ahora sus respuestas y esquemas. Bloques globales muestran reasonCode nulo al asistente y en el journal de miembros; solo el profesional propio lo lee en GET/resultado. Disponibilidad resta ocupación real de todas las cuentas sin devolver sus datos, ajusta extremos a minutos y devuelve 422 ante extremos locales ambiguos/inexistentes. Consultar no reserva. Reprogramar conserva los nueve snapshots y la duración real, aunque cambien catálogo, dirección o zona vigentes.
 
-### 4.2 Filtros y orden
+### 4.2 Créditos IA prepago (`ai_credits` · `D67`)
+
+| Modelo | Campos y semántica |
+|---|---|
+| AiCreditsQuoteQuery / AiCreditsQuoteResponse | `creditUsd` (`0 < x <= 10000.00`, máx. 2 decimales), `currency` (`USD \| VES`); respuesta exacta con `Decimal` + `creditMicroUsd`, `amountDue`, snapshot BCV (`bcvRateId`, `bcvRateVes`, `bcvRateDate`, `bcvRateSource`, `bcvRateFetchedAt`), `fxSpreadBps` (default `2000`) y `effectiveRateVes`. |
+| AiCreditTopupReportCreateRequest / AiCreditTopupReportResponse / AiCreditTopupEvidenceView | `operationId` (`UUID7`), `creditUsd`, `paymentCurrency`, `declaredPaidOn`, `declaredAmount`, `declaredMethod`, `declaredReferenceLast4?`, `declaredNote?`. La respuesta expone snapshot congelado, estado (`pending \| approved \| rejected`), `evidence?` (sin `storageKey`) y metadatos de revisión. |
+| OperatorAiCreditTopupReportView / AiCreditTopupApprovalRequest / AiCreditTopupApprovalResult / AiCreditTopupRejectionRequest / AiCreditTopupRejectionResult | Extiende el reporte con `submittedBy` y `reviewedByOperatorId`; aprobación/rechazo exigen `operationId` (`UUID7`) y `expectedVersion`. |
+| AiCreditsBalanceResponse | **Nota semántica:** en API `balanceMicroUsd` = **total** (`disponible + reservado`) y `availableMicroUsd` = disponible no reservado; en BD `ai_credit_balances.balance_micro_usd` guarda solo el disponible y `total_billed_micro_usd` guarda el cobrado neto (`billed - uncollected`). |
+| AiCreditLedgerEntryView / OperatorAiCreditLedgerEntryView | La vista de cuenta oculta `modelSlug`, `openrouterGenerationId`, `providerCostMicroUsd`, `marginMicroUsd` y `uncollectedMicroUsd`. La vista de operador (`metrics`) expone la auditoría completa por asiento y `OperatorAiCreditsSummaryResponse` concilia cobros USD/VES, spread BCV, costo proveedor, margen, `uncollected`, pasivo y desglose `OperatorAiCreditsModelBreakdown` (`totalBilledMicroUsd` incluye `uncollectedMicroUsd`). |
+| AiCompletionRequest / AiCompletionResponse | `requestId` (`UUID7`), `providerPreference` (`openai \| google \| deepseek`), `taskKind` (`fast \| deep`), `messages` (`1..64`, `content` preserva espacios y rechaza vacío), `maxTokens` (`1..8192`), `temperature?` (`0..2`). Respuesta con `duplicate`, `content` (`null` en replay), `finishReason`, tokens, `billedMicroUsd`/`billedUsd` y `balanceAfterMicroUsd`/`balanceAfterUsd` sin slugs ni costos internos. |
+
+### 4.3 Filtros y orden
 
 Las consultas GET por recurso muestran la vista vigente de cada petición; no garantizan una única vista de toda una lista paginada mientras otros usuarios la editan. Inserciones o bajas entre páginas pueden desplazar resultados. Para una descarga completa coherente se usa snapshot y luego incremental; page/shows no expresan avance de sincronización.
 
@@ -263,7 +290,7 @@ Listas administrativas ordenan por id ascendente; relaciones por la clave compue
 
 Disponibilidad exige professionalId,serviceId,from,until; durationMinutes opcional usa referencia de oferta, 1–1440. Rango máximo 31 días. Citas requieren from/until, máximo 366 días. Calendario por intersección de intervalos, no solo por inicio; no omitir cita que empieza antes y termina dentro del rango. Listados de excepciones/bloqueos requieren rango acotado a 366 días. No se ordena por fechas del cliente.
 
-### 4.3 Matriz fija
+### 4.4 Matriz fija
 
 | Capacidad | Propietario | Asistente |
 |---|---|---|

@@ -362,6 +362,1129 @@
       "title": "AccountSummary",
       "type": "object"
     },
+    "AiCompletionRequest": {
+      "additionalProperties": false,
+      "description": "Client selects only provider preference and task kind (AI-O02); the\nserver resolves the fixed ZDR model slug and enforces ZDR-only routing.",
+      "properties": {
+        "maxTokens": {
+          "default": 1024,
+          "maximum": 8192.0,
+          "minimum": 1.0,
+          "title": "Maxtokens",
+          "type": "integer"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/AiProxyMessage"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Messages",
+          "type": "array"
+        },
+        "providerPreference": {
+          "enum": [
+            "openai",
+            "google",
+            "deepseek"
+          ],
+          "title": "Providerpreference",
+          "type": "string"
+        },
+        "requestId": {
+          "format": "uuid7",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "taskKind": {
+          "enum": [
+            "fast",
+            "deep"
+          ],
+          "title": "Taskkind",
+          "type": "string"
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Temperature"
+        }
+      },
+      "required": [
+        "requestId",
+        "providerPreference",
+        "taskKind",
+        "messages"
+      ],
+      "title": "AiCompletionRequest",
+      "type": "object"
+    },
+    "AiCompletionResponse": {
+      "additionalProperties": false,
+      "description": "Response returned to the doctor. Does not expose internal model slugs,\nOpenRouter provider cost, operator margin, or generation ID.",
+      "properties": {
+        "balanceAfterMicroUsd": {
+          "minimum": 0.0,
+          "title": "Balanceaftermicrousd",
+          "type": "integer"
+        },
+        "balanceAfterUsd": {
+          "title": "Balanceafterusd",
+          "type": "string"
+        },
+        "billedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Billedmicrousd",
+          "type": "integer"
+        },
+        "billedUsd": {
+          "title": "Billedusd",
+          "type": "string"
+        },
+        "completionTokens": {
+          "minimum": 0.0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Content"
+        },
+        "duplicate": {
+          "default": false,
+          "title": "Duplicate",
+          "type": "boolean"
+        },
+        "finishReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finishreason"
+        },
+        "promptTokens": {
+          "minimum": 0.0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "providerPreference": {
+          "enum": [
+            "openai",
+            "google",
+            "deepseek"
+          ],
+          "title": "Providerpreference",
+          "type": "string"
+        },
+        "requestId": {
+          "format": "uuid",
+          "title": "Requestid",
+          "type": "string"
+        },
+        "taskKind": {
+          "enum": [
+            "fast",
+            "deep"
+          ],
+          "title": "Taskkind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requestId",
+        "providerPreference",
+        "taskKind",
+        "promptTokens",
+        "completionTokens",
+        "billedMicroUsd",
+        "billedUsd",
+        "balanceAfterMicroUsd",
+        "balanceAfterUsd"
+      ],
+      "title": "AiCompletionResponse",
+      "type": "object"
+    },
+    "AiCreditLedgerEntryView": {
+      "additionalProperties": false,
+      "description": "Doctor-facing transparent ledger entry: shows top-up FX breakdown and\nusage provider/task/tokens/billed amount without exposing internal model\nslugs, OpenRouter provider cost, operator margin, or any prompt/PII.",
+      "properties": {
+        "balanceAfterMicroUsd": {
+          "minimum": 0.0,
+          "title": "Balanceaftermicrousd",
+          "type": "integer"
+        },
+        "balanceAfterUsd": {
+          "title": "Balanceafterusd",
+          "type": "string"
+        },
+        "bcvRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateves"
+        },
+        "billedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Billedmicrousd",
+          "type": "integer"
+        },
+        "billedUsd": {
+          "title": "Billedusd",
+          "type": "string"
+        },
+        "completionTokens": {
+          "minimum": 0.0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "creditMicroUsd": {
+          "minimum": 0.0,
+          "title": "Creditmicrousd",
+          "type": "integer"
+        },
+        "creditUsd": {
+          "title": "Creditusd",
+          "type": "string"
+        },
+        "effectiveRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effectiverateves"
+        },
+        "entryId": {
+          "format": "uuid",
+          "title": "Entryid",
+          "type": "string"
+        },
+        "entryKind": {
+          "enum": [
+            "topup",
+            "usage"
+          ],
+          "title": "Entrykind",
+          "type": "string"
+        },
+        "fxSpreadBps": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fxspreadbps"
+        },
+        "paidAmount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Paidamount"
+        },
+        "paymentCurrency": {
+          "anyOf": [
+            {
+              "enum": [
+                "USD",
+                "VES"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Paymentcurrency"
+        },
+        "promptTokens": {
+          "minimum": 0.0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "providerPreference": {
+          "anyOf": [
+            {
+              "enum": [
+                "openai",
+                "google",
+                "deepseek"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Providerpreference"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requestid"
+        },
+        "reservedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Reservedmicrousd",
+          "type": "integer"
+        },
+        "settledAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Settledat"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "settled",
+            "released",
+            "expired"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "taskKind": {
+          "anyOf": [
+            {
+              "enum": [
+                "fast",
+                "deep"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Taskkind"
+        },
+        "topupReportId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Topupreportid"
+        }
+      },
+      "required": [
+        "entryId",
+        "entryKind",
+        "status",
+        "promptTokens",
+        "completionTokens",
+        "reservedMicroUsd",
+        "billedMicroUsd",
+        "billedUsd",
+        "creditMicroUsd",
+        "creditUsd",
+        "balanceAfterMicroUsd",
+        "balanceAfterUsd",
+        "createdAt"
+      ],
+      "title": "AiCreditLedgerEntryView",
+      "type": "object"
+    },
+    "AiCreditTopupApprovalRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "expectedVersion": {
+          "minimum": 1.0,
+          "title": "Expectedversion",
+          "type": "integer"
+        },
+        "operationId": {
+          "format": "uuid7",
+          "title": "Operationid",
+          "type": "string"
+        },
+        "verifiedAmount": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 999999999999.99,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Verifiedamount"
+        },
+        "verifiedPaidOn": {
+          "format": "date",
+          "title": "Verifiedpaidon",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId",
+        "expectedVersion",
+        "verifiedPaidOn",
+        "verifiedAmount"
+      ],
+      "title": "AiCreditTopupApprovalRequest",
+      "type": "object"
+    },
+    "AiCreditTopupApprovalResult": {
+      "additionalProperties": false,
+      "properties": {
+        "accountId": {
+          "format": "uuid",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "availableMicroUsd": {
+          "minimum": 0.0,
+          "title": "Availablemicrousd",
+          "type": "integer"
+        },
+        "balanceMicroUsd": {
+          "minimum": 0.0,
+          "title": "Balancemicrousd",
+          "type": "integer"
+        },
+        "creditedMicroUsd": {
+          "exclusiveMinimum": 0.0,
+          "title": "Creditedmicrousd",
+          "type": "integer"
+        },
+        "creditedUsd": {
+          "title": "Creditedusd",
+          "type": "string"
+        },
+        "duplicate": {
+          "default": false,
+          "title": "Duplicate",
+          "type": "boolean"
+        },
+        "reportId": {
+          "format": "uuid",
+          "title": "Reportid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reportId",
+        "accountId",
+        "creditedMicroUsd",
+        "creditedUsd",
+        "balanceMicroUsd",
+        "availableMicroUsd"
+      ],
+      "title": "AiCreditTopupApprovalResult",
+      "type": "object"
+    },
+    "AiCreditTopupEvidenceView": {
+      "additionalProperties": false,
+      "properties": {
+        "contentType": {
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "application/pdf"
+          ],
+          "title": "Contenttype",
+          "type": "string"
+        },
+        "evidenceId": {
+          "format": "uuid",
+          "title": "Evidenceid",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "sizeBytes": {
+          "exclusiveMinimum": 0.0,
+          "title": "Sizebytes",
+          "type": "integer"
+        },
+        "uploadedAt": {
+          "format": "date-time",
+          "title": "Uploadedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidenceId",
+        "contentType",
+        "sizeBytes",
+        "sha256",
+        "uploadedAt"
+      ],
+      "title": "AiCreditTopupEvidenceView",
+      "type": "object"
+    },
+    "AiCreditTopupRejectionRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "expectedVersion": {
+          "minimum": 1.0,
+          "title": "Expectedversion",
+          "type": "integer"
+        },
+        "operationId": {
+          "format": "uuid7",
+          "title": "Operationid",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId",
+        "expectedVersion",
+        "reason"
+      ],
+      "title": "AiCreditTopupRejectionRequest",
+      "type": "object"
+    },
+    "AiCreditTopupRejectionResult": {
+      "additionalProperties": false,
+      "properties": {
+        "accountId": {
+          "format": "uuid",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "duplicate": {
+          "default": false,
+          "title": "Duplicate",
+          "type": "boolean"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "reportId": {
+          "format": "uuid",
+          "title": "Reportid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reportId",
+        "accountId",
+        "reason"
+      ],
+      "title": "AiCreditTopupRejectionResult",
+      "type": "object"
+    },
+    "AiCreditTopupReportCreateRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "creditUsd": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 10000.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Creditusd"
+        },
+        "declaredAmount": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 999999999999.99,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Declaredamount"
+        },
+        "declaredMethod": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Declaredmethod",
+          "type": "string"
+        },
+        "declaredNote": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Declarednote"
+        },
+        "declaredPaidOn": {
+          "format": "date",
+          "title": "Declaredpaidon",
+          "type": "string"
+        },
+        "declaredReferenceLast4": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Declaredreferencelast4"
+        },
+        "operationId": {
+          "format": "uuid7",
+          "title": "Operationid",
+          "type": "string"
+        },
+        "paymentCurrency": {
+          "enum": [
+            "USD",
+            "VES"
+          ],
+          "title": "Paymentcurrency",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId",
+        "creditUsd",
+        "paymentCurrency",
+        "declaredPaidOn",
+        "declaredAmount",
+        "declaredMethod"
+      ],
+      "title": "AiCreditTopupReportCreateRequest",
+      "type": "object"
+    },
+    "AiCreditTopupReportResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "accountId": {
+          "format": "uuid",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "bcvRateDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvratedate"
+        },
+        "bcvRateFetchedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvratefetchedat"
+        },
+        "bcvRateId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateid"
+        },
+        "bcvRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateves"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "creditMicroUsd": {
+          "exclusiveMinimum": 0.0,
+          "title": "Creditmicrousd",
+          "type": "integer"
+        },
+        "creditUsd": {
+          "title": "Creditusd",
+          "type": "string"
+        },
+        "declaredAmount": {
+          "title": "Declaredamount",
+          "type": "string"
+        },
+        "declaredMethod": {
+          "title": "Declaredmethod",
+          "type": "string"
+        },
+        "declaredNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Declarednote"
+        },
+        "declaredPaidOn": {
+          "format": "date",
+          "title": "Declaredpaidon",
+          "type": "string"
+        },
+        "declaredReferenceLast4": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Declaredreferencelast4"
+        },
+        "effectiveRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effectiverateves"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AiCreditTopupEvidenceView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expectedAmount": {
+          "title": "Expectedamount",
+          "type": "string"
+        },
+        "fxSpreadBps": {
+          "minimum": 0.0,
+          "title": "Fxspreadbps",
+          "type": "integer"
+        },
+        "paymentCurrency": {
+          "enum": [
+            "USD",
+            "VES"
+          ],
+          "title": "Paymentcurrency",
+          "type": "string"
+        },
+        "rejectionReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rejectionreason"
+        },
+        "reportId": {
+          "format": "uuid",
+          "title": "Reportid",
+          "type": "string"
+        },
+        "reviewedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewedat"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "verifiedAmount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verifiedamount"
+        },
+        "verifiedPaidOn": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verifiedpaidon"
+        },
+        "version": {
+          "minimum": 1.0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reportId",
+        "accountId",
+        "status",
+        "creditUsd",
+        "creditMicroUsd",
+        "paymentCurrency",
+        "expectedAmount",
+        "fxSpreadBps",
+        "declaredPaidOn",
+        "declaredAmount",
+        "declaredMethod",
+        "createdAt",
+        "version"
+      ],
+      "title": "AiCreditTopupReportResponse",
+      "type": "object"
+    },
+    "AiCreditsBalanceResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "accountId": {
+          "format": "uuid",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "availableMicroUsd": {
+          "minimum": 0.0,
+          "title": "Availablemicrousd",
+          "type": "integer"
+        },
+        "availableUsd": {
+          "title": "Availableusd",
+          "type": "string"
+        },
+        "balanceMicroUsd": {
+          "minimum": 0.0,
+          "title": "Balancemicrousd",
+          "type": "integer"
+        },
+        "balanceUsd": {
+          "title": "Balanceusd",
+          "type": "string"
+        },
+        "reservedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Reservedmicrousd",
+          "type": "integer"
+        },
+        "totalBilledMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totalbilledmicrousd",
+          "type": "integer"
+        },
+        "totalCreditedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totalcreditedmicrousd",
+          "type": "integer"
+        },
+        "updatedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Updatedat"
+        }
+      },
+      "required": [
+        "accountId",
+        "balanceMicroUsd",
+        "reservedMicroUsd",
+        "availableMicroUsd",
+        "balanceUsd",
+        "availableUsd",
+        "totalCreditedMicroUsd",
+        "totalBilledMicroUsd"
+      ],
+      "title": "AiCreditsBalanceResponse",
+      "type": "object"
+    },
+    "AiCreditsQuoteResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "amountDue": {
+          "title": "Amountdue",
+          "type": "string"
+        },
+        "amountUsd": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amountusd"
+        },
+        "amountVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amountves"
+        },
+        "bcvRateDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvratedate"
+        },
+        "bcvRateFetchedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvratefetchedat"
+        },
+        "bcvRateId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateid"
+        },
+        "bcvRateSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvratesource"
+        },
+        "bcvRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateves"
+        },
+        "creditMicroUsd": {
+          "exclusiveMinimum": 0.0,
+          "title": "Creditmicrousd",
+          "type": "integer"
+        },
+        "creditUsd": {
+          "title": "Creditusd",
+          "type": "string"
+        },
+        "currency": {
+          "enum": [
+            "USD",
+            "VES"
+          ],
+          "title": "Currency",
+          "type": "string"
+        },
+        "effectiveRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effectiverateves"
+        },
+        "fxSpreadBps": {
+          "minimum": 0.0,
+          "title": "Fxspreadbps",
+          "type": "integer"
+        },
+        "quotedAt": {
+          "format": "date-time",
+          "title": "Quotedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "creditUsd",
+        "creditMicroUsd",
+        "currency",
+        "amountDue",
+        "fxSpreadBps",
+        "quotedAt"
+      ],
+      "title": "AiCreditsQuoteResponse",
+      "type": "object"
+    },
+    "AiProxyMessage": {
+      "additionalProperties": false,
+      "description": "Stateless proxy message; content is never persisted or logged (D67).",
+      "properties": {
+        "content": {
+          "maxLength": 64000,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "system",
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "title": "AiProxyMessage",
+      "type": "object"
+    },
     "AllergyClinicalStatus": {
       "enum": [
         "active",
@@ -2232,6 +3355,20 @@
         "capture"
       ],
       "title": "Body_submitPatientPaymentReport",
+      "type": "object"
+    },
+    "Body_uploadAiCreditTopupEvidence": {
+      "properties": {
+        "file": {
+          "contentMediaType": "application/octet-stream",
+          "title": "File",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "title": "Body_uploadAiCreditTopupEvidence",
       "type": "object"
     },
     "Body_uploadPaymentReportEvidence": {
@@ -15274,6 +16411,727 @@
         }
       ]
     },
+    "OperatorAiCreditLedgerEntryView": {
+      "additionalProperties": false,
+      "description": "Operator financial audit view: includes model slug, OpenRouter\ngeneration ID, exact provider cost, markup bps, billed amount, net margin,\nand any uncollected overrun. Never stores or exposes prompts or PII.",
+      "properties": {
+        "accountId": {
+          "format": "uuid",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "actorUserId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Actoruserid"
+        },
+        "balanceAfterMicroUsd": {
+          "minimum": 0.0,
+          "title": "Balanceaftermicrousd",
+          "type": "integer"
+        },
+        "bcvRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateves"
+        },
+        "billedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Billedmicrousd",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "minimum": 0.0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "creditMicroUsd": {
+          "minimum": 0.0,
+          "title": "Creditmicrousd",
+          "type": "integer"
+        },
+        "effectiveRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effectiverateves"
+        },
+        "entryId": {
+          "format": "uuid",
+          "title": "Entryid",
+          "type": "string"
+        },
+        "entryKind": {
+          "enum": [
+            "topup",
+            "usage"
+          ],
+          "title": "Entrykind",
+          "type": "string"
+        },
+        "expiresAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expiresat"
+        },
+        "fxSpreadBps": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fxspreadbps"
+        },
+        "marginMicroUsd": {
+          "minimum": 0.0,
+          "title": "Marginmicrousd",
+          "type": "integer"
+        },
+        "markupBps": {
+          "minimum": 0.0,
+          "title": "Markupbps",
+          "type": "integer"
+        },
+        "modelSlug": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Modelslug"
+        },
+        "openrouterGenerationId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Openroutergenerationid"
+        },
+        "operatorId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Operatorid"
+        },
+        "paymentCurrency": {
+          "anyOf": [
+            {
+              "enum": [
+                "USD",
+                "VES"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Paymentcurrency"
+        },
+        "promptTokens": {
+          "minimum": 0.0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "providerCostMicroUsd": {
+          "minimum": 0.0,
+          "title": "Providercostmicrousd",
+          "type": "integer"
+        },
+        "providerPreference": {
+          "anyOf": [
+            {
+              "enum": [
+                "openai",
+                "google",
+                "deepseek"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Providerpreference"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Requestid"
+        },
+        "reservedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Reservedmicrousd",
+          "type": "integer"
+        },
+        "settledAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Settledat"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "settled",
+            "released",
+            "expired"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "taskKind": {
+          "anyOf": [
+            {
+              "enum": [
+                "fast",
+                "deep"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Taskkind"
+        },
+        "topupReportId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Topupreportid"
+        },
+        "uncollectedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Uncollectedmicrousd",
+          "type": "integer"
+        },
+        "verifiedAmount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verifiedamount"
+        }
+      },
+      "required": [
+        "entryId",
+        "accountId",
+        "entryKind",
+        "status",
+        "promptTokens",
+        "completionTokens",
+        "reservedMicroUsd",
+        "providerCostMicroUsd",
+        "markupBps",
+        "billedMicroUsd",
+        "marginMicroUsd",
+        "uncollectedMicroUsd",
+        "creditMicroUsd",
+        "balanceAfterMicroUsd",
+        "createdAt"
+      ],
+      "title": "OperatorAiCreditLedgerEntryView",
+      "type": "object"
+    },
+    "OperatorAiCreditTopupReportView": {
+      "additionalProperties": false,
+      "properties": {
+        "accountId": {
+          "format": "uuid",
+          "title": "Accountid",
+          "type": "string"
+        },
+        "bcvRateDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvratedate"
+        },
+        "bcvRateFetchedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvratefetchedat"
+        },
+        "bcvRateId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateid"
+        },
+        "bcvRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateves"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "creditMicroUsd": {
+          "exclusiveMinimum": 0.0,
+          "title": "Creditmicrousd",
+          "type": "integer"
+        },
+        "creditUsd": {
+          "title": "Creditusd",
+          "type": "string"
+        },
+        "declaredAmount": {
+          "title": "Declaredamount",
+          "type": "string"
+        },
+        "declaredMethod": {
+          "title": "Declaredmethod",
+          "type": "string"
+        },
+        "declaredNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Declarednote"
+        },
+        "declaredPaidOn": {
+          "format": "date",
+          "title": "Declaredpaidon",
+          "type": "string"
+        },
+        "declaredReferenceLast4": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Declaredreferencelast4"
+        },
+        "effectiveRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effectiverateves"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AiCreditTopupEvidenceView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expectedAmount": {
+          "title": "Expectedamount",
+          "type": "string"
+        },
+        "fxSpreadBps": {
+          "minimum": 0.0,
+          "title": "Fxspreadbps",
+          "type": "integer"
+        },
+        "paymentCurrency": {
+          "enum": [
+            "USD",
+            "VES"
+          ],
+          "title": "Paymentcurrency",
+          "type": "string"
+        },
+        "rejectionReason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rejectionreason"
+        },
+        "reportId": {
+          "format": "uuid",
+          "title": "Reportid",
+          "type": "string"
+        },
+        "reviewedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewedat"
+        },
+        "reviewedByOperatorId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reviewedbyoperatorid"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "submittedBy": {
+          "format": "uuid",
+          "title": "Submittedby",
+          "type": "string"
+        },
+        "verifiedAmount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verifiedamount"
+        },
+        "verifiedPaidOn": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Verifiedpaidon"
+        },
+        "version": {
+          "minimum": 1.0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reportId",
+        "accountId",
+        "status",
+        "creditUsd",
+        "creditMicroUsd",
+        "paymentCurrency",
+        "expectedAmount",
+        "fxSpreadBps",
+        "declaredPaidOn",
+        "declaredAmount",
+        "declaredMethod",
+        "createdAt",
+        "version",
+        "submittedBy"
+      ],
+      "title": "OperatorAiCreditTopupReportView",
+      "type": "object"
+    },
+    "OperatorAiCreditsModelBreakdown": {
+      "additionalProperties": false,
+      "properties": {
+        "billedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Billedmicrousd",
+          "type": "integer"
+        },
+        "completionTokens": {
+          "minimum": 0.0,
+          "title": "Completiontokens",
+          "type": "integer"
+        },
+        "marginMicroUsd": {
+          "minimum": 0.0,
+          "title": "Marginmicrousd",
+          "type": "integer"
+        },
+        "modelSlug": {
+          "title": "Modelslug",
+          "type": "string"
+        },
+        "promptTokens": {
+          "minimum": 0.0,
+          "title": "Prompttokens",
+          "type": "integer"
+        },
+        "providerCostMicroUsd": {
+          "minimum": 0.0,
+          "title": "Providercostmicrousd",
+          "type": "integer"
+        },
+        "providerPreference": {
+          "enum": [
+            "openai",
+            "google",
+            "deepseek"
+          ],
+          "title": "Providerpreference",
+          "type": "string"
+        },
+        "requestCount": {
+          "minimum": 0.0,
+          "title": "Requestcount",
+          "type": "integer"
+        },
+        "taskKind": {
+          "enum": [
+            "fast",
+            "deep"
+          ],
+          "title": "Taskkind",
+          "type": "string"
+        },
+        "uncollectedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Uncollectedmicrousd",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "providerPreference",
+        "taskKind",
+        "modelSlug",
+        "requestCount",
+        "promptTokens",
+        "completionTokens",
+        "providerCostMicroUsd",
+        "billedMicroUsd",
+        "marginMicroUsd",
+        "uncollectedMicroUsd"
+      ],
+      "title": "OperatorAiCreditsModelBreakdown",
+      "type": "object"
+    },
+    "OperatorAiCreditsSummaryResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "approvedUsdTopupCount": {
+          "minimum": 0.0,
+          "title": "Approvedusdtopupcount",
+          "type": "integer"
+        },
+        "approvedVesTopupCount": {
+          "minimum": 0.0,
+          "title": "Approvedvestopupcount",
+          "type": "integer"
+        },
+        "generatedAt": {
+          "format": "date-time",
+          "title": "Generatedat",
+          "type": "string"
+        },
+        "pendingTopupReportCount": {
+          "minimum": 0.0,
+          "title": "Pendingtopupreportcount",
+          "type": "integer"
+        },
+        "totalBilledMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totalbilledmicrousd",
+          "type": "integer"
+        },
+        "totalCollectedUsd": {
+          "title": "Totalcollectedusd",
+          "type": "string"
+        },
+        "totalCollectedVes": {
+          "title": "Totalcollectedves",
+          "type": "string"
+        },
+        "totalCreditedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totalcreditedmicrousd",
+          "type": "integer"
+        },
+        "totalLiabilityMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totalliabilitymicrousd",
+          "type": "integer"
+        },
+        "totalMarginMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totalmarginmicrousd",
+          "type": "integer"
+        },
+        "totalOutstandingBalanceMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totaloutstandingbalancemicrousd",
+          "type": "integer"
+        },
+        "totalPendingReservedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totalpendingreservedmicrousd",
+          "type": "integer"
+        },
+        "totalProviderCostMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totalprovidercostmicrousd",
+          "type": "integer"
+        },
+        "totalUncollectedMicroUsd": {
+          "minimum": 0.0,
+          "title": "Totaluncollectedmicrousd",
+          "type": "integer"
+        },
+        "totalVesBcvEquivalentVes": {
+          "title": "Totalvesbcvequivalentves",
+          "type": "string"
+        },
+        "totalVesFxSpreadVes": {
+          "title": "Totalvesfxspreadves",
+          "type": "string"
+        },
+        "usageByModel": {
+          "items": {
+            "$ref": "#/$defs/OperatorAiCreditsModelBreakdown"
+          },
+          "title": "Usagebymodel",
+          "type": "array"
+        }
+      },
+      "required": [
+        "totalCollectedUsd",
+        "totalCollectedVes",
+        "totalVesBcvEquivalentVes",
+        "totalVesFxSpreadVes",
+        "approvedUsdTopupCount",
+        "approvedVesTopupCount",
+        "pendingTopupReportCount",
+        "totalCreditedMicroUsd",
+        "totalBilledMicroUsd",
+        "totalProviderCostMicroUsd",
+        "totalMarginMicroUsd",
+        "totalUncollectedMicroUsd",
+        "totalOutstandingBalanceMicroUsd",
+        "totalPendingReservedMicroUsd",
+        "totalLiabilityMicroUsd",
+        "usageByModel",
+        "generatedAt"
+      ],
+      "title": "OperatorAiCreditsSummaryResponse",
+      "type": "object"
+    },
     "OperatorCreateRequest": {
       "additionalProperties": false,
       "properties": {
@@ -15951,6 +17809,50 @@
         "total"
       ],
       "title": "PaginatedResponse[AccountSummary]",
+      "type": "object"
+    },
+    "PaginatedResponse_AiCreditLedgerEntryView_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/AiCreditLedgerEntryView"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[AiCreditLedgerEntryView]",
+      "type": "object"
+    },
+    "PaginatedResponse_AiCreditTopupReportResponse_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/AiCreditTopupReportResponse"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[AiCreditTopupReportResponse]",
       "type": "object"
     },
     "PaginatedResponse_AppointmentHistoryResponse_": {
@@ -17073,6 +18975,50 @@
         "total"
       ],
       "title": "PaginatedResponse[MemberResponse]",
+      "type": "object"
+    },
+    "PaginatedResponse_OperatorAiCreditLedgerEntryView_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OperatorAiCreditLedgerEntryView"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[OperatorAiCreditLedgerEntryView]",
+      "type": "object"
+    },
+    "PaginatedResponse_OperatorAiCreditTopupReportView_": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/OperatorAiCreditTopupReportView"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "title": "PaginatedResponse[OperatorAiCreditTopupReportView]",
       "type": "object"
     },
     "PaginatedResponse_PatientAllergyIntoleranceHistoryResponse_": {
@@ -29829,7 +31775,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "082f24a92569e2fe303c2d7a238a645de9050b2f",
-    "sourceSha256": "a4cbbf1a494417d1ff05da0e740eb848864baae75932872e764045c404ca275d"
+    "sourceHead": "bf668fe8e9c855f1123b000a6be5ede24dd0a027",
+    "sourceSha256": "64fdf6c6679d82dc03d642c41204fe81b4154a98ce5040c3979b037c2057872d"
   }
 }

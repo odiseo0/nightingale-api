@@ -1,6 +1,6 @@
 # P-20261227-02-ux-automation-ai-api: Contratos Unificados, Adjuntos Binarios, BCV Worker y Créditos IA (API)
 
-**Status:** In progress (Bloque A: Fases 1–2 aprobadas; `AI-O02` y `AI-O07` cerradas el 2026-12-30; Fase 3 lista para ejecución cuando el usuario lo indique)
+**Status:** Completed (Fases 1–3 y Checkpoints `C01`–`C03` aprobados el 2026-12-30)
 **Created:** 2026-12-27  
 **Updated:** 2026-12-30
 **Task list:** [todo.md](todo.md)  
@@ -34,7 +34,7 @@ Resolver las brechas de backend y contratos detectadas en la auditoría de `nigh
 - **`D67` · Componente hexagonal `ai_credits` (Opción 2 OpenRouter ZDR, sin tarifa plana IA):**
   - Ledger inmutable en **micro-USD** (`1 USD = 1_000_000 micro_usd`) con saldo prepago 100% gastable (ej. \$20 cargados = \$20 visibles), reserva atómica previa *worst-case* (`SELECT ... FOR UPDATE` en `ai_credit_balances`) en estado `pending` con TTL/reconciliación automática (liberación tras timeout si el proceso cae en vuelo) y liquidación exacta post-respuesta registrando `model_slug`, `provider_preference`, `task_kind`, `provider_cost_micro_usd` (costo real de OpenRouter), `billed_micro_usd` (débito al saldo del usuario) y `margin_micro_usd = billed_micro_usd - provider_cost_micro_usd`.
   - **Sin cuotas ni topes de gasto por rol** (decisión del usuario `2026-12-30`, cierra `AI-O07`): el consumo corre directamente sobre el saldo de la cuenta médica, manteniendo siempre los permisos clínicos vigentes y `D52` al armar contexto.
-  - Recargas prepago en USD o VES (tasa BCV con **+20% de spread cambiario** configurable, `AI_CREDITS_VES_SPREAD_BPS = 2000`, para cubrir el costo real de adquisición de USD) y margen operativo extra configurable sobre tokens (**+20%**, `AI_CREDITS_MARKUP_BPS = 2000`), con captura y verificación manual por operador de plataforma, reutilizando el patrón de `subscriptions` (`D15`, `D22`, `D24`). La ruta multipart de evidencia de pago (`POST /v1/accounts/{account_id}/ai-credits/topup-reports/{report_id}/evidence`) debe quedar autorizada en `PathAwareBodyLimitMiddleware` (`src/application.py`) con límite `MAX_EVIDENCE_BODY_BYTES` (6 MB, igual que `subscriptions`/`billing`) y almacenar los bytes en `report_storage` estrictamente fuera de `transaction(db)` (`D03`).
+  - Recargas prepago en USD o VES (tasa BCV con **+20% de spread cambiario** configurable, `API_AI_CREDITS_VES_SPREAD_BPS = 2000`, para cubrir el costo real de adquisición de USD) y margen operativo extra configurable sobre tokens (**+20%**, `API_AI_CREDITS_MARKUP_BPS = 2000`), con captura y verificación manual por operador de plataforma, reutilizando el patrón de `subscriptions` (`D15`, `D22`, `D24`). La ruta multipart de evidencia de pago (`POST /v1/accounts/{account_id}/ai-credits/topup-reports/{report_id}/evidence`) debe quedar autorizada en `PathAwareBodyLimitMiddleware` (`src/application.py`) con límite `MAX_EVIDENCE_BODY_BYTES` (6 MB, igual que `subscriptions`/`billing`) y almacenar los bytes en `report_storage` estrictamente fuera de `transaction(db)` (`D03`).
   - Proxy HTTP stateless hacia OpenRouter exigiendo en cada petición `provider: { "data_collection": "deny", "zdr": true, "allow_fallbacks": false }` más enforcement ZDR-only a nivel de cuenta/guardrail en OpenRouter (excluyendo *Safety Retention*). Enrutamiento transparente decidido por el servidor (`AI-O02` cerrada `2026-12-30`, configurable sin romper Desktop; sin aliases `~*-latest` que reportan `zdr=0`):
     - `openai`: `fast` → `openai/gpt-6-luna` · `deep` → `openai/gpt-6-luna-pro`
     - `google`: `fast` → `google/gemma-4-31b-it` · `deep` → `google/gemini-helium` *(nota: MedGemma 2 no existe en OpenRouter; solo disponible vía Opción 1 local/Ollama)*
@@ -46,7 +46,7 @@ Resolver las brechas de backend y contratos detectadas en la auditoría de `nigh
 
 - **Propietario de contratos y migraciones:** `nightingale-api` posee todas las migraciones Alembic (base actual: `20261229_01_performance_indexes.py`), el catálogo OpenAPI/batch (`scripts/export_contracts.py`) y la validación transaccional en PostgreSQL.
 - **Límites de transacción (`D03`):** ninguna llamada HTTP externa (OpenRouter, Garage/S3, scraping BCV) ni renderizado/almacenamiento de PDF o adjuntos ocurre dentro de `transaction(db)`; los DAOs operan siempre con `commit=False`.
-- **Bloqueo selectivo:** Fases 1–2 (`T01`–`T08` → `C01`–`C02`) aprobadas y validadas en PostgreSQL 18 vivo (`2026-12-30`). `AI-O02` y `AI-O07` cerradas (`2026-12-30`): Fase 3 (`T09`–`T11` → `C03`) queda desbloqueada para cuando el usuario indique iniciarla.
+- **Bloqueo selectivo:** Fases 1–3 (`T01`–`T11` → `C01`–`C03`) completadas, validadas en PostgreSQL 18 vivo y aprobadas por el usuario (`2026-12-30`).
 - **Ejecución secuencial:** una tarea a la vez por convergencia en `src/api/sync/domain/operations.py`, `KNOWN_DAO_NAMES` (`tests/test_accounts_structure.py`) y ratchets de `tests/test_project_structure.py`.
 
 ## Dependency Order
@@ -78,12 +78,12 @@ Fase 1 (T01..T04 -> C01: Permisos unificados, invitaciones por código, BCV work
 - [x] Estructura, unitarias, aislamiento `D03` (cero I/O en DB tx), PostgreSQL y `export_contracts.py --check` aprobados por el usuario *(aprobado el 2026-12-30; validación PostgreSQL 18 en vivo ejecutada el 2026-12-30 sobre Kiri `127.0.0.1:55432`: `test-support/persistence/check.py` OK, guarda `downgrade` `23505` y `EXPLAIN` de `ix_operation_receipts_attachment_uploads` en `20261230_01` OK, 9 módulos PG `30 tests — OK (skipped=1)`)*
 
 ### Phase 3: Componente `ai_credits` (OpenRouter ZDR + Ledger USD/VES BCV)
-- [ ] T09: Implementar dominio, repositorio, ledger micro-USD (costo real, cobro y margen) y reportes/verificación USD/VES BCV (+20% spread VES configurable) en `src/api/ai_credits/` + migración Alembic
-- [ ] T10: Implementar proxy stateless OpenRouter con enrutamiento transparente `(provider_preference, task_kind)` a slugs fijos ZDR (`openai`/`google`/`deepseek`), `data_collection: "deny"`, `zdr: true`, `allow_fallbacks: false`, margen `+20%` configurable, reserva *worst-case* con TTL/reconciliación y cero logging clínico
-- [ ] T11: Registrar `ai_credits` en pruebas hexagonales dinámicas (`tests/test_accounts_structure.py`, 21 componentes), pruebas de concurrencia y exportar contratos `api-v1`
+- [x] T09: Implementar dominio, repositorio, ledger micro-USD (costo real, cobro y margen) y reportes/verificación USD/VES BCV (+20% spread VES configurable) en `src/api/ai_credits/` + migración Alembic
+- [x] T10: Implementar proxy stateless OpenRouter con enrutamiento transparente `(provider_preference, task_kind)` a slugs fijos ZDR (`openai`/`google`/`deepseek`), `data_collection: "deny"`, `zdr: true`, `allow_fallbacks: false`, margen `+20%` configurable, reserva *worst-case* con TTL/reconciliación y cero logging clínico
+- [x] T11: Registrar `ai_credits` en pruebas hexagonales dinámicas (`tests/test_accounts_structure.py`, 21 componentes), pruebas de concurrencia y exportar contratos `api-v1`
 
 ### C03: Checkpoint Final API
-- [ ] Suite completa de estructura, unitarias, PostgreSQL vivo y `export_contracts.py --check` aprobados por el usuario
+- [x] Suite completa de estructura, unitarias, PostgreSQL vivo y `export_contracts.py --check` aprobados por el usuario *(aprobado el 2026-12-30)*
 
 ## Risks and Mitigations
 
@@ -97,5 +97,5 @@ Fase 1 (T01..T04 -> C01: Permisos unificados, invitaciones por código, BCV work
 ## Open Questions
 
 - **`AI-O01` cerrada (2026-12-27):** no habrá micro-bono único de bienvenida.
-- **`AI-O02` cerrada (2026-12-30):** UX transparente por proveedor (**OpenAI**, **Google**, **DeepSeek**) con enrutamiento configurable en servidor `(provider_preference, task_kind)` hacia slugs fijos ZDR verificados (`2026-12-30`, sin aliases `~*-latest` que reportan `zdr=0`; MedGemma 2 no existe en OpenRouter y queda solo vía Opción 1 local/Ollama): `openai` (`fast`: `openai/gpt-6-luna` \$0.10/\$0.50/M, `deep`: `openai/gpt-6-luna-pro` \$0.10/\$0.50/M); `google` (`fast`: `google/gemma-4-31b-it` \$0.06/\$0.10/M, `deep`: `google/gemini-helium` \$1.50/\$7.50/M); `deepseek` (`fast`: `deepseek/deepseek-v4.1-flash` \$0.05/\$0.24/M, `deep`: `deepseek/deepseek-v4.1-flash-1214` \$0.15/\$0.60/M). Saldo prepago 100% gastable (ej. \$20 cargados = \$20 de saldo visible), contabilidad exacta por asiento (`provider_cost_micro_usd`, `billed_micro_usd`, `margin_micro_usd = billed_micro_usd - provider_cost_micro_usd`), **+20% spread cambiario sobre tasa BCV** en recargas VES (`AI_CREDITS_VES_SPREAD_BPS = 2000`, configurable) y **+20% margen operativo extra** sobre tokens (`AI_CREDITS_MARKUP_BPS = 2000`, configurable).
+- **`AI-O02` cerrada (2026-12-30):** UX transparente por proveedor (**OpenAI**, **Google**, **DeepSeek**) con enrutamiento configurable en servidor `(provider_preference, task_kind)` hacia slugs fijos ZDR verificados (`2026-12-30`, sin aliases `~*-latest` que reportan `zdr=0`; MedGemma 2 no existe en OpenRouter y queda solo vía Opción 1 local/Ollama): `openai` (`fast`: `openai/gpt-6-luna` \$0.10/\$0.50/M, `deep`: `openai/gpt-6-luna-pro` \$0.10/\$0.50/M); `google` (`fast`: `google/gemma-4-31b-it` \$0.06/\$0.10/M, `deep`: `google/gemini-helium` \$1.50/\$7.50/M); `deepseek` (`fast`: `deepseek/deepseek-v4.1-flash` \$0.05/\$0.24/M, `deep`: `deepseek/deepseek-v4.1-flash-1214` \$0.15/\$0.60/M). Saldo prepago 100% gastable (ej. \$20 cargados = \$20 de saldo visible), contabilidad exacta por asiento (`provider_cost_micro_usd`, `billed_micro_usd`, `margin_micro_usd = billed_micro_usd - provider_cost_micro_usd`), **+20% spread cambiario sobre tasa BCV** en recargas VES (`API_AI_CREDITS_VES_SPREAD_BPS = 2000`, configurable) y **+20% margen operativo extra** sobre tokens (`API_AI_CREDITS_MARKUP_BPS = 2000`, configurable).
 - **`AI-O07` cerrada (2026-12-30):** sin cuotas ni topes de gasto por rol; el consumo corre directamente sobre el saldo de la cuenta médica, manteniendo siempre los permisos clínicos vigentes y `D52` al armar contexto.

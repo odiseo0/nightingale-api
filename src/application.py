@@ -28,7 +28,7 @@ from src.core.constants import (
 )
 from src.core.db import DAOError
 from src.core.db.session import warm_pool
-from src.core.services import authentik, bcv_rates, oidc, report_storage
+from src.core.services import authentik, bcv_rates, oidc, openrouter_client, report_storage
 from src.core.services.cache import close_cache, get_cache
 from src.core.services.pg_notifications import notifications
 from src.settings.api_settings import api_settings
@@ -85,6 +85,7 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
             authentik.close_transports,
             oidc.close_transports,
             bcv_rates.close_transports,
+            openrouter_client.close_transports,
             report_storage.close_clients,
         ):
             with suppress(Exception):
@@ -96,8 +97,14 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
 _UUID_SEGMENT = (
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
+_UUID7_SEGMENT = (
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+)
 _SUBSCRIPTION_EVIDENCE_PATH = re.compile(
     rf"^/v1/accounts/{_UUID_SEGMENT}/subscription/reports/{_UUID_SEGMENT}/evidence\Z"
+)
+_AI_CREDITS_EVIDENCE_PATH = re.compile(
+    rf"^/v1/accounts/{_UUID7_SEGMENT}/ai-credits/topup-reports/{_UUID7_SEGMENT}/evidence\Z"
 )
 _REPORT_ATTACHMENT_PATH = re.compile(
     rf"^/v1/accounts/{_UUID_SEGMENT}/patients/{_UUID_SEGMENT}/report-attachments\Z"
@@ -127,6 +134,7 @@ class PathAwareBodyLimitMiddleware:
             if (
                 path == "/v1/patient/billing/reports"
                 or _SUBSCRIPTION_EVIDENCE_PATH.match(path) is not None
+                or _AI_CREDITS_EVIDENCE_PATH.match(path) is not None
             ):
                 await self._upload(scope, receive, send)
                 return

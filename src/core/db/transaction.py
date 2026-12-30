@@ -27,6 +27,20 @@ def is_bound_session(db: object) -> bool:
     )
 
 
+@asynccontextmanager
+async def open_independent_session(db: AsyncSession) -> AsyncGenerator[AsyncSession]:
+    """Open a separate pooled AsyncSession on the same AsyncEngine as db.
+
+    Prevents sharing a request-scoped session across asyncio.shield() cleanup
+    when a request is cancelled and FastAPI closes the original session.
+    """
+    if isinstance(db, AsyncSession) and isinstance(db.bind, AsyncEngine):
+        async with AsyncSession(bind=db.bind, expire_on_commit=False) as fresh:
+            yield fresh
+    else:
+        yield db
+
+
 def _global_snapshot_semaphore() -> asyncio.Semaphore:
     loop = asyncio.get_running_loop()
     semaphore = _POOL_SEMAPHORES.get(loop)
