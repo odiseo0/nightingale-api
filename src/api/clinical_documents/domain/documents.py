@@ -719,6 +719,70 @@ class EmitClinicalDocumentPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+type CreateClinicalDocumentDraftPayload = (
+    CreatePrescriptionDraftPayload
+    | CreateDiagnosticOrderDraftPayload
+    | CreateInformedConsentDraftPayload
+    | CreateParentGuidanceDraftPayload
+    | CreateVaccinationCertificateDraftPayload
+    | CreateMedicalLeaveDraftPayload
+    | CreateMedicalCertificateDraftPayload
+    | CreateSpecialistReferralDraftPayload
+)
+
+_CREATE_DRAFT_PAYLOAD_BY_TYPE: dict[str, type[BaseModel]] = {
+    "prescription": CreatePrescriptionDraftPayload,
+    "diagnostic_order": CreateDiagnosticOrderDraftPayload,
+    "informed_consent": CreateInformedConsentDraftPayload,
+    "parent_guidance": CreateParentGuidanceDraftPayload,
+    "vaccination_certificate": CreateVaccinationCertificateDraftPayload,
+    "medical_leave": CreateMedicalLeaveDraftPayload,
+    "medical_certificate": CreateMedicalCertificateDraftPayload,
+    "specialist_referral": CreateSpecialistReferralDraftPayload,
+}
+
+
+class CreateAndEmitClinicalDocumentPayload(BaseModel):
+    """Discriminated online-only create-and-emit payload covering all 8 document types (D65)."""
+
+    document_type: DocumentType
+    draft: CreateClinicalDocumentDraftPayload
+    selected_patient_identifier_id: UUID7 | None = None
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def parse_typed_draft(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        raw_type = value.get("documentType")
+        if raw_type is None:
+            raw_type = value.get("document_type")
+        expected_cls = (
+            _CREATE_DRAFT_PAYLOAD_BY_TYPE.get(raw_type)
+            if isinstance(raw_type, str)
+            else None
+        )
+        if expected_cls is not None and "draft" in value:
+            raw_draft = value["draft"]
+            if not isinstance(raw_draft, expected_cls):
+                if isinstance(raw_draft, BaseModel):
+                    raise ValueError(
+                        "El borrador no corresponde al documentType indicado"
+                    )
+                validated_draft = expected_cls.model_validate(raw_draft)
+                return {**value, "draft": validated_draft}
+        return value
+
+    @model_validator(mode="after")
+    def verify_draft_matches_type(self) -> CreateAndEmitClinicalDocumentPayload:
+        expected_cls = _CREATE_DRAFT_PAYLOAD_BY_TYPE[self.document_type]
+        if not isinstance(self.draft, expected_cls):
+            raise ValueError("El borrador no corresponde al documentType indicado")
+        return self
+
+
 class SupersedeClinicalDocumentPayload(BaseModel):
     replacement_document_id: UUID7
     reason: str = Field(min_length=1, max_length=500)

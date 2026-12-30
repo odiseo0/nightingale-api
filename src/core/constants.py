@@ -8,6 +8,8 @@ DELAY_BETWEEN_REQUESTS_SECONDS = 1.5
 MAX_BATCH_OPERATIONS: Literal[100] = 100
 MAX_BODY_BYTES: Literal[1048576] = 1024 * 1024
 MAX_EVIDENCE_BODY_BYTES: Literal[6291456] = 6 * 1024 * 1024
+MAX_ATTACHMENT_BYTES: Literal[15728640] = 15 * 1024 * 1024
+MAX_ATTACHMENT_BODY_BYTES: Literal[16777216] = 16 * 1024 * 1024
 MAX_OPERATION_BYTES: Literal[65536] = 64 * 1024
 MAX_PAGE_SIZE: Literal[500] = 500
 TZ = timezone(timedelta(hours=-4), name="America/Caracas")
@@ -39,6 +41,7 @@ OFFLINE_ALLOWED_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
 )
 ONLINE_ONLY_DOCUMENT_ACTIONS: frozenset[str] = frozenset(
     {
+        "CreateAndEmitClinicalDocument",
         "EmitClinicalDocument",
         "SupersedeClinicalDocument",
         "VoidClinicalDocument",

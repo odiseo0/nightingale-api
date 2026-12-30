@@ -2048,6 +2048,37 @@
       ],
       "type": "string"
     },
+    "CreateAndEmitClinicalDocumentPayload": {
+      "additionalProperties": false,
+      "description": "Discriminated online-only create-and-emit payload covering all 8 document types (D65).",
+      "properties": {
+        "documentType": {
+          "$ref": "#/$defs/DocumentType"
+        },
+        "draft": {
+          "$ref": "#/$defs/CreateClinicalDocumentDraftPayload"
+        },
+        "selectedPatientIdentifierId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selectedpatientidentifierid"
+        }
+      },
+      "required": [
+        "documentType",
+        "draft"
+      ],
+      "title": "CreateAndEmitClinicalDocumentPayload",
+      "type": "object"
+    },
     "CreateAppointmentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -2113,6 +2144,34 @@
       ],
       "title": "CreateAppointmentPayload",
       "type": "object"
+    },
+    "CreateClinicalDocumentDraftPayload": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CreatePrescriptionDraftPayload"
+        },
+        {
+          "$ref": "#/$defs/CreateDiagnosticOrderDraftPayload"
+        },
+        {
+          "$ref": "#/$defs/CreateInformedConsentDraftPayload"
+        },
+        {
+          "$ref": "#/$defs/CreateParentGuidanceDraftPayload"
+        },
+        {
+          "$ref": "#/$defs/CreateVaccinationCertificateDraftPayload"
+        },
+        {
+          "$ref": "#/$defs/CreateMedicalLeaveDraftPayload"
+        },
+        {
+          "$ref": "#/$defs/CreateMedicalCertificateDraftPayload"
+        },
+        {
+          "$ref": "#/$defs/CreateSpecialistReferralDraftPayload"
+        }
+      ]
     },
     "CreateDentalLabOrderPayload": {
       "additionalProperties": false,
@@ -4758,6 +4817,19 @@
       ],
       "title": "DiagnosticOrderItemInput",
       "type": "object"
+    },
+    "DocumentType": {
+      "enum": [
+        "prescription",
+        "diagnostic_order",
+        "parent_guidance",
+        "informed_consent",
+        "vaccination_certificate",
+        "medical_leave",
+        "medical_certificate",
+        "specialist_referral"
+      ],
+      "type": "string"
     },
     "DoseBasisMode": {
       "enum": [
@@ -15288,74 +15360,6 @@
       "title": "UpdateVaccinationCertificateDraftPayload",
       "type": "object"
     },
-    "UploadReportAttachmentPayload": {
-      "additionalProperties": false,
-      "properties": {
-        "byteSize": {
-          "maximum": 65536,
-          "minimum": 1,
-          "title": "Bytesize",
-          "type": "integer"
-        },
-        "contentBase64": {
-          "minLength": 1,
-          "title": "Contentbase64",
-          "type": "string"
-        },
-        "contentType": {
-          "enum": [
-            "application/pdf",
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-            "image/tiff",
-            "application/dicom",
-            "text/plain"
-          ],
-          "title": "Contenttype",
-          "type": "string"
-        },
-        "fileName": {
-          "minLength": 1,
-          "title": "Filename",
-          "type": "string"
-        },
-        "patientId": {
-          "format": "uuid7",
-          "title": "Patientid",
-          "type": "string"
-        },
-        "reportId": {
-          "anyOf": [
-            {
-              "format": "uuid7",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Reportid"
-        },
-        "sha256": {
-          "maxLength": 64,
-          "minLength": 64,
-          "title": "Sha256",
-          "type": "string"
-        }
-      },
-      "required": [
-        "patientId",
-        "fileName",
-        "contentType",
-        "byteSize",
-        "sha256",
-        "contentBase64"
-      ],
-      "title": "UploadReportAttachmentPayload",
-      "type": "object"
-    },
     "VoidClinicalDocumentPayload": {
       "additionalProperties": false,
       "properties": {
@@ -15703,6 +15707,36 @@
             },
             "payload": {
               "$ref": "#/$defs/CorrectPatientMeasurementPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CreateAndEmitClinicalDocument"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreateAndEmitClinicalDocumentPayload"
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "CreateAndIssuePatientCharge"
+            },
+            "payload": {
+              "$ref": "#/$defs/CreatePatientChargePayload"
             }
           },
           "required": [
@@ -18238,21 +18272,6 @@
         {
           "properties": {
             "action": {
-              "const": "UploadReportAttachment"
-            },
-            "payload": {
-              "$ref": "#/$defs/UploadReportAttachmentPayload"
-            }
-          },
-          "required": [
-            "action",
-            "payload"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "action": {
               "const": "VoidClinicalDocument"
             },
             "payload": {
@@ -18281,7 +18300,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "782c51751843dad2f59ad2de9c80036c8be2ffb2",
-    "sourceSha256": "47c6337176e4e9f4db8dc60516378cdc9c7970d5a4547fb38f3cd16d245bceb5"
+    "sourceHead": "082f24a92569e2fe303c2d7a238a645de9050b2f",
+    "sourceSha256": "a4cbbf1a494417d1ff05da0e740eb848864baae75932872e764045c404ca275d"
   }
 }

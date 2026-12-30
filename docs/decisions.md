@@ -642,6 +642,35 @@ La planificación usa las reglas de `planning-task-breakdown`; datasets, bibliot
   - **Vínculos posteriores:** cerrar una atención no bloquea vincular informes diagnósticos tardíos ni documentos clínicos de seguimiento mientras la atención permanezca en `record_status = 'valid'`.
   - **Auditoría de lectura de recibos (`ClosePatientEncounter`):** el recibo se registra con `clinical_section = 'encounters'`, por lo que las lecturas posteriores (`GET /v1/accounts/{account_id}/sync/operations/{operation_id}` y replay idempotente) registran `ControlAudit(action='ReadOperationResult')`.
 
+### D63 · Permisos de miembro unificados (`GET .../permissions` y `SetMemberPermissions`) (2026-12-29)
+
+**Aprobada en `C01` (2026-12-29)** dentro de [P-20261227-02-ux-automation-ai-api](../tasks/P-20261227-02-ux-automation-ai-api/plan.md).
+
+- **Lectura unificada (`GET /v1/accounts/{account_id}/members/{user_id}/permissions`):** devuelve en una sola respuesta autorizada solo para `owner` los bloques `clinicalPermissions`, `clinicalDocumentPermissions` (antes sin endpoint dedicado), `inventoryPermissions`, `billingPermissions` y `membershipVersion`.
+- **Escritura atómica (`SetMemberPermissions`, `onlineOnlyActions`):** aplica parches parciales por campo sobre uno o más bloques en una sola `transaction(db)` y un único incremento de `membership.version`, normalizando la jerarquía `D44` sobre `inventoryPermissions` fusionado y preservando la retrocompatibilidad con las acciones granulares previas.
+
+### D64 · Invitaciones por código/token opaco canjeable (`D06`/`D45`) y worker BCV dedicado (2026-12-29)
+
+**Aprobada en `C01` (2026-12-29)** dentro de [P-20261227-02-ux-automation-ai-api](../tasks/P-20261227-02-ux-automation-ai-api/plan.md).
+
+- **Invitaciones por código (`POST /v1/accounts/{account_id}/invitations/code` y `POST /v1/me/invitations/redeem`):** extiende `account_invitations` (migración `20261229_02`) haciendo `invitee_user_id` nullable y añadiendo `redeem_token_hash` con índice único; emite un token opaco `ngi_*` de un solo uso con vigencia de 72 h visible una sola vez, jamás almacenado en claro ni expuesto en respuestas/recibos/snapshots, y validado con `hmac.compare_digest` sin usar `email` como llave de identidad (`D45`). Conserva compatibilidad con `CreateInvitation` dirigido por `inviteeUserId`.
+- **Extracción del sincronizador BCV:** retira `_bcv_sync_loop` del lifespan ASGI de `src/application.py` hacia `scripts/bcv_sync_worker.py` protegido por `pg_try_advisory_lock` en PostgreSQL y expone `fetchedAt`/`source` (`bcvRateFetchedAt`/`bcvRateSource`) en las respuestas de tasas y cotizaciones.
+
+### D65 · Acciones online atómicas `CreateAndIssuePatientCharge` y `CreateAndEmitClinicalDocument` (2026-12-30)
+
+**Implementada para `C02` (2026-12-30)** dentro de [P-20261227-02-ux-automation-ai-api](../tasks/P-20261227-02-ux-automation-ai-api/plan.md).
+
+- **`CreateAndIssuePatientCharge` (`onlineOnlyActions`, `billing_charges`):** crea y emite un cargo en una única `transaction(db)` (`status='issued'`, `version=1`, timestamps consistentes `created_at == updated_at == issued_at`, historial `created` + `issued` y proyección inmediata a audiencia `billing`), sin dejar borradores huérfanos ante fallos ni acoplarse a `clinical_records`.
+- **`CreateAndEmitClinicalDocument` (`onlineOnlyActions`, propietario profesional activo):** payload discriminado por `documentType` que cubre los 8 tipos documentales vigentes (`prescription`, `diagnostic_order`, `informed_consent`, `parent_guidance`, `vaccination_certificate`, `medical_leave`, `medical_certificate`, `specialist_referral`), revalida `D58` (`include_confidential=False`), `D60` y `D62` (`valid_encounter_for_record`) antes de consumir secuencia, registra artefactos PDF en estado `pending` en la misma transacción y ejecuta renderizado/almacenamiento bajo demanda fuera de `transaction(db)` (`D03`). Conserva intactas las acciones `*Draft` para flujo offline o asistentes.
+
+### D66 · Adjuntos diagnósticos binarios multipart fuera de `sync/operations` (`D03`/`D47`) (2026-12-30)
+
+**Implementada para `C02` (2026-12-30)** dentro de [P-20261227-02-ux-automation-ai-api](../tasks/P-20261227-02-ux-automation-ai-api/plan.md).
+
+- **Ruta dedicada `POST /v1/accounts/{account_id}/patients/{patient_id}/report-attachments`:** subida `multipart/form-data` hasta `15 MiB` de archivo (`MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024`, DB `CHECK (byte_size <= 15728640)`) con `1 MiB` de holgura de entramado multipart (`MAX_ATTACHMENT_BODY_BYTES = 16 * 1024 * 1024`) en `PathAwareBodyLimitMiddleware` con segmentos UUID estrictos, preservando `MAX_EVIDENCE_BODY_BYTES = 6 MiB` para `billing`/`subscriptions` y `MAX_BODY_BYTES = 1 MiB` para el resto.
+- **Integridad, preflight y compensación fuera de transacción (`D03`):** ejecuta autorización y preflight antes de leer los bytes del archivo a memoria, valida tamaño, `sha256` y firmas mágicas de los 7 tipos MIME permitidos (incluyendo cabecera DICOM Part 10 `DICM` en bytes `128:132`), sube a `report_storage.save()` estrictamente fuera de `transaction(db)`, persiste metadatos/vínculo opcional/recibo/auditoría/`change_log` en una sola transacción (migración `20261230_01`), y compensa con `asyncio.shield(report_storage.delete())` fuera de transacción ante rollback, cancelación (`asyncio.CancelledError`), colisión de integridad o carrera concurrente perdida.
+- **Descarga segura y retiro de `content_base64`:** `GET .../report-attachments/{attachment_id}/content` responde con `X-Content-Type-Options: nosniff`; `UploadReportAttachment` queda retirado de `sync/operations` (conservando `InvalidateReportAttachment` y propagando metadatos `report_attachment` en `change_log` y snapshots vía `SyncSnapshotDAO.domain_presence`).
+
 ## Propuestas
 
 | ID | Propuesta, motivo y alternativa | Consecuencia / revisión |

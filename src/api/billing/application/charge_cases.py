@@ -143,7 +143,7 @@ async def apply_charge_operation(
         return Err(AccountRuleError("VALIDATION_ERROR"))
 
     if not (
-        action == "CreatePatientCharge"
+        action in ("CreatePatientCharge", "CreateAndIssuePatientCharge")
         and isinstance(payload, CreatePatientChargePayload)
         or action == "UpdatePatientCharge"
         and isinstance(payload, UpdatePatientChargePayload)
@@ -157,15 +157,18 @@ async def apply_charge_operation(
     account_id = context.account.id
     now = datetime_now()
 
-    if action == "CreatePatientCharge" and isinstance(
+    if action in ("CreatePatientCharge", "CreateAndIssuePatientCharge") and isinstance(
         payload, CreatePatientChargePayload
     ):
         data = payload
+        is_atomic_issue = action == "CreateAndIssuePatientCharge"
 
         if expected_version != 0:
             return Err(AccountRuleError("VERSION_CONFLICT"))
 
-        existing_charge = await dao_charges.get(db, entity_key)
+        existing_charge = await dao_charges.get(
+            db, entity_key, execution_options={"populate_existing": True}
+        )
         if existing_charge is not Empty:
             if existing_charge.account_id != account_id:
                 return Err(AccountObjectNotFound())
@@ -212,22 +215,29 @@ async def apply_charge_operation(
             amount, currency = resolved.amount, resolved.currency
             price_source = resolved.source
 
+        obj_in = {
+            "id": entity_key,
+            "account_id": account_id,
+            "patient_id": data.patient_id,
+            "appointment_id": data.appointment_id,
+            "encounter_id": data.encounter_id,
+            "service_id": data.service_id,
+            "description": description,
+            "amount": amount,
+            "currency": currency,
+            "price_source": price_source,
+            "created_by": context.actor.user_id,
+            "created_at": now,
+            "updated_at": now,
+        }
+        if is_atomic_issue:
+            obj_in["status"] = "issued"
+            obj_in["issued_at"] = now
+
         row = await dao_charges.create(
             db,
             commit=False,
-            obj_in={
-                "id": entity_key,
-                "account_id": account_id,
-                "patient_id": data.patient_id,
-                "appointment_id": data.appointment_id,
-                "encounter_id": data.encounter_id,
-                "service_id": data.service_id,
-                "description": description,
-                "amount": amount,
-                "currency": currency,
-                "price_source": price_source,
-                "created_by": context.actor.user_id,
-            },
+            obj_in=obj_in,
         )
         await dao_charge_histories.insert_entry(
             db,
@@ -240,6 +250,18 @@ async def apply_charge_operation(
             data.adjust_reason,
             now,
         )
+        if is_atomic_issue:
+            await dao_charge_histories.insert_entry(
+                db,
+                uuid7(),
+                row.id,
+                account_id,
+                "issued",
+                row.version,
+                context.actor.user_id,
+                None,
+                now,
+            )
 
         return Ok(await charge_effect(db, row, account_id))
 

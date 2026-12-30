@@ -1,9 +1,17 @@
+import hashlib
+import re
 from decimal import Decimal
 from typing import Literal, Self
 
-from pydantic import UUID7, AwareDatetime, ConfigDict, Field, model_validator
+from pydantic import (
+    UUID7,
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
-from src.core.constants import MAX_OPERATION_BYTES
 from src.core.schema import BaseModel, PageQuery
 
 ResultKind = Literal["numeric", "text"]
@@ -123,16 +131,83 @@ AttachmentContentType = Literal[
 ]
 
 
-class UploadReportAttachmentPayload(BaseModel):
-    patient_id: UUID7
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+class ReportAttachmentUploadInput(BaseModel):
+    """Multipart metadata for binary diagnostic report attachment uploads (D66)."""
+
+    attachment_id: UUID7
     report_id: UUID7 | None = None
-    file_name: str = Field(min_length=1)
+    file_name: str = Field(min_length=1, max_length=255)
     content_type: AttachmentContentType
-    byte_size: int = Field(ge=1, le=MAX_OPERATION_BYTES)
     sha256: str = Field(min_length=64, max_length=64)
-    content_base64: str = Field(min_length=1)
 
     model_config = ConfigDict(extra="forbid", validate_default=True)
+
+    @field_validator("file_name")
+    @classmethod
+    def check_file_name(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped or stripped in (".", ".."):
+            raise ValueError("El nombre del archivo no puede estar vacío")
+        if "/" in stripped or "\\" in stripped:
+            raise ValueError("El nombre del archivo no puede contener separadores")
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in stripped):
+            raise ValueError("El nombre del archivo contiene caracteres no permitidos")
+        return stripped
+
+    @field_validator("sha256")
+    @classmethod
+    def normalize_sha256(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if _SHA256_RE.match(normalized) is None:
+            raise ValueError("La huella SHA-256 debe tener 64 caracteres hexadecimales")
+        return normalized
+
+
+def validate_attachment_bytes(
+    content: bytes,
+    content_type: AttachmentContentType,
+    expected_sha256: str,
+    max_bytes: int,
+) -> str | None:
+    """Validate uploaded attachment bytes against size, digest and content type.
+
+    Returns None when valid or a domain error code string on rejection.
+    """
+    if not content:
+        return "VALIDATION_ERROR"
+    if len(content) > max_bytes:
+        return "ATTACHMENT_TOO_LARGE"
+    if hashlib.sha256(content).hexdigest() != expected_sha256:
+        return "SHA256_MISMATCH"
+    if content_type == "application/pdf":
+        if not content.startswith(b"%PDF-"):
+            return "INVALID_ATTACHMENT_CONTENT"
+    elif content_type == "image/png":
+        if not content.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "INVALID_ATTACHMENT_CONTENT"
+    elif content_type == "image/jpeg":
+        if not content.startswith(b"\xff\xd8\xff"):
+            return "INVALID_ATTACHMENT_CONTENT"
+    elif content_type == "image/webp":
+        if len(content) < 12 or content[:4] != b"RIFF" or content[8:12] != b"WEBP":
+            return "INVALID_ATTACHMENT_CONTENT"
+    elif content_type == "image/tiff":
+        if not content.startswith((b"II*\x00", b"MM\x00*")):
+            return "INVALID_ATTACHMENT_CONTENT"
+    elif content_type == "application/dicom":
+        if len(content) < 132 or content[128:132] != b"DICM":
+            return "INVALID_ATTACHMENT_CONTENT"
+    elif content_type == "text/plain":
+        if b"\x00" in content:
+            return "INVALID_ATTACHMENT_CONTENT"
+        try:
+            content.decode("utf-8")
+        except UnicodeDecodeError:
+            return "INVALID_ATTACHMENT_CONTENT"
+    return None
 
 
 class InvalidateReportAttachmentPayload(BaseModel):
@@ -143,6 +218,7 @@ class InvalidateReportAttachmentPayload(BaseModel):
 
 __all__ = [
     "AddDiagnosticReportResultPayload",
+    "AttachmentContentType",
     "CorrectDiagnosticReportResultPayload",
     "DiagnosticReportResultFields",
     "DiagnosticReportResultHistoryResponse",
@@ -151,7 +227,8 @@ __all__ = [
     "InvalidateDiagnosticReportResultPayload",
     "InvalidateReportAttachmentPayload",
     "ReportAttachmentResponse",
+    "ReportAttachmentUploadInput",
     "ResultKind",
     "UpdateDiagnosticReportResultPayload",
-    "UploadReportAttachmentPayload",
+    "validate_attachment_bytes",
 ]

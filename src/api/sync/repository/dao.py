@@ -3,7 +3,19 @@ from datetime import date, datetime, timedelta
 from uuid import UUID, uuid7
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import delete, func, insert, inspect, select, text, tuple_, update
+from sqlalchemy import (
+    delete,
+    func,
+    insert,
+    inspect,
+    literal,
+    literal_column,
+    select,
+    text,
+    tuple_,
+    update,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.db import DAO, is_bound_session
@@ -364,6 +376,26 @@ class OperationReceiptDAO(DAO[OperationReceipt, BaseModel, BaseModel]):
 
         return Empty if row is None else (row.action, row.clinical_section)
 
+    async def get_attachment_upload_receipt(
+        self,
+        db: AsyncSession,
+        account_id: UUID,
+        attachment_id: UUID,
+    ) -> OperationReceipt | EmptyType:
+        row = await db.scalar(
+            select(self.model)
+            .where(
+                self.model.account_id == account_id,
+                self.model.action == literal_column("'UploadReportAttachment'"),
+                self.model.entity_type == literal_column("'report_attachment'"),
+                self.model.status == literal_column("'accepted'"),
+                self.model.entity_key == literal(str(attachment_id), JSONB),
+            )
+            .order_by(self.model.completed_at.asc(), self.model.operation_id.asc())
+            .limit(1)
+        )
+        return Empty if row is None else row
+
 
 class ChangeLogDAO(DAO[ChangeLog, BaseModel, BaseModel]):
     async def purge_expired(self, db: AsyncSession) -> int:
@@ -640,7 +672,10 @@ class SyncSnapshotDAO(DAO[SyncSnapshot, BaseModel, BaseModel]):
                     EXISTS(SELECT 1 FROM nightingale.pediatric_adolescent_assessments WHERE account_id = :aid) AS clinical_pediatric_adolescent,
                     EXISTS(SELECT 1 FROM nightingale.declared_medications WHERE account_id = :aid) AS declared_medications,
                     EXISTS(SELECT 1 FROM nightingale.care_plans WHERE account_id = :aid) AS care_plans,
-                    EXISTS(SELECT 1 FROM nightingale.diagnostic_reports WHERE account_id = :aid) AS diagnostic_reports,
+                    (
+                        EXISTS(SELECT 1 FROM nightingale.diagnostic_reports WHERE account_id = :aid)
+                        OR EXISTS(SELECT 1 FROM nightingale.report_attachments WHERE account_id = :aid)
+                    ) AS diagnostic_reports,
                     EXISTS(SELECT 1 FROM nightingale.specialty_records WHERE account_id = :aid) AS specialty_records,
                     (
                         EXISTS(SELECT 1 FROM nightingale.dental_findings WHERE account_id = :aid)

@@ -56,7 +56,10 @@ from src.api.diagnostic_results.application.report_cases import (
     AttachmentStorageUnavailableError,
     read_attachment,
 )
-from src.api.diagnostic_results.domain.results import UploadReportAttachmentPayload
+from src.api.diagnostic_results.domain.results import (
+    ReportAttachmentUploadInput,
+    validate_attachment_bytes,
+)
 from src.api.specialties.domain.dental_sessions import (
     DentalLabOrderResponse,
     DentalSessionNoteResponse,
@@ -78,7 +81,7 @@ from src.api.sync.domain.downloads import SyncChange, SyncItem
 from src.api.sync.domain.operations import OperationBatch, OperationEnvelope
 from src.application import PathAwareBodyLimitMiddleware
 from src.core import Err, Ok
-from src.core.constants import MAX_OPERATION_BYTES
+from src.core.constants import MAX_ATTACHMENT_BYTES, MAX_OPERATION_BYTES
 from src.core.schema import BaseModel
 from src.core.services import report_storage
 from src.core.utils.utils import Empty
@@ -221,24 +224,20 @@ class AuditFixesTests(unittest.TestCase):
             _SampleInput(text="ok", nested={"items": ["a", "b\x00c"]})
 
     def test_attachment_content_type_allowlist(self):
-        valid = UploadReportAttachmentPayload(
-            patient_id=uuid7(),
+        valid = ReportAttachmentUploadInput(
+            attachment_id=uuid7(),
             file_name="nota.txt",
             content_type="text/plain",
-            byte_size=128,
             sha256="a" * 64,
-            content_base64="aG9sYQ==",
         )
         self.assertEqual(valid.content_type, "text/plain")
         for bad_mime in ("text/html", "image/svg+xml"):
             with self.assertRaises(ValidationError):
-                UploadReportAttachmentPayload(
-                    patient_id=uuid7(),
+                ReportAttachmentUploadInput(
+                    attachment_id=uuid7(),
                     file_name="bad.html",
                     content_type=bad_mime,
-                    byte_size=128,
                     sha256="a" * 64,
-                    content_base64="aG9sYQ==",
                 )
 
     def test_parent_guidance_artifact_match_and_pdf_render(self):
@@ -443,16 +442,17 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             _SampleInput(text="ok", nested=nested_bad)
 
-    def test_attachment_rejects_above_max_operation_bytes(self):
-        with self.assertRaises(ValidationError):
-            UploadReportAttachmentPayload(
-                patient_id=uuid7(),
-                file_name="grande.pdf",
-                content_type="application/pdf",
-                byte_size=MAX_OPERATION_BYTES + 1,
-                sha256="a" * 64,
-                content_base64="aG9sYQ==",
-            )
+    def test_attachment_rejects_above_max_attachment_bytes(self):
+        oversized = b"%PDF-" + (b"0" * MAX_ATTACHMENT_BYTES)
+        self.assertEqual(
+            validate_attachment_bytes(
+                oversized,
+                "application/pdf",
+                "a" * 64,
+                MAX_ATTACHMENT_BYTES,
+            ),
+            "ATTACHMENT_TOO_LARGE",
+        )
 
     async def test_read_attachment_distinguishes_missing_bytes_from_storage_outage(
         self,
@@ -1035,7 +1035,10 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             return None
 
         middleware = PathAwareBodyLimitMiddleware(
-            noop_app, default_max_bytes=1024, upload_max_bytes=6144
+            noop_app,
+            default_max_bytes=1024,
+            upload_max_bytes=6144,
+            attachment_max_bytes=15360,
         )
         middleware._default = AsyncMock(
             side_effect=lambda s, r, se: captured.append("default")
@@ -1043,8 +1046,12 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
         middleware._upload = AsyncMock(
             side_effect=lambda s, r, se: captured.append("upload")
         )
+        middleware._attachment = AsyncMock(
+            side_effect=lambda s, r, se: captured.append("attachment")
+        )
 
         account_id = uuid7()
+        patient_id = uuid7()
         report_id = uuid7()
         await middleware(
             {"type": "http", "method": "POST", "path": "/v1/patient/billing/reports"},
@@ -1064,12 +1071,21 @@ class RootCauseFixTests(unittest.IsolatedAsyncioTestCase):
             {
                 "type": "http",
                 "method": "POST",
+                "path": f"/v1/accounts/{account_id}/patients/{patient_id}/report-attachments",
+            },
+            AsyncMock(),
+            AsyncMock(),
+        )
+        await middleware(
+            {
+                "type": "http",
+                "method": "POST",
                 "path": f"/v1/accounts/{account_id}/sync/operations",
             },
             AsyncMock(),
             AsyncMock(),
         )
-        self.assertEqual(captured, ["upload", "upload", "default"])
+        self.assertEqual(captured, ["upload", "upload", "attachment", "default"])
 
     async def test_snapshot_billing_paginates_over_500_charges_and_loads_all_payments(
         self,

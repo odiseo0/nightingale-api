@@ -11,6 +11,7 @@ from src.api.accounts.domain.accounts import (
 from src.api.accounts.domain.errors import AccountObjectNotFound, AccountRuleError
 from src.api.authorization.domain.errors import AccessDenied
 from src.api.clinical_documents.application.document_cases import (
+    create_and_emit_clinical_document,
     create_diagnostic_order_draft,
     create_informed_consent_draft,
     create_medical_certificate_draft,
@@ -36,6 +37,7 @@ from src.api.clinical_documents.application.history_cases import (
 )
 from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
+    CreateAndEmitClinicalDocumentPayload,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
     CreateMedicalCertificateDraftPayload,
@@ -283,6 +285,18 @@ async def apply_clinical_document_operation(
             entity_key,
             expected_version,
             payload,
+            operation_id=operation_id,
+        )
+    elif action == "CreateAndEmitClinicalDocument":
+        if expected_version != 0 or not isinstance(
+            payload, CreateAndEmitClinicalDocumentPayload
+        ):
+            return Err(AccountRuleError("VALIDATION_ERROR"))
+        outcome = await create_and_emit_clinical_document(
+            db,
+            context,
+            payload,
+            document_id=entity_key,
             operation_id=operation_id,
         )
     elif action == "EmitClinicalDocument":

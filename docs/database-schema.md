@@ -2368,9 +2368,9 @@ Contiene las columnas de §13.4 más `action`,`actor_user_id`,`operation_id`,`ch
 | `account_id`,`patient_id` | `uuid` | Sí | Sin valor | FK a ficha | Ámbito. |
 | `file_name` | `text` | Sí | Sin valor | Texto no vacío | Nombre original. |
 | `content_type` | `text` | Sí | Sin valor | Texto no vacío | Tipo MIME declarado y verificado en carga. |
-| `byte_size` | `bigint` | Sí | Sin valor | CHECK positivo | Tamaño verificado. |
-| `sha256` | `text` | Sí | Sin valor | Texto fijo 64 hex | Huella de integridad calculada en carga. |
-| `storage_key` | `text` | Sí | Sin valor | Texto no vacío; UQ parcial por vigencia | Clave interna en S3; nunca URL. |
+| `byte_size` | `bigint` | Sí | Sin valor | CHECK positivo y `<= 15728640` (`ck_report_attachments_byte_size_max`, 15 MiB) | Tamaño verificado. |
+| `sha256` | `text` | Sí | Sin valor | Texto fijo 64 hex; índice no único `ix_report_attachments_account_sha256 (account_id, sha256)` | Huella de integridad calculada en carga. |
+| `storage_key` | `text` | Sí | Sin valor | Texto no vacío; UQ no parcial `uq_report_attachments_storage_key (account_id, storage_key)` | Clave interna en objeto-almacén; nunca URL. |
 | `uploaded_at` | `timestamptz` | Sí | Sin valor | CHECK finito | Carga confirmada. |
 | `record_status` | `text` | Sí | `valid` | CHECK común | Validez. |
 | `correction_reason` | `text` | No | Nulo | Texto no vacío | Motivo opcional. |
@@ -2378,7 +2378,7 @@ Contiene las columnas de §13.4 más `action`,`actor_user_id`,`operation_id`,`ch
 | `created_at`,`updated_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK temporal/finito | Aceptaciones. |
 | `version` | `integer` | Sí | 1 | FK diferida; CHECK positivo | Versión actual. |
 
-F171 a ficha; F172/F173 autores; F174 diferida a historia. Índices `(account_id,patient_id,record_status,id)` y único de huella por cuenta. La carga confirma bytes y huella fuera de la aceptación del informe; el borrado de bytes huérfanos es operación posterior, no transaccional. Conocer `storage_key` no concede acceso: la descarga exige autorización vigente y entrega los bytes por una vuelta reautorizada.
+F171 a ficha; F172/F173 autores; F174 diferida a historia. Índices `(account_id,patient_id,record_status,id)`, único no parcial `uq_report_attachments_storage_key (account_id,storage_key)`, no único `ix_report_attachments_account_sha256 (account_id,sha256)` e índice parcial `ix_operation_receipts_attachment_uploads (account_id,entity_key) WHERE action='UploadReportAttachment' AND entity_type='report_attachment' AND status='accepted'` en `operation_receipts` (migración `20261230_01`, `D66`). La carga confirma bytes y huella fuera de `transaction(db)`; ante fallo de commit o carrera perdida, compensa borrando el objeto con `report_storage.delete()` fuera de la transacción. Conocer `storage_key` no concede acceso: la descarga exige autorización vigente y entrega los bytes con `X-Content-Type-Options: nosniff` por una ruta reautorizada.
 
 ### 13.7 `report_attachment_histories`
 
@@ -2994,7 +2994,7 @@ Un CHECK de coherencia exige que la conversión sea completa o ausente: `exchang
 - El saldo se coordina bloqueando la fila del cargo (`SELECT ... FOR UPDATE`) dentro de la transacción que aprueba o registra el pago: dos aprobaciones simultáneas no pueden exceder el total ni duplicar el pago (§13.3); la UQ de origen y el CHECK de moneda son la última línea de defensa.
 - Un cargo con pagos `active` no puede cancelarse: la cancelación verifica dentro del mismo bloqueo que no existan pagos vigentes; corregir exige anularlos primero (D27).
 - La moneda del pago debe igualar la del cargo; la conversión VES→USD es explícita y previa, con redondeo half-up a dos decimales registrado (D25).
-- Toda escritura usa DAOs `commit=False` dentro de la transacción del caso de uso. Las operaciones batch `IssuePatientCharge`/`CancelPatientCharge` confirman recibo, auditoría, historia y `change_log`; `CreatePatientCharge`/`UpdatePatientCharge` confirman recibo, auditoría e historia sin `change_log` (migración `20261223_03`); las rutas HTTP de pago/aprobación/anulación confirman estado y `audit_events` (`record_control`) sin `operation_receipts` ni `change_log` (`api-v1.md` §16.2). El índice único parcial `uq_audit_events_annul_payment_op` sobre `audit_events (account_id, action, correlation_id) WHERE action = 'AnnulPatientPayment' AND outcome = 'accepted' AND correlation_id IS NOT NULL` (migración `20261223_04`) garantiza idempotencia concurrente en anulaciones.
+- Toda escritura usa DAOs `commit=False` dentro de la transacción del caso de uso. Las operaciones batch `CreateAndIssuePatientCharge`/`IssuePatientCharge`/`CancelPatientCharge` confirman recibo, auditoría, historia y `change_log`; `CreatePatientCharge`/`UpdatePatientCharge` confirman recibo, auditoría e historia sin `change_log` (migración `20261223_03`); las rutas HTTP de pago/aprobación/anulación confirman estado y `audit_events` (`record_control`) sin `operation_receipts` ni `change_log` (`api-v1.md` §16.2). El índice único parcial `uq_audit_events_annul_payment_op` sobre `audit_events (account_id, action, correlation_id) WHERE action = 'AnnulPatientPayment' AND outcome = 'accepted' AND correlation_id IS NOT NULL` (migración `20261223_04`) garantiza idempotencia concurrente en anulaciones.
 - `nightingale_runtime` recibe los privilegios mínimos por DAO; el detalle de grants se fija en la migración de T11/T12. El rol operativo no ejecuta DDL.
 - El downgrade elimina las cuatro tablas en orden de dependencias sin tocar el resto del esquema.
 

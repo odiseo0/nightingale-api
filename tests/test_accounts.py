@@ -148,7 +148,7 @@ class AccessMatrixTests(unittest.TestCase):
                 CompleteCarePlanAction InvalidateCarePlanAction AddCarePlanReview
                 InvalidateCarePlanReview CreateDiagnosticReport UpdateDiagnosticReport
                 CorrectDiagnosticReport AddDiagnosticReportResult UpdateDiagnosticReportResult
-                InvalidateDiagnosticReportResult UploadReportAttachment
+                InvalidateDiagnosticReportResult
                 InvalidateReportAttachment CreateSpecialtyTemplate UpdateSpecialtyTemplate
                 RetireSpecialtyTemplate CaptureSpecialtyRecord UpdateSpecialtyRecord
                 InvalidateSpecialtyRecord RecordDentalFinding UpdateDentalFinding
@@ -162,7 +162,7 @@ class AccessMatrixTests(unittest.TestCase):
                 UpdateAccountDetails UpdateAccountPolicy UpdateAccountSpecialtyModules SetAccountStatus RevokeAccountDevice RestoreAccountDevice
                 UpdateProfessionalProfile CreateService UpdateService SetServiceStatus SetServicePrice OfferService
                 UpdateServiceOffer SetServiceOfferStatus SetServiceOfferPrice RemoveServiceOfferPrice
-                CreatePatientCharge UpdatePatientCharge IssuePatientCharge CancelPatientCharge
+                CreatePatientCharge CreateAndIssuePatientCharge UpdatePatientCharge IssuePatientCharge CancelPatientCharge
                 SetMemberBillingPermissions CreatePrescriptionDraft UpdatePrescriptionDraft
                 CreateDiagnosticOrderDraft UpdateDiagnosticOrderDraft CreateInformedConsentDraft
                 UpdateInformedConsentDraft CreateParentGuidanceDraft UpdateParentGuidanceDraft
@@ -170,7 +170,7 @@ class AccessMatrixTests(unittest.TestCase):
                 CreateMedicalLeaveDraft UpdateMedicalLeaveDraft
                 CreateMedicalCertificateDraft UpdateMedicalCertificateDraft
                 CreateSpecialistReferralDraft UpdateSpecialistReferralDraft
-                EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument
+                CreateAndEmitClinicalDocument EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument
                 ClosePatientEncounter
                 SetMemberClinicalDocumentPermissions SetMemberInventoryPermissions SetMemberPermissions
                 RecordInventoryUsage SubmitInventoryCycleCount CreateInventoryLocation

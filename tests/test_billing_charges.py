@@ -527,6 +527,76 @@ class ChargeOperationTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsInstance(matched, Ok)
 
+    async def test_create_and_issue_atomically_issues_and_emits_change_log(self):
+        async with self.sessions() as db, db.begin():
+            charge_id = uuid7()
+            result = await apply_charge_operation(
+                db,
+                context(),
+                "CreateAndIssuePatientCharge",
+                charge_id,
+                0,
+                CreatePatientChargePayload.model_validate(
+                    {
+                        "patientId": str(PATIENT_ID),
+                        "serviceId": str(SERVICE_ID),
+                    }
+                ),
+            )
+            self.assertIsInstance(result, Ok)
+            assert isinstance(result, Ok)
+            assert isinstance(result.value.state, ChargeResponse)
+            self.assertEqual(result.value.state.status, "issued")
+            self.assertIsNotNone(result.value.state.issued_at)
+            self.assertEqual(result.value.state.version, 1)
+            self.assertEqual(len(result.value.changes), 1)
+            self.assertEqual(
+                (
+                    result.value.changes[0].entity_type,
+                    result.value.changes[0].audience,
+                ),
+                ("billing_charge", "billing"),
+            )
+            actions = await db.scalar(
+                text(
+                    "SELECT array_agg(action ORDER BY created_at, id) "
+                    "FROM nightingale.charge_histories WHERE charge_id=:id"
+                ),
+                {"id": charge_id},
+            )
+            self.assertEqual(actions, ["created", "issued"])
+
+    async def test_create_and_issue_failure_leaves_no_orphan_draft(self):
+        async with self.sessions() as db, db.begin():
+            await self.admin.execute(
+                f"DELETE FROM nightingale.service_prices WHERE service_id='{SERVICE_ID}'"
+            )
+            charge_id = uuid7()
+            result = await apply_charge_operation(
+                db,
+                context(),
+                "CreateAndIssuePatientCharge",
+                charge_id,
+                0,
+                CreatePatientChargePayload.model_validate(
+                    {
+                        "patientId": str(PATIENT_ID),
+                        "serviceId": str(SERVICE_ID),
+                    }
+                ),
+            )
+            self.assertIsInstance(result, Err)
+            assert isinstance(result, Err)
+            assert isinstance(result.error, AccountRuleError)
+            self.assertEqual(result.error.code, "PRICE_NOT_DEFINED")
+            count = await db.scalar(
+                text(
+                    "SELECT count(*) FROM nightingale.patient_charges WHERE id=:id"
+                ),
+                {"id": charge_id},
+            )
+            self.assertEqual(count, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

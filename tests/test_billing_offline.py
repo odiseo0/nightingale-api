@@ -47,6 +47,7 @@ class OfflineIntentTests(unittest.TestCase):
         online = set(caps.online_only_actions)
         for action in (
             "SetMemberBillingPermissions",
+            "CreateAndIssuePatientCharge",
             "IssuePatientCharge",
             "CancelPatientCharge",
         ):

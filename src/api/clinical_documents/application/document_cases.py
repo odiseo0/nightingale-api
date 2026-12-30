@@ -43,6 +43,7 @@ from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentQuery,
     ClinicalDocumentResponse,
     CopyKind,
+    CreateAndEmitClinicalDocumentPayload,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
     CreateMedicalCertificateDraftPayload,
@@ -108,7 +109,10 @@ from src.api.clinical_records.application.immunizations_cases import (
     default_schedule_profile_for_account,
 )
 from src.api.clinical_records.application.timeline_cases import project_stage3_entry
-from src.api.encounters.application.encounters_cases import encounter_for_record
+from src.api.encounters.application.encounters_cases import (
+    encounter_for_record,
+    valid_encounter_for_record,
+)
 from src.api.patients.application.patients_cases import (
     clinical_date,
     clinical_patient,
@@ -165,6 +169,34 @@ def _document_status(value: str) -> DocumentStatus:
     if value == "voided":
         return "voided"
     raise ValueError(f"Unsupported document status: {value}")
+
+
+def _copy_kinds_for_document_type(doc_type: DocumentType) -> tuple[CopyKind, ...]:
+    if doc_type == "prescription":
+        return ("pharmacy", "patient")
+    if doc_type == "informed_consent":
+        return ("informed_consent",)
+    if doc_type == "parent_guidance":
+        return ("parent_guidance",)
+    if doc_type == "vaccination_certificate":
+        return ("vaccination_certificate",)
+    if doc_type == "medical_leave":
+        return ("medical_leave",)
+    if doc_type == "medical_certificate":
+        return ("medical_certificate",)
+    if doc_type == "specialist_referral":
+        return ("specialist_referral",)
+    return ("diagnostic_order",)
+
+
+def _is_minor_on_date(birth_date, on_date) -> bool:
+    if birth_date is None:
+        return False
+    return (
+        on_date.year
+        - birth_date.year
+        - ((on_date.month, on_date.day) < (birth_date.month, birth_date.day))
+    ) < 18
 
 
 def _can_read(context: AccountContext) -> bool:
@@ -2010,23 +2042,334 @@ async def emit_clinical_document(
     doc.version += 1
     await dao_documents.flush(db)
 
-    copy_kinds: tuple[CopyKind, ...] = (
-        ("pharmacy", "patient")
-        if doc_type == "prescription"
-        else ("informed_consent",)
-        if doc_type == "informed_consent"
-        else ("parent_guidance",)
-        if doc_type == "parent_guidance"
-        else ("vaccination_certificate",)
-        if doc_type == "vaccination_certificate"
-        else ("medical_leave",)
-        if doc_type == "medical_leave"
-        else ("medical_certificate",)
-        if doc_type == "medical_certificate"
-        else ("specialist_referral",)
-        if doc_type == "specialist_referral"
-        else ("diagnostic_order",)
+    copy_kinds = _copy_kinds_for_document_type(doc_type)
+    artifacts = [
+        ClinicalDocumentArtifact(
+            id=uuid7(),
+            account_id=context.account.id,
+            document_id=doc.id,
+            copy_kind=copy_kind,
+            template_version=doc.template_version,
+            status="pending",
+            attempt_count=0,
+            created_at=now,
+            updated_at=now,
+        )
+        for copy_kind in copy_kinds
+    ]
+    await dao_artifacts.add_many(db, artifacts)
+
+    state = _to_response(
+        doc,
+        rx_items,
+        order_items,
+        artifacts,
+        medical_leave=medical_leave_detail,
+        medical_certificate=medical_certificate_detail,
+        specialist_referral=specialist_referral_detail,
     )
+    await _record_history(
+        db,
+        doc,
+        event_kind="issued",
+        actor_user_id=context.actor.user_id,
+        operation_id=operation_id,
+        state=state,
+        occurred_at=now,
+    )
+    await project_stage3_entry(
+        db,
+        context.account.id,
+        patient_id=doc.patient_id,
+        entry_type="clinical_document",
+        entry_id=doc.id,
+        source_section="clinical_documents",
+        occurrence_date=issued_date.isoformat(),
+        occurred_at=now,
+        date_precision="day",
+        accepted_at=now,
+        entity_version=doc.version,
+        record_status="valid",
+    )
+    return Ok(state)
+
+
+async def create_and_emit_clinical_document(
+    db: AsyncSession,
+    context: AccountContext,
+    payload: CreateAndEmitClinicalDocumentPayload,
+    *,
+    document_id: UUID | None = None,
+    operation_id: UUID | None = None,
+    qr_token: str | None = None,
+) -> Result[
+    ClinicalDocumentResponse,
+    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+]:
+    """Create and emit any of the 8 clinical document types atomically in 1 transaction (D65).
+
+    Validates permissions, specialty module gates, professional profile, links (D58/D62),
+    patient snapshot and QR signing key before consuming a document sequence number or
+    inserting any row. Artifacts are created in `pending` state; PDF rendering and
+    storage happen on demand outside `transaction(db)` (D03).
+    """
+    if not _can_emit(context):
+        return Err(AccessDenied())
+
+    doc_type = payload.document_type
+    draft = payload.draft
+
+    if doc_type == "informed_consent" and not has_dentistry_module(context):
+        return Err(AccessDenied())
+    if doc_type in ("parent_guidance", "vaccination_certificate") and not (
+        has_pediatrics_module(context)
+    ):
+        return Err(AccessDenied())
+
+    professional_result = await own_professional(db, context.actor.user_id)
+    if isinstance(professional_result, Err):
+        return Err(ClinicalDocumentRuleError("PROFESSIONAL_PROFILE_REQUIRED"))
+    linked_professional = await account_professional(
+        db, context, professional_result.value.id, own=True
+    )
+    if isinstance(linked_professional, Err):
+        return Err(ClinicalDocumentRuleError("PROFESSIONAL_PROFILE_REQUIRED"))
+    professional = linked_professional.value
+
+    if document_id is not None:
+        existing = await dao_documents.get(
+            db, document_id, execution_options={"populate_existing": True}
+        )
+        if existing is not Empty:
+            if existing.account_id != context.account.id:
+                return Err(ClinicalDocumentNotFound())
+            return Err(ClinicalDocumentRuleError("VERSION_CONFLICT", existing.version))
+
+    patient = await lock_clinical_patient(db, context.account.id, draft.patient_id)
+    if patient is Empty:
+        return Err(ClinicalDocumentNotFound())
+    if not await encounter_appointment(
+        db, context.account.id, draft.patient_id, draft.appointment_id
+    ):
+        return Err(ClinicalDocumentNotFound())
+    # D58 + D62: linked encounter must be valid (open or closed, never entered-in-error)
+    # and non-confidential.
+    if draft.encounter_id is not None and not await valid_encounter_for_record(
+        db,
+        context.account.id,
+        draft.patient_id,
+        draft.encounter_id,
+        include_confidential=False,
+    ):
+        return Err(ClinicalDocumentRuleError("INVALID_ENCOUNTER_LINK"))
+
+    patient_snapshot_result = await build_patient_snapshot(
+        db,
+        context.account.id,
+        draft.patient_id,
+        selected_patient_identifier_id=payload.selected_patient_identifier_id,
+        document_version=None,
+    )
+    if isinstance(patient_snapshot_result, Err):
+        return patient_snapshot_result
+
+    now = await clinical_server_time(db)
+    issued_date = await clinical_date(db, context.account.time_zone, now)
+    doc_id = document_id or uuid7()
+
+    # Validate QR signing key before consuming a document sequence number.
+    if doc_type == "informed_consent":
+        qr_token_hash = None
+    else:
+        raw_qr_token = (
+            qr_token
+            if qr_token is not None
+            else derive_document_qr_token(context.account.id, doc_id, now)
+        )
+        if raw_qr_token is None:
+            return Err(ClinicalDocumentRuleError("QR_SIGNING_KEY_NOT_CONFIGURED"))
+        qr_token_hash = hashlib.sha256(raw_qr_token.encode("ascii")).hexdigest()
+
+    header_snapshot = build_account_header_snapshot(context.account)
+    professional_snapshot = build_professional_snapshot(professional)
+    patient_snapshot = patient_snapshot_result.value
+
+    resolved_schedule_profile: str | None = None
+    guardian_snapshot_json: dict[str, object] | None = None
+    vaccination_snapshot_json: dict[str, object] | None = None
+    if isinstance(draft, CreateVaccinationCertificateDraftPayload):
+        resolved_schedule_profile = (
+            draft.schedule_profile
+            or default_schedule_profile_for_account(context.account)
+        )
+        guardian_snapshot = (
+            await build_guardian_snapshot(db, context.account.id, draft.patient_id, now)
+            if _is_minor_on_date(patient_snapshot.birth_date, issued_date)
+            else None
+        )
+        vaccination_snapshot = await build_vaccination_snapshot(
+            db,
+            context.account.id,
+            draft.patient_id,
+            patient_snapshot.birth_date,
+            issued_date,
+            resolved_schedule_profile,
+        )
+        guardian_snapshot_json = (
+            guardian_snapshot.model_dump(mode="json", by_alias=True)
+            if guardian_snapshot is not None
+            else None
+        )
+        vaccination_snapshot_json = vaccination_snapshot.model_dump(
+            mode="json", by_alias=True
+        )
+
+    sequence_value = await dao_sequences.next_value(
+        db, context.account.id, doc_type, issued_date.year, now
+    )
+    document_number = format_document_number(doc_type, issued_date.year, sequence_value)
+
+    doc = ClinicalDocument(
+        id=doc_id,
+        account_id=context.account.id,
+        patient_id=draft.patient_id,
+        document_type=doc_type,
+        status="issued",
+        appointment_id=draft.appointment_id,
+        encounter_id=draft.encounter_id,
+        professional_id=professional.id,
+        draft_author_user_id=context.actor.user_id,
+        issued_by_user_id=context.actor.user_id,
+        document_number=document_number,
+        issued_at=now,
+        issued_date=issued_date,
+        issued_time_zone=context.account.time_zone,
+        general_instructions=(
+            draft.general_instructions
+            if isinstance(
+                draft,
+                (
+                    CreatePrescriptionDraftPayload,
+                    CreateDiagnosticOrderDraftPayload,
+                    CreateInformedConsentDraftPayload,
+                    CreateParentGuidanceDraftPayload,
+                    CreateVaccinationCertificateDraftPayload,
+                ),
+            )
+            else None
+        ),
+        safety_netting_notes=(
+            draft.safety_netting_notes
+            if isinstance(
+                draft, (CreatePrescriptionDraftPayload, CreateParentGuidanceDraftPayload)
+            )
+            else None
+        ),
+        anticipatory_guidance_notes=(
+            draft.anticipatory_guidance_notes
+            if isinstance(
+                draft, (CreatePrescriptionDraftPayload, CreateParentGuidanceDraftPayload)
+            )
+            else None
+        ),
+        clinical_reason=(
+            draft.clinical_reason
+            if isinstance(draft, CreateDiagnosticOrderDraftPayload)
+            else None
+        ),
+        procedure_name=(
+            draft.procedure_name
+            if isinstance(draft, CreateInformedConsentDraftPayload)
+            else None
+        ),
+        teeth_fdi=(
+            draft.teeth_fdi
+            if isinstance(draft, CreateInformedConsentDraftPayload)
+            else None
+        ),
+        specific_risks=(
+            draft.specific_risks
+            if isinstance(draft, CreateInformedConsentDraftPayload)
+            else None
+        ),
+        alternatives_discussed=(
+            draft.alternatives_discussed
+            if isinstance(draft, CreateInformedConsentDraftPayload)
+            else None
+        ),
+        header_snapshot_json=header_snapshot.model_dump(mode="json", by_alias=True),
+        professional_snapshot_json=professional_snapshot.model_dump(
+            mode="json", by_alias=True
+        ),
+        patient_snapshot_json=patient_snapshot.model_dump(mode="json", by_alias=True),
+        schedule_profile=resolved_schedule_profile,
+        guardian_snapshot_json=guardian_snapshot_json,
+        vaccination_snapshot_json=vaccination_snapshot_json,
+        template_version=CLINICAL_DOCUMENT_TEMPLATE_VERSION,
+        qr_token_hash=qr_token_hash,
+        created_at=now,
+        updated_at=now,
+        version=1,
+    )
+    await dao_documents.add(db, doc)
+
+    rx_items: list[PrescriptionItem] = []
+    order_items: list[DiagnosticOrderItem] = []
+    medical_leave_detail: MedicalLeaveDetail | None = None
+    medical_certificate_detail: MedicalCertificateDetail | None = None
+    specialist_referral_detail: SpecialistReferralDetail | None = None
+
+    if isinstance(draft, CreatePrescriptionDraftPayload):
+        rx_items = _build_rx_item_rows(context.account.id, doc.id, draft.items)
+        await dao_rx_items.replace_for_document(db, context.account.id, doc.id, rx_items)
+    elif isinstance(draft, CreateDiagnosticOrderDraftPayload):
+        order_items = _build_order_item_rows(context.account.id, doc.id, draft.items)
+        await dao_order_items.replace_for_document(
+            db, context.account.id, doc.id, order_items
+        )
+    elif isinstance(draft, CreateMedicalLeaveDraftPayload):
+        medical_leave_detail = MedicalLeaveDetail(
+            account_id=context.account.id,
+            document_id=doc.id,
+            document_type="medical_leave",
+            scope=draft.scope,
+            start_date=draft.start_date,
+            end_date=draft.end_date,
+            rest_days=(draft.end_date - draft.start_date).days + 1,
+            include_diagnosis=draft.include_diagnosis,
+            diagnosis_text=draft.diagnosis_text if draft.include_diagnosis else None,
+            recommendations=draft.recommendations,
+        )
+        await dao_medical_leave_details.upsert_for_document(db, medical_leave_detail)
+    elif isinstance(draft, CreateMedicalCertificateDraftPayload):
+        medical_certificate_detail = MedicalCertificateDetail(
+            account_id=context.account.id,
+            document_id=doc.id,
+            document_type="medical_certificate",
+            purpose=draft.purpose,
+            certificate_body=draft.certificate_body,
+            recipient=draft.recipient,
+        )
+        await dao_medical_certificate_details.upsert_for_document(
+            db, medical_certificate_detail
+        )
+    elif isinstance(draft, CreateSpecialistReferralDraftPayload):
+        specialist_referral_detail = SpecialistReferralDetail(
+            account_id=context.account.id,
+            document_id=doc.id,
+            document_type="specialist_referral",
+            target_specialty=draft.target_specialty,
+            priority=draft.priority,
+            referral_reason=draft.referral_reason,
+            clinical_summary=draft.clinical_summary,
+            studies_summary=draft.studies_summary,
+            target_professional_name=draft.target_professional_name,
+        )
+        await dao_specialist_referral_details.upsert_for_document(
+            db, specialist_referral_detail
+        )
+
+    copy_kinds = _copy_kinds_for_document_type(doc_type)
     artifacts = [
         ClinicalDocumentArtifact(
             id=uuid7(),

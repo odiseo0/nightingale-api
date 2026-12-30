@@ -174,7 +174,7 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
             "clinical_record",
         ),
         (
-            "CreateDiagnosticReport UpdateDiagnosticReport CorrectDiagnosticReport AddDiagnosticReportResult UpdateDiagnosticReportResult InvalidateDiagnosticReportResult UploadReportAttachment InvalidateReportAttachment",
+            "CreateDiagnosticReport UpdateDiagnosticReport CorrectDiagnosticReport AddDiagnosticReportResult UpdateDiagnosticReportResult InvalidateDiagnosticReportResult InvalidateReportAttachment",
             False,
             "diagnostic_reports",
             "clinical_record",
@@ -214,7 +214,7 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
             "own_offer",
         ),
         (
-            "CreatePatientCharge UpdatePatientCharge IssuePatientCharge CancelPatientCharge",
+            "CreatePatientCharge CreateAndIssuePatientCharge UpdatePatientCharge IssuePatientCharge CancelPatientCharge",
             False,
             None,
             "billing_charge",
@@ -227,7 +227,7 @@ def operation_policies() -> Mapping[str, OperationPolicy]:
             "clinical_document",
         ),
         (
-            "EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument",
+            "CreateAndEmitClinicalDocument EmitClinicalDocument SupersedeClinicalDocument VoidClinicalDocument",
             True,
             None,
             "clinical_document",
@@ -500,7 +500,7 @@ def projection_audiences() -> Mapping[str, tuple[str, ...]]:
         ("care_plan_review", "AddCarePlanReview"),
         ("diagnostic_report", "CreateDiagnosticReport"),
         ("diagnostic_report_result", "AddDiagnosticReportResult"),
-        ("report_attachment", "UploadReportAttachment"),
+        ("report_attachment", "InvalidateReportAttachment"),
         ("specialty_template", "CreateSpecialtyTemplate"),
         ("specialty_record", "CaptureSpecialtyRecord"),
         ("dental_finding", "RecordDentalFinding"),

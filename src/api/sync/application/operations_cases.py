@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import hmac
 import json
-from collections.abc import Mapping
+import logging
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
@@ -104,7 +107,16 @@ from src.api.clinical_records.domain.pediatric_development import (
     RecordPediatricScreeningPayload,
 )
 from src.api.diagnostic_results.application.report_cases import (
+    AttachmentStorageUnavailableError,
     apply_diagnostic_operation,
+    persist_report_attachment_upload,
+    preflight_report_attachment_upload,
+    resolve_report_attachment_conflict,
+)
+from src.api.diagnostic_results.domain.results import (
+    ReportAttachmentResponse,
+    ReportAttachmentUploadInput,
+    validate_attachment_bytes,
 )
 from src.api.encounters.application.addenda_cases import (
     apply_encounter_addendum_operation,
@@ -186,11 +198,15 @@ from src.api.sync.domain.operations import (
 )
 from src.api.sync.repository.dao import dao_changes, dao_heads, dao_receipts
 from src.core import Err, Ok, Result
-from src.core.db import DAOError, is_bound_session, transaction
+from src.core.constants import MAX_ATTACHMENT_BYTES
+from src.core.db import DAOError, DAOIntegrityError, is_bound_session, transaction
 from src.core.schema import ApiError, BaseModel
 from src.core.schema.http import FieldError
+from src.core.services import report_storage
 from src.core.services.device_tokens import parse_token
 from src.core.utils.utils import Empty
+
+_logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -674,7 +690,6 @@ _ACTION_ENTITY_TYPES: dict[str, str] = {
     "AddDiagnosticReportResult": "diagnostic_report_result",
     "UpdateDiagnosticReportResult": "diagnostic_report_result",
     "InvalidateDiagnosticReportResult": "diagnostic_report_result",
-    "UploadReportAttachment": "report_attachment",
     "InvalidateReportAttachment": "report_attachment",
     "CreateSpecialtyTemplate": "specialty_template",
     "UpdateSpecialtyTemplate": "specialty_template",
@@ -1999,6 +2014,413 @@ async def redeem_invitation(
         redeem_token_hash=token_hash,
     )
     return _unwrap_invitation_acceptance(result)
+
+
+type _AttachmentUploadError = (
+    InvalidCredential
+    | AccountNotFound
+    | AccountObjectNotFound
+    | AccountRuleError
+    | AccessDenied
+    | CommerciallySuspended
+    | AttachmentStorageUnavailableError
+)
+
+
+class _AbortAttachmentCommit(Exception):
+    def __init__(self, outcome: Err[_AttachmentUploadError]) -> None:
+        super().__init__()
+        self.outcome = outcome
+
+
+async def _compensate_storage_delete(
+    storage_key: str, account_id: UUID, attachment_id: UUID
+) -> None:
+    try:
+        await report_storage.delete(storage_key)
+    except report_storage.StorageError:
+        _logger.warning(
+            "Failed to compensate uploaded report attachment storage object "
+            "(account_id=%s, attachment_id=%s)",
+            account_id,
+            attachment_id,
+        )
+
+
+def _attachment_upload_request_hash(
+    account_id: UUID,
+    patient_id: UUID,
+    upload: ReportAttachmentUploadInput,
+) -> bytes:
+    return hashlib.sha256(
+        (
+            f"UploadReportAttachment:{account_id}:{patient_id}:"
+            f"{upload.attachment_id}:{upload.report_id or ''}:"
+            f"{upload.sha256}:{upload.content_type}:{upload.file_name}"
+        ).encode("utf-8")
+    ).digest()
+
+
+async def _record_attachment_replay_audit(
+    db: AsyncSession,
+    context: AccountContext,
+    account_id: UUID,
+    attachment_id: UUID,
+    receipt_operation_id: UUID | None,
+    correlation_id: UUID,
+    now: datetime,
+) -> None:
+    await record_control(
+        db,
+        ControlAudit(
+            account_id=account_id,
+            actor_user_id=context.actor.user_id,
+            actor_device_id=context.actor.device_id,
+            action="ReadOperationResult"
+            if receipt_operation_id is not None
+            else "ReadReportAttachment",
+            object_type="operation_result"
+            if receipt_operation_id is not None
+            else "report_attachment",
+            object_key=str(receipt_operation_id or attachment_id),
+            outcome="accepted",
+            correlation_id=correlation_id,
+            occurred_at=now,
+        ),
+    )
+
+
+async def upload_report_attachment_multipart(
+    db: AsyncSession,
+    credential: str | None,
+    account_id: UUID,
+    patient_id: UUID,
+    upload: ReportAttachmentUploadInput,
+    read_content: Callable[[], Awaitable[bytes]],
+    correlation_id: UUID,
+) -> Result[
+    ReportAttachmentResponse,
+    InvalidCredential
+    | AccountNotFound
+    | AccountObjectNotFound
+    | AccountRuleError
+    | AccessDenied
+    | CommerciallySuspended
+    | AttachmentStorageUnavailableError,
+]:
+    """Upload a diagnostic report attachment via multipart outside transaction(db) (D03/D66).
+
+    Phase 1: short read-only auth + preflight idempotency check (no locks across I/O;
+    runs before loading file bytes into RAM).
+    Phase 1.5: off-transaction byte read + size/SHA-256/magic validation.
+    Phase 2: report_storage.save() strictly outside transaction(db).
+    Phase 3: single atomic transaction(db) persisting metadata, optional report link,
+    operation receipt, audit and change_log; rolls back and compensates with
+    asyncio.shield(report_storage.delete()) outside transaction(db) on any failure,
+    cancellation, integrity collision or lost concurrent race.
+    """
+    request_hash = _attachment_upload_request_hash(account_id, patient_id, upload)
+
+    # Phase 1: short read-only auth, permission and preflight check BEFORE reading bytes.
+    async with transaction(db):
+        scope = await authorized_context(
+            db,
+            credential,
+            account_id,
+            lock_head=False,
+            check_commercial=True,
+        )
+        match scope:
+            case Ok((context, _)):
+                pass
+            case Err(error):
+                return Err(error)
+
+        existing_receipt = await dao_receipts.get_attachment_upload_receipt(
+            db, account_id, upload.attachment_id
+        )
+        receipt_hash_matches = (
+            None
+            if existing_receipt is Empty
+            else hmac.compare_digest(bytes(existing_receipt.request_hash), request_hash)
+        )
+        preflight = await preflight_report_attachment_upload(
+            db,
+            context,
+            patient_id,
+            upload,
+            receipt_request_hash_matches=receipt_hash_matches,
+        )
+        if isinstance(preflight, Err):
+            return preflight
+        existing_replay = preflight.value
+        replay_context = context
+        replay_receipt_op_id = (
+            None if existing_receipt is Empty else existing_receipt.operation_id
+        )
+
+    # Phase 1.5: read bytes and validate size, SHA-256 and content signature outside any DB tx.
+    content = await read_content()
+    validation_code = await asyncio.to_thread(
+        validate_attachment_bytes,
+        content,
+        upload.content_type,
+        upload.sha256,
+        MAX_ATTACHMENT_BYTES,
+    )
+    if validation_code is not None:
+        return Err(AccountRuleError(validation_code))
+
+    if existing_replay is not None:
+        async with transaction(db):
+            now = await dao_heads.get_server_time(db)
+            await _record_attachment_replay_audit(
+                db,
+                replay_context,
+                account_id,
+                upload.attachment_id,
+                replay_receipt_op_id,
+                correlation_id,
+                now,
+            )
+        return Ok(existing_replay)
+
+    # Phase 2: binary object upload strictly outside transaction(db) (D03).
+    storage_object_id = uuid7()
+    try:
+        storage_key = await report_storage.save(account_id, storage_object_id, content)
+    except report_storage.StorageError:
+        return Err(AttachmentStorageUnavailableError())
+
+    # Phase 3: single atomic DB commit with rollback + storage compensation on any error.
+    committed = False
+    needs_compensation = False
+    outcome: Result[
+        ReportAttachmentResponse,
+        InvalidCredential
+        | AccountNotFound
+        | AccountObjectNotFound
+        | AccountRuleError
+        | AccessDenied
+        | CommerciallySuspended
+        | AttachmentStorageUnavailableError,
+    ]
+    try:
+        async with transaction(db):
+            scope = await authorized_context(
+                db,
+                credential,
+                account_id,
+                lock_head=True,
+                check_commercial=True,
+            )
+            match scope:
+                case Ok((context, head)):
+                    pass
+                case Err(error):
+                    raise _AbortAttachmentCommit(Err(error))
+
+            now = await dao_heads.get_server_time(db)
+            existing_receipt = await dao_receipts.get_attachment_upload_receipt(
+                db, account_id, upload.attachment_id
+            )
+            receipt_hash_matches = (
+                None
+                if existing_receipt is Empty
+                else hmac.compare_digest(
+                    bytes(existing_receipt.request_hash), request_hash
+                )
+            )
+            receipt_op_id = uuid7()
+            persisted = await persist_report_attachment_upload(
+                db,
+                context,
+                patient_id,
+                upload,
+                byte_size=len(content),
+                storage_key=storage_key,
+                operation_id=receipt_op_id,
+                now=now,
+                receipt_request_hash_matches=receipt_hash_matches,
+            )
+            match persisted:
+                case Err(error):
+                    raise _AbortAttachmentCommit(Err(error))
+                case Ok((state, changes, created_new)):
+                    if not created_new:
+                        # Concurrent idempotent request won; log replay audit & delete unused blob.
+                        await _record_attachment_replay_audit(
+                            db,
+                            context,
+                            account_id,
+                            upload.attachment_id,
+                            None
+                            if existing_receipt is Empty
+                            else existing_receipt.operation_id,
+                            correlation_id,
+                            now,
+                        )
+                        needs_compensation = True
+                        outcome = Ok(state)
+                    else:
+                        op_result = operation_result(
+                            receipt_op_id,
+                            correlation_id,
+                            "accepted",
+                            version=state.version,
+                            state=state,
+                        )
+                        await dao_receipts.record(
+                            db,
+                            {
+                                "account_id": account_id,
+                                "actor_user_id": context.actor.user_id,
+                                "operation_id": receipt_op_id,
+                                "source_device_id": context.actor.device_id,
+                                "contract_version": 1,
+                                "action": "UploadReportAttachment",
+                                "entity_type": "report_attachment",
+                                "entity_key": str(upload.attachment_id),
+                                "request_hash": request_hash,
+                                "clinical_section": "diagnostic_reports",
+                                "status": "accepted",
+                                "entity_version": state.version,
+                                "result_json": op_result.model_dump(
+                                    mode="json",
+                                    by_alias=True,
+                                    exclude_unset=True,
+                                ),
+                                "completed_at": now,
+                                "result_expires_at": now + timedelta(days=90),
+                                "purged_at": None,
+                            },
+                            commit=False,
+                            flush=False,
+                        )
+                        sequence = await dao_heads.advance(
+                            db, head, now, permission_changed=False, commit=False
+                        )
+                        group_id = uuid7()
+                        change_rows: list[dict[str, object]] = []
+                        for ordinal, change in enumerate(changes, 1):
+                            if change.state is None:
+                                raise DAOError("La proyección no cumple su esquema")
+                            projection = (
+                                change.state.model_dump(mode="json", by_alias=True)
+                                if isinstance(change.state, BaseModel)
+                                else dict(change.state)
+                            )
+                            change_rows.append(
+                                {
+                                    "account_id": account_id,
+                                    "sequence": sequence,
+                                    "ordinal": ordinal,
+                                    "group_id": group_id,
+                                    "group_size": len(changes),
+                                    "source_account_id": account_id,
+                                    "actor_user_id": context.actor.user_id,
+                                    "operation_id": receipt_op_id,
+                                    "entity_type": change.entity_type,
+                                    "entity_key": change.entity_key,
+                                    "entity_version": change.version,
+                                    "change_kind": change.change_kind,
+                                    "audience": change.audience,
+                                    "projection_json": projection,
+                                    "previous_starts_at": None,
+                                    "previous_ends_at": None,
+                                    "accepted_at": now,
+                                }
+                            )
+                        await dao_changes.append_many(db, change_rows, commit=False)
+                        await record_operation(
+                            db,
+                            OperationAudit(
+                                account_id=account_id,
+                                actor_user_id=context.actor.user_id,
+                                actor_device_id=context.actor.device_id,
+                                action="UploadReportAttachment",
+                                object_type="report_attachment",
+                                object_key=str(upload.attachment_id),
+                                outcome="accepted",
+                                operation_id=receipt_op_id,
+                                correlation_id=correlation_id,
+                                occurred_at=now,
+                            ),
+                        )
+                        outcome = Ok(state)
+        committed = True
+    except _AbortAttachmentCommit as aborted:
+        await asyncio.shield(
+            _compensate_storage_delete(storage_key, account_id, upload.attachment_id)
+        )
+        return aborted.outcome
+    except DAOIntegrityError:
+        await asyncio.shield(
+            _compensate_storage_delete(storage_key, account_id, upload.attachment_id)
+        )
+        async with transaction(db):
+            scope = await authorized_context(
+                db,
+                credential,
+                account_id,
+                lock_head=False,
+                check_commercial=True,
+            )
+            match scope:
+                case Ok((context, _)):
+                    pass
+                case Err(error):
+                    return Err(error)
+            existing_receipt = await dao_receipts.get_attachment_upload_receipt(
+                db, account_id, upload.attachment_id
+            )
+            receipt_hash_matches = (
+                None
+                if existing_receipt is Empty
+                else hmac.compare_digest(
+                    bytes(existing_receipt.request_hash), request_hash
+                )
+            )
+            resolved = await resolve_report_attachment_conflict(
+                db,
+                context,
+                patient_id,
+                upload,
+                receipt_request_hash_matches=receipt_hash_matches,
+            )
+            match resolved:
+                case Err(error):
+                    return Err(error)
+                case Ok(replay_state) if replay_state is not None:
+                    now = await dao_heads.get_server_time(db)
+                    await _record_attachment_replay_audit(
+                        db,
+                        context,
+                        account_id,
+                        upload.attachment_id,
+                        None
+                        if existing_receipt is Empty
+                        else existing_receipt.operation_id,
+                        correlation_id,
+                        now,
+                    )
+                    return Ok(replay_state)
+        raise
+    except BaseException:
+        if not committed:
+            await asyncio.shield(
+                _compensate_storage_delete(
+                    storage_key, account_id, upload.attachment_id
+                )
+            )
+        raise
+
+    if needs_compensation:
+        await asyncio.shield(
+            _compensate_storage_delete(storage_key, account_id, upload.attachment_id)
+        )
+
+    return outcome
 
 
 async def submit_batch(

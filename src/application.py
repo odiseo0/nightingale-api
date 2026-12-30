@@ -21,7 +21,11 @@ from src.api.errors import (
     http_error,
     validation_error,
 )
-from src.core.constants import MAX_BODY_BYTES, MAX_EVIDENCE_BODY_BYTES
+from src.core.constants import (
+    MAX_ATTACHMENT_BODY_BYTES,
+    MAX_BODY_BYTES,
+    MAX_EVIDENCE_BODY_BYTES,
+)
 from src.core.db import DAOError
 from src.core.db.session import warm_pool
 from src.core.services import authentik, bcv_rates, oidc, report_storage
@@ -89,30 +93,43 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await close_cache()
 
 
+_UUID_SEGMENT = (
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
 _SUBSCRIPTION_EVIDENCE_PATH = re.compile(
-    r"^/v1/accounts/[0-9a-fA-F-]+/subscription/reports/[0-9a-fA-F-]+/evidence$"
+    rf"^/v1/accounts/{_UUID_SEGMENT}/subscription/reports/{_UUID_SEGMENT}/evidence\Z"
+)
+_REPORT_ATTACHMENT_PATH = re.compile(
+    rf"^/v1/accounts/{_UUID_SEGMENT}/patients/{_UUID_SEGMENT}/report-attachments\Z"
 )
 
 
 class PathAwareBodyLimitMiddleware:
     def __init__(
-        self, app: ASGIApp, default_max_bytes: int, upload_max_bytes: int
+        self,
+        app: ASGIApp,
+        default_max_bytes: int,
+        upload_max_bytes: int,
+        attachment_max_bytes: int = MAX_ATTACHMENT_BODY_BYTES,
     ) -> None:
         self._default = RequestBodyLimitMiddleware(app, max_body_size=default_max_bytes)
         self._upload = RequestBodyLimitMiddleware(app, max_body_size=upload_max_bytes)
+        self._attachment = RequestBodyLimitMiddleware(
+            app, max_body_size=attachment_max_bytes
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
-        if (
-            scope["type"] == "http"
-            and scope.get("method") == "POST"
-            and (
+        if scope["type"] == "http" and scope.get("method") == "POST":
+            if _REPORT_ATTACHMENT_PATH.match(path) is not None:
+                await self._attachment(scope, receive, send)
+                return
+            if (
                 path == "/v1/patient/billing/reports"
                 or _SUBSCRIPTION_EVIDENCE_PATH.match(path) is not None
-            )
-        ):
-            await self._upload(scope, receive, send)
-            return
+            ):
+                await self._upload(scope, receive, send)
+                return
         await self._default(scope, receive, send)
 
 
@@ -132,6 +149,7 @@ app.add_middleware(
     PathAwareBodyLimitMiddleware,
     default_max_bytes=MAX_BODY_BYTES,
     upload_max_bytes=MAX_EVIDENCE_BODY_BYTES,
+    attachment_max_bytes=MAX_ATTACHMENT_BODY_BYTES,
 )
 app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=1)
 app.add_middleware(CorrelationMiddleware)

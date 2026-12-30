@@ -37,8 +37,8 @@ from src.api.diagnostic_results.domain.results import (
     InvalidateDiagnosticReportResultPayload,
     InvalidateReportAttachmentPayload,
     ReportAttachmentResponse,
+    ReportAttachmentUploadInput,
     UpdateDiagnosticReportResultPayload,
-    UploadReportAttachmentPayload,
 )
 from src.api.diagnostic_results.repository.dao import (
     dao_report_attachment_histories,
@@ -63,7 +63,7 @@ from src.api.patients.application.patients_cases import (
     lock_clinical_patient,
 )
 from src.core import Err, Ok, Result
-from src.core.db import DAOError, transaction
+from src.core.db import transaction
 from src.core.schema import PageQuery
 from src.core.services import report_storage
 from src.core.utils.utils import Empty
@@ -86,10 +86,7 @@ RESULT_ACTIONS = (
     "UpdateDiagnosticReportResult",
     "InvalidateDiagnosticReportResult",
 )
-ATTACHMENT_ACTIONS = (
-    "UploadReportAttachment",
-    "InvalidateReportAttachment",
-)
+ATTACHMENT_ACTIONS = ("InvalidateReportAttachment",)
 
 
 def report_response(row: DiagnosticReport) -> DiagnosticReportResponse:
@@ -642,12 +639,18 @@ async def _link_report_attachment(
     patient_id: UUID,
     operation_id: UUID,
     now: datetime,
+    *,
+    locked_report: DiagnosticReport | None = None,
 ) -> Result[AccountChange, AccountObjectNotFound]:
-    report = await dao_reports.get_by(
-        db,
-        where={"account_id": context.account.id, "id": report_id},
-        for_update=True,
-        execution_options={"populate_existing": True},
+    report = (
+        locked_report
+        if locked_report is not None
+        else await dao_reports.get_by(
+            db,
+            where={"account_id": context.account.id, "id": report_id},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
     )
     if (
         report is Empty
@@ -681,6 +684,24 @@ async def _link_report_attachment(
         ),
     )
 
+    occurrence_date, date_precision = _date_precision(
+        report.sample_date or report.issued_date
+    )
+    await project_stage3_entry(
+        db,
+        report.account_id,
+        patient_id=report.patient_id,
+        entry_type="diagnostic_report",
+        entry_id=report.id,
+        source_section="diagnostic_reports",
+        occurrence_date=occurrence_date,
+        occurred_at=report.date_updated,
+        date_precision=date_precision,
+        accepted_at=report.date_updated,
+        entity_version=report.version,
+        record_status=report.record_status,
+    )
+
     return Ok(
         AccountChange(
             "diagnostic_report",
@@ -695,110 +716,35 @@ async def _link_report_attachment(
 async def _apply_attachment(
     db, context, action, entity_key, expected_version, payload, operation_id
 ):
-    if action == "UploadReportAttachment":
-        if not isinstance(payload, UploadReportAttachmentPayload):
-            return Err(AccountRuleError("VALIDATION_ERROR"))
-        if expected_version != 0:
-            return Err(AccountRuleError("VERSION_CONFLICT"))
-        if (
-            await dao_report_attachments.get_by(
-                db,
-                where={"account_id": context.account.id, "id": entity_key},
-                execution_options={"populate_existing": True},
-            )
-            is not Empty
-        ):
-            return Err(AccountRuleError("VERSION_CONFLICT", 1))
-        if (
-            await lock_clinical_patient(db, context.account.id, payload.patient_id)
-            is Empty
-        ):
-            return Err(AccountObjectNotFound())
-        try:
-            content = report_storage.decode_and_verify(
-                payload.content_base64, payload.sha256
-            )
-        except report_storage.StorageError:
-            return Err(AccountRuleError("VALIDATION_ERROR"))
+    if action != "InvalidateReportAttachment":
+        return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
+    if not isinstance(payload, InvalidateReportAttachmentPayload):
+        return Err(AccountRuleError("VALIDATION_ERROR"))
 
-        if len(content) != payload.byte_size:
-            return Err(AccountRuleError("VALIDATION_ERROR"))
-
-        now = await clinical_server_time(db)
-        row = ReportAttachment(
-            id=entity_key,
-            account_id=context.account.id,
-            patient_id=payload.patient_id,
-            file_name=payload.file_name,
-            content_type=payload.content_type,
-            byte_size=payload.byte_size,
-            sha256=payload.sha256.lower(),
-            storage_key=f"{context.account.id}/{entity_key}",
-            uploaded_at=now,
-            record_status="valid",
-            correction_reason=None,
-            created_by_user_id=context.actor.user_id,
-            updated_by_user_id=context.actor.user_id,
-            date_added=now,
-            date_updated=now,
-            version=1,
-        )
-        await dao_report_attachments.add(db, row)
-        try:
-            row.storage_key = await report_storage.save(
-                context.account.id, entity_key, content
-            )
-        except report_storage.StorageError as error:
-            raise DAOError("No se pudo almacenar el adjunto") from error
-        event = "created"
-    else:
-        row = await dao_report_attachments.get_by(
-            db,
-            where={"account_id": context.account.id, "id": entity_key},
-            for_update=True,
-            execution_options={"populate_existing": True},
-        )
-        if row is Empty:
-            return Err(AccountObjectNotFound())
-        if row.version != expected_version:
-            return Err(AccountRuleError("VERSION_CONFLICT", row.version))
-        if row.record_status != "valid":
-            return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
-
-        if action == "InvalidateReportAttachment":
-            if not isinstance(payload, InvalidateReportAttachmentPayload):
-                return Err(AccountRuleError("VALIDATION_ERROR"))
-            row.record_status = "entered-in-error"
-            row.correction_reason = payload.correction_reason
-            event = "invalidated"
-        else:
-            return Err(AccountRuleError("UNSUPPORTED_OPERATION"))
-
-        row.updated_by_user_id = context.actor.user_id
-        row.date_updated = await clinical_server_time(db)
-        row.version += 1
-        await dao_report_attachments.flush(db)
-
-    report_id = (
-        payload.report_id
-        if isinstance(payload, UploadReportAttachmentPayload)
-        else None
+    row = await dao_report_attachments.get_by(
+        db,
+        where={"account_id": context.account.id, "id": entity_key},
+        for_update=True,
+        execution_options={"populate_existing": True},
     )
-    linked = None
-    if report_id is not None:
-        linked = await _link_report_attachment(
-            db,
-            context,
-            report_id,
-            row.id,
-            row.patient_id,
-            operation_id,
-            row.date_updated,
-        )
-        if isinstance(linked, Err):
-            return linked
+    if row is Empty:
+        return Err(AccountObjectNotFound())
+    if row.version != expected_version:
+        return Err(AccountRuleError("VERSION_CONFLICT", row.version))
+    if row.record_status != "valid":
+        return Err(AccountRuleError("INVALID_STATE_TRANSITION", row.version))
 
-    state = attachment_response(row, report_id)
+    row.record_status = "entered-in-error"
+    row.correction_reason = payload.correction_reason
+    row.updated_by_user_id = context.actor.user_id
+    row.date_updated = await clinical_server_time(db)
+    row.version += 1
+    await dao_report_attachments.flush(db)
+
+    linked_report_id = await dao_reports.for_attachment(
+        db, context.account.id, row.id
+    )
+    state = attachment_response(row, linked_report_id)
     await dao_report_attachment_histories.add(
         db,
         ReportAttachmentHistory(
@@ -812,7 +758,7 @@ async def _apply_attachment(
             date_added=row.date_added,
             date_updated=row.date_updated,
             version=row.version,
-            action=event,
+            action="invalidated",
             actor_user_id=context.actor.user_id,
             operation_id=operation_id,
             changed_at=row.date_updated,
@@ -828,10 +774,260 @@ async def _apply_attachment(
             "clinical_diagnostic_reports",
         )
     ]
+    return Ok(AccountEffect(state, state.version, changes, False))
+
+
+async def _match_existing_attachment(
+    db: AsyncSession,
+    context: AccountContext,
+    patient_id: UUID,
+    upload: ReportAttachmentUploadInput,
+    existing: ReportAttachment,
+    *,
+    receipt_request_hash_matches: bool | None = None,
+) -> Result[ReportAttachmentResponse, AccountObjectNotFound | AccountRuleError]:
+    if existing.account_id != context.account.id:
+        return Err(AccountObjectNotFound())
+    linked_report_id = await dao_reports.for_attachment(
+        db, context.account.id, existing.id
+    )
+    if receipt_request_hash_matches is True:
+        if existing.patient_id == patient_id and existing.sha256 == upload.sha256:
+            return Ok(attachment_response(existing, linked_report_id))
+        return Err(AccountRuleError("IDEMPOTENCY_CONFLICT"))
+    if receipt_request_hash_matches is False:
+        return Err(AccountRuleError("IDEMPOTENCY_CONFLICT"))
+    if (
+        existing.patient_id == patient_id
+        and existing.sha256 == upload.sha256
+        and existing.content_type == upload.content_type
+        and existing.file_name == upload.file_name
+        and linked_report_id == upload.report_id
+    ):
+        return Ok(attachment_response(existing, linked_report_id))
+    return Err(AccountRuleError("IDEMPOTENCY_CONFLICT"))
+
+
+async def resolve_report_attachment_conflict(
+    db: AsyncSession,
+    context: AccountContext,
+    patient_id: UUID,
+    upload: ReportAttachmentUploadInput,
+    *,
+    receipt_request_hash_matches: bool | None = None,
+) -> Result[
+    ReportAttachmentResponse | None,
+    AccessDenied | AccountObjectNotFound | AccountRuleError,
+]:
+    """Re-classify a Phase 3 integrity error as cross-account 404, replay, or 409 conflict."""
+    if (
+        not context.owner
+        and context.clinical_permissions.diagnostic_reports != "read_write"
+    ):
+        return Err(AccessDenied())
+
+    existing = await dao_report_attachments.get_by(
+        db,
+        where={"id": upload.attachment_id},
+        execution_options={"populate_existing": True},
+    )
+    if existing is Empty:
+        return Ok(None)
+
+    return await _match_existing_attachment(
+        db,
+        context,
+        patient_id,
+        upload,
+        existing,
+        receipt_request_hash_matches=receipt_request_hash_matches,
+    )
+
+
+async def preflight_report_attachment_upload(
+    db: AsyncSession,
+    context: AccountContext,
+    patient_id: UUID,
+    upload: ReportAttachmentUploadInput,
+    *,
+    receipt_request_hash_matches: bool | None = None,
+) -> Result[
+    ReportAttachmentResponse | None,
+    AccessDenied | AccountObjectNotFound | AccountRuleError,
+]:
+    """Validate permissions, ownership and attachmentId+sha256 idempotency before storage I/O (D03/D66)."""
+    if (
+        not context.owner
+        and context.clinical_permissions.diagnostic_reports != "read_write"
+    ):
+        return Err(AccessDenied())
+
+    existing = await dao_report_attachments.get_by(
+        db,
+        where={"id": upload.attachment_id},
+        execution_options={"populate_existing": True},
+    )
+    if existing is not Empty:
+        return await _match_existing_attachment(
+            db,
+            context,
+            patient_id,
+            upload,
+            existing,
+            receipt_request_hash_matches=receipt_request_hash_matches,
+        )
+
+    if await clinical_patient(db, context.account.id, patient_id) is Empty:
+        return Err(AccountObjectNotFound())
+
+    if upload.report_id is not None:
+        report = await dao_reports.get_by(
+            db,
+            where={"account_id": context.account.id, "id": upload.report_id},
+            execution_options={"populate_existing": True},
+        )
+        if (
+            report is Empty
+            or report.patient_id != patient_id
+            or report.record_status != "valid"
+        ):
+            return Err(AccountObjectNotFound())
+
+    return Ok(None)
+
+
+async def persist_report_attachment_upload(
+    db: AsyncSession,
+    context: AccountContext,
+    patient_id: UUID,
+    upload: ReportAttachmentUploadInput,
+    *,
+    byte_size: int,
+    storage_key: str,
+    operation_id: UUID,
+    now: datetime,
+    receipt_request_hash_matches: bool | None = None,
+) -> Result[
+    tuple[ReportAttachmentResponse, list[AccountChange], bool],
+    AccessDenied | AccountObjectNotFound | AccountRuleError,
+]:
+    """Persist metadata, optional report link and history inside 1 transaction after storage upload (D03/D66).
+
+    Returns (response, changes, created_new). When created_new is False, a concurrent
+    idempotent request already committed the same attachmentId+sha256.
+    """
+    if (
+        not context.owner
+        and context.clinical_permissions.diagnostic_reports != "read_write"
+    ):
+        return Err(AccessDenied())
+
+    existing = await dao_report_attachments.get_by(
+        db,
+        where={"id": upload.attachment_id},
+        execution_options={"populate_existing": True},
+    )
+    if existing is not Empty:
+        matched = await _match_existing_attachment(
+            db,
+            context,
+            patient_id,
+            upload,
+            existing,
+            receipt_request_hash_matches=receipt_request_hash_matches,
+        )
+        if isinstance(matched, Err):
+            return matched
+        return Ok((matched.value, [], False))
+
+    if await lock_clinical_patient(db, context.account.id, patient_id) is Empty:
+        return Err(AccountObjectNotFound())
+
+    locked_report: DiagnosticReport | None = None
+    if upload.report_id is not None:
+        report = await dao_reports.get_by(
+            db,
+            where={"account_id": context.account.id, "id": upload.report_id},
+            for_update=True,
+            execution_options={"populate_existing": True},
+        )
+        if (
+            report is Empty
+            or report.patient_id != patient_id
+            or report.record_status != "valid"
+        ):
+            return Err(AccountObjectNotFound())
+        locked_report = report
+
+    row = ReportAttachment(
+        id=upload.attachment_id,
+        account_id=context.account.id,
+        patient_id=patient_id,
+        file_name=upload.file_name,
+        content_type=upload.content_type,
+        byte_size=byte_size,
+        sha256=upload.sha256,
+        storage_key=storage_key,
+        uploaded_at=now,
+        record_status="valid",
+        correction_reason=None,
+        created_by_user_id=context.actor.user_id,
+        updated_by_user_id=context.actor.user_id,
+        date_added=now,
+        date_updated=now,
+        version=1,
+    )
+    await dao_report_attachments.add(db, row)
+
+    linked = None
+    if upload.report_id is not None:
+        linked = await _link_report_attachment(
+            db,
+            context,
+            upload.report_id,
+            row.id,
+            patient_id,
+            operation_id,
+            now,
+            locked_report=locked_report,
+        )
+        if isinstance(linked, Err):
+            return linked
+
+    state = attachment_response(row, upload.report_id)
+    await dao_report_attachment_histories.add(
+        db,
+        ReportAttachmentHistory(
+            account_id=row.account_id,
+            id=row.id,
+            patient_id=row.patient_id,
+            **_history_fields(state, "patient_id"),
+            storage_key=row.storage_key,
+            created_by_user_id=row.created_by_user_id,
+            updated_by_user_id=row.updated_by_user_id,
+            date_added=row.date_added,
+            date_updated=row.date_updated,
+            version=row.version,
+            action="created",
+            actor_user_id=context.actor.user_id,
+            operation_id=operation_id,
+            changed_at=now,
+        ),
+    )
+
+    changes = [
+        AccountChange(
+            "report_attachment",
+            str(row.id),
+            state,
+            state.version,
+            "clinical_diagnostic_reports",
+        )
+    ]
     if linked is not None:
         changes.append(linked.value)
 
-    return Ok(AccountEffect(state, state.version, changes, False))
+    return Ok((state, changes, True))
 
 
 async def read_reports(

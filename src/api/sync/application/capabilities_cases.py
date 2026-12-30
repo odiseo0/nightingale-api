@@ -16,6 +16,8 @@ def _cached_capabilities() -> CapabilitiesResponse:
             {
                 "AcceptInvitation",
                 "CancelPatientCharge",
+                "CreateAndEmitClinicalDocument",
+                "CreateAndIssuePatientCharge",
                 "CreateInvitation",
                 "EmitClinicalDocument",
                 "IssuePatientCharge",

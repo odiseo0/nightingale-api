@@ -238,6 +238,8 @@ async def http_error(request: Request, error: HTTPException):
             "SUBSCRIPTION_SUSPENDED",
             "ALREADY_EXISTS",
             "IDEMPOTENCY_CONFLICT",
+            "SHA256_MISMATCH",
+            "INVALID_ATTACHMENT_CONTENT",
             "VERSION_CONFLICT",
             "CURSOR_EXPIRED",
             "SNAPSHOT_EXPIRED",

@@ -2248,6 +2248,78 @@
       "title": "Body_uploadPaymentReportEvidence",
       "type": "object"
     },
+    "Body_uploadReportAttachment": {
+      "properties": {
+        "attachmentId": {
+          "format": "uuid7",
+          "title": "Attachmentid",
+          "type": "string"
+        },
+        "contentType": {
+          "anyOf": [
+            {
+              "enum": [
+                "application/pdf",
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+                "image/tiff",
+                "application/dicom",
+                "text/plain"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Contenttype"
+        },
+        "file": {
+          "contentMediaType": "application/octet-stream",
+          "title": "File",
+          "type": "string"
+        },
+        "fileName": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Filename"
+        },
+        "reportId": {
+          "anyOf": [
+            {
+              "format": "uuid7",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reportid"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attachmentId",
+        "sha256",
+        "file"
+      ],
+      "title": "Body_uploadReportAttachment",
+      "type": "object"
+    },
     "BpCategory": {
       "enum": [
         "normal",
@@ -29757,7 +29829,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "782c51751843dad2f59ad2de9c80036c8be2ffb2",
-    "sourceSha256": "47c6337176e4e9f4db8dc60516378cdc9c7970d5a4547fb38f3cd16d245bceb5"
+    "sourceHead": "082f24a92569e2fe303c2d7a238a645de9050b2f",
+    "sourceSha256": "a4cbbf1a494417d1ff05da0e740eb848864baae75932872e764045c404ca275d"
   }
 }

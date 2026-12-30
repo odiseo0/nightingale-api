@@ -4,7 +4,15 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Numeric, SmallInteger, Text, and_
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Index,
+    Numeric,
+    SmallInteger,
+    Text,
+    and_,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
 
@@ -114,6 +122,21 @@ class DiagnosticReportResultHistory(Date, Base):
 
 
 class ReportAttachment(Date, Base):
+    __table_args__ = (
+        CheckConstraint("byte_size <= 15728640", name="byte_size_max"),
+        Index(
+            "uq_report_attachments_storage_key",
+            "account_id",
+            "storage_key",
+            unique=True,
+        ),
+        Index(
+            "ix_report_attachments_account_sha256",
+            "account_id",
+            "sha256",
+        ),
+    )
+
     id: Mapped[UUID] = mapped_column(primary_key=True)
     account_id: Mapped[UUID]
     patient_id: Mapped[UUID]

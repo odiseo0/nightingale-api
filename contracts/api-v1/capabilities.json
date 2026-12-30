@@ -19,6 +19,8 @@
   "onlineOnlyActions": [
     "AcceptInvitation",
     "CancelPatientCharge",
+    "CreateAndEmitClinicalDocument",
+    "CreateAndIssuePatientCharge",
     "CreateInvitation",
     "EmitClinicalDocument",
     "IssuePatientCharge",
@@ -62,6 +64,8 @@
     "ConfirmAppointment",
     "CorrectDiagnosticReport",
     "CorrectPatientMeasurement",
+    "CreateAndEmitClinicalDocument",
+    "CreateAndIssuePatientCharge",
     "CreateAppointment",
     "CreateContactPerson",
     "CreateDentalLabOrder",
@@ -230,7 +234,6 @@
     "UpdateSpecialtyRecord",
     "UpdateSpecialtyTemplate",
     "UpdateVaccinationCertificateDraft",
-    "UploadReportAttachment",
     "VoidClinicalDocument"
   ],
   "payloadModels": {
@@ -256,6 +259,8 @@
     "ConfirmAppointment": "src.api.appointments.domain.appointments.EmptyAppointmentPayload",
     "CorrectDiagnosticReport": "src.api.diagnostic_results.domain.reports.CorrectDiagnosticReportPayload",
     "CorrectPatientMeasurement": "src.api.clinical_records.domain.measurements.CorrectPatientMeasurementPayload",
+    "CreateAndEmitClinicalDocument": "src.api.clinical_documents.domain.documents.CreateAndEmitClinicalDocumentPayload",
+    "CreateAndIssuePatientCharge": "src.api.billing.domain.charges.CreatePatientChargePayload",
     "CreateAppointment": "src.api.appointments.domain.appointments.CreateAppointmentPayload",
     "CreateContactPerson": "src.api.patients.domain.contacts.ContactData",
     "CreateDentalLabOrder": "src.api.specialties.domain.dental_sessions.CreateDentalLabOrderPayload",
@@ -420,7 +425,6 @@
     "UpdateSpecialtyRecord": "src.api.specialties.domain.records.UpdateSpecialtyRecordPayload",
     "UpdateSpecialtyTemplate": "src.api.specialties.domain.templates.UpdateSpecialtyTemplatePayload",
     "UpdateVaccinationCertificateDraft": "src.api.clinical_documents.domain.documents.UpdateVaccinationCertificateDraftPayload",
-    "UploadReportAttachment": "src.api.diagnostic_results.domain.results.UploadReportAttachmentPayload",
     "VoidClinicalDocument": "src.api.clinical_documents.domain.documents.VoidClinicalDocumentPayload"
   },
   "recoveryRequiredCodes": [
@@ -443,7 +447,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "782c51751843dad2f59ad2de9c80036c8be2ffb2",
-    "sourceSha256": "47c6337176e4e9f4db8dc60516378cdc9c7970d5a4547fb38f3cd16d245bceb5"
+    "sourceHead": "082f24a92569e2fe303c2d7a238a645de9050b2f",
+    "sourceSha256": "a4cbbf1a494417d1ff05da0e740eb848864baae75932872e764045c404ca275d"
   }
 }

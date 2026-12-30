@@ -70,6 +70,8 @@ class DiagnosticReportDAO(DAO[DiagnosticReport, BaseModel, BaseModel]):
                 self.model.account_id == account_id,
                 ReportAttachment.id == attachment_id,
             )
+            .order_by(self.model.date_added.asc(), self.model.id.asc())
+            .limit(1)
         )
 
     async def for_attachments(
@@ -86,10 +88,14 @@ class DiagnosticReportDAO(DAO[DiagnosticReport, BaseModel, BaseModel]):
                     self.model.account_id == account_id,
                     ReportAttachment.id.in_(attachment_ids),
                 )
+                .order_by(self.model.date_added.asc(), self.model.id.asc())
             )
         ).all()
 
-        return {attachment_id: report_id for attachment_id, report_id in rows}
+        resolved: dict[UUID, UUID] = {}
+        for attachment_id, report_id in rows:
+            resolved.setdefault(attachment_id, report_id)
+        return resolved
 
 
 class DiagnosticReportResultDAO(DAO[DiagnosticReportResult, BaseModel, BaseModel]):

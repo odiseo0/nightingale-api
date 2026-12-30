@@ -95,7 +95,7 @@ async def build_patient_snapshot(
     patient_id: UUID,
     *,
     selected_patient_identifier_id: UUID | None = None,
-    document_version: int = 1,
+    document_version: int | None = 1,
 ) -> Result[PatientSnapshot, ClinicalDocumentNotFound | ClinicalDocumentRuleError]:
     patient = await clinical_patient(db, account_id, patient_id)
     if patient is Empty:

@@ -127,7 +127,7 @@ async def _load_document_state(
     )
 
 
-def _render_pdf_bytes_for_doc(
+def _render_pdf_bytes_sync(
     document_type: str,
     copy_kind: CopyKind,
     state,
@@ -233,7 +233,7 @@ async def render_and_store_artifact(
 
     try:
         pdf_bytes = await asyncio.to_thread(
-            _render_pdf_bytes_for_doc,
+            _render_pdf_bytes_sync,
             doc.document_type,
             copy_kind,
             state,
@@ -386,39 +386,13 @@ async def _render_pdf_bytes_for_doc(
             ):
                 effective_qr_url = f"/v1/public/clinical-documents/verify/{derived}"
     try:
-        if state.document_type == "prescription":
-            rx_copy: CopyKind = "pharmacy" if copy_kind == "pharmacy" else "patient"
-            pdf_bytes = render_prescription_copy_pdf(
-                state,
-                "pharmacy" if rx_copy == "pharmacy" else "patient",
-                verification_url=effective_qr_url,
-            )
-        elif state.document_type == "informed_consent":
-            pdf_bytes = render_informed_consent_pdf(state, verification_url=None)
-        elif state.document_type == "parent_guidance":
-            pdf_bytes = render_parent_guidance_pdf(
-                state, verification_url=effective_qr_url
-            )
-        elif state.document_type == "vaccination_certificate":
-            pdf_bytes = render_vaccination_certificate_pdf(
-                state, verification_url=effective_qr_url
-            )
-        elif state.document_type == "medical_leave":
-            pdf_bytes = render_medical_leave_pdf(
-                state, verification_url=effective_qr_url
-            )
-        elif state.document_type == "medical_certificate":
-            pdf_bytes = render_medical_certificate_pdf(
-                state, verification_url=effective_qr_url
-            )
-        elif state.document_type == "specialist_referral":
-            pdf_bytes = render_specialist_referral_pdf(
-                state, verification_url=effective_qr_url
-            )
-        else:
-            pdf_bytes = render_diagnostic_order_pdf(
-                state, verification_url=effective_qr_url
-            )
+        pdf_bytes = await asyncio.to_thread(
+            _render_pdf_bytes_sync,
+            state.document_type,
+            copy_kind,
+            state,
+            effective_qr_url,
+        )
     except Exception:  # noqa: BLE001 - map renderer failures to RENDER_ERROR artifact state
         return Err(ClinicalDocumentRuleError("RENDER_ERROR", state.version))
     validated = private_evidence.validate_capture(pdf_bytes, MAX_DOCUMENT_PDF_BYTES)

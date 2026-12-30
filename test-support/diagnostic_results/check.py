@@ -1,5 +1,4 @@
 import asyncio
-import base64
 import hashlib
 import runpy
 from pathlib import Path
@@ -78,6 +77,35 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
         access.expect(response, status)
         return response.json()
 
+    async def upload_attachment(
+        target_patient,
+        attachment_id,
+        file_name,
+        content,
+        *,
+        content_type="application/pdf",
+        sha256=None,
+        report_id=None,
+        actor=assistant,
+        status=201,
+    ):
+        data = {
+            "attachmentId": str(attachment_id),
+            "sha256": sha256 or hashlib.sha256(content).hexdigest(),
+            "fileName": file_name,
+            "contentType": content_type,
+        }
+        if report_id is not None:
+            data["reportId"] = str(report_id)
+        response = await client.post(
+            base + f"/patients/{target_patient}/report-attachments",
+            headers=access.authorization(actor),
+            data=data,
+            files={"file": (file_name, content, content_type)},
+        )
+        access.expect(response, status)
+        return response.json()
+
     await operation("RegisterAccountDevice", owner["deviceId"], {})
     invitation = uuid7()
     await operation(
@@ -102,34 +130,23 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
     pdf = b"%PDF-1.4 PRIV-E18-INFORME-FICTICIO"
     digest = hashlib.sha256(pdf).hexdigest()
     attachment = uuid7()
-    uploaded = await operation(
-        "UploadReportAttachment",
+    uploaded = await upload_attachment(
+        patient,
         attachment,
-        {
-            "patientId": str(patient),
-            "fileName": 'informe-álgebra-"final".pdf',
-            "contentType": "application/pdf",
-            "byteSize": len(pdf),
-            "sha256": digest,
-            "contentBase64": base64.b64encode(pdf).decode(),
-        },
-        actor=assistant,
+        'informe-álgebra-"final".pdf',
+        pdf,
+        sha256=digest,
     )
-    assert uploaded["state"]["sha256"] == digest
-    bad_digest = await operation(
-        "UploadReportAttachment",
+    assert uploaded["sha256"] == digest
+    bad_digest = await upload_attachment(
+        patient,
         uuid7(),
-        {
-            "patientId": str(patient),
-            "fileName": "x.pdf",
-            "contentType": "application/pdf",
-            "byteSize": len(pdf),
-            "sha256": "0" * 64,
-            "contentBase64": base64.b64encode(pdf).decode(),
-        },
-        actor=assistant,
+        "x.pdf",
+        pdf,
+        sha256="0" * 64,
+        status=422,
     )
-    assert bad_digest["status"] == "rejected"
+    assert bad_digest["code"] == "SHA256_MISMATCH"
 
     report = uuid7()
     created_report = await operation(
@@ -149,19 +166,7 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
 
     other_pdf = b"%PDF-1.4 PRIV-E18-OTRA-FICHA"
     other_attachment = uuid7()
-    await operation(
-        "UploadReportAttachment",
-        other_attachment,
-        {
-            "patientId": str(other_patient),
-            "fileName": "otra-ficha.pdf",
-            "contentType": "application/pdf",
-            "byteSize": len(other_pdf),
-            "sha256": hashlib.sha256(other_pdf).hexdigest(),
-            "contentBase64": base64.b64encode(other_pdf).decode(),
-        },
-        actor=assistant,
-    )
+    await upload_attachment(other_patient, other_attachment, "otra-ficha.pdf", other_pdf)
     for action, key, payload in (
         ("UpdateDiagnosticReport", report, {"attachmentId": str(other_attachment)}),
         (
@@ -191,19 +196,7 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
 
     invalid_pdf = b"%PDF-1.4 PRIV-E18-ADJUNTO-ANULADO"
     invalid_attachment = uuid7()
-    await operation(
-        "UploadReportAttachment",
-        invalid_attachment,
-        {
-            "patientId": str(patient),
-            "fileName": "anulado.pdf",
-            "contentType": "application/pdf",
-            "byteSize": len(invalid_pdf),
-            "sha256": hashlib.sha256(invalid_pdf).hexdigest(),
-            "contentBase64": base64.b64encode(invalid_pdf).decode(),
-        },
-        actor=assistant,
-    )
+    await upload_attachment(patient, invalid_attachment, "anulado.pdf", invalid_pdf)
     await operation(
         "InvalidateReportAttachment", invalid_attachment, {}, 1, actor=assistant
     )
@@ -559,21 +552,14 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
     )
     linked_pdf = b"%PDF-1.4 PRIV-E18-VINCULO-EN-CARGA"
     linked_attachment = uuid7()
-    linked_upload = await operation(
-        "UploadReportAttachment",
+    linked_upload = await upload_attachment(
+        patient,
         linked_attachment,
-        {
-            "patientId": str(patient),
-            "reportId": str(linked_report),
-            "fileName": "vinculado.pdf",
-            "contentType": "application/pdf",
-            "byteSize": len(linked_pdf),
-            "sha256": hashlib.sha256(linked_pdf).hexdigest(),
-            "contentBase64": base64.b64encode(linked_pdf).decode(),
-        },
-        actor=assistant,
+        "vinculado.pdf",
+        linked_pdf,
+        report_id=linked_report,
     )
-    assert linked_upload["state"]["reportId"] == str(linked_report)
+    assert linked_upload["reportId"] == str(linked_report)
     linked_state = await get(
         f"/patients/{patient}/diagnostic-reports/{linked_report}", actor=assistant
     )
@@ -652,15 +638,6 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
 
     retry_pdf = b"%PDF-1.4 PRIV-E18-REINTENTO-ADJUNTO"
     retry_attachment = uuid7()
-    retry_operation = uuid7()
-    retry_payload = {
-        "patientId": str(patient),
-        "fileName": "reintento.pdf",
-        "contentType": "application/pdf",
-        "byteSize": len(retry_pdf),
-        "sha256": hashlib.sha256(retry_pdf).hexdigest(),
-        "contentBase64": base64.b64encode(retry_pdf).decode(),
-    }
     from src.api.diagnostic_results.repository.dao import (
         dao_report_attachment_histories,
     )
@@ -669,14 +646,14 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
     with patch.object(
         dao_report_attachment_histories, "add", side_effect=DAOError("Fixture rollback")
     ):
-        failed_upload = await operation(
-            "UploadReportAttachment",
+        failed_upload = await upload_attachment(
+            patient,
             retry_attachment,
-            retry_payload,
-            actor=assistant,
-            operation_id=retry_operation,
+            "reintento.pdf",
+            retry_pdf,
+            status=503,
         )
-    assert failed_upload["status"] == "retryable_failure"
+    assert failed_upload["code"] == "DEPENDENCY_UNAVAILABLE"
     async with administrative() as db:
         assert (
             await db.scalar(
@@ -687,14 +664,13 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
             )
             == 0
         )
-    retried_upload = await operation(
-        "UploadReportAttachment",
+    retried_upload = await upload_attachment(
+        patient,
         retry_attachment,
-        retry_payload,
-        actor=assistant,
-        operation_id=retry_operation,
+        "reintento.pdf",
+        retry_pdf,
     )
-    assert retried_upload["status"] == "accepted"
+    assert retried_upload["attachmentId"] == str(retry_attachment)
     retry_content = await client.get(
         base + f"/patients/{patient}/report-attachments/{retry_attachment}/content",
         headers=access.authorization(assistant),
@@ -721,6 +697,7 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
     access.expect(content, 200)
     assert content.content == pdf, "la descarga conserva el almacén registrado"
     assert content.headers["content-type"] == "application/pdf"
+    assert content.headers.get("x-content-type-options") == "nosniff"
     assert "filename*=UTF-8''" in content.headers["content-disposition"]
     assert "informe-%C3" in content.headers["content-disposition"]
 
@@ -734,6 +711,15 @@ async def check_diagnostic_results(runtime, administrative, client, tokens):
     assert (
         report_entry["entryType"] == "diagnostic_report"
         and report_entry["entityVersion"] == 3
+    )
+    linked_report_entry = next(
+        item
+        for item in clinical_history["items"]
+        if item["entryId"] == str(linked_report)
+    )
+    assert (
+        linked_report_entry["entryType"] == "diagnostic_report"
+        and linked_report_entry["entityVersion"] == 2
     )
 
     await operation(

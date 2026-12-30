@@ -79,6 +79,7 @@ from src.api.care_plans.domain.plans import (
 )
 from src.api.clinical_documents.domain.documents import (
     ClinicalDocumentResponse,
+    CreateAndEmitClinicalDocumentPayload,
     CreateDiagnosticOrderDraftPayload,
     CreateInformedConsentDraftPayload,
     CreateMedicalCertificateDraftPayload,
@@ -183,7 +184,6 @@ from src.api.diagnostic_results.domain.results import (
     InvalidateReportAttachmentPayload,
     ReportAttachmentResponse,
     UpdateDiagnosticReportResultPayload,
-    UploadReportAttachmentPayload,
 )
 from src.api.encounters.domain.addenda import (
     AddPatientEncounterAddendumPayload,
@@ -354,6 +354,7 @@ OFFER_SCHEMAS: dict[str, type[BaseModel]] = {
 }
 BILLING_CHARGE_SCHEMAS: dict[str, type[BaseModel]] = {
     "CreatePatientCharge": CreatePatientChargePayload,
+    "CreateAndIssuePatientCharge": CreatePatientChargePayload,
     "UpdatePatientCharge": UpdatePatientChargePayload,
     "IssuePatientCharge": IssuePatientChargePayload,
     "CancelPatientCharge": CancelPatientChargePayload,
@@ -457,7 +458,6 @@ DIAGNOSTIC_SCHEMAS: dict[str, type[BaseModel]] = {
     "AddDiagnosticReportResult": AddDiagnosticReportResultPayload,
     "UpdateDiagnosticReportResult": UpdateDiagnosticReportResultPayload,
     "InvalidateDiagnosticReportResult": InvalidateDiagnosticReportResultPayload,
-    "UploadReportAttachment": UploadReportAttachmentPayload,
     "InvalidateReportAttachment": InvalidateReportAttachmentPayload,
 }
 
@@ -566,6 +566,7 @@ CLINICAL_DOCUMENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "UpdateMedicalCertificateDraft": UpdateMedicalCertificateDraftPayload,
     "CreateSpecialistReferralDraft": CreateSpecialistReferralDraftPayload,
     "UpdateSpecialistReferralDraft": UpdateSpecialistReferralDraftPayload,
+    "CreateAndEmitClinicalDocument": CreateAndEmitClinicalDocumentPayload,
     "EmitClinicalDocument": EmitClinicalDocumentPayload,
     "SupersedeClinicalDocument": SupersedeClinicalDocumentPayload,
     "VoidClinicalDocument": VoidClinicalDocumentPayload,

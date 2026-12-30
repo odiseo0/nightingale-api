@@ -1,5 +1,4 @@
 import asyncio
-import base64
 import hashlib
 import weakref
 from pathlib import Path
@@ -176,13 +175,54 @@ async def fetch(storage_key: str) -> bytes:
         raise StorageError("could not fetch attachment") from error
 
 
-def decode_and_verify(content_base64: str, expected_sha256: str) -> bytes:
+async def delete(storage_key: str) -> None:
+    """Remove a stored object for D03 compensation on DB failure (local + S3).
+
+    Missing objects are treated as already deleted so compensation is idempotent.
+    """
+    if storage_key.startswith("s3://"):
+        bucket, separator, key = storage_key.removeprefix("s3://").partition("/")
+
+        if not bucket or not separator or not key:
+            return
+
+        http_client = None
+
+        try:
+            client, http_client = _get_s3_client(bucket)
+            # Note: legacy aioaws S3Client.delete() parses DeleteObjects XML
+            # without separating <Deleted> from <Error>; D47 replaces aioaws
+            # with a native Garage SigV4 DeleteObject client. Still verify that
+            # any sequence returned by the client actually contains the key.
+            deleted = await client.delete(key)
+            if isinstance(deleted, (list, tuple, set)) and key not in deleted:
+                raise StorageError("attachment key was not confirmed deleted")
+        except StorageError:
+            raise
+        except Exception as error:
+            if (
+                getattr(error, "status", None) == 404
+                or getattr(getattr(error, "response", None), "status_code", None) == 404
+                or "NoSuchKey" in str(error)
+            ):
+                return
+            raise StorageError("could not delete attachment") from error
+        finally:
+            if http_client is not None:
+                await http_client.aclose()
+        return
+
+    root = Path(storage_settings.STORAGE_ROOT).resolve()
+    target = Path(storage_key)
+
+    if not target.is_absolute():
+        target = root / f"{storage_key}.bin"
+
+    resolved = target.resolve()
+    if resolved == root or not resolved.is_relative_to(root):
+        raise StorageError("storage key escapes configured storage root")
+
     try:
-        content = base64.b64decode(content_base64, validate=True)
-    except ValueError as error:
-        raise StorageError("invalid base64 content") from error
-
-    if hashlib.sha256(content).hexdigest() != expected_sha256.lower():
-        raise StorageError("content does not match its digest")
-
-    return content
+        await asyncio.to_thread(resolved.unlink, missing_ok=True)
+    except OSError as error:
+        raise StorageError("could not delete attachment") from error
