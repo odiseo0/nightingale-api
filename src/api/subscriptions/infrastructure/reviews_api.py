@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.subscriptions.application.evidence_cases import (
     EvidenceNotFound,
+    EvidenceStorageUnavailable,
     ReportNotFound,
 )
 from src.api.subscriptions.application.review_cases import (
@@ -182,5 +183,7 @@ async def download_operator_payment_report_evidence(
             raise HTTPException(403)
         case Err(ReportNotFound() | EvidenceNotFound()):
             raise HTTPException(404)
+        case Err(EvidenceStorageUnavailable()):
+            raise HTTPException(503, detail="STORAGE_UNAVAILABLE")
         case unexpected:
             assert_never(unexpected)

@@ -9,6 +9,10 @@ from src.api.accounts.domain.errors import AccountNotFound
 from src.api.audit.application.audit_cases import record_operation
 from src.api.audit.domain.audit import OperationAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
+from src.api.subscriptions.application.evidence_cases import (
+    EvidenceNotFound,
+    EvidenceStorageUnavailable,
+)
 from src.api.subscriptions.application.projection_cases import (
     publish_subscription_change,
 )
@@ -54,11 +58,6 @@ class PlanUnavailable:
 
 @dataclass(frozen=True, slots=True)
 class IdempotencyConflict:
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class EvidenceNotFound:
     pass
 
 
@@ -358,7 +357,8 @@ async def read_evidence_authorized(
     | AccessDenied
     | AccountNotFound
     | ReportNotFound
-    | EvidenceNotFound,
+    | EvidenceNotFound
+    | EvidenceStorageUnavailable,
 ]:
     context = await get_account_context(db, credential, account_id, require_device=True)
 

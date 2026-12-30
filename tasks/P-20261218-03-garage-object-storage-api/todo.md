@@ -1,7 +1,7 @@
 # Task List: P-20261218-03-garage-object-storage-api
 
 **Plan:** [plan.md](plan.md)  
-**Updated:** 2026-12-18
+**Updated:** 2026-12-30
 
 ---
 
@@ -37,7 +37,9 @@
 
 ## T02: Configurar Garage v2 en `compose.yaml` y bootstrap seguro por Admin API v2
 
-**Status:** Todo
+**Status:** Blocked
+
+> **Nota (2026-12-30):** Diferida a infraestructura manual / Compose / Terraform por instrucción del usuario. No se modificó `compose.yaml` ni se crearon `docker/garage/garage.toml` ni `scripts/bootstrap_garage.py`. Imagen de referencia fijada `dxflrs/garage:v2.6.0` (`ST-O01`), bucket único privado `nightingale-private` (`ST-O02`) y variables documentadas en `.env.example`.
 
 **Description:** Crear `docker/garage/garage.toml` (con `rpc_bind_addr` en nivel superior y cero secretos en claro), añadir el script idempotente `scripts/bootstrap_garage.py` (usando Garage Admin API v2 en puerto `3903` con `GARAGE_ADMIN_TOKEN`, sin montar jamás `/var/run/docker.sock`), añadir los servicios `garage` y `garage-init` en `compose.yaml` (`GARAGE_RPC_SECRET` / `GARAGE_ADMIN_TOKEN` por entorno) y documentar las variables `STORAGE_*` en `.env.example` y `docs/operations/development.md`.
 
@@ -70,7 +72,9 @@
 
 ## T03: Ampliar `src/settings/storage_settings.py` conservando mutabilidad para pruebas
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** Ampliado `StorageSettings` en `src/settings/storage_settings.py` conservando mutabilidad y `STORAGE_BACKEND="local"` por defecto en dev/test, `STORAGE_REGION="garage"`, `SecretStr` con helpers `get_access_key()`/`get_secret_key()` (leídos también por `src/core/services/report_storage.py`), rechazo de `local`/`http` en producción y validación de caracteres de control previos a `.strip()`. `tests/test_storage_settings.py` (`4/4`), `test_*structure*.py` (`115/115`) y regresiones (`test_audit_fixes`, `test_report_attachments_multipart`, `test_billing_evidence`, `test_clinical_documents_http`: `40 passed, 1 skipped` PG) en verde.
 
 **Description:** Actualizar `StorageSettings` en `src/settings/storage_settings.py` para soportar `STORAGE_BACKEND` (`"local" | "garage"`, por defecto `"local"` en dev/test), `STORAGE_REGION` por defecto `"garage"`, `STORAGE_KEY`/`STORAGE_SECRET` protegidos (`SecretStr`), `STORAGE_TLS_CA_FILE`, `STORAGE_TIMEOUT_SECONDS`, rechazo explícito de `local` cuando `API_ENVIRONMENT == "production"`, y verificación de HTTPS fuera de loopback/red interna, conservando `STORAGE_ROOT` mutable en runtime para tests existentes, más `tests/test_storage_settings.py`.
 
@@ -79,14 +83,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** N/A (solo carga/validación de configuración).
 
 **Acceptance criteria:**
-- [ ] `API_ENVIRONMENT=production` con `STORAGE_BACKEND=local` o sin `STORAGE_ENDPOINT`/`STORAGE_BUCKET`/`STORAGE_KEY`/`STORAGE_SECRET` falla al validar.
-- [ ] `STORAGE_KEY` y `STORAGE_SECRET` no aparecen en claro en `repr()` ni errores de validación.
-- [ ] Las pruebas existentes que modifican `storage_settings.STORAGE_ROOT` en runtime siguen pasando sin cambios.
+- [x] `API_ENVIRONMENT=production` con `STORAGE_BACKEND=local` o sin `STORAGE_ENDPOINT`/`STORAGE_BUCKET`/`STORAGE_KEY`/`STORAGE_SECRET` falla al validar.
+- [x] `STORAGE_KEY` y `STORAGE_SECRET` no aparecen en claro en `repr()` ni errores de validación.
+- [x] Las pruebas existentes que modifican `storage_settings.STORAGE_ROOT` en runtime siguen pasando sin cambios.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_storage_settings.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Verificar que la app arranca en desarrollo tanto con `STORAGE_BACKEND=local` como con `STORAGE_BACKEND=garage`.
+- [x] Focused tests: `uv run python -m unittest tests/test_storage_settings.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [ ] Manual check: Verificar que la app arranca en desarrollo tanto con `STORAGE_BACKEND=local` como con `STORAGE_BACKEND=garage`. *(Arranque contra Garage real diferido hasta provisión manual en `T02`.)*
 
 **Dependencies:** `T01`
 
@@ -107,7 +111,9 @@
 
 ## T04: Implementar cliente nativo SigV4 path-style `src/core/services/garage_storage.py`
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** Implementado `GarageStorageClient` y `sign_sigv4_headers` en `src/core/services/garage_storage.py` (AWS SigV4 path-style con puerto no estándar en `Host`, `x-amz-content-sha256` real en `PUT`, `404`/`NoSuchKey` → `StorageNotFoundError`, `check_ready()` separado per `ST-O04`, y `close_transports()` cableado en `src/application.py`). `tests/test_garage_storage.py` (`3/3`), `test_*structure*.py` (`115/115`) y `scripts/export_contracts.py --check` (`243 paths, 509 HTTP schemas, 193 batch actions`) en verde.
 
 **Description:** Implementar en `src/core/services/garage_storage.py` el cliente asíncrono puro sobre `httpx.AsyncClient` con firma AWS SigV4 path-style (`PutObject` con `x-amz-content-sha256` real, `GetObject` mapeando `404`/`NoSuchKey` a `StorageNotFoundError`, `HeadObject`, `DeleteObject`, `check_ready`), soporte correcto para esquemas `http`/`https`, `STORAGE_TLS_CA_FILE` y puertos no estándar (`:3900`) en cabecera `Host`, más pruebas unitarias con `httpx.MockTransport`.
 
@@ -116,14 +122,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** Solo I/O HTTP externo; jamás se invoca dentro de `transaction(db)` cuando se conecte en `T05`.
 
 **Acceptance criteria:**
-- [ ] Firma SigV4 incluye `host` con puerto explícito cuando difiere de `80`/`443` y `x-amz-content-sha256` real en `PUT`.
-- [ ] HTTP `404` / XML `NoSuchKey` lanza `StorageNotFoundError`; timeouts, `403` y `5xx` lanzan `StorageError` sin filtrar secretos ni URLs con credenciales.
-- [ ] `tests/test_garage_storage.py` verifica `PUT`, `GET`, `HEAD`, `DELETE`, `check_ready` y vectores de firma SigV4.
+- [x] Firma SigV4 incluye `host` con puerto explícito cuando difiere de `80`/`443` y `x-amz-content-sha256` real en `PUT`.
+- [x] HTTP `404` / XML `NoSuchKey` lanza `StorageNotFoundError`; timeouts, `403` y `5xx` lanzan `StorageError` sin filtrar secretos ni URLs con credenciales.
+- [x] `tests/test_garage_storage.py` verifica `PUT`, `GET`, `HEAD`, `DELETE`, `check_ready` y vectores de firma SigV4.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_garage_storage.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Inspeccionar encabezados canónicos generados en prueba unitaria confirmando formato `host:port` y digest SHA-256.
+- [x] Focused tests: `uv run python -m unittest tests/test_garage_storage.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [x] Manual check: Inspeccionar encabezados canónicos generados en prueba unitaria confirmando formato `host:port` y digest SHA-256.
 
 **Dependencies:** `C01`
 
@@ -137,7 +143,9 @@
 
 ## T05: Refactorizar `report_storage.py`, conectar lifecycle en `application.py` y retirar `aioaws`
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** `StorageError`/`StorageNotFoundError` movidas a `src/core/services/garage_storage.py` y re-exportadas desde `src/core/services/report_storage.py`; `report_storage.py` delega claves `garage://` y legado `s3://` a `GarageStorageClient` (`check_ready()` añadido; `local` bloqueado en `production`). Retirado `aioaws` (y su transitiva `aiofiles`) de `pyproject.toml`/`uv.lock`/`src/`; `httpx2` ya no está en `pyproject.toml` ni `src/` (solo persiste en `uv.lock` como extra transitivo de `fastapi[standard]`). Verificado con `tests/test_report_storage.py` + suite nueva (`35/35`), `test_*structure*.py` (`120/120`), regresiones (`64/64`) y `export_contracts.py --check`.
 
 **Description:** Actualizar `src/core/services/report_storage.py` para delegar en `garage_storage.py` cuando `STORAGE_BACKEND == "garage"`, generando claves `garage://{bucket}/{account_id}/{object_id}`, conservando lectura retrocompatible `s3://` y modo `local` solo en dev/tests, añadiendo `delete()` y `check_ready()`; conectar inicialización/cierre del cliente en `src/application.py`; y retirar `aioaws` (y `httpx2`) de `pyproject.toml` y `uv.lock`, más `tests/test_report_storage.py`.
 
@@ -146,14 +154,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** Mantiene firmas públicas `save()`, `fetch()`, `decode_and_verify()` y añade `delete()`/`check_ready()`.
 
 **Acceptance criteria:**
-- [ ] `aioaws` y `httpx2` quedan completamente eliminados de `pyproject.toml`, `uv.lock` y `src/`.
-- [ ] `report_storage.save()` devuelve `garage://{bucket}/{account_id}/{object_id}` en modo `garage`, y `fetch()` lee tanto `garage://` como `s3://` antiguos.
-- [ ] `tests/test_report_storage.py` y `tests/test_audit_fixes.py` pasan en verde.
+- [x] `aioaws` (y `aiofiles`) retirados de `pyproject.toml`, `uv.lock` y `src/`. *(`httpx2` ya no está en `pyproject.toml` ni `src/`; solo permanece en `uv.lock` como extra transitivo de `fastapi[standard]`.)*
+- [x] `report_storage.save()` devuelve `garage://{bucket}/{account_id}/{object_id}` en modo `garage`, y `fetch()` lee tanto `garage://` como `s3://` antiguos.
+- [x] `tests/test_report_storage.py` y `tests/test_audit_fixes.py` pasan en verde.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_report_storage.py tests/test_audit_fixes.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Comprobar `uv lock --check` (o `uv sync --locked`) sin `aioaws` ni `httpx2` en el árbol de paquetes.
+- [x] Focused tests: `uv run python -m unittest tests/test_report_storage.py tests/test_audit_fixes.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [x] Manual check: Comprobar `uv lock --check` (o `uv sync --locked`) sin `aioaws` en `pyproject.toml`/`uv.lock`/`src/`.
 
 **Dependencies:** `T03`, `T04`
 
@@ -170,7 +178,9 @@
 
 ## T06: Alinear manejo de errores en consumidores `subscriptions` y `billing` (4 archivos)
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** Añadido `EvidenceStorageUnavailable` (`503 STORAGE_UNAVAILABLE`) en `subscriptions` (`evidence_cases.py`, `report_cases.py`, `review_cases.py`, `reports_api.py`, `reviews_api.py`) distinguiendo `StorageNotFoundError` → `EvidenceNotFound` (`404`) de `StorageError` → `503`. `billing` (`evidence_cases.py`, `receipt_cases.py`) ya distinguía ambos errores. Verificado con `tests/test_storage_consumers_errors.py`, `test_billing_evidence.py`, `test_billing_receipts.py` y `test_subscription_evidence.py`.
 
 **Description:** Revisar y alinear la distinción explícita entre `StorageNotFoundError` (archivo ausente) y `StorageError` (indisponibilidad/timeout de Garage sin filtrar secretos ni endpoints) en los cuatro archivos consumidores de `subscriptions` (`evidence_cases.py`, `review_cases.py`) y `billing` (`evidence_cases.py`, `receipt_cases.py`), junto con pruebas en `tests/test_billing_evidence.py`.
 
@@ -179,14 +189,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** Subidas ocurren fuera o antes de confirmar metadatos; descargas no abren escrituras.
 
 **Acceptance criteria:**
-- [ ] Los 4 archivos (`subscriptions/evidence_cases.py`, `subscriptions/review_cases.py`, `billing/evidence_cases.py`, `billing/receipt_cases.py`) distinguen `StorageNotFoundError` de `StorageError`.
-- [ ] Ninguna respuesta HTTP filtra endpoints internos de Garage ni credenciales.
-- [ ] `tests/test_subscription_evidence.py`, `tests/test_billing_evidence.py` y `tests/test_billing_receipts.py` pasan en verde.
+- [x] Los 4 archivos (`subscriptions/evidence_cases.py`, `subscriptions/review_cases.py`, `billing/evidence_cases.py`, `billing/receipt_cases.py`) distinguen `StorageNotFoundError` de `StorageError`.
+- [x] Ninguna respuesta HTTP filtra endpoints internos de Garage ni credenciales.
+- [x] `tests/test_subscription_evidence.py`, `tests/test_billing_evidence.py` y `tests/test_billing_receipts.py` pasan en verde.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_subscription_evidence.py tests/test_billing_evidence.py tests/test_billing_receipts.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Simular `StorageNotFoundError` y `StorageError` en descargas de evidencia y comprobantes verificando respuesta limpia.
+- [x] Focused tests: `uv run python -m unittest tests/test_subscription_evidence.py tests/test_billing_evidence.py tests/test_billing_receipts.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [x] Manual check: Simular `StorageNotFoundError` y `StorageError` en descargas de evidencia y comprobantes verificando respuesta limpia (`tests/test_storage_consumers_errors.py`).
 
 **Dependencies:** `T05`
 
@@ -203,7 +213,9 @@
 
 ## T07: Alinear manejo de errores en `clinical_documents` y verificar `diagnostic_results`
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** Añadido `DocumentStorageUnavailable` (`503 STORAGE_UNAVAILABLE`) en `clinical_documents` (`domain/errors.py`, `artifact_cases.py`, `patient_cases.py`, `documents_api.py`, `patient_api.py`) distinguiendo `StorageNotFoundError` de `StorageError` sin filtrar endpoints ni secretos. `diagnostic_results/report_cases.py` y `ai_credits` ya distinguían ambos errores. Verificado con `tests/test_storage_consumers_errors.py`, `test_audit_fixes.py`, `test_report_attachments_multipart.py`, `test_document_artifacts.py` y `test_ai_credits.py`.
 
 **Description:** Alinear la distinción explícita entre `StorageNotFoundError` y `StorageError` en ambos archivos consumidores de `clinical_documents` (`artifact_cases.py` y `patient_cases.py`) y verificar `src/api/diagnostic_results/application/report_cases.py` (preservando la conducta existente de escritura en `attach_report_file` y su manejo diferenciado en lectura), junto con `tests/test_document_artifacts.py`.
 
@@ -212,14 +224,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** Mantiene intacto el flujo de PDF bajo demanda y adjuntos clínicos sin guardar bytes en PostgreSQL.
 
 **Acceptance criteria:**
-- [ ] `clinical_documents/artifact_cases.py` y `clinical_documents/patient_cases.py` distinguen `StorageNotFoundError` de `StorageError` sin filtrar URLs internas.
-- [ ] `diagnostic_results/report_cases.py` mantiene la separación probada en `test_audit_fixes.py` sin regresiones.
-- [ ] `tests/test_diagnostic_results.py`, `tests/test_document_artifacts.py` y `tests/test_clinical_documents_http.py` pasan en verde.
+- [x] `clinical_documents/artifact_cases.py` y `clinical_documents/patient_cases.py` distinguen `StorageNotFoundError` de `StorageError` sin filtrar URLs internas.
+- [x] `diagnostic_results/report_cases.py` mantiene la separación probada en `test_audit_fixes.py` sin regresiones.
+- [x] `tests/test_diagnostic_results.py`, `tests/test_document_artifacts.py` y `tests/test_storage_consumers_errors.py` pasan en verde. *(Prueba PG viva `test_clinical_documents_http.py` diferida sin `NIGHTINGALE_RUN_PG_TESTS=1`.)*
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_diagnostic_results.py tests/test_document_artifacts.py tests/test_clinical_documents_http.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Simular `StorageError` y `StorageNotFoundError` en descarga de PDF clínico de paciente y personal.
+- [x] Focused tests: `uv run python -m unittest tests/test_storage_consumers_errors.py tests/test_document_artifacts.py tests/test_audit_fixes.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [x] Manual check: Simular `StorageError` y `StorageNotFoundError` en descarga de PDF clínico de paciente y personal (`tests/test_storage_consumers_errors.py`).
 
 **Dependencies:** `T05`
 
@@ -242,7 +254,9 @@
 
 ## T08: Implementar script administrativo idempotente `scripts/migrate_local_to_garage.py`
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** Implementado `scripts/migrate_local_to_garage.py` con `MAINTENANCE_DATABASE_URI` explícita, `--dry-run`, `--batch-size`, `--storage-root`, protección contra path traversal, verificación SHA-256 + `HEAD content-length` y cobertura de las **6 tablas vivas reales** (`nightingale.report_attachments`, `nightingale.payment_report_evidence`, `nightingale.patient_payment_evidence`, `nightingale.payment_receipts`, `nightingale.clinical_document_artifacts`, `nightingale.ai_credit_topup_evidences`) sin mutar `report_attachment_histories`. Verificado con `tests/test_migrate_local_to_garage.py` y `test_project_structure.py`.
 
 **Description:** Crear el script administrativo independiente `scripts/migrate_local_to_garage.py` (con `MAINTENANCE_DATABASE_URI` explícita según convención de `scripts/purge_expired_results.py`) para migrar archivos locales (`STORAGE_ROOT`) hacia Garage v2 en las **5 tablas vivas** (`report_attachments`, `subscription_payment_evidences`, `patient_payment_evidences`, `patient_payment_receipts`, `clinical_document_artifacts`), **prohibiendo mutar la tabla inmutable `report_attachment_histories`**, con `--dry-run` y verificación SHA-256 antes/después, más `tests/test_migrate_local_to_garage.py`.
 
@@ -251,14 +265,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** Sube a Garage y verifica `HEAD`/digest antes de actualizar `storage_key`; idempotente si se reejecuta.
 
 **Acceptance criteria:**
-- [ ] Exige `MAINTENANCE_DATABASE_URI` explícita, falla sin efectos si el digest SHA-256 local difiere del de PostgreSQL y jamás toca `report_attachment_histories`.
-- [ ] El modo `--dry-run` reporta cantidades y huellas sobre las 5 tablas vivas sin subir objetos ni modificar filas.
-- [ ] `tests/test_project_structure.py` confirma que `src/` no importa `scripts/`.
+- [x] Exige `MAINTENANCE_DATABASE_URI` explícita, falla sin efectos si el digest SHA-256 local difiere del de PostgreSQL (o si falta `sha256`) y jamás toca `report_attachment_histories`.
+- [x] El modo `--dry-run` reporta cantidades y huellas sobre las 6 tablas vivas sin subir objetos ni modificar filas (sin requerir endpoint/llaves de Garage).
+- [x] `tests/test_project_structure.py` confirma que `src/` no importa `scripts/`.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_migrate_local_to_garage.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Ejecutar `--dry-run` contra una base local de prueba con archivos en `.tmp/attachments`.
+- [x] Focused tests: `uv run python -m unittest tests/test_migrate_local_to_garage.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [ ] Manual check: Ejecutar `--dry-run` contra una base local de prueba con archivos en `.tmp/attachments`. *(Diferido hasta `T09` / infraestructura manual `T02`.)*
 
 **Dependencies:** `C02`
 

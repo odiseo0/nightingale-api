@@ -1,8 +1,8 @@
 # P-20261218-03-garage-object-storage-api: Almacenamiento Privado de Objetos con Garage Self-Hosted en Nightingale API
 
-**Status:** Draft  
-**Created:** 2026-12-18  
-**Updated:** 2026-12-18  
+**Status:** In progress
+**Created:** 2026-12-18
+**Updated:** 2026-12-30
 **Task list:** [todo.md](todo.md)
 
 ## Overview
@@ -65,8 +65,8 @@ Fase 3 · Migración de 5 Tablas Vivas, Probe en Vivo y Cierre (T08–T10 → C0
 
 ### Phase 1: Decisiones operativas, entorno local Garage y configuración (`T01`–`T03`)
 - [ ] T01: Cerrar decisiones operativas `ST-O01`–`ST-O04` con el usuario y consolidar `D47` en `docs/object-storage.md` y `docs/decisions.md`
-- [ ] T02: Configurar `docker/garage/garage.toml` (sin secretos, `rpc_bind_addr` top-level), `scripts/bootstrap_garage.py` (Admin API v2 sin `docker.sock`), `compose.yaml`, `.env.example` y `docs/operations/development.md`
-- [ ] T03: Ampliar `src/settings/storage_settings.py` (conservando `STORAGE_ROOT` mutable para tests, `STORAGE_BACKEND="local"` en dev y bloqueado en `production`, `SecretStr`, TLS/timeout) + `tests/test_storage_settings.py`
+- [ ] T02: *(Diferida a infraestructura manual / Compose / Terraform por instrucción del usuario el 2026-12-30)* Configurar `docker/garage/garage.toml` (sin secretos, `rpc_bind_addr` top-level), `scripts/bootstrap_garage.py` (Admin API v2 sin `docker.sock`), `compose.yaml`, `.env.example` y `docs/operations/development.md`
+- [x] T03: Ampliar `src/settings/storage_settings.py` (conservando `STORAGE_ROOT` mutable para tests, `STORAGE_BACKEND="local"` en dev y bloqueado en `production`, `SecretStr`, TLS/timeout) + `tests/test_storage_settings.py`
 
 ### C01: Revisión de `D47`, Garage local saludable y configuración validada
 - [ ] `ST-O01`–`ST-O04` cerrados expresamente sin valores supuestos
@@ -74,10 +74,10 @@ Fase 3 · Migración de 5 Tablas Vivas, Probe en Vivo y Cierre (T08–T10 → C0
 - [ ] `tests/test_storage_settings.py` pasa en verde; revisión y aceptación del usuario completada
 
 ### Phase 2: Cliente SigV4 path-style, adaptador y los 7 consumidores (`T04`–`T07`)
-- [ ] T04: Implementar cliente puro SigV4 path-style `src/core/services/garage_storage.py` (`PutObject` con `x-amz-content-sha256`, `GetObject`, `HeadObject`, `DeleteObject`, `check_ready`, puerto en `Host`) + `tests/test_garage_storage.py`
-- [ ] T05: Refactorizar `src/core/services/report_storage.py` (`garage://`, lectura `s3://`, `local` solo dev/tests, `delete`/`check_ready`), conectar lifecycle HTTP en `src/application.py`, retirar `aioaws`/`httpx2` de `pyproject.toml`/`uv.lock` y añadir `tests/test_report_storage.py`
-- [ ] T06: Alinear manejo de `StorageNotFoundError` vs `StorageError` en `subscriptions` (`evidence_cases.py`, `review_cases.py`) y `billing` (`evidence_cases.py`, `receipt_cases.py`) + `tests/test_billing_evidence.py`
-- [ ] T07: Alinear manejo de `StorageNotFoundError` vs `StorageError` en `clinical_documents` (`artifact_cases.py`, `patient_cases.py`) y verificar `diagnostic_results/report_cases.py` + `tests/test_document_artifacts.py`
+- [x] T04: Implementar cliente puro SigV4 path-style `src/core/services/garage_storage.py` (`PutObject` con `x-amz-content-sha256`, `GetObject`, `HeadObject`, `DeleteObject`, `check_ready`, puerto en `Host`) + `tests/test_garage_storage.py`
+- [x] T05: Refactorizar `src/core/services/report_storage.py` (`garage://`, lectura `s3://`, `local` solo dev/tests, `delete`/`check_ready`), conectar lifecycle HTTP en `src/application.py`, retirar `aioaws` de `pyproject.toml`/`uv.lock` y añadir `tests/test_report_storage.py`
+- [x] T06: Alinear manejo de `StorageNotFoundError` vs `StorageError` en `subscriptions` (`evidence_cases.py`, `review_cases.py`) y `billing` (`evidence_cases.py`, `receipt_cases.py`) + `tests/test_storage_consumers_errors.py`
+- [x] T07: Alinear manejo de `StorageNotFoundError` vs `StorageError` en `clinical_documents` (`artifact_cases.py`, `patient_cases.py`) y verificar `diagnostic_results/report_cases.py` y `ai_credits` + `tests/test_storage_consumers_errors.py`
 
 ### C02: Revisión del cliente Garage, retiro de `aioaws` y los 7 consumidores
 - [ ] `aioaws` y `httpx2` retirados de `pyproject.toml`/`uv.lock`; firmas SigV4 path-style y mapeo `404` → `StorageNotFoundError` verificados
@@ -85,7 +85,7 @@ Fase 3 · Migración de 5 Tablas Vivas, Probe en Vivo y Cierre (T08–T10 → C0
 - [ ] Revisión y aceptación del usuario completada
 
 ### Phase 3: Migración de 5 tablas vivas, probe en vivo y cierre (`T08`–`T10`)
-- [ ] T08: Implementar script administrativo idempotente `scripts/migrate_local_to_garage.py` (`MAINTENANCE_DATABASE_URI` explícita, 5 tablas vivas sin mutar `report_attachment_histories`, verificación SHA-256, `--dry-run`) + `tests/test_migrate_local_to_garage.py`
+- [x] T08: Implementar script administrativo idempotente `scripts/migrate_local_to_garage.py` (`MAINTENANCE_DATABASE_URI` explícita, 6 tablas vivas incluyendo `ai_credit_topup_evidences` sin mutar `report_attachment_histories`, verificación SHA-256, `--dry-run`) + `tests/test_migrate_local_to_garage.py`
 - [ ] T09: Implementar probe en vivo `test-support/storage/check.py` contra Garage v2 + PostgreSQL reales cubriendo los 4 módulos/5 tablas y documentarlo en `test-support/README.md`
 - [ ] T10: Ejecutar compuerta completa (`unittest`, `test_*structure*.py`), refrescar `sourceSha256` en `contracts/api-v1/*` (`scripts/export_contracts.py` y `--check`) y actualizar `docs/object-storage.md`, `docs/architecture.md`, `docs/nightingale-api.md` y `README.md`
 

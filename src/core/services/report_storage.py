@@ -1,100 +1,50 @@
 import asyncio
-import hashlib
-import weakref
 from pathlib import Path
 from uuid import UUID
 
+from src.core.services.garage_storage import (
+    GarageStorageClient,
+    StorageError,
+    StorageNotFoundError,
+    close_transports,
+)
+from src.settings.api_settings import api_settings
 from src.settings.storage_settings import storage_settings
 
+__all__ = [
+    "StorageError",
+    "StorageNotFoundError",
+    "check_ready",
+    "close_clients",
+    "delete",
+    "fetch",
+    "save",
+]
 
-class StorageError(Exception):
-    """Attachment bytes could not be stored or retrieved."""
-
-
-class StorageNotFoundError(StorageError):
-    """Attachment bytes or storage location are missing."""
-
-
-def _s3_enabled() -> bool:
-    return bool(
-        storage_settings.STORAGE_BUCKET
-        and storage_settings.STORAGE_KEY
-        and storage_settings.STORAGE_SECRET
-        and storage_settings.STORAGE_REGION
-    )
+_REMOTE_SCHEMES = ("garage://", "s3://")
 
 
-_S3_CLIENT_CACHE: weakref.WeakKeyDictionary[
-    asyncio.AbstractEventLoop,
-    dict[tuple[str, str | None, str, str, str], tuple[object, object]],
-] = weakref.WeakKeyDictionary()
+def _garage_enabled() -> bool:
+    return storage_settings.STORAGE_BACKEND == "garage"
 
 
-def _import_s3(bucket: str | None = None):
-    import httpx2
-    from aioaws.s3 import S3Client, S3Config
-
-    resolved_bucket = bucket or storage_settings.STORAGE_BUCKET or ""
-    endpoint = storage_settings.STORAGE_ENDPOINT
-    region = storage_settings.STORAGE_REGION or ""
-    key = storage_settings.STORAGE_KEY or ""
-    config = S3Config(
-        aws_access_key=key,
-        aws_secret_key=storage_settings.STORAGE_SECRET or "",
-        aws_region=region,
-        aws_s3_bucket=resolved_bucket,
-        aws_host=endpoint,
-    )
-    http_client = httpx2.AsyncClient()
-
-    return S3Client(http_client, config), http_client
+def _get_garage_client() -> GarageStorageClient:
+    return GarageStorageClient.from_settings(storage_settings)
 
 
-_DEFAULT_IMPORT_S3 = _import_s3
+def _parse_remote_key(storage_key: str) -> tuple[str, str] | None:
+    """Return (bucket, key) for garage:// or legacy s3:// keys, or None if local."""
+    for scheme in _REMOTE_SCHEMES:
+        if storage_key.startswith(scheme):
+            bucket, separator, key = storage_key.removeprefix(scheme).partition("/")
+            if not bucket or not separator or not key or not key.strip():
+                raise StorageNotFoundError("invalid storage key")
+            return bucket, key
+    return None
 
 
 async def close_clients() -> None:
-    loop = asyncio.get_running_loop()
-    per_loop = _S3_CLIENT_CACHE.pop(loop, {})
-    for _, http_client in per_loop.values():
-        close = getattr(http_client, "aclose", None)
-        if close is not None:
-            await close()
-
-
-def _get_s3_client(bucket: str | None = None) -> tuple[object, object | None]:
-    """Return (S3Client, ephemeral_http_client_to_close)."""
-    if _import_s3 is not _DEFAULT_IMPORT_S3:
-        client, http_client = _import_s3(bucket)
-        return client, http_client
-
-    import httpx2
-    from aioaws.s3 import S3Client, S3Config
-
-    resolved_bucket = bucket or storage_settings.STORAGE_BUCKET or ""
-    endpoint = storage_settings.STORAGE_ENDPOINT
-    region = storage_settings.STORAGE_REGION or ""
-    key = storage_settings.STORAGE_KEY or ""
-    secret = storage_settings.STORAGE_SECRET or ""
-    secret_digest = hashlib.sha256(secret.encode()).hexdigest()
-    cache_key = (resolved_bucket, endpoint, region, key, secret_digest)
-    loop = asyncio.get_running_loop()
-    per_loop = _S3_CLIENT_CACHE.setdefault(loop, {})
-    cached = per_loop.get(cache_key)
-    if cached is not None:
-        return cached[0], None
-
-    config = S3Config(
-        aws_access_key=key,
-        aws_secret_key=secret,
-        aws_region=region,
-        aws_s3_bucket=resolved_bucket,
-        aws_host=endpoint,
-    )
-    http_client = httpx2.AsyncClient()
-    client = S3Client(http_client, config)
-    per_loop[cache_key] = (client, http_client)
-    return client, None
+    await close_transports()
 
 
 def _write_local_atomic(target: Path, temporary: Path, content: bytes) -> str:
@@ -113,20 +63,30 @@ def _local_path(account_id: UUID, attachment_id: UUID) -> Path:
     )
 
 
-async def save(account_id: UUID, attachment_id: UUID, content: bytes) -> str:
-    if _s3_enabled():
+async def save(
+    account_id: UUID,
+    attachment_id: UUID,
+    content: bytes,
+    content_type: str = "application/octet-stream",
+) -> str:
+    if _garage_enabled():
+        bucket = storage_settings.STORAGE_BUCKET
+        if not bucket:
+            raise StorageError("storage bucket is not configured")
         key = f"{account_id}/{attachment_id}"
-        http_client = None
-
         try:
-            client, http_client = _get_s3_client()
-            await client.upload(key, content)
-            return f"s3://{storage_settings.STORAGE_BUCKET}/{key}"
-        except Exception as error:
+            client = _get_garage_client()
+            await client.put_object(
+                bucket, key, content, content_type=content_type
+            )
+            return f"garage://{bucket}/{key}"
+        except StorageError:
+            raise
+        except ValueError as error:
             raise StorageError("could not store attachment") from error
-        finally:
-            if http_client is not None:
-                await http_client.aclose()
+
+    if api_settings.environment == "production":
+        raise StorageError("local storage is disabled in production")
 
     target = _local_path(account_id, attachment_id)
     temporary = target.with_name(target.name + ".tmp")
@@ -138,28 +98,19 @@ async def save(account_id: UUID, attachment_id: UUID, content: bytes) -> str:
 
 
 async def fetch(storage_key: str) -> bytes:
-    if storage_key.startswith("s3://"):
-        bucket, separator, key = storage_key.removeprefix("s3://").partition("/")
-
-        if not bucket or not separator or not key:
-            raise StorageNotFoundError("invalid storage key")
-
-        http_client = None
-
+    remote = _parse_remote_key(storage_key)
+    if remote is not None:
+        bucket, key = remote
         try:
-            client, http_client = _get_s3_client(bucket)
-            return await client.download(key)
-        except Exception as error:
-            if (
-                getattr(error, "status", None) == 404
-                or getattr(getattr(error, "response", None), "status_code", None) == 404
-                or "NoSuchKey" in str(error)
-            ):
-                raise StorageNotFoundError("attachment bytes missing") from error
-            raise StorageError("could not fetch attachment") from error
-        finally:
-            if http_client is not None:
-                await http_client.aclose()
+            client = _get_garage_client()
+        except ValueError as error:
+            raise StorageError("storage configuration is invalid") from error
+        try:
+            return await client.get_object(bucket, key)
+        except StorageError:
+            raise
+        except ValueError as error:
+            raise StorageNotFoundError("invalid storage key") from error
 
     target = Path(storage_key)
 
@@ -176,40 +127,28 @@ async def fetch(storage_key: str) -> bytes:
 
 
 async def delete(storage_key: str) -> None:
-    """Remove a stored object for D03 compensation on DB failure (local + S3).
+    """Remove a stored object for D03 compensation on DB failure (local + Garage).
 
-    Missing objects are treated as already deleted so compensation is idempotent.
+    Missing objects or malformed remote keys are treated as already absent so
+    compensation remains idempotent.
     """
-    if storage_key.startswith("s3://"):
-        bucket, separator, key = storage_key.removeprefix("s3://").partition("/")
+    try:
+        remote = _parse_remote_key(storage_key)
+    except StorageNotFoundError:
+        return
 
-        if not bucket or not separator or not key:
-            return
-
-        http_client = None
-
+    if remote is not None:
+        bucket, key = remote
         try:
-            client, http_client = _get_s3_client(bucket)
-            # Note: legacy aioaws S3Client.delete() parses DeleteObjects XML
-            # without separating <Deleted> from <Error>; D47 replaces aioaws
-            # with a native Garage SigV4 DeleteObject client. Still verify that
-            # any sequence returned by the client actually contains the key.
-            deleted = await client.delete(key)
-            if isinstance(deleted, (list, tuple, set)) and key not in deleted:
-                raise StorageError("attachment key was not confirmed deleted")
+            client = _get_garage_client()
+        except ValueError as error:
+            raise StorageError("storage configuration is invalid") from error
+        try:
+            await client.delete_object(bucket, key)
         except StorageError:
             raise
-        except Exception as error:
-            if (
-                getattr(error, "status", None) == 404
-                or getattr(getattr(error, "response", None), "status_code", None) == 404
-                or "NoSuchKey" in str(error)
-            ):
-                return
+        except ValueError as error:
             raise StorageError("could not delete attachment") from error
-        finally:
-            if http_client is not None:
-                await http_client.aclose()
         return
 
     root = Path(storage_settings.STORAGE_ROOT).resolve()
@@ -226,3 +165,14 @@ async def delete(storage_key: str) -> None:
         await asyncio.to_thread(resolved.unlink, missing_ok=True)
     except OSError as error:
         raise StorageError("could not delete attachment") from error
+
+
+async def check_ready() -> bool:
+    """Separate storage readiness probe (ST-O04)."""
+    if _garage_enabled():
+        try:
+            client = _get_garage_client()
+            return await client.check_ready()
+        except (StorageError, ValueError):
+            return False
+    return api_settings.environment != "production"

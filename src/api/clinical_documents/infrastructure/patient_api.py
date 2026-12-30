@@ -14,6 +14,7 @@ from src.api.clinical_documents.domain.documents import (
     CopyKind,
     PatientClinicalDocumentView,
 )
+from src.api.clinical_documents.domain.errors import DocumentStorageUnavailable
 from src.core import Err, Ok
 from src.core.db import get_db
 from src.core.schema import ApiError, PageQuery, PaginatedResponse
@@ -94,6 +95,8 @@ async def download_patient_clinical_document_artifact(
                     "Content-Disposition": f'attachment; filename="document-{document_id}-{copy_kind}.pdf"'
                 },
             )
+        case Err(DocumentStorageUnavailable()):
+            raise HTTPException(503, detail="STORAGE_UNAVAILABLE")
         case Err(_):
             raise HTTPException(404)
         case unexpected:

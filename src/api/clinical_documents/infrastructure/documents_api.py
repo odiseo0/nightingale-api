@@ -34,6 +34,7 @@ from src.api.clinical_documents.domain.documents import (
 from src.api.clinical_documents.domain.errors import (
     ClinicalDocumentNotFound,
     ClinicalDocumentRuleError,
+    DocumentStorageUnavailable,
 )
 from src.core import Err, Ok
 from src.core.db import get_db
@@ -170,6 +171,8 @@ async def download_clinical_document_artifact(
             raise HTTPException(404)
         case Err(ClinicalDocumentRuleError(code)):
             raise HTTPException(409, detail=code)
+        case Err(DocumentStorageUnavailable()):
+            raise HTTPException(503, detail="STORAGE_UNAVAILABLE")
         case unexpected:
             assert_never(unexpected)
 

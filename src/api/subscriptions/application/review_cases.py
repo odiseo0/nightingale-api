@@ -7,6 +7,7 @@ from src.api.audit.domain.audit import ControlAudit
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.subscriptions.application.evidence_cases import (
     EvidenceNotFound,
+    EvidenceStorageUnavailable,
     ReportNotFound,
 )
 from src.api.subscriptions.application.operator_cases import authenticate_operator
@@ -167,7 +168,11 @@ async def read_evidence_for_operator(
     db: AsyncSession, token: str | None, report_id: UUID
 ) -> Result[
     tuple[str, bytes],
-    InvalidCredential | AccessDenied | ReportNotFound | EvidenceNotFound,
+    InvalidCredential
+    | AccessDenied
+    | ReportNotFound
+    | EvidenceNotFound
+    | EvidenceStorageUnavailable,
 ]:
     """The operator downloads only with the review action, re-authorized on every
     request; the storage key never leaves the server (§13.2)."""
@@ -189,8 +194,10 @@ async def read_evidence_for_operator(
 
     try:
         content = await report_storage.fetch(evidence.storage_key)
-    except report_storage.StorageError:
+    except report_storage.StorageNotFoundError:
         return Err(EvidenceNotFound())
+    except report_storage.StorageError:
+        return Err(EvidenceStorageUnavailable())
 
     return Ok((evidence.content_type, content))
 

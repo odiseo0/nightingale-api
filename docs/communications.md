@@ -2,7 +2,7 @@
 
 **Versión:** 0.1  
 **Fecha:** 2026-12-18  
-**Estado:** Borrador de planificación y especificación funcional/técnica (`D46` pendiente de aprobación en `C01` de `P-20261218-02-communications-kapso-mailpit-api`). No acredita implementación ni autoriza cambios de código o migraciones.  
+**Estado:** Setup base y dominio puro implementados el 2026-12-30 (`T04`, `T05`, `T06` y referencia Mailpit `axllent/mailpit:v1.35.1` en [P-20261218-02-communications-kapso-mailpit-api](../tasks/P-20261218-02-communications-kapso-mailpit-api/plan.md)). Infraestructura (`T02`, Compose/Terraform) diferida a provisión manual; `CM-O01`–`CM-O06` (`T01`), esquema físico (`T03`), persistencia/worker/flujos/HTTP (`T07`–`T20`) siguen pendientes.
 **Ámbito:** Notificaciones salientes y recepción de webhooks en `nightingale-api` + configuración, preferencias, disparos explícitos y alertas en `nightingale` escritorio.  
 **Documentos relacionados:** [arquitectura de API](architecture.md), [decisiones](decisions.md), [esquema físico](database-schema.md), [contrato HTTP v1](api-v1.md), [autorización RBAC/ABAC](authorization-rbac-abac.md), [facturación de pacientes](patient-billing.md), [documentos clínicos](clinical-documents.md), [inventario del consultorio](practice-inventory.md) y [suscripciones de cuentas](account-subscriptions.md).
 
@@ -46,7 +46,7 @@ Las propuestas históricas (`D03`, `O07`, plan maestro inicial) contemplaban a `
 Kapso actúa como proveedor oficial Meta Business Partner con proxy compatible con Graph API `v24.0`, manejo de plantillas y webhooks estructurados:
 
 - **Endpoint de envío:** `POST https://api.kapso.ai/meta/whatsapp/v24.0/{phone_number_id}/messages`
-- **Autenticación saliente:** cabecera `X-API-Key: <KAPSO_API_KEY>` y `Content-Type: application/json` usando `httpx.AsyncClient` (ya fijado en `pyproject.toml` como `httpx==0.28.1`).
+- **Autenticación saliente:** cabecera `X-API-Key: <KAPSO_API_KEY>` y `Content-Type: application/json` usando `httpx.AsyncClient` (ya fijado en `pyproject.toml` como `httpx==0.28.1`). La configuración `KAPSO_*` incluye `KAPSO_ENABLED` (`false` por defecto; exige `KAPSO_API_KEY` y `KAPSO_PHONE_NUMBER_ID` cuando se habilita).
 - **Plantillas fuera de ventana de 24 h:** todo mensaje proactivo (recordatorio, enlace, orden a proveedor, seguimiento neutro) usa `type: "template"` con plantilla aprobada en Meta/Kapso, idioma explícito (`es`) y parámetros posicionales ordenados.
 - **Verificación criptográfica de webhooks entrantes:**
   - Cabecera `X-Webhook-Signature`: firma HMAC-SHA256 hexadecimal calculada con `KAPSO_WEBHOOK_SECRET` sobre los **bytes crudos (`raw_body`)** de la petición HTTP antes de parsear JSON.
@@ -74,7 +74,7 @@ Kapso actúa como proveedor oficial Meta Business Partner con proxy compatible c
   - Verificación reproducible en `T02`: `docker compose exec authentik-worker ak test_email admin@example.invalid` e inspección vía `GET http://127.0.0.1:8025/api/v1/messages`.
 - **Adaptador `src/core/services/mailer.py`:**
   - Usa exclusivamente biblioteca estándar Python (`smtplib.SMTP`, `smtplib.SMTP_SSL`, `ssl.create_default_context()`, `email.message.EmailMessage`) ejecutado mediante `asyncio.to_thread` para no bloquear el loop ASGI/worker, evitando dependencias nuevas.
-  - Soporta modos `plain` (Mailpit local), `starttls` (puerto 587) y `ssl` (puerto 465), con rechazo explícito si se habilitan `STARTTLS` y `SSL` simultáneamente o si fuera de loopback se desactiva TLS sin bandera explícita de desarrollo.
+  - Soporta modos `plain` (Mailpit local), `starttls` (puerto 587) y `ssl` (puerto 465), con rechazo explícito si se habilitan `STARTTLS` y `SSL` simultáneamente o si fuera de loopback se desactiva TLS sin `SMTP_ALLOW_INSECURE_PLAIN=true` (solo permitido fuera de `production`). La configuración `SMTP_*` incluye `SMTP_ENABLED` (`false` por defecto; exige `SMTP_HOST` cuando se habilita) y requiere `SMTP_USERNAME` y `SMTP_PASSWORD` juntos si se usa autenticación.
 
 ### 3.3 Modelo de ejecución del Worker (`nightingale-api`)
 

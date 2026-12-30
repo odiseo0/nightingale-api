@@ -82,6 +82,7 @@ KNOWN_DAO_NAMES: dict[str, set[str]] = {
         "AiCreditTopupEvidenceDAO",
         "AiCreditLedgerDAO",
     },
+    "communications": set(),
 }
 
 

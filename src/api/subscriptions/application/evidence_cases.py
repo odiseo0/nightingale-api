@@ -45,8 +45,17 @@ class EvidenceNotFound:
     pass
 
 
+@dataclass(frozen=True, slots=True)
+class EvidenceStorageUnavailable:
+    pass
+
+
 StoreError = (
-    ReportNotFound | ReportNotPending | EvidenceAlreadyPresent | EvidenceRejected
+    ReportNotFound
+    | ReportNotPending
+    | EvidenceAlreadyPresent
+    | EvidenceRejected
+    | EvidenceStorageUnavailable
 )
 UploadError = InvalidCredential | AccountNotFound | AccessDenied | StoreError
 
@@ -95,7 +104,10 @@ async def _save_and_insert(
     evidence_id = uuid7()
     # Storage happens before the metadata row and outside the transaction; a
     # failed insert leaves an orphan file without any commercial effect (§13.3).
-    storage_key = await report_storage.save(account_id, evidence_id, content)
+    try:
+        storage_key = await report_storage.save(account_id, evidence_id, content)
+    except report_storage.StorageError:
+        return Err(EvidenceStorageUnavailable())
 
     async with transaction(db):
         state = await _report_state(db, account_id, report_id, lock=True)
@@ -167,7 +179,10 @@ async def upload_evidence(
 
 async def read_evidence(
     db: AsyncSession, account_id: UUID, report_id: UUID
-) -> Result[tuple[str, bytes], ReportNotFound | EvidenceNotFound]:
+) -> Result[
+    tuple[str, bytes],
+    ReportNotFound | EvidenceNotFound | EvidenceStorageUnavailable,
+]:
     """Download re-authorizes at the route; knowing the storage key grants nothing (§13.2)."""
     report = await dao_payment_reports.for_account(db, report_id, account_id)
 
@@ -181,7 +196,9 @@ async def read_evidence(
 
     try:
         content = await report_storage.fetch(evidence.storage_key)
-    except report_storage.StorageError:
+    except report_storage.StorageNotFoundError:
         return Err(EvidenceNotFound())
+    except report_storage.StorageError:
+        return Err(EvidenceStorageUnavailable())
 
     return Ok((evidence.content_type, content))

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from typing import Annotated, Literal, TypeVar, overload
 
+from fastapi import Request
 from pydantic import UUID7, ConfigDict, Field, WithJsonSchema, field_serializer
 
 from src.core.constants import MAX_PAGE_SIZE
@@ -72,6 +73,11 @@ class ApiError(BaseModel):
     message: str
     correlation_id: UUID7
     details: list[FieldError] = Field(default_factory=list)
+
+
+async def read_raw_body(request: Request) -> bytes:
+    """Return raw HTTP request bytes so webhook routes stay free of Request."""
+    return await request.body()
 
 
 class LiveResponse(BaseModel):

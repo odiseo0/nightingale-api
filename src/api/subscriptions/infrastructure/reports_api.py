@@ -11,6 +11,7 @@ from src.api.subscriptions.application.evidence_cases import (
     EvidenceAlreadyPresent,
     EvidenceNotFound,
     EvidenceRejected,
+    EvidenceStorageUnavailable,
     ReportNotFound,
     ReportNotPending,
     upload_evidence,
@@ -160,6 +161,8 @@ async def upload_payment_report_evidence(
             raise HTTPException(409, detail="EVIDENCE_ALREADY_PRESENT")
         case Err(EvidenceRejected(reason)):
             raise HTTPException(422, detail=reason)
+        case Err(EvidenceStorageUnavailable()):
+            raise HTTPException(503, detail="STORAGE_UNAVAILABLE")
         case unexpected:
             assert_never(unexpected)
 
@@ -191,5 +194,7 @@ async def download_payment_report_evidence(
             raise HTTPException(403)
         case Err(AccountNotFound() | ReportNotFound() | EvidenceNotFound()):
             raise HTTPException(404)
+        case Err(EvidenceStorageUnavailable()):
+            raise HTTPException(503, detail="STORAGE_UNAVAILABLE")
         case unexpected:
             assert_never(unexpected)

@@ -45,6 +45,7 @@ from src.api.clinical_documents.domain.errors import (
     ClinicalDocumentNotFound,
     ClinicalDocumentRuleError,
     DocumentGrantNotUsable,
+    DocumentStorageUnavailable,
 )
 from src.api.clinical_documents.domain.prescriptions import PrescriptionItemResponse
 from src.api.clinical_documents.repository import (
@@ -400,7 +401,10 @@ async def download_patient_document_artifact(
     verification_url: str | None = None,
     storage_save: StorageSave = report_storage.save,
     storage_fetch: StorageFetch = report_storage.fetch,
-) -> Result[tuple[str, bytes], DocumentGrantNotUsable]:
+) -> Result[
+    tuple[str, bytes],
+    DocumentGrantNotUsable | DocumentStorageUnavailable,
+]:
     if copy_kind not in ("patient", "diagnostic_order"):
         return Err(DocumentGrantNotUsable())
     grant = await usable_document_grant(db, secret, "download_pdf")
@@ -445,8 +449,10 @@ async def download_patient_document_artifact(
 
     try:
         content = await storage_fetch(artifact.storage_key)
-    except report_storage.StorageError:
+    except report_storage.StorageNotFoundError:
         return Err(DocumentGrantNotUsable())
+    except report_storage.StorageError:
+        return Err(DocumentStorageUnavailable())
 
     return Ok((artifact.content_type or "application/pdf", content))
 
@@ -558,7 +564,10 @@ async def download_patient_document_artifact_http(
     verification_url: str | None = None,
     storage_save: StorageSave = report_storage.save,
     storage_fetch: StorageFetch = report_storage.fetch,
-) -> Result[tuple[str, bytes], DocumentGrantNotUsable]:
+) -> Result[
+    tuple[str, bytes],
+    DocumentGrantNotUsable | DocumentStorageUnavailable,
+]:
     """Three-phase Hub PDF download: never hold a DB transaction across object storage I/O."""
     if copy_kind not in ("patient", "diagnostic_order"):
         return Err(DocumentGrantNotUsable())
@@ -637,8 +646,10 @@ async def download_patient_document_artifact_http(
             return Err(DocumentGrantNotUsable())
         try:
             content = await storage_fetch(storage_key)
-        except report_storage.StorageError:
+        except report_storage.StorageNotFoundError:
             return Err(DocumentGrantNotUsable())
+        except report_storage.StorageError:
+            return Err(DocumentStorageUnavailable())
 
     # Phase 3: short commit transaction if rendering ran.
     if needs_render and state is not None:
@@ -658,6 +669,8 @@ async def download_patient_document_artifact_http(
                     artifact_row.last_error_code = render_error_code
                     artifact_row.updated_at = now
                     await dao_artifacts.flush(db)
+                if render_error_code == "STORAGE_ERROR":
+                    return Err(DocumentStorageUnavailable())
                 return Err(DocumentGrantNotUsable())
             if doc_now is None or doc_now.version != doc_version:
                 return Err(DocumentGrantNotUsable())

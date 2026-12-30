@@ -51,6 +51,7 @@ from src.api.clinical_documents.domain.documents import (
 from src.api.clinical_documents.domain.errors import (
     ClinicalDocumentNotFound,
     ClinicalDocumentRuleError,
+    DocumentStorageUnavailable,
 )
 from src.api.patients.application.patients_cases import clinical_server_time
 from src.core import Err, Ok, Result
@@ -314,7 +315,10 @@ async def download_document_artifact(
     storage_fetch: StorageFetch = report_storage.fetch,
 ) -> Result[
     tuple[str, bytes],
-    AccessDenied | ClinicalDocumentNotFound | ClinicalDocumentRuleError,
+    AccessDenied
+    | ClinicalDocumentNotFound
+    | ClinicalDocumentRuleError
+    | DocumentStorageUnavailable,
 ]:
     if not _can_read(context):
         return Err(AccessDenied())
@@ -355,8 +359,10 @@ async def download_document_artifact(
 
     try:
         content = await storage_fetch(artifact.storage_key)
-    except report_storage.StorageError:
+    except report_storage.StorageNotFoundError:
         return Err(ClinicalDocumentRuleError("ARTIFACT_STORAGE_MISSING", doc.version))
+    except report_storage.StorageError:
+        return Err(DocumentStorageUnavailable())
 
     return Ok((artifact.content_type or "application/pdf", content))
 
@@ -514,7 +520,8 @@ async def download_document_artifact_http(
     | AccessDenied
     | AccountNotFound
     | ClinicalDocumentNotFound
-    | ClinicalDocumentRuleError,
+    | ClinicalDocumentRuleError
+    | DocumentStorageUnavailable,
 ]:
     # Phase 1: short auth/read transaction.
     async with transaction(db):
@@ -588,6 +595,8 @@ async def download_document_artifact_http(
                 artifact_row.last_error_code = render_error_code
                 artifact_row.updated_at = now
                 await dao_artifacts.flush(db)
+        if render_error_code == "STORAGE_ERROR":
+            return Err(DocumentStorageUnavailable())
         return Err(ClinicalDocumentRuleError("ARTIFACT_RENDER_FAILED", doc_version))
 
     if rendered_bytes is not None:
@@ -597,10 +606,12 @@ async def download_document_artifact_http(
             return Err(ClinicalDocumentNotFound())
         try:
             content = await report_storage.fetch(storage_key)
-        except report_storage.StorageError:
+        except report_storage.StorageNotFoundError:
             return Err(
                 ClinicalDocumentRuleError("ARTIFACT_STORAGE_MISSING", doc_version)
             )
+        except report_storage.StorageError:
+            return Err(DocumentStorageUnavailable())
 
     # Phase 3: short transaction to persist updated artifact metadata (if rendered) + audit.
     async with transaction(db):

@@ -1,8 +1,8 @@
 # P-20261218-02-communications-kapso-mailpit-api: Comunicaciones Transaccionales con Kapso (WhatsApp) y Mailpit/SMTP en Nightingale API
 
-**Status:** Draft  
-**Created:** 2026-12-18  
-**Updated:** 2026-12-18  
+**Status:** In progress
+**Created:** 2026-12-18
+**Updated:** 2026-12-30
 **Task list:** [todo.md](todo.md)
 
 ## Overview
@@ -90,7 +90,7 @@ Fase 5 · HTTP, Sync/Audit y Cierre Contractual (T18–T20 → C05)
 
 ### Phase 1: Cierre de decisiones, Mailpit local y esquema físico (`T01`–`T03`)
 - [ ] T01: Cerrar decisiones operativas `CM-O01`–`CM-O06` con el usuario y actualizar `docs/communications.md` y `docs/decisions.md` (`D46`)
-- [ ] T02: Añadir `mailpit` (`axllent/mailpit`) a `compose.yaml`, cablear `AUTHENTIK_EMAIL__*` en Authentik y documentar en `.env.example` y `docs/operations/development.md`
+- [ ] T02: *(Diferida a infraestructura manual / Compose / Terraform por instrucción del usuario el 2026-12-30)* Añadir `mailpit` (`axllent/mailpit:v1.35.1`) a `compose.yaml`, cablear `AUTHENTIK_EMAIL__*` en Authentik y documentar en `.env.example` y `docs/operations/development.md`
 - [ ] T03: Diseñar el esquema físico PostgreSQL de `communications` y columnas aditivas (`email` y permisos) en `docs/database-schema.md`
 
 ### C01: Revisión de `D46`, Mailpit + Authentik locales y esquema físico
@@ -99,9 +99,9 @@ Fase 5 · HTTP, Sync/Audit y Cierre Contractual (T18–T20 → C05)
 - [ ] Esquema físico en `docs/database-schema.md` coherente con `account_id`/`UUIDv7` e inmutabilidad de intentos; revisión y aceptación del usuario
 
 ### Phase 2: Configuración, adaptadores técnicos, dominio y persistencia (`T04`–`T07`)
-- [ ] T04: Implementar `src/settings/communications_settings.py` (Kapso + SMTP con validación TLS fuera de loopback) y pruebas unitarias
-- [ ] T05: Implementar `src/core/services/kapso.py` (REST `v24.0`, consulta mensajes, verificación HMAC `X-Webhook-Signature`), `src/core/services/mailer.py` (SMTP `asyncio.to_thread`) y dependencia `read_raw_body` en `src/core/schema/http.py`
-- [ ] T06: Implementar `src/api/communications/domain/` (esquemas `BaseModel`, máquina de estados `communication_jobs`, constructores neutros y contratos webhook Kapso) + pruebas de dominio
+- [x] T04: Implementar `src/settings/communications_settings.py` (Kapso + SMTP con validación TLS fuera de loopback) y pruebas unitarias
+- [x] T05: Implementar `src/core/services/kapso.py` (REST `v24.0`, consulta mensajes, verificación HMAC `X-Webhook-Signature`), `src/core/services/mailer.py` (SMTP `asyncio.to_thread`) y dependencia `read_raw_body` en `src/core/schema/http.py`
+- [x] T06: Implementar `src/api/communications/domain/` (esquemas `BaseModel`, máquina de estados `communication_jobs`, constructores neutros y contratos webhook Kapso) + pruebas de dominio
 - [ ] T07: Crear migración Alembic, modelos SQLAlchemy y DAOs (`commit=False`) de `communications`, registrar `KNOWN_DAO_NAMES["communications"]` en `tests/test_accounts_structure.py` y verificar persistencia
 
 ### C02: Revisión de adaptadores, dominio, migraciones y límites hexagonales

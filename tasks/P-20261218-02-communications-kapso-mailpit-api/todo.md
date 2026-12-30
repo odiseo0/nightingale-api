@@ -1,7 +1,7 @@
 # Task List: P-20261218-02-communications-kapso-mailpit-api
 
 **Plan:** [plan.md](plan.md)  
-**Updated:** 2026-12-18
+**Updated:** 2026-12-30
 
 ---
 
@@ -37,7 +37,9 @@
 
 ## T02: Integrar `mailpit` en `compose.yaml` y cablear SMTP en Authentik
 
-**Status:** Todo
+**Status:** Blocked
+
+> **Nota (2026-12-30):** Diferida a infraestructura manual / Compose / Terraform por instrucción del usuario. No se modificó `compose.yaml`. Referencia de imagen fijada: `axllent/mailpit:v1.35.1`. Variables documentadas en `.env.example`.
 
 **Description:** Añadir el servicio `mailpit` (`axllent/mailpit`) en `compose.yaml` con persistencia `MP_DATABASE` y healthcheck `/mailpit readyz`, conectar `authentik-server` y `authentik-worker` mediante variables `AUTHENTIK_EMAIL__*`, y documentar las variables y pruebas en `.env.example` y `docs/operations/development.md`.
 
@@ -105,7 +107,9 @@
 
 ## T04: Implementar `src/settings/communications_settings.py`
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** Implementados `KapsoSettings` (`KAPSO_*`) y `SMTPSettings` (`SMTP_*`) en `src/settings/communications_settings.py` con `SecretStr`, validación de URL/TLS y rechazo de caracteres de control previos a `.strip()`. `tests/test_communications_settings.py` (`4/4`) y `test_*structure*.py` (`115/115`) en verde.
 
 **Description:** Crear el módulo de configuración validada con `pydantic-settings` para Kapso (`base_url`, `api_key`, `phone_number_id`, `webhook_secret`, `timeout_seconds`) y SMTP (`host`, `port`, `username`, `password`, `tls_mode`, `from_address`, `timeout_seconds`, `enabled`), aplicando validación estricta de HTTPS fuera de loopback y rechazo de combinaciones TLS inválidas.
 
@@ -114,14 +118,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** N/A (solo lectura de configuración al iniciar/inyectar).
 
 **Acceptance criteria:**
-- [ ] Secretos (`api_key`, `webhook_secret`, `password`) quedan protegidos (`SecretStr` o `repr=False`) sin imprimirse en logs ni errores.
-- [ ] En entornos distintos de desarrollo/loopback se exige HTTPS para `KAPSO_BASE_URL` y se rechaza `STARTTLS` + `SSL` simultáneos.
-- [ ] Pruebas unitarias cubren carga por defecto, rechazo de configuración insegura y serialización segura.
+- [x] Secretos (`api_key`, `webhook_secret`, `password`) quedan protegidos (`SecretStr` o `repr=False`) sin imprimirse en logs ni errores.
+- [x] En entornos distintos de desarrollo/loopback se exige HTTPS para `KAPSO_BASE_URL` y se rechaza `STARTTLS` + `SSL` simultáneos.
+- [x] Pruebas unitarias cubren carga por defecto, rechazo de configuración insegura y serialización segura.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_communications_settings.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Verificar que la app arranca con valores de desarrollo sin requerir claves reales de Kapso cuando el worker está deshabilitado.
+- [x] Focused tests: `uv run python -m unittest tests/test_communications_settings.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [ ] Manual check: Verificar que la app arranca con valores de desarrollo sin requerir claves reales de Kapso cuando el worker está deshabilitado. *(Diferido con verificación de arranque completo / worker en fases posteriores.)*
 
 **Dependencies:** `C01`
 
@@ -136,7 +140,9 @@
 
 ## T05: Implementar adaptadores técnicos puros `kapso.py`, `mailer.py` y `read_raw_body`
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** Implementados `read_raw_body` en `src/core/schema/http.py`, `KapsoClient` + `verify_webhook_signature` + `close_transports()` en `src/core/services/kapso.py` (cableado en `src/application.py`), y `SMTPMailer` (`plain`/`starttls`/`ssl` vía `asyncio.to_thread`) en `src/core/services/mailer.py`. `tests/test_communications_adapters.py` (`6/6`, con `MockTransport` y mocks de `smtplib`; prueba en vivo contra Mailpit diferida junto con `T02`), `test_*structure*.py` (`115/115`) y `scripts/export_contracts.py --check` (`243 paths, 509 HTTP schemas, 193 batch actions`) en verde.
 
 **Description:** Construir en `src/core/services/` el cliente asíncrono de Kapso (`kapso.py` sobre `httpx.AsyncClient` para envío de plantillas `v24.0`, consulta `GET .../messages?fields=kapso(default)` y verificación HMAC-SHA256 de `X-Webhook-Signature` sobre bytes crudos) y el adaptador SMTP (`mailer.py` usando `smtplib` + `EmailMessage` vía `asyncio.to_thread` sin dependencias nuevas), más la dependencia `read_raw_body` en `src/core/schema/http.py` para inyectar bytes crudos sin `Request` en rutas.
 
@@ -145,14 +151,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** Ejecución estrictamente externa a transacciones PostgreSQL; no toca `sync`.
 
 **Acceptance criteria:**
-- [ ] `kapso.py` clasifica explícitamente timeouts/cortes post-envío como `outcome_unknown`, `429`/`5xx` previos como `temp_failure` y `4xx` de plantilla/número como `perm_failure`, y verifica `X-Webhook-Signature` con `hmac.compare_digest` sobre bytes crudos.
-- [ ] `mailer.py` envía correos UTF-8 (texto plano y HTML opcional) en modos `plain`, `starttls` y `ssl` sin bloquear el event loop.
-- [ ] Pruebas unitarias (mock `httpx.MockTransport` para Kapso + envío real local contra Mailpit API) pasan en verde.
+- [x] `kapso.py` clasifica explícitamente timeouts/cortes post-envío como `outcome_unknown`, `429`/`5xx` previos como `temp_failure` y `4xx` de plantilla/número como `perm_failure`, y verifica `X-Webhook-Signature` con `hmac.compare_digest` sobre bytes crudos.
+- [x] `mailer.py` envía correos UTF-8 (texto plano y HTML opcional) en modos `plain`, `starttls` y `ssl` sin bloquear el event loop.
+- [x] Pruebas unitarias (mock `httpx.MockTransport` para Kapso + mocks `smtplib` para SMTP) pasan en verde. *(Envío real contra Mailpit diferido junto con `T02`.)*
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_communications_adapters.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Inspeccionar un correo enviado por `mailer.py` en la interfaz web de Mailpit (`http://127.0.0.1:8025`).
+- [x] Focused tests: `uv run python -m unittest tests/test_communications_adapters.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [ ] Manual check: Inspeccionar un correo enviado por `mailer.py` en la interfaz web de Mailpit (`http://127.0.0.1:8025`). *(Diferido hasta provisión manual de infraestructura en `T02`.)*
 
 **Dependencies:** `T04`, `T02`
 
@@ -169,7 +175,9 @@
 
 ## T06: Implementar `src/api/communications/domain/` y constructores neutros
 
-**Status:** Todo
+**Status:** Done
+
+> **Evidencia (2026-12-30):** Creado `src/api/communications/domain/` (`models.py`, `templates.py`, `webhooks.py`, `__init__.py`), marcador `src/api/communications/repository/dao.py` y entrada `"communications": set()` en `KNOWN_DAO_NAMES` (`tests/test_accounts_structure.py`). Máquina de estados prohíbe `outcome_unknown -> processing`/`queued` (`CM-D06`), constructores bloquean contenido clínico y documentos restringidos (`informed_consent`, `parent_guidance`, etc.), e incluyen `scrub_ephemeral_params()` (`"[REDACTED]"`). Nombres exactos de plantillas Meta (`CM-O02`) permanecen parametrizables hasta `T01`. Verificado con `tests/test_communications_domain.py` y `test_*structure*.py` (`120/120`).
 
 **Description:** Crear el paquete `src/api/communications/domain/` con esquemas Pydantic heredados de `src.core.schema.BaseModel` (`extra="forbid"`), tipos puros de la máquina de estados (`CommunicationJobStatus`), validación de direcciones/canales, constructores puros de parámetros de plantilla con rechazo estricto de contenido clínico (`CM-D07`), y esquemas de payload webhook v2 de Kapso.
 
@@ -178,14 +186,14 @@
 - **Límite de transacción / efecto en sync y consumidores:** Dominio puro sin I/O ni persistencia.
 
 **Acceptance criteria:**
-- [ ] Todos los esquemas heredan de `src.core.schema.BaseModel` y mantienen camelCase JSON / snake_case Python (`test_project_structure.py`).
-- [ ] La máquina de estados valida transiciones legales y prohíbe pasar directamente de `outcome_unknown` a nuevo envío sin conciliación.
-- [ ] Los constructores de plantillas rechazan explícitamente documentos `informed_consent`/`parent_guidance` y cualquier campo no administrativo.
+- [x] Todos los esquemas heredan de `src.core.schema.BaseModel` y mantienen camelCase JSON / snake_case Python (`test_project_structure.py`).
+- [x] La máquina de estados valida transiciones legales y prohíbe pasar directamente de `outcome_unknown` a nuevo envío sin conciliación.
+- [x] Los constructores de plantillas rechazan explícitamente documentos `informed_consent`/`parent_guidance` y cualquier campo no administrativo.
 
 **Verification:**
-- [ ] Focused tests: `uv run python -m unittest tests/test_communications_domain.py -v`
-- [ ] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
-- [ ] Manual check: Verificar que `domain/` no importa `httpx`, `smtplib`, `fastapi` ni `sqlalchemy`.
+- [x] Focused tests: `uv run python -m unittest tests/test_communications_domain.py -v`
+- [x] Build or broader check: `uv run python -m unittest discover -s tests -p "test_*structure*.py" -v`
+- [x] Manual check: Verificar que `domain/` no importa `httpx`, `smtplib`, `fastapi` ni `sqlalchemy`.
 
 **Dependencies:** `C01`
 

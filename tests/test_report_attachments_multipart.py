@@ -160,35 +160,43 @@ class ReportAttachmentRetirementAndStorageTests(unittest.IsolatedAsyncioTestCase
                         await report_storage.delete(tmpdir)
 
     async def test_s3_report_storage_delete_handles_success_and_404_idempotently(self):
-        fake_client = SimpleNamespace(delete=AsyncMock(return_value=["acc/obj"]))
-        fake_http = SimpleNamespace(aclose=AsyncMock())
+        import httpx
+
+        from src.core.services.garage_storage import GarageStorageClient
+
+        seen_paths: list[str] = []
+
+        def _client(status_code: int) -> GarageStorageClient:
+            def _handler(request: httpx.Request) -> httpx.Response:
+                seen_paths.append(request.url.path)
+                return httpx.Response(status_code)
+
+            return GarageStorageClient(
+                endpoint="http://garage:3900",
+                region="garage",
+                access_key="GKTEST",
+                secret_key="TESTSECRET",
+                default_bucket="my-bucket",
+                transport=httpx.MockTransport(_handler),
+            )
+
         with patch.object(
-            report_storage, "_import_s3", return_value=(fake_client, fake_http)
+            report_storage, "_get_garage_client", return_value=_client(204)
         ):
             await report_storage.delete("s3://my-bucket/acc/obj")
-            fake_client.delete.assert_awaited_once_with("acc/obj")
-            fake_http.aclose.assert_awaited_once()
+        self.assertEqual(seen_paths[-1], "/my-bucket/acc/obj")
 
-        not_found = RuntimeError("NoSuchKey")
-        fake_client_404 = SimpleNamespace(delete=AsyncMock(side_effect=not_found))
-        fake_http_404 = SimpleNamespace(aclose=AsyncMock())
         with patch.object(
-            report_storage, "_import_s3", return_value=(fake_client_404, fake_http_404)
+            report_storage, "_get_garage_client", return_value=_client(404)
         ):
-            await report_storage.delete("s3://my-bucket/acc/missing")
-            fake_http_404.aclose.assert_awaited_once()
+            await report_storage.delete("garage://my-bucket/acc/missing")
+        self.assertEqual(seen_paths[-1], "/my-bucket/acc/missing")
 
-        # When S3 returns a list omitting the target key, surface StorageError.
-        fake_client_unconfirmed = SimpleNamespace(delete=AsyncMock(return_value=[]))
-        fake_http_unconfirmed = SimpleNamespace(aclose=AsyncMock())
         with patch.object(
-            report_storage,
-            "_import_s3",
-            return_value=(fake_client_unconfirmed, fake_http_unconfirmed),
+            report_storage, "_get_garage_client", return_value=_client(500)
         ):
             with self.assertRaises(report_storage.StorageError):
-                await report_storage.delete("s3://my-bucket/acc/unconfirmed")
-            fake_http_unconfirmed.aclose.assert_awaited_once()
+                await report_storage.delete("garage://my-bucket/acc/unconfirmed")
 
     def test_upload_input_validation_and_magic_byte_checks(self):
         for bad_name in ("../escape.pdf", ".", "..", "  .  ", "  ..  ", "a/b.pdf"):

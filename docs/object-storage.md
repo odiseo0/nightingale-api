@@ -2,7 +2,7 @@
 
 **Versión:** 0.1  
 **Fecha:** 2026-12-18  
-**Estado:** Borrador de planificación y especificación técnica (`D47` pendiente de aprobación en `C01` de `P-20261218-03-garage-object-storage-api`). No acredita implementación ni autoriza cambios de código o `compose.yaml`.  
+**Estado:** Implementación incremental avanzada el 2026-12-30 (`T03`, `T04`, `T05`, `T06`, `T07`, `T08` y decisiones `ST-O01`, `ST-O02`, `ST-O04` en [P-20261218-03-garage-object-storage-api](../tasks/P-20261218-03-garage-object-storage-api/plan.md)). Infraestructura (`T02`, Compose/Terraform) diferida a provisión manual; `ST-O03`, el probe en vivo (`T09`) y el cierre final (`T10`) siguen pendientes.
 **Ámbito:** `nightingale-api` únicamente. El repositorio de escritorio (`nightingale`) tiene **cero acoplamiento directo** con almacenamiento de objetos: toda carga y descarga binaria pasa por endpoints autenticados de `nightingale-api`.  
 **Documentos relacionados:** [arquitectura de API](architecture.md), [decisiones](decisions.md), [resultados diagnósticos](patient-clinical-record.md), [suscripciones](account-subscriptions.md), [facturación](patient-billing.md) y [documentos clínicos](clinical-documents.md).
 
@@ -10,13 +10,14 @@
 
 ## 1. Propósito y diagnóstico de la implementación actual
 
-Nightingale almacena objetos privados fuera de PostgreSQL en **5 tablas vivas** repartidas entre **4 componentes** (consumidos desde **7 archivos de casos de uso**):
+Nightingale almacena objetos privados fuera de PostgreSQL en **6 tablas vivas** repartidas entre **5 componentes** (incluido `ai_credits` incorporado después en `P-20261227-02`):
 1. **`diagnostic_results`** → tabla `nightingale.report_attachments`: adjuntos de informes y estudios diagnósticos ([report_cases.py](../src/api/diagnostic_results/application/report_cases.py)). *(Nota: `nightingale.report_attachment_histories` es una tabla de historia **inmutable append-only** que jamás debe mutarse durante migraciones de almacenamiento.)*
-2. **`subscriptions`** → tabla `nightingale.subscription_payment_evidences`: capturas de pago declaradas por cuentas ([evidence_cases.py](../src/api/subscriptions/application/evidence_cases.py) y descarga para revisión de operador en [review_cases.py](../src/api/subscriptions/application/review_cases.py)).
-3. **`billing`** → tablas `nightingale.patient_payment_evidences` y `nightingale.patient_payment_receipts`: capturas de pago de pacientes y comprobantes PDF no fiscales ([evidence_cases.py](../src/api/billing/application/evidence_cases.py), [receipt_cases.py](../src/api/billing/application/receipt_cases.py)).
+2. **`subscriptions`** → tabla `nightingale.payment_report_evidence`: capturas de pago declaradas por cuentas ([evidence_cases.py](../src/api/subscriptions/application/evidence_cases.py) y descarga para revisión de operador en [review_cases.py](../src/api/subscriptions/application/review_cases.py)).
+3. **`billing`** → tablas `nightingale.patient_payment_evidence` y `nightingale.payment_receipts`: capturas de pago de pacientes y comprobantes PDF no fiscales ([evidence_cases.py](../src/api/billing/application/evidence_cases.py), [receipt_cases.py](../src/api/billing/application/receipt_cases.py)).
 4. **`clinical_documents`** → tabla `nightingale.clinical_document_artifacts`: artefactos PDF Carta de récipes (`REC`), órdenes (`ORD`) y consentimientos (`CON`) ([artifact_cases.py](../src/api/clinical_documents/application/artifact_cases.py) y descarga limitada del paciente en [patient_cases.py](../src/api/clinical_documents/application/patient_cases.py)).
+5. **`ai_credits`** → tabla `nightingale.ai_credit_topup_evidences`: capturas de recarga prepagada de créditos de IA ([topup_cases.py](../src/api/ai_credits/application/topup_cases.py) y [operator_cases.py](../src/api/ai_credits/application/operator_cases.py)).
 
-Hoy únicamente `diagnostic_results/application/report_cases.py` distingue `StorageNotFoundError` de `StorageError`; los otros 6 archivos consumidores deberán alinearse para no confundir indisponibilidad de Garage con archivo inexistente. Dado que el proyecto **no utilizará Amazon S3**, se adopta **Garage** (almacenamiento de objetos self-hosted compatible con S3 v4, ligero y reproducible en un nodo o clúster).
+Los 5 componentes distinguen `StorageNotFoundError` de `StorageError` (`503 STORAGE_UNAVAILABLE`). Dado que el proyecto **no utilizará Amazon S3**, se adopta **Garage** (almacenamiento de objetos self-hosted compatible con S3 v4, ligero y reproducible en un nodo o clúster).
 
 ### 1.1 Defectos verificados en `report_storage.py` + `aioaws`
 
@@ -41,7 +42,7 @@ La inspección de [src/core/services/report_storage.py](../src/core/services/rep
 | `ST-D05` | **Esquema de clave `garage://{bucket}/{account_id}/{object_id}`:** sin substring `"http"`, con lectura retrocompatible de claves previas `s3://` (resueltas contra Garage) y modo `local` restringido exclusivamente a desarrollo y pruebas unitarias (bloqueado si `API_ENVIRONMENT == "production"`). | Preserva compatibilidad con pruebas existentes (`test_billing_evidence.py`) y datos históricos sin migraciones destructivas en PostgreSQL. |
 | `ST-D06` | **Bootstrap local seguro vía Garage Admin API v2 (`3903`):** `scripts/bootstrap_garage.py` configura layout, llave y bucket por red privada usando `GARAGE_ADMIN_TOKEN`, **sin montar jamás `/var/run/docker.sock`**. | Mantiene el entorno Docker Compose seguro y reproducible desde el primer arranque. |
 | `ST-D07` | **Operación fuera de `transaction(db)` y retención inmutable (`D24`, `D28`, `D30`):** los bytes nunca entran en PostgreSQL ni `ChangeLog`; `delete()` queda restringido a compensación ante fallo antes de commit o purga administrativa trazada. | Conserva intactas las garantías de retención contable, clínica y documental mientras exista la cuenta. |
-| `ST-D08` | **Migración controlada de archivos locales previos:** script administrativo independiente (`scripts/migrate_local_to_garage.py`) con `MAINTENANCE_DATABASE_URI` explícita y verificación SHA-256 sobre las **5 tablas vivas** (`report_attachments`, `subscription_payment_evidences`, `patient_payment_evidences`, `patient_payment_receipts`, `clinical_document_artifacts`), **prohibido** mutar `report_attachment_histories`. | Evita mezcla automática en el arranque del servidor y preserva trazabilidad e inmutabilidad histórica. |
+| `ST-D08` | **Migración controlada de archivos locales previos:** script administrativo independiente (`scripts/migrate_local_to_garage.py`) con `MAINTENANCE_DATABASE_URI` explícita y verificación SHA-256 sobre las **6 tablas vivas** (`nightingale.report_attachments`, `nightingale.payment_report_evidence`, `nightingale.patient_payment_evidence`, `nightingale.payment_receipts`, `nightingale.clinical_document_artifacts`, `nightingale.ai_credit_topup_evidences`), **prohibido** mutar `report_attachment_histories`. | Evita mezcla automática en el arranque del servidor y preserva trazabilidad e inmutabilidad histórica. |
 
 ---
 
@@ -87,6 +88,7 @@ Variables previstas en `StorageSettings` (conservando `STORAGE_ROOT` **mutable**
 - `STORAGE_KEY` / `STORAGE_SECRET`: credenciales `SecretStr` (`repr=False`) sin imprimirse en logs ni trazas.
 - `STORAGE_TLS_CA_FILE`: ruta opcional a CA privada (siguiendo el mismo patrón de `OIDC_TLS_CA_FILE`).
 - `STORAGE_TIMEOUT_SECONDS`: tiempo límite HTTP (ej. `10.0`).
+- `STORAGE_ALLOW_INSECURE_HTTP`: bandera booleana (`false` por defecto) que permite `http://` hacia hosts privados no-loopback únicamente en entornos distintos de `production` (rechazada al validar si `API_ENVIRONMENT == "production"`).
 - `STORAGE_ROOT`: directorio local de respaldo exclusivo para desarrollo/tests (`.tmp/attachments`), mutable en pruebas.
 
 *(Nota de contratos: retirar `aioaws`/`httpx2` de `pyproject.toml`/`uv.lock` y modificar `src/core/services/report_storage.py` actualiza la huella `sourceSha256` en `contracts/api-v1/` sin cambiar ninguna ruta ni esquema HTTP; por ello, el cierre del plan vuelve a exportar y validar `scripts/export_contracts.py --check`.)*
@@ -97,10 +99,10 @@ Variables previstas en `StorageSettings` (conservando `STORAGE_ROOT` **mutable**
 
 | ID | Decisión pendiente | Opciones / alcance a definir |
 |---|---|---|
-| `ST-O01` | **Tag exacto de imagen `dxflrs/garage`** | Fijar la versión exacta `v2.x` verificada contra Docker Hub (ej. `dxflrs/garage:v2.x.y`) para `compose.yaml` y despliegue. |
-| `ST-O02` | **Estrategia de buckets** | Elegir entre un único bucket privado (`nightingale-private`) con prefijos por cuenta (`{account_id}/{object_id}`) o buckets separados por dominio (`clinical`, `billing`, `subscriptions`), considerando que `storage_key` ya codifica el bucket (`garage://{bucket}/...`). |
-| `ST-O03` | **Motor de metadatos y respaldo en producción** | Confirmar si el primer despliegue productivo será single-node (`sqlite` + backup periódico de volumen) o clúster (`lmdb` + `metadata_auto_snapshot_interval` + TLS vía `STORAGE_TLS_CA_FILE`). |
-| `ST-O04` | **Política de `GET /health/ready` frente a Garage** | Definir si una caída temporal de Garage degrada `/health/ready` a `503` o se reporta en un campo/sonda separada para no impedir operaciones locales de agenda/sync que no adjuntan archivos. |
+| `ST-O01` | **Tag exacto de imagen `dxflrs/garage`** | **Cerrada (2026-12-30):** imagen de referencia fijada `dxflrs/garage:v2.6.0` (verificada en Docker Hub) para documentación y futuro Compose/Terraform manual. |
+| `ST-O02` | **Estrategia de buckets** | **Cerrada (2026-12-30):** único bucket privado `nightingale-private` con prefijos `{account_id}/{object_id}`. |
+| `ST-O03` | **Motor de metadatos y respaldo en producción** | **Pendiente:** confirmar si el primer despliegue productivo será single-node (`sqlite` + backup periódico de volumen) o clúster (`lmdb` + `metadata_auto_snapshot_interval` + TLS vía `STORAGE_TLS_CA_FILE`). |
+| `ST-O04` | **Política de `GET /health/ready` frente a Garage** | **Cerrada (2026-12-30):** sin degradar `GET /health/ready` a `503` si Garage cae temporalmente; se expone como sonda separada `GarageStorageClient.check_ready()` para no bloquear agenda/sync. |
 
 ---
 

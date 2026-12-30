@@ -28,7 +28,15 @@ from src.core.constants import (
 )
 from src.core.db import DAOError
 from src.core.db.session import warm_pool
-from src.core.services import authentik, bcv_rates, oidc, openrouter_client, report_storage
+from src.core.services import (
+    authentik,
+    bcv_rates,
+    garage_storage,
+    kapso,
+    oidc,
+    openrouter_client,
+    report_storage,
+)
 from src.core.services.cache import close_cache, get_cache
 from src.core.services.pg_notifications import notifications
 from src.settings.api_settings import api_settings
@@ -85,7 +93,9 @@ async def listener_lifespan(app: FastAPI) -> AsyncGenerator[None]:
             authentik.close_transports,
             oidc.close_transports,
             bcv_rates.close_transports,
+            kapso.close_transports,
             openrouter_client.close_transports,
+            garage_storage.close_transports,
             report_storage.close_clients,
         ):
             with suppress(Exception):

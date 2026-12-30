@@ -199,30 +199,42 @@ class BillingReceiptTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsInstance(unavailable.error, StorageUnavailableError)
 
     async def test_report_storage_s3_404_raises_not_found(self):
-        class _FakeNotFound(Exception):
-            status = 404
+        import httpx
 
-        class _FakeOutage(Exception):
-            status = 503
+        from src.core.services.garage_storage import GarageStorageClient
 
-        fake_client = MagicMock()
-        fake_http = AsyncMock()
-        fake_client.download = AsyncMock(side_effect=_FakeNotFound("NoSuchKey"))
-        with (
-            patch.object(
-                report_storage, "_import_s3", return_value=(fake_client, fake_http)
-            ),
-            self.assertRaises(report_storage.StorageNotFoundError),
-        ):
-            await report_storage.fetch("s3://bucket/missing")
+        def _make_client(status_code: int, body: bytes = b"") -> GarageStorageClient:
+            return GarageStorageClient(
+                endpoint="http://garage:3900",
+                region="garage",
+                access_key="GKTEST",
+                secret_key="TESTSECRET",
+                default_bucket="bucket",
+                transport=httpx.MockTransport(
+                    lambda req: httpx.Response(status_code, content=body)
+                ),
+            )
 
-        fake_client.download = AsyncMock(side_effect=_FakeOutage("service down"))
-        with patch.object(
-            report_storage, "_import_s3", return_value=(fake_client, fake_http)
-        ):
-            with self.assertRaises(report_storage.StorageError) as ctx:
-                await report_storage.fetch("s3://bucket/down")
-            self.assertNotIsInstance(ctx.exception, report_storage.StorageNotFoundError)
+        for key in ("s3://bucket/missing", "garage://bucket/missing"):
+            with (
+                patch.object(
+                    report_storage,
+                    "_get_garage_client",
+                    return_value=_make_client(404, b"<Error><Code>NoSuchKey</Code></Error>"),
+                ),
+                self.assertRaises(report_storage.StorageNotFoundError),
+            ):
+                await report_storage.fetch(key)
+
+        for key in ("s3://bucket/down", "garage://bucket/down"):
+            with patch.object(
+                report_storage,
+                "_get_garage_client",
+                return_value=_make_client(503, b"service down"),
+            ):
+                with self.assertRaises(report_storage.StorageError) as ctx:
+                    await report_storage.fetch(key)
+                self.assertNotIsInstance(ctx.exception, report_storage.StorageNotFoundError)
 
     async def test_read_receipt_detached_handles_first_and_cached_download(self):
         async with self.sessions() as db, db.begin():
