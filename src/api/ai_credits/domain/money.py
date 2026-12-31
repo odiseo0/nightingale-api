@@ -90,6 +90,34 @@ def compute_bcv_base_ves(credit_usd: Decimal, bcv_rate_ves: Decimal) -> Decimal:
     return (credit_usd * bcv_rate_ves).quantize(_CENTS, rounding=ROUND_HALF_UP)
 
 
+def compute_eur_from_effective_ves(
+    credit_usd: Decimal, effective_rate_ves: Decimal, bcv_rate_eur: Decimal
+) -> Decimal:
+    if not credit_usd.is_finite() or credit_usd <= 0:
+        raise ValueError("credit_usd must be positive and finite")
+    if not effective_rate_ves.is_finite() or effective_rate_ves <= 0:
+        raise ValueError("effective_rate_ves must be positive and finite")
+    if not bcv_rate_eur.is_finite() or bcv_rate_eur <= 0:
+        raise ValueError("bcv_rate_eur must be positive and finite")
+    return (credit_usd * effective_rate_ves / bcv_rate_eur).quantize(
+        _CENTS, rounding=ROUND_HALF_UP
+    )
+
+
+def compute_eur_from_usd(
+    amount_usd: Decimal, bcv_rate_ves: Decimal, bcv_rate_eur: Decimal
+) -> Decimal:
+    if not amount_usd.is_finite() or amount_usd <= 0:
+        raise ValueError("amount_usd must be positive and finite")
+    if not bcv_rate_ves.is_finite() or bcv_rate_ves <= 0:
+        raise ValueError("bcv_rate_ves must be positive and finite")
+    if not bcv_rate_eur.is_finite() or bcv_rate_eur <= 0:
+        raise ValueError("bcv_rate_eur must be positive and finite")
+    return (amount_usd * bcv_rate_ves / bcv_rate_eur).quantize(
+        _CENTS, rounding=ROUND_HALF_UP
+    )
+
+
 def compute_billed_and_margin(
     provider_cost_micro_usd: int, markup_bps: int
 ) -> tuple[int, int]:

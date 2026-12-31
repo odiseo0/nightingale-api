@@ -20,7 +20,10 @@ from src.api.ai_credits.domain.credits import (
 )
 from src.api.ai_credits.domain.money import (
     EVIDENCE_MAX_BYTES,
+    compute_bcv_base_ves,
     compute_effective_ves_rate,
+    compute_eur_from_effective_ves,
+    compute_eur_from_usd,
     compute_ves_amount,
     usd_to_micro_usd,
 )
@@ -59,6 +62,11 @@ class RateUnavailable:
 
 @dataclass(frozen=True, slots=True)
 class IdempotencyConflict:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class MethodCurrencyMismatch:
     pass
 
 
@@ -104,6 +112,7 @@ SubmitTopupError = (
     | AccessDenied
     | RateUnavailable
     | IdempotencyConflict
+    | MethodCurrencyMismatch
 )
 UploadEvidenceError = (
     InvalidCredential
@@ -189,8 +198,32 @@ async def get_topup_quote(
 
         now = datetime_now()
         credit_micro = usd_to_micro_usd(query.credit_usd)
+        today_caracas = now.astimezone(CARACAS).date()
+        rate = await get_applicable_global_bcv_rate(db, today_caracas)
+        fresh_rate = (
+            rate
+            if rate is not None
+            and (today_caracas - rate.rate_date).days
+            <= api_settings.ai_credits_bcv_rate_max_age_days
+            else None
+        )
 
         if query.currency == "USD":
+            rate_eur = fresh_rate.rate_ves_per_eur if fresh_rate is not None else None
+            raw_ves = (
+                compute_bcv_base_ves(query.credit_usd, fresh_rate.rate_ves_per_usd)
+                if fresh_rate is not None
+                else None
+            )
+            amount_ves = raw_ves if raw_ves is not None and raw_ves > 0 else None
+            raw_eur = (
+                compute_eur_from_usd(
+                    query.credit_usd, fresh_rate.rate_ves_per_usd, rate_eur
+                )
+                if fresh_rate is not None and rate_eur is not None
+                else None
+            )
+            amount_eur = raw_eur if raw_eur is not None and raw_eur > 0 else None
             return Ok(
                 AiCreditsQuoteResponse(
                     credit_usd=query.credit_usd,
@@ -198,32 +231,46 @@ async def get_topup_quote(
                     currency="USD",
                     amount_due=query.credit_usd,
                     amount_usd=query.credit_usd,
-                    amount_ves=None,
-                    bcv_rate_id=None,
-                    bcv_rate_ves=None,
-                    bcv_rate_date=None,
-                    bcv_rate_source=None,
-                    bcv_rate_fetched_at=None,
+                    amount_ves=amount_ves,
+                    amount_eur=amount_eur,
+                    bcv_rate_id=fresh_rate.id if fresh_rate is not None else None,
+                    bcv_rate_ves=(
+                        fresh_rate.rate_ves_per_usd if fresh_rate is not None else None
+                    ),
+                    bcv_rate_eur=rate_eur,
+                    bcv_rate_date=(
+                        fresh_rate.rate_date if fresh_rate is not None else None
+                    ),
+                    bcv_rate_source=(
+                        fresh_rate.source if fresh_rate is not None else None
+                    ),
+                    bcv_rate_fetched_at=(
+                        fresh_rate.created_at if fresh_rate is not None else None
+                    ),
                     fx_spread_bps=0,
                     effective_rate_ves=None,
                     quoted_at=now,
                 )
             )
 
-        today_caracas = now.astimezone(CARACAS).date()
-        rate = await get_applicable_global_bcv_rate(db, today_caracas)
-        if (
-            rate is None
-            or (today_caracas - rate.rate_date).days
-            > api_settings.ai_credits_bcv_rate_max_age_days
-        ):
+        if fresh_rate is None:
             return Err(RateUnavailable())
 
         spread_bps = api_settings.ai_credits_ves_spread_bps
-        effective_rate = compute_effective_ves_rate(rate.rate_ves_per_usd, spread_bps)
+        effective_rate = compute_effective_ves_rate(
+            fresh_rate.rate_ves_per_usd, spread_bps
+        )
         amount_ves = compute_ves_amount(query.credit_usd, effective_rate)
         if amount_ves <= 0:
             return Err(RateUnavailable())
+
+        rate_eur = fresh_rate.rate_ves_per_eur
+        raw_eur = (
+            compute_eur_from_effective_ves(query.credit_usd, effective_rate, rate_eur)
+            if rate_eur is not None
+            else None
+        )
+        amount_eur = raw_eur if raw_eur is not None and raw_eur > 0 else None
 
         return Ok(
             AiCreditsQuoteResponse(
@@ -231,18 +278,31 @@ async def get_topup_quote(
                 credit_micro_usd=credit_micro,
                 currency="VES",
                 amount_due=amount_ves,
-                amount_usd=None,
+                amount_usd=query.credit_usd,
                 amount_ves=amount_ves,
-                bcv_rate_id=rate.id,
-                bcv_rate_ves=rate.rate_ves_per_usd,
-                bcv_rate_date=rate.rate_date,
-                bcv_rate_source=rate.source,
-                bcv_rate_fetched_at=rate.created_at,
+                amount_eur=amount_eur,
+                bcv_rate_id=fresh_rate.id,
+                bcv_rate_ves=fresh_rate.rate_ves_per_usd,
+                bcv_rate_eur=rate_eur,
+                bcv_rate_date=fresh_rate.rate_date,
+                bcv_rate_source=fresh_rate.source,
+                bcv_rate_fetched_at=fresh_rate.created_at,
                 fx_spread_bps=spread_bps,
                 effective_rate_ves=effective_rate,
                 quoted_at=now,
             )
         )
+
+
+_KNOWN_PLATFORM_METHOD_CURRENCIES: dict[str, str] = {
+    "binance_usdt": "USD",
+    "binance (usdt)": "USD",
+    "pago_movil": "VES",
+    "pago móvil": "VES",
+    "pago movil": "VES",
+    "bank_transfer": "VES",
+    "transferencia": "VES",
+}
 
 
 def _same_report_intent(
@@ -280,6 +340,15 @@ async def submit_topup_report(
 
         if not account.owner or account.account.status != "active":
             return Err(AccessDenied())
+
+        expected_method_currency = _KNOWN_PLATFORM_METHOD_CURRENCIES.get(
+            payload.declared_method.strip().lower()
+        )
+        if (
+            expected_method_currency is not None
+            and expected_method_currency != payload.payment_currency
+        ):
+            return Err(MethodCurrencyMismatch())
 
         existing = await dao_ai_credit_topup_reports.get(db, payload.operation_id)
         if existing is not Empty:

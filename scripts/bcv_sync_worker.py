@@ -24,6 +24,7 @@ async def _run_once() -> int | None:
         async_session_factory,
         bcv_url=api_settings.bcv_primary_url,
         fallback_url=api_settings.bcv_fallback_url,
+        eur_fallback_url=api_settings.bcv_eur_fallback_url,
         history_url=api_settings.bcv_history_url,
         ca_bundle=api_settings.bcv_ca_bundle,
     )

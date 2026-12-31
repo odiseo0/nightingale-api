@@ -19,12 +19,19 @@ class QuoteModel(BaseModel):
 class BcvRateCreateRequest(QuoteModel):
     operation_id: UUID
     rate_date: date
-    rate_ves_per_usd: Annotated[Decimal, Field(gt=0)]
+    rate_ves_per_usd: Annotated[
+        Decimal, Field(gt=0, le=Decimal("999999999999.999999"))
+    ]
+    rate_ves_per_eur: (
+        Annotated[Decimal, Field(gt=0, le=Decimal("999999999999.999999"))] | None
+    ) = None
     source: Annotated[str, Field(min_length=1)]
 
-    @field_validator("rate_ves_per_usd")
+    @field_validator("rate_ves_per_usd", "rate_ves_per_eur")
     @classmethod
-    def _six_places(cls, value: Decimal) -> Decimal:
+    def _six_places(cls, value: Decimal | None) -> Decimal | None:
+        if value is None:
+            return None
         return _exact_amount(value, 6)
 
 
@@ -32,6 +39,7 @@ class BcvRateResponse(QuoteModel):
     rate_id: UUID
     rate_date: date
     rate_ves_per_usd: Decimal
+    rate_ves_per_eur: Decimal | None = None
     source: str
     fetched_at: AwareDatetime
     registered_at: AwareDatetime
@@ -59,10 +67,12 @@ class QuoteResponse(QuoteModel):
     periodicity: Periodicity
     amount_usd: Decimal
     bcv_rate: Decimal
+    bcv_rate_eur: Decimal | None = None
     bcv_rate_date: date
     bcv_rate_source: str
     bcv_rate_fetched_at: AwareDatetime
     amount_ves: Decimal
+    amount_eur: Decimal | None = None
     rounding_rule: Literal["ROUND_HALF_UP"] = ROUNDING_RULE
     quoted_at: AwareDatetime
 

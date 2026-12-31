@@ -24,6 +24,7 @@ from src.api.ai_credits.application.topup_cases import (
     EvidenceRejected,
     EvidenceTooLarge,
     IdempotencyConflict,
+    MethodCurrencyMismatch,
     RateUnavailable,
     ReportNotFound,
     ReportNotPending,
@@ -171,6 +172,8 @@ async def submit_ai_credit_topup_report(
             raise HTTPException(404)
         case Err(IdempotencyConflict()):
             raise HTTPException(409, detail="IDEMPOTENCY_CONFLICT")
+        case Err(MethodCurrencyMismatch()):
+            raise HTTPException(422, detail="METHOD_CURRENCY_MISMATCH")
         case Err(RateUnavailable()):
             raise HTTPException(503, detail="RATE_UNAVAILABLE")
         case unexpected:

@@ -15,6 +15,7 @@ class APISettings(BaseSettings):
     bcv_sync_interval_seconds: int = Field(default=3600, ge=60, le=86400)
     bcv_primary_url: str = "https://www.bcv.org.ve/"
     bcv_fallback_url: str = "https://ve.dolarapi.com/v1/dolares/oficial"
+    bcv_eur_fallback_url: str = "https://ve.dolarapi.com/v1/euros/oficial"
     bcv_history_url: str = "https://ve.dolarapi.com/v1/historicos/dolares/oficial"
     bcv_ca_bundle: str | None = None
 

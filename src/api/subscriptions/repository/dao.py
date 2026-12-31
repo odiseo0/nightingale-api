@@ -14,6 +14,7 @@ from src.api.subscriptions.repository.models import (
     PaymentReportEvidence,
     PlatformOperator,
     PlatformOperatorCredential,
+    PlatformPaymentMethod,
     SubscriptionPeriod,
     SubscriptionPlan,
     SubscriptionPlanVersion,
@@ -353,6 +354,7 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
         rate_ves_per_usd: Decimal,
         source: str,
         registered_by: UUID | None,
+        rate_ves_per_eur: Decimal | None = None,
     ) -> None:
         await self.create(
             db,
@@ -361,10 +363,26 @@ class BcvRateDAO(DAO[BcvExchangeRate, BaseModel, BaseModel]):
                 "id": rate_id,
                 "rate_date": rate_date,
                 "rate_ves_per_usd": rate_ves_per_usd,
+                "rate_ves_per_eur": rate_ves_per_eur,
                 "source": source,
                 "registered_by": registered_by,
             },
         )
+
+    async def update_eur_rate(
+        self, db: AsyncSession, rate_id: UUID, rate_ves_per_eur: Decimal
+    ) -> bool:
+        result = await db.execute(
+            update(BcvExchangeRate)
+            .where(
+                BcvExchangeRate.id == rate_id,
+                BcvExchangeRate.rate_ves_per_eur.is_(None),
+            )
+            .values(rate_ves_per_eur=rate_ves_per_eur)
+        )
+        await db.flush()
+        assert isinstance(result, CursorResult)
+        return (result.rowcount or 0) == 1
 
     async def by_date(
         self, db: AsyncSession, rate_date: date
@@ -753,3 +771,90 @@ class MetricsDAO(DAO[AccountSubscription, BaseModel, BaseModel]):
 
 
 dao_metrics = MetricsDAO(AccountSubscription)
+
+
+class PlatformPaymentMethodDAO(DAO[PlatformPaymentMethod, BaseModel, BaseModel]):
+    async def list_active(self, db: AsyncSession) -> list[PlatformPaymentMethod]:
+        rows = await db.scalars(
+            select(PlatformPaymentMethod)
+            .where(PlatformPaymentMethod.is_active.is_(True))
+            .order_by(
+                PlatformPaymentMethod.display_order,
+                PlatformPaymentMethod.code,
+            )
+        )
+        return list(rows)
+
+    async def list_all(self, db: AsyncSession) -> list[PlatformPaymentMethod]:
+        rows = await db.scalars(
+            select(PlatformPaymentMethod).order_by(
+                PlatformPaymentMethod.display_order,
+                PlatformPaymentMethod.code,
+            )
+        )
+        return list(rows)
+
+    async def by_code_for_update(
+        self, db: AsyncSession, code: str
+    ) -> PlatformPaymentMethod | EmptyType:
+        row = await db.scalar(
+            select(PlatformPaymentMethod)
+            .where(PlatformPaymentMethod.code == code)
+            .with_for_update()
+        )
+        return Empty if row is None else row
+
+    async def count_active_excluding(
+        self, db: AsyncSession, method_id: UUID
+    ) -> int:
+        total = await db.scalar(
+            select(func.count())
+            .select_from(PlatformPaymentMethod)
+            .where(
+                PlatformPaymentMethod.is_active.is_(True),
+                PlatformPaymentMethod.id != method_id,
+            )
+        )
+        return int(total or 0)
+
+    async def update_method(
+        self,
+        db: AsyncSession,
+        method_id: UUID,
+        *,
+        expected_version: int,
+        label: str,
+        currency: str,
+        display_order: int,
+        is_active: bool,
+        is_test_data: bool,
+        fields: list[dict[str, object]],
+        instructions: str | None,
+    ) -> PlatformPaymentMethod | None:
+        row = await db.scalar(
+            update(PlatformPaymentMethod)
+            .where(
+                PlatformPaymentMethod.id == method_id,
+                PlatformPaymentMethod.version == expected_version,
+            )
+            .values(
+                label=label,
+                currency=currency,
+                display_order=display_order,
+                is_active=is_active,
+                is_test_data=is_test_data,
+                fields=fields,
+                instructions=instructions,
+                version=expected_version + 1,
+                updated_at=func.greatest(
+                    func.current_timestamp(), PlatformPaymentMethod.created_at
+                ),
+            )
+            .returning(PlatformPaymentMethod)
+            .execution_options(populate_existing=True)
+        )
+        await db.flush()
+        return row
+
+
+dao_platform_payment_methods = PlatformPaymentMethodDAO(PlatformPaymentMethod)

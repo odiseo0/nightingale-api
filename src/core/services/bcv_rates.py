@@ -4,7 +4,7 @@ import asyncio
 import logging
 import re
 import weakref
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
@@ -47,8 +47,12 @@ def _shared_transport() -> _KeepAliveTransport:
     return transport
 
 _BCV_DOLAR_BLOCK_RE = re.compile(
-    r'<div[^>]+id=["\']dolar["\'][^>]*>.*?<strong[^>]*>\s*([0-9.,\s]+)\s*</strong>',
-    re.DOTALL | re.IGNORECASE,
+    r'<div[^>]+id=["\']dolar["\'][^>]*>(?:(?!id=["\'](?:dolar|euro|yuan|lira|rublo)["\'])[\s\S])*?<strong[^>]*>\s*([0-9.,\s]+)\s*</strong>',
+    re.IGNORECASE,
+)
+_BCV_EURO_BLOCK_RE = re.compile(
+    r'<div[^>]+id=["\']euro["\'][^>]*>(?:(?!id=["\'](?:dolar|euro|yuan|lira|rublo)["\'])[\s\S])*?<strong[^>]*>\s*([0-9.,\s]+)\s*</strong>',
+    re.IGNORECASE,
 )
 _BCV_DATE_CONTENT_RE = re.compile(
     r'<span[^>]+class=["\'][^"\']*date-display-single[^"\']*["\'][^>]*\bcontent=["\'](\d{4}-\d{2}-\d{2})',
@@ -85,6 +89,7 @@ class FetchedBcvRate:
     rate_date: date
     rate_ves_per_usd: Decimal
     source: str
+    rate_ves_per_eur: Decimal | None = None
 
 
 def _quantize_rate(value: Decimal) -> Decimal:
@@ -149,11 +154,60 @@ def parse_bcv_html(html: str, *, fallback_date: date) -> FetchedBcvRate:
     rate_value = _parse_venezuelan_decimal(match.group(1))
     rate_date = _extract_bcv_date(html, fallback_date=fallback_date)
 
+    eur_value: Decimal | None = None
+    eur_match = _BCV_EURO_BLOCK_RE.search(html)
+    if eur_match is not None:
+        try:
+            eur_value = _parse_venezuelan_decimal(eur_match.group(1))
+        except ValueError:
+            eur_value = None
+
     return FetchedBcvRate(
         rate_date=rate_date,
         rate_ves_per_usd=rate_value,
         source="BCV",
+        rate_ves_per_eur=eur_value,
     )
+
+
+def _extract_dolarapi_date(
+    payload: dict[object, object], *, fallback_date: date
+) -> tuple[date, bool]:
+    raw_updated = payload.get("fechaActualizacion")
+    if isinstance(raw_updated, str) and raw_updated.strip():
+        iso_str = raw_updated.strip()
+        if iso_str.endswith("Z"):
+            iso_str = iso_str[:-1] + "+00:00"
+        try:
+            parsed_dt = datetime.fromisoformat(iso_str)
+            if parsed_dt.tzinfo is not None:
+                return parsed_dt.astimezone(CARACAS_TZ).date(), True
+            return parsed_dt.date(), True
+        except ValueError:
+            return fallback_date, False
+    return fallback_date, False
+
+
+def parse_dolarapi_eur_rate(
+    payload: object, *, fallback_date: date | None = None
+) -> tuple[Decimal, date | None] | None:
+    if not isinstance(payload, dict):
+        return None
+    raw_avg = payload.get("promedio")
+    if isinstance(raw_avg, bool) or not isinstance(
+        raw_avg, int | float | str | Decimal
+    ):
+        return None
+    try:
+        rate_value = _quantize_rate(Decimal(str(raw_avg).strip()))
+    except ValueError, InvalidOperation:
+        return None
+    if fallback_date is None:
+        return rate_value, None
+    parsed_date, has_explicit = _extract_dolarapi_date(
+        payload, fallback_date=fallback_date
+    )
+    return rate_value, (parsed_date if has_explicit else None)
 
 
 def parse_dolarapi_json(payload: object, *, fallback_date: date) -> FetchedBcvRate:
@@ -171,24 +225,7 @@ def parse_dolarapi_json(payload: object, *, fallback_date: date) -> FetchedBcvRa
     except InvalidOperation as exc:
         raise ValueError("Invalid promedio in DolarAPI payload") from exc
 
-    rate_date = fallback_date
-    raw_updated = payload.get("fechaActualizacion")
-
-    if isinstance(raw_updated, str) and raw_updated.strip():
-        iso_str = raw_updated.strip()
-
-        if iso_str.endswith("Z"):
-            iso_str = iso_str[:-1] + "+00:00"
-
-        try:
-            parsed_dt = datetime.fromisoformat(iso_str)
-
-            if parsed_dt.tzinfo is not None:
-                rate_date = parsed_dt.astimezone(CARACAS_TZ).date()
-            else:
-                rate_date = parsed_dt.date()
-        except ValueError:
-            rate_date = fallback_date
+    rate_date, _ = _extract_dolarapi_date(payload, fallback_date=fallback_date)
 
     return FetchedBcvRate(
         rate_date=rate_date,
@@ -231,10 +268,53 @@ def parse_dolarapi_history_json(payload: object) -> list[FetchedBcvRate]:
     return [by_date[d] for d in sorted(by_date)]
 
 
+async def _fetch_eur_fallback(
+    eur_fallback_url: str | None,
+    *,
+    expected_date: date,
+    fallback_date: date,
+    timeout_seconds: float,
+    headers: dict[str, str],
+    shared: _KeepAliveTransport | None,
+    transport: httpx.AsyncBaseTransport | None,
+    use_shared: bool,
+) -> Decimal | None:
+    if not eur_fallback_url:
+        return None
+    async with httpx.AsyncClient(
+        timeout=timeout_seconds,
+        follow_redirects=True,
+        headers=headers,
+        transport=shared if use_shared else transport,
+    ) as client:
+        try:
+            resp = await client.get(eur_fallback_url)
+            resp.raise_for_status()
+            parsed_eur = parse_dolarapi_eur_rate(
+                resp.json(), fallback_date=fallback_date
+            )
+            if parsed_eur is None:
+                return None
+            eur_rate, eur_date = parsed_eur
+            if eur_date is not None and eur_date != expected_date:
+                logger.warning(
+                    "Skipping BCV EUR fallback (%s): date %s != USD date %s",
+                    eur_fallback_url,
+                    eur_date,
+                    expected_date,
+                )
+                return None
+            return eur_rate
+        except (httpx.HTTPError, ValueError, OSError) as exc:
+            logger.warning("Fallback BCV EUR fetch failed (%s): %s", eur_fallback_url, exc)
+            return None
+
+
 async def fetch_official_bcv_rate(
     *,
     bcv_url: str,
     fallback_url: str,
+    eur_fallback_url: str | None = None,
     ca_bundle: str | None = None,
     timeout_seconds: float = 10.0,
     transport: httpx.AsyncBaseTransport | None = None,
@@ -246,6 +326,10 @@ async def fetch_official_bcv_rate(
         transport is None and not ca_bundle and httpx.AsyncClient is _REAL_ASYNC_CLIENT
     )
     shared = _shared_transport() if use_shared else None
+    eur_use_shared = transport is None and httpx.AsyncClient is _REAL_ASYNC_CLIENT
+    eur_shared = _shared_transport() if eur_use_shared else None
+
+    primary_parsed: FetchedBcvRate | None = None
     async with httpx.AsyncClient(
         timeout=timeout_seconds,
         follow_redirects=True,
@@ -256,22 +340,51 @@ async def fetch_official_bcv_rate(
         try:
             resp = await primary_client.get(bcv_url)
             resp.raise_for_status()
-
-            return parse_bcv_html(resp.text, fallback_date=fallback_date)
+            primary_parsed = parse_bcv_html(resp.text, fallback_date=fallback_date)
         except (httpx.HTTPError, ValueError, OSError) as exc:
             logger.warning("Primary BCV fetch failed (%s): %s", bcv_url, exc)
+
+    if primary_parsed is not None:
+        if primary_parsed.rate_ves_per_eur is None and eur_fallback_url:
+            eur_rate = await _fetch_eur_fallback(
+                eur_fallback_url,
+                expected_date=primary_parsed.rate_date,
+                fallback_date=fallback_date,
+                timeout_seconds=timeout_seconds,
+                headers=headers,
+                shared=eur_shared,
+                transport=transport,
+                use_shared=eur_use_shared,
+            )
+            if eur_rate is not None:
+                primary_parsed = replace(primary_parsed, rate_ves_per_eur=eur_rate)
+        return primary_parsed
 
     async with httpx.AsyncClient(
         timeout=timeout_seconds,
         follow_redirects=True,
         headers=headers,
-        transport=shared if use_shared else transport,
+        transport=eur_shared if eur_use_shared else transport,
     ) as fallback_client:
         try:
             resp = await fallback_client.get(fallback_url)
             resp.raise_for_status()
 
-            return parse_dolarapi_json(resp.json(), fallback_date=fallback_date)
+            parsed = parse_dolarapi_json(resp.json(), fallback_date=fallback_date)
+            if eur_fallback_url:
+                eur_rate = await _fetch_eur_fallback(
+                    eur_fallback_url,
+                    expected_date=parsed.rate_date,
+                    fallback_date=fallback_date,
+                    timeout_seconds=timeout_seconds,
+                    headers=headers,
+                    shared=eur_shared,
+                    transport=transport,
+                    use_shared=eur_use_shared,
+                )
+                if eur_rate is not None:
+                    parsed = replace(parsed, rate_ves_per_eur=eur_rate)
+            return parsed
         except (httpx.HTTPError, ValueError, OSError) as exc:
             logger.warning("Fallback BCV fetch failed (%s): %s", fallback_url, exc)
 

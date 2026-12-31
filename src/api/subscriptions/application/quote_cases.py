@@ -12,7 +12,7 @@ from src.api.accounts.application.accounts_cases import get_account_context
 from src.api.accounts.domain.errors import AccountNotFound
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
 from src.api.subscriptions.application.operator_cases import authenticate_operator
-from src.api.subscriptions.domain.money import BcvRate, usd_to_ves
+from src.api.subscriptions.domain.money import BcvRate, usd_to_eur, usd_to_ves
 from src.api.subscriptions.domain.plans import price_for
 from src.api.subscriptions.domain.quotes import (
     BcvRateCreateRequest,
@@ -78,6 +78,7 @@ def rate_response(row) -> BcvRateResponse:
         rate_id=row.id,
         rate_date=row.rate_date,
         rate_ves_per_usd=row.rate_ves_per_usd,
+        rate_ves_per_eur=getattr(row, "rate_ves_per_eur", None),
         source=row.source,
         fetched_at=row.created_at,
         registered_at=row.created_at,
@@ -109,6 +110,7 @@ async def register_rate(
             payload.rate_ves_per_usd,
             payload.source,
             actor.id,
+            rate_ves_per_eur=payload.rate_ves_per_eur,
         )
         row = await dao_bcv_rates.by_date(db, payload.rate_date)
 
@@ -138,6 +140,7 @@ class GlobalBcvRate:
     rate_ves_per_usd: Decimal
     source: str
     created_at: datetime
+    rate_ves_per_eur: Decimal | None = None
 
 
 def _global_rate_from_row(row) -> GlobalBcvRate:
@@ -147,6 +150,7 @@ def _global_rate_from_row(row) -> GlobalBcvRate:
         rate_ves_per_usd=row.rate_ves_per_usd,
         source=row.source,
         created_at=row.created_at,
+        rate_ves_per_eur=getattr(row, "rate_ves_per_eur", None),
     )
 
 
@@ -185,6 +189,19 @@ async def persist_automatic_bcv_rate(db: AsyncSession, fetched: FetchedBcvRate) 
     async with transaction(db):
         existing = await dao_bcv_rates.by_date(db, fetched.rate_date)
         if existing is not Empty:
+            if (
+                existing.rate_ves_per_eur is None
+                and fetched.rate_ves_per_eur is not None
+            ):
+                updated = await dao_bcv_rates.update_eur_rate(
+                    db, existing.id, fetched.rate_ves_per_eur
+                )
+                if updated:
+                    logging.getLogger(__name__).info(
+                        "Backfilled BCV EUR rate for %s (%s)",
+                        fetched.rate_date,
+                        fetched.rate_ves_per_eur,
+                    )
             return False
         try:
             async with savepoint(db):
@@ -195,6 +212,7 @@ async def persist_automatic_bcv_rate(db: AsyncSession, fetched: FetchedBcvRate) 
                     fetched.rate_ves_per_usd,
                     fetched.source,
                     None,
+                    rate_ves_per_eur=fetched.rate_ves_per_eur,
                 )
         except DAOIntegrityError:
             return False
@@ -215,6 +233,7 @@ async def persist_automatic_bcv_rates(
                 "id": uuid7(),
                 "rate_date": item.rate_date,
                 "rate_ves_per_usd": item.rate_ves_per_usd,
+                "rate_ves_per_eur": item.rate_ves_per_eur,
                 "source": item.source,
                 "registered_by": None,
             }
@@ -244,6 +263,7 @@ async def sync_official_bcv_rate_once(
     *,
     bcv_url: str,
     fallback_url: str,
+    eur_fallback_url: str | None = None,
     history_url: str | None = None,
     ca_bundle: str | None = None,
 ) -> int:
@@ -251,6 +271,7 @@ async def sync_official_bcv_rate_once(
     fetched = await fetch_official_bcv_rate(
         bcv_url=bcv_url,
         fallback_url=fallback_url,
+        eur_fallback_url=eur_fallback_url,
         ca_bundle=ca_bundle,
     )
     if fetched is not None:
@@ -285,6 +306,7 @@ async def sync_official_bcv_rate_locked(
     *,
     bcv_url: str,
     fallback_url: str,
+    eur_fallback_url: str | None = None,
     history_url: str | None = None,
     ca_bundle: str | None = None,
 ) -> int | None:
@@ -301,6 +323,7 @@ async def sync_official_bcv_rate_locked(
                 session_factory,
                 bcv_url=bcv_url,
                 fallback_url=fallback_url,
+                eur_fallback_url=eur_fallback_url,
                 history_url=history_url,
                 ca_bundle=ca_bundle,
             )
@@ -341,6 +364,18 @@ async def build_quote(
         source=rate_row.source,
     )
 
+    amount_ves = usd_to_ves(amount_usd, rate)
+    if amount_ves <= 0:
+        return Err(RateUnavailable())
+
+    rate_eur = getattr(rate_row, "rate_ves_per_eur", None)
+    raw_eur = (
+        usd_to_eur(amount_usd, rate.rate_ves_per_usd, rate_eur)
+        if rate_eur is not None
+        else None
+    )
+    amount_eur = raw_eur if raw_eur is not None and raw_eur > 0 else None
+
     return Ok(
         QuoteResponse(
             quote_id=uuid7(),
@@ -349,10 +384,12 @@ async def build_quote(
             periodicity=periodicity,
             amount_usd=amount_usd,
             bcv_rate=rate.rate_ves_per_usd,
+            bcv_rate_eur=rate_eur,
             bcv_rate_date=rate.rate_date,
             bcv_rate_source=rate.source,
             bcv_rate_fetched_at=rate_row.created_at,
-            amount_ves=usd_to_ves(amount_usd, rate),
+            amount_ves=amount_ves,
+            amount_eur=amount_eur,
             quoted_at=now,
         )
     )

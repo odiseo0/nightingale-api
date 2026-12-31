@@ -2797,11 +2797,31 @@ Una fila por fecha de publicación registrada por el operador con su fuente. La 
 | `id` | `uuid` | Sí | Sin valor | PK; CHECK UUIDv7 |
 | `rate_date` | `date` | Sí | Sin valor | UQ; CHECK finito |
 | `rate_ves_per_usd` | `numeric(18,6)` | Sí | Sin valor | CHECK mayor que cero |
+| `rate_ves_per_eur` | `numeric(18,6)` | No | Nulo | CHECK nulo o mayor que cero; backfill único vía trigger cuando es nulo |
 | `source` | `text` | Sí | Sin valor | CHECK no vacío; origen administrativo de la tasa |
-| `registered_by` | `uuid` | Sí | Sin valor | FK a `platform_operators.id`, RESTRICT |
+| `registered_by` | `uuid` | No | Nulo | FK a `platform_operators.id`, RESTRICT; nulo en sincronización automática |
 | `created_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito |
 
-UQ `rate_date`: una tasa oficial por fecha. Una corrección antes de aprobar registra una fila nueva en otra fecha o ajusta la fila del día con auditoría; ninguna aprobación ya confirmada se recalcula (§9.4). Las tasas históricas se conservan sin retención automática.
+UQ `rate_date`: una tasa oficial por fecha. Una corrección antes de aprobar registra una fila nueva en otra fecha o ajusta la fila del día con auditoría; ninguna aprobación ya confirmada se recalcula (§9.4). Las tasas históricas se conservan sin retención automática. El rol `nightingale_runtime` tiene `GRANT UPDATE (rate_ves_per_eur)` con el trigger `guard_bcv_exchange_rates_eur_backfill` para completar `rate_ves_per_eur` únicamente cuando pasa de `NULL` a un valor positivo sin alterar el resto de la fila.
+
+### 18.3b `platform_payment_methods`
+
+Configuración administrable de métodos de cobro de la plataforma (`binance_usdt`, `pago_movil`, `bank_transfer`) consultada por la UI para mostrar datos de transferencia y por el operador con permiso `catalog`.
+
+| Columna | Tipo | Obligatoria | Por defecto | Clave / regla |
+|---|---|---|---|---|
+| `id` | `uuid` | Sí | Sin valor | PK; CHECK UUIDv7 |
+| `code` | `text` | Sí | Sin valor | UQ; CHECK `binance_usdt`, `pago_movil` o `bank_transfer` |
+| `label` | `text` | Sí | Sin valor | CHECK no vacío |
+| `currency` | `text` | Sí | Sin valor | CHECK `USD` o `VES` |
+| `display_order` | `integer` | Sí | `1` | CHECK `>= 1` |
+| `is_active` | `boolean` | Sí | `true` | — |
+| `is_test_data` | `boolean` | Sí | `true` | Indica si los datos son de prueba |
+| `fields` | `jsonb` | Sí | `'[]'::jsonb` | CHECK `jsonb_typeof(fields) = 'array'` |
+| `instructions` | `text` | No | Nulo | CHECK nulo o no vacío |
+| `version` | `integer` | Sí | `1` | CHECK `>= 1`; control optimista de concurrencia |
+| `created_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito |
+| `updated_at` | `timestamptz` | Sí | CURRENT_TIMESTAMP | CHECK finito y `>= created_at` |
 
 ### 18.4 `payment_reports`
 

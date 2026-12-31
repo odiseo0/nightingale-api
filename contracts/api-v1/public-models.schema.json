@@ -1280,6 +1280,40 @@
           "title": "Balanceusd",
           "type": "string"
         },
+        "bcvRateDate": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvratedate"
+        },
+        "bcvRateEur": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateeur"
+        },
+        "bcvRateVes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateves"
+        },
         "reservedMicroUsd": {
           "minimum": 0.0,
           "title": "Reservedmicrousd",
@@ -1328,6 +1362,17 @@
           "title": "Amountdue",
           "type": "string"
         },
+        "amountEur": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amounteur"
+        },
         "amountUsd": {
           "anyOf": [
             {
@@ -1361,6 +1406,17 @@
             }
           ],
           "title": "Bcvratedate"
+        },
+        "bcvRateEur": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateeur"
         },
         "bcvRateFetchedAt": {
           "anyOf": [
@@ -2772,10 +2828,27 @@
           "title": "Ratedate",
           "type": "string"
         },
+        "rateVesPerEur": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 1000000000000.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ratevespereur"
+        },
         "rateVesPerUsd": {
           "anyOf": [
             {
               "exclusiveMinimum": 0.0,
+              "maximum": 1000000000000.0,
               "type": "number"
             },
             {
@@ -2839,6 +2912,17 @@
           "format": "uuid",
           "title": "Rateid",
           "type": "string"
+        },
+        "rateVesPerEur": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ratevespereur"
         },
         "rateVesPerUsd": {
           "title": "Ratevesperusd",
@@ -17669,6 +17753,94 @@
       "title": "OperatorPlanView",
       "type": "object"
     },
+    "OperatorPlatformPaymentMethodUpdateRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "enum": [
+            "USD",
+            "VES"
+          ],
+          "title": "Currency",
+          "type": "string"
+        },
+        "displayOrder": {
+          "maximum": 100.0,
+          "minimum": 1.0,
+          "title": "Displayorder",
+          "type": "integer"
+        },
+        "expectedVersion": {
+          "minimum": 1.0,
+          "title": "Expectedversion",
+          "type": "integer"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/PlatformPaymentField"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Fields",
+          "type": "array"
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Instructions"
+        },
+        "isActive": {
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "isTestData": {
+          "title": "Istestdata",
+          "type": "boolean"
+        },
+        "label": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expectedVersion",
+        "label",
+        "currency",
+        "displayOrder",
+        "isActive",
+        "isTestData",
+        "fields"
+      ],
+      "title": "OperatorPlatformPaymentMethodUpdateRequest",
+      "type": "object"
+    },
+    "OperatorPlatformPaymentMethodsResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PlatformPaymentMethodView"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "OperatorPlatformPaymentMethodsResponse",
+      "type": "object"
+    },
     "OperatorResponse": {
       "additionalProperties": false,
       "properties": {
@@ -27372,6 +27544,190 @@
       "title": "PlanVersionSummaryView",
       "type": "object"
     },
+    "PlatformExchangeRateView": {
+      "additionalProperties": false,
+      "properties": {
+        "fetchedAt": {
+          "format": "date-time",
+          "title": "Fetchedat",
+          "type": "string"
+        },
+        "rateDate": {
+          "format": "date",
+          "title": "Ratedate",
+          "type": "string"
+        },
+        "rateVesPerEur": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ratevespereur"
+        },
+        "rateVesPerUsd": {
+          "title": "Ratevesperusd",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rateDate",
+        "rateVesPerUsd",
+        "source",
+        "fetchedAt"
+      ],
+      "title": "PlatformExchangeRateView",
+      "type": "object"
+    },
+    "PlatformPaymentConfigResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "exchangeRate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlatformExchangeRateView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "methods": {
+          "items": {
+            "$ref": "#/$defs/PlatformPaymentMethodView"
+          },
+          "title": "Methods",
+          "type": "array"
+        }
+      },
+      "required": [
+        "methods"
+      ],
+      "title": "PlatformPaymentConfigResponse",
+      "type": "object"
+    },
+    "PlatformPaymentField": {
+      "additionalProperties": false,
+      "properties": {
+        "copyable": {
+          "default": false,
+          "title": "Copyable",
+          "type": "boolean"
+        },
+        "key": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "value"
+      ],
+      "title": "PlatformPaymentField",
+      "type": "object"
+    },
+    "PlatformPaymentMethodView": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "binance_usdt",
+            "pago_movil",
+            "bank_transfer"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "currency": {
+          "enum": [
+            "USD",
+            "VES"
+          ],
+          "title": "Currency",
+          "type": "string"
+        },
+        "displayOrder": {
+          "minimum": 1.0,
+          "title": "Displayorder",
+          "type": "integer"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/PlatformPaymentField"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Instructions"
+        },
+        "isActive": {
+          "title": "Isactive",
+          "type": "boolean"
+        },
+        "isTestData": {
+          "title": "Istestdata",
+          "type": "boolean"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1.0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code",
+        "label",
+        "currency",
+        "displayOrder",
+        "isActive",
+        "isTestData",
+        "fields",
+        "version",
+        "updatedAt"
+      ],
+      "title": "PlatformPaymentMethodView",
+      "type": "object"
+    },
     "PrescriptionItemResponse": {
       "properties": {
         "bottlesCount": {
@@ -27846,6 +28202,17 @@
     "QuoteResponse": {
       "additionalProperties": false,
       "properties": {
+        "amountEur": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amounteur"
+        },
         "amountUsd": {
           "title": "Amountusd",
           "type": "string"
@@ -27862,6 +28229,17 @@
           "format": "date",
           "title": "Bcvratedate",
           "type": "string"
+        },
+        "bcvRateEur": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bcvrateeur"
         },
         "bcvRateFetchedAt": {
           "format": "date-time",
@@ -31775,7 +32153,7 @@
       "pydantic": "2.14.1",
       "sqlalchemy": "2.1.6"
     },
-    "sourceHead": "8874b69311dd705ab29aa813e81f92904cd460cf",
-    "sourceSha256": "a625fcf11d635820a587afa6d9f02abb5ad0eb9dd8144ab92ed6eafbdbe6ec0d"
+    "sourceHead": "d3349ccb7fead3125158e1cc2c80cf1541c28fc5",
+    "sourceSha256": "54eb03b7a6084b4774bef7ebf9765ca6b5f0e8e71a9b765fd3330558f70326b5"
   }
 }

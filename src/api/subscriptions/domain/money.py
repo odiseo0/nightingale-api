@@ -59,3 +59,19 @@ def usd_to_ves(amount_usd: Decimal, rate: BcvRate) -> Decimal:
         raise ValueError("amount_usd must be a positive finite decimal")
 
     return (amount_usd * rate.rate_ves_per_usd).quantize(_CENTS, rounding=ROUNDING_RULE)
+
+
+def usd_to_eur(
+    amount_usd: Decimal, rate_ves_per_usd: Decimal, rate_ves_per_eur: Decimal
+) -> Decimal:
+    """Equivalent EUR of a USD amount via official BCV USD/VES and EUR/VES rates."""
+    if not amount_usd.is_finite() or amount_usd <= 0:
+        raise ValueError("amount_usd must be a positive finite decimal")
+    if not rate_ves_per_usd.is_finite() or rate_ves_per_usd <= 0:
+        raise ValueError("rate_ves_per_usd must be a positive finite decimal")
+    if not rate_ves_per_eur.is_finite() or rate_ves_per_eur <= 0:
+        raise ValueError("rate_ves_per_eur must be a positive finite decimal")
+
+    return (amount_usd * rate_ves_per_usd / rate_ves_per_eur).quantize(
+        _CENTS, rounding=ROUNDING_RULE
+    )

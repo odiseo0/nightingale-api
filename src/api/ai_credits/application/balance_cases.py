@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -24,6 +25,10 @@ from src.api.ai_credits.repository.dao import (
     dao_ai_credit_topup_reports,
 )
 from src.api.authorization.domain.errors import AccessDenied, InvalidCredential
+from src.api.subscriptions.application.quote_cases import (
+    CARACAS,
+    get_applicable_global_bcv_rate,
+)
 from src.core import Err, Ok, Result
 from src.core.db import transaction
 from src.core.schema import PaginatedResponse
@@ -42,7 +47,12 @@ BalanceReadError = InvalidCredential | AccountNotFound | AccessDenied
 
 
 def balance_response(
-    account_id: UUID, row: AiCreditBalance | None
+    account_id: UUID,
+    row: AiCreditBalance | None,
+    *,
+    bcv_rate_ves: Decimal | None = None,
+    bcv_rate_eur: Decimal | None = None,
+    bcv_rate_date: date | None = None,
 ) -> AiCreditsBalanceResponse:
     if row is None:
         return AiCreditsBalanceResponse(
@@ -55,6 +65,9 @@ def balance_response(
             total_credited_micro_usd=0,
             total_billed_micro_usd=0,
             updated_at=None,
+            bcv_rate_ves=bcv_rate_ves,
+            bcv_rate_eur=bcv_rate_eur,
+            bcv_rate_date=bcv_rate_date,
         )
     total_micro = row.balance_micro_usd + row.reserved_micro_usd
     return AiCreditsBalanceResponse(
@@ -67,6 +80,9 @@ def balance_response(
         total_credited_micro_usd=row.total_credited_micro_usd,
         total_billed_micro_usd=row.total_billed_micro_usd,
         updated_at=row.updated_at,
+        bcv_rate_ves=bcv_rate_ves,
+        bcv_rate_eur=bcv_rate_eur,
+        bcv_rate_date=bcv_rate_date,
     )
 
 
@@ -197,6 +213,12 @@ async def get_account_balance(
                 pass
 
         now = datetime_now()
+        today_caracas = now.astimezone(CARACAS).date()
+        rate = await get_applicable_global_bcv_rate(db, today_caracas)
+        rate_ves = rate.rate_ves_per_usd if rate is not None else None
+        rate_eur = rate.rate_ves_per_eur if rate is not None else None
+        rate_date = rate.rate_date if rate is not None else None
+
         if await dao_ai_credit_ledger.has_expired_pending(db, account_id, now):
             locked = await dao_ai_credit_balances.by_account(
                 db, account_id, for_update=True
@@ -205,10 +227,26 @@ async def get_account_balance(
                 locked, _ = await reconcile_expired_reservations_locked(
                     db, account_id, locked, now
                 )
-                return Ok(balance_response(account_id, locked))
+                return Ok(
+                    balance_response(
+                        account_id,
+                        locked,
+                        bcv_rate_ves=rate_ves,
+                        bcv_rate_eur=rate_eur,
+                        bcv_rate_date=rate_date,
+                    )
+                )
 
         row = await dao_ai_credit_balances.by_account(db, account_id)
-        return Ok(balance_response(account_id, None if row is Empty else row))
+        return Ok(
+            balance_response(
+                account_id,
+                None if row is Empty else row,
+                bcv_rate_ves=rate_ves,
+                bcv_rate_eur=rate_eur,
+                bcv_rate_date=rate_date,
+            )
+        )
 
 
 async def list_account_ledger(

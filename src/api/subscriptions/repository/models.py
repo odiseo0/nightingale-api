@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -12,8 +13,9 @@ from sqlalchemy import (
     Numeric,
     Text,
     func,
+    text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.db.model import Base
@@ -273,6 +275,9 @@ class BcvExchangeRate(Base):
         ),
         CheckConstraint("isfinite(rate_date)", name="rate_date_finite"),
         CheckConstraint("rate_ves_per_usd > 0", name="rate"),
+        CheckConstraint(
+            "rate_ves_per_eur IS NULL OR rate_ves_per_eur > 0", name="rate_eur"
+        ),
         CheckConstraint("btrim(source)<>''", name="source"),
         CheckConstraint("isfinite(created_at)", name="created_at_finite"),
         {"schema": "nightingale"},
@@ -281,9 +286,59 @@ class BcvExchangeRate(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True)
     rate_date: Mapped[date] = mapped_column(Date, unique=True)
     rate_ves_per_usd: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    rate_ves_per_eur: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 6), nullable=True
+    )
     source: Mapped[str] = mapped_column(Text)
     registered_by: Mapped[UUID | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.current_timestamp()
+    )
+
+
+class PlatformPaymentMethod(Base):
+    __tablename__: str = "platform_payment_methods"
+    __table_args__ = (
+        CheckConstraint(
+            "substring(id::text from 15 for 1)='7' AND "
+            "substring(id::text from 20 for 1) IN ('8','9','a','b')",
+            name="uuidv7",
+        ),
+        CheckConstraint(
+            "code IN ('binance_usdt','pago_movil','bank_transfer')", name="code"
+        ),
+        CheckConstraint("btrim(label)<>''", name="label"),
+        CheckConstraint("currency IN ('USD','VES')", name="currency"),
+        CheckConstraint("display_order >= 1", name="order"),
+        CheckConstraint("jsonb_typeof(fields) = 'array'", name="fields"),
+        CheckConstraint(
+            "instructions IS NULL OR btrim(instructions)<>''", name="instructions"
+        ),
+        CheckConstraint("version >= 1", name="version"),
+        CheckConstraint("isfinite(created_at)", name="created_at_finite"),
+        CheckConstraint(
+            "isfinite(updated_at) AND updated_at >= created_at",
+            name="updated_at_finite",
+        ),
+        {"schema": "nightingale"},
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(Text, unique=True)
+    label: Mapped[str] = mapped_column(Text)
+    currency: Mapped[str] = mapped_column(Text)
+    display_order: Mapped[int] = mapped_column(Integer, server_default="1")
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    is_test_data: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    fields: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.current_timestamp()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.current_timestamp()
     )
 

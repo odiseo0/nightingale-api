@@ -21,6 +21,11 @@ class AutomaticBcvRateTests(unittest.IsolatedAsyncioTestCase):
             <div class="col-sm-6 col-xs-6"><strong> 400,25340000 </strong></div>
           </div>
         </div>
+        <div id="euro" class="col-sm-12">
+          <div class="recuadrotsmc">
+            <div class="col-sm-6 col-xs-6"><strong> 435,12340000 </strong></div>
+          </div>
+        </div>
         <span class="date-display-single" property="dc:date" content="2026-12-26T00:00:00-04:00">
           Sábado, 26 Diciembre 2026
         </span>
@@ -28,6 +33,7 @@ class AutomaticBcvRateTests(unittest.IsolatedAsyncioTestCase):
         parsed = parse_bcv_html(html, fallback_date=date(2026, 12, 25))
         self.assertEqual(parsed.rate_date, date(2026, 12, 26))
         self.assertEqual(parsed.rate_ves_per_usd, Decimal("400.253400"))
+        self.assertEqual(parsed.rate_ves_per_eur, Decimal("435.123400"))
         self.assertEqual(parsed.source, "BCV")
 
     def test_parse_bcv_html_parses_spanish_date_when_content_attr_absent(self) -> None:
@@ -66,8 +72,17 @@ class AutomaticBcvRateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fetch_official_bcv_rate_falls_back_to_dolarapi(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
-            if "bcv.org.ve" in str(request.url):
+            url = str(request.url)
+            if "bcv.org.ve" in url:
                 return httpx.Response(503, text="unavailable")
+            if "euros" in url:
+                return httpx.Response(
+                    200,
+                    json={
+                        "promedio": 438.25,
+                        "fechaActualizacion": "2026-12-26T16:00:00-04:00",
+                    },
+                )
             return httpx.Response(
                 200,
                 json={
@@ -79,12 +94,55 @@ class AutomaticBcvRateTests(unittest.IsolatedAsyncioTestCase):
         fetched = await fetch_official_bcv_rate(
             bcv_url="https://www.bcv.org.ve/",
             fallback_url="https://ve.dolarapi.com/v1/dolares/oficial",
+            eur_fallback_url="https://ve.dolarapi.com/v1/euros/oficial",
             transport=httpx.MockTransport(handler),
         )
         self.assertIsNotNone(fetched)
         assert fetched is not None
         self.assertEqual(fetched.rate_ves_per_usd, Decimal("401.500000"))
+        self.assertEqual(fetched.rate_ves_per_eur, Decimal("438.250000"))
         self.assertEqual(fetched.source, "BCV (dolarapi)")
+
+    def test_parse_bcv_html_euro_regex_does_not_bleed_across_divs(self) -> None:
+        html = """
+        <div id="euro"><span>Sin tasa</span></div>
+        <div id="dolar"><strong> 400,00000000 </strong></div>
+        <span class="date-display-single" content="2026-12-26T00:00:00-04:00">26 Dic 2026</span>
+        """
+        parsed = parse_bcv_html(html, fallback_date=date(2026, 12, 25))
+        self.assertEqual(parsed.rate_ves_per_usd, Decimal("400.000000"))
+        self.assertIsNone(parsed.rate_ves_per_eur)
+
+    async def test_fetch_official_bcv_rate_rejects_cross_date_eur_fallback(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            url = str(request.url)
+            if "bcv.org.ve" in url:
+                return httpx.Response(
+                    200,
+                    text=(
+                        '<div id="dolar"><strong>405,00</strong></div>'
+                        '<span class="date-display-single" content="2026-12-27T00:00:00-04:00">27</span>'
+                    ),
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "promedio": 438.25,
+                    "fechaActualizacion": "2026-12-26T16:00:00-04:00",
+                },
+            )
+
+        fetched = await fetch_official_bcv_rate(
+            bcv_url="https://www.bcv.org.ve/",
+            fallback_url="https://ve.dolarapi.com/v1/dolares/oficial",
+            eur_fallback_url="https://ve.dolarapi.com/v1/euros/oficial",
+            transport=httpx.MockTransport(handler),
+        )
+        self.assertIsNotNone(fetched)
+        assert fetched is not None
+        self.assertEqual(fetched.rate_date, date(2026, 12, 27))
+        self.assertEqual(fetched.rate_ves_per_usd, Decimal("405.000000"))
+        self.assertIsNone(fetched.rate_ves_per_eur)
 
     async def test_fetch_official_bcv_rate_returns_none_when_both_fail(self) -> None:
         def handler(_request: httpx.Request) -> httpx.Response:

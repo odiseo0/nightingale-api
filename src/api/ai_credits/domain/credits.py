@@ -106,8 +106,10 @@ class AiCreditsQuoteResponse(AiCreditsModel):
     amount_due: Decimal
     amount_usd: Decimal | None = None
     amount_ves: Decimal | None = None
+    amount_eur: Decimal | None = None
     bcv_rate_id: UUID | None = None
     bcv_rate_ves: Decimal | None = None
+    bcv_rate_eur: Decimal | None = None
     bcv_rate_date: date | None = None
     bcv_rate_source: str | None = None
     bcv_rate_fetched_at: datetime | None = None
@@ -224,6 +226,9 @@ class AiCreditsBalanceResponse(AiCreditsModel):
     total_credited_micro_usd: Annotated[int, Field(ge=0)]
     total_billed_micro_usd: Annotated[int, Field(ge=0)]
     updated_at: datetime | None = None
+    bcv_rate_ves: Decimal | None = None
+    bcv_rate_eur: Decimal | None = None
+    bcv_rate_date: date | None = None
 
 
 class AiCreditLedgerEntryView(AiCreditsModel):

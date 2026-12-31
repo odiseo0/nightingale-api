@@ -220,7 +220,7 @@ GET /openapi.json, GET /docs y GET /redoc se habilitan solo en desarrollo/prueba
 | GET | `A/inventory/restock-orders/{order_id}` | inventory_read | RestockOrderResponse | detalle de orden y líneas |
 | GET | `A/ai-credits/balance` | miembro | AiCreditsBalanceResponse | saldo prepago micro-USD (`balanceMicroUsd`, `reservedMicroUsd`, `availableMicroUsd`, totales); reconcilia reservas vencidas |
 | GET | `A/ai-credits/ledger` | miembro | PaginatedResponse<AiCreditLedgerEntryView> | filtros `entryKind`, `status`; transparencia USD/VES y consumos sin exponer slugs, costos internos ni margen |
-| GET | `A/ai-credits/quote` | propietario | AiCreditsQuoteResponse | cotización USD (1:1) o VES (`bcvRateVes`, `fxSpreadBps` +20%, `effectiveRateVes`, `amountVes`) |
+| GET | `A/ai-credits/quote` | propietario | AiCreditsQuoteResponse | cotización USD (1:1) o VES (`bcvRateVes`, `bcvRateEur?`, `fxSpreadBps` +20%, `effectiveRateVes`, `amountUsd`, `amountVes`, `amountEur?`) |
 | POST | `A/ai-credits/topup-reports` | propietario | AiCreditTopupReportResponse | congela snapshot de tasa BCV/spread; idempotente por `operationId` (`201`, también `201` en reintento idempotente) |
 | GET | `A/ai-credits/topup-reports` | propietario | PaginatedResponse<AiCreditTopupReportResponse> | listado paginado de reportes de recarga (`status`) |
 | GET | `A/ai-credits/topup-reports/{report_id}` | propietario | AiCreditTopupReportResponse | detalle de reporte de recarga de la cuenta |
@@ -275,10 +275,10 @@ Los modelos de [agenda](../src/api/schedule/domain/schedule.py) y [citas](../src
 
 | Modelo | Campos y semántica |
 |---|---|
-| AiCreditsQuoteQuery / AiCreditsQuoteResponse | `creditUsd` (`0 < x <= 10000.00`, máx. 2 decimales), `currency` (`USD \| VES`); respuesta exacta con `Decimal` + `creditMicroUsd`, `amountDue`, snapshot BCV (`bcvRateId`, `bcvRateVes`, `bcvRateDate`, `bcvRateSource`, `bcvRateFetchedAt`), `fxSpreadBps` (default `2000`) y `effectiveRateVes`. |
+| AiCreditsQuoteQuery / AiCreditsQuoteResponse | `creditUsd` (`0 < x <= 10000.00`, máx. 2 decimales), `currency` (`USD \| VES`); respuesta exacta con `Decimal` + `creditMicroUsd`, `amountDue`, `amountUsd?`, `amountVes?`, `amountEur?`, snapshot BCV (`bcvRateId`, `bcvRateVes`, `bcvRateEur?`, `bcvRateDate`, `bcvRateSource`, `bcvRateFetchedAt`), `fxSpreadBps` (default `2000`) y `effectiveRateVes`. |
 | AiCreditTopupReportCreateRequest / AiCreditTopupReportResponse / AiCreditTopupEvidenceView | `operationId` (`UUID7`), `creditUsd`, `paymentCurrency`, `declaredPaidOn`, `declaredAmount`, `declaredMethod`, `declaredReferenceLast4?`, `declaredNote?`. La respuesta expone snapshot congelado, estado (`pending \| approved \| rejected`), `evidence?` (sin `storageKey`) y metadatos de revisión. |
 | OperatorAiCreditTopupReportView / AiCreditTopupApprovalRequest / AiCreditTopupApprovalResult / AiCreditTopupRejectionRequest / AiCreditTopupRejectionResult | Extiende el reporte con `submittedBy` y `reviewedByOperatorId`; aprobación/rechazo exigen `operationId` (`UUID7`) y `expectedVersion`. |
-| AiCreditsBalanceResponse | **Nota semántica:** en API `balanceMicroUsd` = **total** (`disponible + reservado`) y `availableMicroUsd` = disponible no reservado; en BD `ai_credit_balances.balance_micro_usd` guarda solo el disponible y `total_billed_micro_usd` guarda el cobrado neto (`billed - uncollected`). |
+| AiCreditsBalanceResponse | **Nota semántica:** en API `balanceMicroUsd` = **total** (`disponible + reservado`) y `availableMicroUsd` = disponible no reservado; en BD `ai_credit_balances.balance_micro_usd` guarda solo el disponible y `total_billed_micro_usd` guarda el cobrado neto (`billed - uncollected`). Incluye opcionalmente `bcvRateVes?`, `bcvRateEur?` y `bcvRateDate?` vigentes para equivalencias de solo lectura. |
 | AiCreditLedgerEntryView / OperatorAiCreditLedgerEntryView | La vista de cuenta oculta `modelSlug`, `openrouterGenerationId`, `providerCostMicroUsd`, `marginMicroUsd` y `uncollectedMicroUsd`. La vista de operador (`metrics`) expone la auditoría completa por asiento y `OperatorAiCreditsSummaryResponse` concilia cobros USD/VES, spread BCV, costo proveedor, margen, `uncollected`, pasivo y desglose `OperatorAiCreditsModelBreakdown` (`totalBilledMicroUsd` incluye `uncollectedMicroUsd`). |
 | AiCompletionRequest / AiCompletionResponse | `requestId` (`UUID7`), `providerPreference` (`openai \| google \| deepseek`), `taskKind` (`fast \| deep`), `messages` (`1..64`, `content` preserva espacios y rechaza vacío), `maxTokens` (`1..8192`), `temperature?` (`0..2`). Respuesta con `duplicate`, `content` (`null` en replay), `finishReason`, tokens, `billedMicroUsd`/`billedUsd` y `balanceAfterMicroUsd`/`balanceAfterUsd` sin slugs ni costos internos. |
 
@@ -977,7 +977,8 @@ Todas exigen propietario con dispositivo registrado activo. Las escrituras son o
 | Método | Ruta | Respuesta | Entrada / comportamiento |
 |---|---|---|---|
 | GET | `A/subscription` | `SubscriptionResponse` | plan y versión vigentes, estado, periodo actual, fin de gracia cuando aplique, asientos usados/límite, `subscriptionVersion` |
-| POST | `A/subscription/quotes` | `QuoteResponse` | `QuoteRequest{operationId, planCode, periodicity}`; 201; conserva USD, tasa, fecha/fuente BCV y VES calculado (§9.2); no activa nada |
+| POST | `A/subscription/quotes` | `QuoteResponse` | `QuoteRequest{operationId, planCode, periodicity}`; 201; conserva USD, tasa USD/EUR, fecha/fuente BCV, VES y EUR calculado (§9.2); no activa nada |
+| GET | `A/subscription/payment-methods` | `PlatformPaymentConfigResponse` | métodos de pago activos de la plataforma (`binance_usdt`, `pago_movil`, `bank_transfer`) con datos de transferencia configurados en PostgreSQL y última tasa BCV USD/EUR |
 | POST | `A/subscription/reports` | `PaymentReportResponse` | `PaymentReportCreateRequest{operationId, planCode, periodicity, declaredPaidOn, declaredAmount, declaredCurrency, declaredMethod, declaredReferenceLast4?, declaredNote?, previousReportId?}`; 201; deja `pending`, sin activar ni extender |
 | GET | `A/subscription/reports` | `PaginatedResponse<PaymentReportResponse>` | `page`, `shows`, filtro `status`; solo reportes de la cuenta |
 | GET | `A/subscription/reports/{report_id}` | `PaymentReportDetailResponse` | declaración, estado, evidencia (metadatos) y, si fue revisado, resultado visible para la cuenta: decisión, periodo concedido o motivo seguro |
@@ -1003,8 +1004,10 @@ Prefijo `/v1/operator`, credencial de operador vigente. La emisión de credencia
 | POST | `/v1/operator/payment-reports/{report_id}/approval` | `review` | `ApprovalResultResponse` | `ApprovalRequest{operationId, expectedVersion, verifiedPaidOn, verifiedAmount, verifiedCurrency, bcvRateId?}`; confirma revisión, estado, periodo, suscripción, recibo y auditoría en una transacción; 409 `REPORT_NOT_PENDING` si ya fue decidido |
 | POST | `/v1/operator/payment-reports/{report_id}/rejection` | `review` | `PaymentReportResponse` | `RejectionRequest{operationId, expectedVersion, reason}`; motivo seguro sin datos bancarios completos; la suscripción conserva su estado anterior |
 | GET | `/v1/operator/bcv-rates` | `rates` | `PaginatedResponse<BcvRateResponse>` | `page`, `shows`, rango `from`/`until` por `rateDate` |
-| POST | `/v1/operator/bcv-rates` | `rates` | `BcvRateResponse` | `BcvRateCreateRequest{operationId, rateDate, rateVesPerUsd, source}`; 201; 409 `RATE_DATE_EXISTS` si la fecha ya tiene tasa |
+| POST | `/v1/operator/bcv-rates` | `rates` | `BcvRateResponse` | `BcvRateCreateRequest{operationId, rateDate, rateVesPerUsd, rateVesPerEur?, source}`; 201; 409 `RATE_DATE_EXISTS` si la fecha ya tiene tasa |
 | GET | `/v1/operator/plans` | `catalog` | `PaginatedResponse<OperatorPlanResponse>` | planes con sus versiones e historia |
+| GET | `/v1/operator/payment-methods` | `catalog` | `OperatorPlatformPaymentMethodsResponse` | métodos de pago configurados de la plataforma (`Binance (USDT)`, `Pago móvil`, `Transferencia`) |
+| POST | `/v1/operator/payment-methods/{code}` | `catalog` | `PlatformPaymentMethodView` | `OperatorPlatformPaymentMethodUpdateRequest{expectedVersion, label, currency, displayOrder, isActive, isTestData, fields, instructions?}`; actualiza datos de transferencia con control de versión, `ControlAudit`, `422 INVALID_METHOD_CURRENCY` y `409 LAST_ACTIVE_PAYMENT_METHOD` / `VERSION_CONFLICT` |
 | POST | `/v1/operator/plans/{code}/versions` | `catalog` | `OperatorPlanResponse` | `PlanVersionCreateRequest{operationId, expectedVersion, seatLimit, price30dUsd, priceYearUsd}`; crea la versión siguiente; las anteriores quedan intactas |
 | POST | `/v1/operator/plans/{code}/retirement` | `catalog` | `OperatorPlanResponse` | `PlanRetirementRequest{operationId, expectedVersion}`; impide nuevas contrataciones, conserva historia |
 | GET | `/v1/operator/operators` | `operators` | `PaginatedResponse<OperatorResponse>` | operadores con estado; sin huellas ni secretos |
@@ -1021,13 +1024,14 @@ Un operador no puede aprobar con una tasa elegida por el cliente: `bcvRateId` re
 |---|---|
 | `SubscriptionResponse` | `plan{code, name}`, `planVersion{version, seatLimit, price30dUsd, priceYearUsd, currency}`, `status`, `currentPeriod{startsAt, endsAt, periodicity}` nulo si no hay, `graceEndsAt` nulo salvo gracia, `seats{used, limit}`, `subscriptionVersion`, `updatedAt` |
 | `QuoteRequest` | `operationId`, `planCode` (`independent`, `smallPractice`, `medicalCenter`), `periodicity` (`days_30`, `year_1`) |
-| `QuoteResponse` | `quoteId`, `planCode`, `planVersion`, `periodicity`, `amountUsd`, `bcvRate`, `bcvRateDate`, `bcvRateSource`, `bcvRateFetchedAt` (instante UTC de inserción de la fila `created_at`), `amountVes`, `roundingRule`, `quotedAt` |
+| `QuoteResponse` | `quoteId`, `planCode`, `planVersion`, `periodicity`, `amountUsd`, `bcvRate`, `bcvRateEur?`, `bcvRateDate`, `bcvRateSource`, `bcvRateFetchedAt` (instante UTC de inserción de la fila `created_at`), `amountVes`, `amountEur?`, `roundingRule`, `quotedAt` |
+| `PlatformPaymentConfigResponse` | `methods` (`PlatformPaymentMethodView[]` con `code`, `label`, `currency`, `displayOrder`, `isActive`, `isTestData`, `fields[]`, `instructions?`, `version`, `updatedAt`) y `exchangeRate?` (`rateDate`, `rateVesPerUsd`, `rateVesPerEur?`, `source`, `fetchedAt`) |
 | `PaymentReportResponse` | `reportId`, `planCode`, `periodicity`, `status`, `declared{paidOn, amount, currency, method, referenceLast4?, note?}`, `evidence` metadatos o nulo, `previousReportId` nulo si no aplica, `createdAt`, `version` |
 | `PaymentReportDetailResponse` | lo anterior más `review{decision, decidedAt, grantedPeriod{startsAt, endsAt}?, reason?}` nulo mientras `pending` |
 | `PaymentReportEvidenceResponse` | `contentType`, `sizeBytes`, `sha256`, `uploadedAt`; nunca `storageKey` ni URL |
 | `ApprovalRequest` | `operationId`, `expectedVersion`, `verifiedPaidOn`, `verifiedAmount`, `verifiedCurrency` (`VES`, `USD`), `bcvRateId` obligatorio si la moneda verificada es `VES` |
 | `ApprovalResultResponse` | `reportId`, `decision`, `grantedPeriod{startsAt, endsAt, periodicity, sequence}`, `subscription{status, subscriptionVersion}`, `duplicate` para recuperación idempotente |
-| `BcvRateResponse` | `rateId`, `rateDate`, `rateVesPerUsd`, `source`, `fetchedAt` (instante UTC de inserción `created_at`), `registeredAt` |
+| `BcvRateResponse` | `rateId`, `rateDate`, `rateVesPerUsd`, `rateVesPerEur?`, `source`, `fetchedAt` (instante UTC de inserción `created_at`), `registeredAt` |
 | `OperatorTokenIssued` | `operatorId`, `token` (una sola vez), `issuedAt`; `Cache-Control: no-store` |
 
 Los importes viajan como texto decimal con dos fracciones (`"18.00"`), la tasa con hasta seis; nunca como número binario de punto flotante. `referenceLast4` es texto de exactamente cuatro dígitos y conserva ceros iniciales.

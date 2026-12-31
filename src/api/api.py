@@ -107,6 +107,10 @@ from src.api.subscriptions.infrastructure.metrics_api import (
 from src.api.subscriptions.infrastructure.operators_api import (
     router as platform_operators_router,
 )
+from src.api.subscriptions.infrastructure.payment_methods_api import (
+    account_payment_methods_router,
+    operator_payment_methods_router,
+)
 from src.api.subscriptions.infrastructure.quotes_api import (
     operator_rates_router,
     quotes_router,
@@ -191,6 +195,8 @@ router.include_router(vademecum_monographs_router)
 router.include_router(operator_plans_router)
 router.include_router(operator_rates_router)
 router.include_router(quotes_router)
+router.include_router(account_payment_methods_router)
+router.include_router(operator_payment_methods_router)
 router.include_router(payment_reports_router)
 router.include_router(operator_reports_router)
 router.include_router(account_subscription_router)
